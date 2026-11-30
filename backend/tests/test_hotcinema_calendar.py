@@ -60,6 +60,38 @@ class CalendarDriver:
 
 
 class HotCinemaCalendarTests(unittest.TestCase):
+    def test_logic_skips_arabic_dubbed_card_before_opening_film_pages(self):
+        scraper = HotCinema.__new__(HotCinema)
+        scraper.driver = Mock()
+        scraper.hebrew_hrefs = []
+        scraper.hebrew_titles = []
+        scraper.english_titles = []
+        scraper.release_years = []
+        scraper.ratings = []
+        scraper.runtimes = []
+        scraper.waitForVisible = Mock()
+        scraper.jsRemoveAll = Mock()
+        scraper.tryExceptPass = Mock()
+        scraper.clickWhenReady = Mock()
+        scraper.is_forbidden_page = Mock(return_value=False)
+        scraper.lenElements = Mock(return_value=0)
+        scraper.element = Mock(return_value=Mock(text="Film"))
+        rejected_link = Mock()
+        rejected_link.find_elements.return_value = [Mock()]
+        valid_link = Mock()
+        valid_link.find_elements.return_value = []
+        valid_link.get_attribute.return_value = "https://hotcinema.co.il/movie/1/film"
+        scraper.elements = Mock(return_value=[rejected_link, valid_link])
+
+        scraper.logic()
+
+        rejected_link.find_elements.assert_called_once_with(
+            By.XPATH, "../../h4[contains(normalize-space(.), 'מדובב לערבית')]"
+        )
+        rejected_link.get_attribute.assert_not_called()
+        scraper.driver.get.assert_called_once_with("https://hotcinema.co.il/movie/1/film")
+        self.assertEqual(scraper.english_titles, ["Film"])
+
     def test_logic_skips_previous_month_disabled_cell_then_selects_november_6(self):
         scraper = HotCinema.__new__(HotCinema)
         scraper.driver = CalendarDriver()

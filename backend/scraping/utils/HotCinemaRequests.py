@@ -43,6 +43,9 @@ def collect_hot_cinema(scraper):
         scraper._coverage['films_expected'] = len(cards)
         metadata = {}
         for card in cards:
+            title = card.parent.parent.find('h4', recursive=False)
+            if scraper.ARABIC_DUB_LABEL in _text(title):
+                continue
             url = urljoin(scraper.URL, card['href'])
             page = BeautifulSoup(get(url).text, 'html.parser')
             block = page.select_one('.movie-page > .d-none.d-md-block .movie-details .left-side')
@@ -124,6 +127,8 @@ def collect_hot_cinema(scraper):
                     if not isinstance(raw_name, str):
                         raise ValueError('Hot Cinema event has no film name')
                     name = ' '.join(raw_name.split())
+                    if scraper.ARABIC_DUB_LABEL in name:
+                        continue
                     if name not in metadata:
                         scraper._coverage['unlisted_films_skipped'] += 1
                         continue
@@ -138,7 +143,7 @@ def collect_hot_cinema(scraper):
                     if 'מדובב לצרפתית' in scraper.hebrew_title:
                         scraper.dub_language = 'French'
                         scraper.hebrew_title = scraper.hebrew_title.split('מדובב לצרפתית', 1)[0].strip()
-                    if 'מדובב לרוסית' in scraper.hebrew_title or 'מדובב לערבית' in scraper.hebrew_title:
+                    if 'מדובב לרוסית' in scraper.hebrew_title:
                         continue
                     if scraper.hebrew_title.endswith(' אנגלית'):
                         scraper.hebrew_title = scraper.hebrew_title.removesuffix(' אנגלית').strip()

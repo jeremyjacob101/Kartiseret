@@ -78,6 +78,34 @@ class HotCinemaRequestsTests(TestCase):
         self.assertEqual(self.scraper._coverage['dates_completed'], 32)
         self.assertEqual(self.scraper._coverage['explicit_empty_dates'], 31)
 
+    def test_arabic_dubbed_card_is_skipped_before_requesting_details(self):
+        original = self.response
+
+        def respond(url, **kwargs):
+            if '/movie/4043/' in url:
+                self.fail('The rejected Arabic-dubbed detail URL was requested')
+            response = original(url, **kwargs)
+            if url.endswith('/ShowingNow'):
+                response.text = HOME.replace(
+                    '<div class="movie-box-wrapper">',
+                    '<div class="movie-box-wrapper">'
+                    '<div><div><a href="/movie/4043/rejected"><img></a></div>'
+                    '<h4>חתול תעלול מדובב לערבית</h4></div>',
+                )
+            return response
+
+        self.response = respond
+        self.events_by_date['01/01/2027'].append({
+            'MovieName': 'חתול תעלול מדובב לערבית',
+            'Dates': [self.event],
+        })
+        self.run_collector()
+
+        self.assertEqual(self.scraper.gathering_info['showtime'], ['18:30', '18:30'])
+        self.assertEqual(self.scraper._coverage['films_expected'], 2)
+        self.assertEqual(self.scraper._coverage['films_completed'], 1)
+        self.assertEqual(self.scraper._coverage['unlisted_films_skipped'], 0)
+
     def test_double_space_infinity_vision_title_keeps_showtimes_and_atmos(self):
         title = 'הנוקמים: עלייתו של ד"ר דום  - Infinity Vision'
         original = self.response
