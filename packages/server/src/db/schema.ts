@@ -513,6 +513,31 @@ export const userWalletRecentShowtimeClicks = pgTable(
   },
 );
 
+export const ticketLinkClicks = pgTable(
+  "ticket_link_clicks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    clickedAt: instant("clicked_at").notNull().defaultNow(),
+    tmdbId: bigint("tmdb_id", { mode: "bigint" }),
+    title: text("title").notNull(),
+    city: text("city").notNull(),
+    cinema: text("cinema").notNull(),
+    screeningDate: calendarDate("screening_date").notNull(),
+    screeningTime: time("screening_time", { precision: 0 }).notNull(),
+    screeningTech: text("screening_tech"),
+    screeningType: text("screening_type"),
+    dubLanguage: text("dub_language"),
+  },
+  (table) => [
+    index("ticket_link_clicks_clicked_at_idx").on(table.clickedAt),
+    index("ticket_link_clicks_screening_idx").on(
+      table.screeningDate,
+      table.cinema,
+      table.screeningTime,
+    ),
+  ],
+);
+
 export const letterboxdSources = pgTable(
   "letterboxd_sources",
   {
@@ -783,6 +808,7 @@ export const applicationTables = {
   userWalletTickets,
   userWalletTicketQrCodes,
   userWalletRecentShowtimeClicks,
+  ticketLinkClicks,
   userPreferences,
   utilAvgTime,
   utilRunLogs,

@@ -5,6 +5,7 @@ struct APIHTTPRequest: Sendable {
     let headers: [String: String]
     var method: String = "GET"
     var body: Data? = nil
+    var timeoutInterval: TimeInterval? = nil
 }
 
 struct APIHTTPResponse: Sendable {
@@ -31,6 +32,9 @@ actor URLSessionAPITransport: APITransport {
     func send(_ request: APIHTTPRequest) async throws -> APIHTTPResponse {
         var urlRequest = URLRequest(url: request.url)
         urlRequest.httpMethod = request.method
+        if let timeoutInterval = request.timeoutInterval {
+            urlRequest.timeoutInterval = timeoutInterval
+        }
         // Native authentication uses bearer tokens; never attach browser session cookies.
         urlRequest.httpShouldHandleCookies = false
         urlRequest.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -76,6 +80,7 @@ protocol KartiseretAPI: Sendable {
     func loadCinemaPage(id: String, publicationRevision: String?) async throws -> CinemaPageSnapshot
     func resolvePublicRouteRenderPath(code: String) async throws -> String
     func createPublicRouteShare(_ request: PublicRouteShareRequest) async throws -> String
+    func recordTicketLinkClick(_ request: TicketLinkClickRequest) async
 }
 
 extension KartiseretAPI {
@@ -103,6 +108,8 @@ extension KartiseretAPI {
     func createPublicRouteShare(_ request: PublicRouteShareRequest) async throws -> String {
         throw APIClientError.unsupported
     }
+
+    func recordTicketLinkClick(_ request: TicketLinkClickRequest) async {}
 }
 
 struct PublicRouteShareRequest: Codable, Hashable, Sendable {
@@ -111,6 +118,30 @@ struct PublicRouteShareRequest: Codable, Hashable, Sendable {
     let date: String
     let filterMask: Int
     let excludedCinemaIds: [String]
+}
+
+struct TicketLinkClickRequest: Encodable, Sendable {
+    let tmdbId: String?
+    let title: String
+    let city: String
+    let cinema: String
+    let screeningDate: String
+    let screeningTime: String
+    let screeningTech: String
+    let screeningType: String
+    let dubLanguage: String?
+
+    init(showtime: Showtime, title: String, city: String, cinema: String) {
+        tmdbId = showtime.tmdbId
+        self.title = title
+        self.city = city
+        self.cinema = cinema
+        screeningDate = showtime.dateOfShowing
+        screeningTime = showtime.displayTime
+        screeningTech = showtime.screeningTech
+        screeningType = showtime.screeningType
+        dubLanguage = showtime.dubLanguage
+    }
 }
 
 struct URLSessionKartiseretAPI: KartiseretAPI {
@@ -255,6 +286,18 @@ struct URLSessionKartiseretAPI: KartiseretAPI {
             throw APIClientError.invalidResponse
         }
         return data.path
+    }
+
+    func recordTicketLinkClick(_ request: TicketLinkClickRequest) async {
+        guard let url = URL(string: "/api/v1/ticket-link-clicks", relativeTo: baseURL)?.absoluteURL,
+              let body = try? JSONEncoder().encode(request) else { return }
+        _ = try? await transport.send(APIHTTPRequest(
+            url: url,
+            headers: ["Content-Type": "application/json"],
+            method: "POST",
+            body: body,
+            timeoutInterval: 2
+        ))
     }
 
     private static func isOpaquePublicPath(_ path: String) -> Bool {
