@@ -654,6 +654,7 @@ function MainApplication() {
     );
   const routeCodeMatch = /^\/([a-z0-9]{8})$/.exec(routeLocation.pathname);
   const routeCode = routeCodeMatch?.[1] ?? null;
+  const isMovieCodePath = /^\/[0-9A-Za-z]{3,10}$/.test(routeLocation.pathname);
   const routeQuery = useQuery({
     queryKey: ["public-route", routeCode],
     queryFn: async () => {
@@ -670,7 +671,7 @@ function MainApplication() {
     enabled: Boolean(routeCode),
   });
   useEffect(() => {
-    if (routeCode) return;
+    if (routeCode || isMovieCodePath) return;
     const legacyPath = routeLocation.pathname + routeLocation.search;
     const hash = routeLocation.hash;
     let active = true;
@@ -690,6 +691,7 @@ function MainApplication() {
   }, [
     navigate,
     routeCode,
+    isMovieCodePath,
     routeLocation.hash,
     routeLocation.pathname,
     routeLocation.search,

@@ -21,8 +21,17 @@ export const SHOWTIME_FILTER_CAPACITY_BIT_COUNT = 23;
 export const CURRENT_CITY_CODE = "1";
 export const ALL_FILTERS_SHORTCUT = "j";
 export const EDIT_MODE_MARKER = "i";
+export const STRUCTURED_SHOWTIME_SHARE_LENGTH = 10;
+export const STRUCTURED_SHOWTIME_DATE_ORIGIN = "2026-01-01";
+export const STRUCTURED_SHOWTIME_DATE_CAPACITY = 62 ** 2;
+export const STRUCTURED_SHOWTIME_FINAL_ALPHABET = URL_ALPHABET.replace("i", "");
 
 const MILLISECONDS_PER_DAY = 86_400_000;
+const STRUCTURED_SHOWTIME_DATE_ORIGIN_DAY = Math.floor(
+  Date.parse(`${STRUCTURED_SHOWTIME_DATE_ORIGIN}T00:00:00.000Z`) /
+    MILLISECONDS_PER_DAY,
+);
+const STRUCTURED_SHOWTIME_MASK_CAPACITY = 2 ** SHOWTIME_FILTER_BIT_COUNT;
 const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const URL_ALPHABET_INDEX = new Map(
   [...URL_ALPHABET].map((character, index) => [character, index] as const),
@@ -201,7 +210,21 @@ export type ParsedMovieRoute =
       filterMask: number;
       mode: MovieRouteMode;
       usedFilterShortcut: boolean;
+    }
+  | {
+      kind: "structured-share";
+      movieCode: string;
+      date: string;
+      city: string;
+      filterMask: number;
     };
+
+export type StructuredShowtimeShare = {
+  movieCode: string;
+  city: string;
+  date: string;
+  filterMask: number;
+};
 
 export type EncodedMovieRouteState = z.input<
   typeof encodedMovieRouteStateSchema
@@ -556,6 +579,103 @@ export function decodeBase62(value: string): number | null {
   return Number.isSafeInteger(decoded) ? decoded : null;
 }
 
+export function encodeStructuredShowtimeShareCode(
+  state: StructuredShowtimeShare,
+): string | null {
+  const movieResult = movieCodeSchema.safeParse(state.movieCode);
+  const cityCode = getExplicitCityCode(state.city);
+  const dateParts = parseIsoDateParts(state.date);
+  const filterMask = state.filterMask;
+
+  if (
+    !movieResult.success ||
+    !cityCode ||
+    !dateParts ||
+    !Number.isSafeInteger(filterMask) ||
+    filterMask < 0 ||
+    filterMask >= STRUCTURED_SHOWTIME_MASK_CAPACITY
+  ) {
+    return null;
+  }
+
+  const cityIndex = URL_ALPHABET_INDEX.get(cityCode);
+  if (cityIndex === undefined) return null;
+
+  const day = Math.floor(
+    Date.UTC(dateParts.year, dateParts.month - 1, dateParts.day) /
+      MILLISECONDS_PER_DAY,
+  );
+  const dateOffset = day - STRUCTURED_SHOWTIME_DATE_ORIGIN_DAY;
+  if (dateOffset < 0 || dateOffset >= STRUCTURED_SHOWTIME_DATE_CAPACITY) {
+    return null;
+  }
+
+  // Layout: 3 movie chars, 2 days since the fixed origin, then a 5-char
+  // mixed-radix field for the city index and all 21 showtime-filter bits.
+  const packedSettings =
+    cityIndex * STRUCTURED_SHOWTIME_MASK_CAPACITY + filterMask;
+  // The final digit has 61 values because lowercase "i" stays reserved for
+  // the older edit-route marker. Four full base62 digits plus that digit
+  // provide enough combinations for every supported city and filter mask.
+  const settingsPrefix = Math.floor(packedSettings / 61);
+  const settingsSuffix = packedSettings % 61;
+  const dateCode = encodeBase62Fixed(dateOffset, 2);
+  const settingsCode = encodeBase62Fixed(settingsPrefix, 4);
+  const settingsFinalCharacter =
+    STRUCTURED_SHOWTIME_FINAL_ALPHABET[settingsSuffix];
+
+  if (!dateCode || !settingsCode || !settingsFinalCharacter) return null;
+
+  return `${state.movieCode}${dateCode}${settingsCode}${settingsFinalCharacter}`;
+}
+
+export function decodeStructuredShowtimeShareCode(
+  value: string,
+): Extract<ParsedMovieRoute, { kind: "structured-share" }> | null {
+  if (
+    value.length !== STRUCTURED_SHOWTIME_SHARE_LENGTH ||
+    value.endsWith(EDIT_MODE_MARKER)
+  ) {
+    return null;
+  }
+
+  const movieCode = value.slice(0, 3);
+  if (!movieCodeSchema.safeParse(movieCode).success) return null;
+
+  const dateOffset = decodeBase62(value.slice(3, 5));
+  const settingsPrefix = decodeBase62(value.slice(5, 9));
+  const settingsSuffix = STRUCTURED_SHOWTIME_FINAL_ALPHABET.indexOf(
+    value[9] ?? "",
+  );
+  if (
+    dateOffset === null ||
+    dateOffset >= STRUCTURED_SHOWTIME_DATE_CAPACITY ||
+    settingsPrefix === null ||
+    settingsSuffix < 0
+  ) {
+    return null;
+  }
+
+  const packedSettings = settingsPrefix * 61 + settingsSuffix;
+  const cityIndex = Math.floor(
+    packedSettings / STRUCTURED_SHOWTIME_MASK_CAPACITY,
+  );
+  const filterMask = packedSettings % STRUCTURED_SHOWTIME_MASK_CAPACITY;
+  const cityCode = URL_ALPHABET[cityIndex];
+  const city = cityCode
+    ? CITY_BY_CODE[cityCode as keyof typeof CITY_BY_CODE]
+    : null;
+  const date = formatUtcCalendarDate(
+    new Date(
+      (STRUCTURED_SHOWTIME_DATE_ORIGIN_DAY + dateOffset) * MILLISECONDS_PER_DAY,
+    ),
+  );
+
+  return city
+    ? { kind: "structured-share", movieCode, date, city, filterMask }
+    : null;
+}
+
 export function isSupportedFilterMask(mask: number): boolean {
   return (
     Number.isSafeInteger(mask) &&
@@ -630,6 +750,11 @@ export function parseMovieRouteCode(value: string): ParsedMovieRoute | null {
   }
 
   const routeCode = routeCodeResult.data;
+
+  if (routeCode.length === STRUCTURED_SHOWTIME_SHARE_LENGTH) {
+    const structuredShare = decodeStructuredShowtimeShareCode(routeCode);
+    if (structuredShare) return structuredShare;
+  }
 
   if (routeCode.length === 3) {
     return movieCodeSchema.safeParse(routeCode).success

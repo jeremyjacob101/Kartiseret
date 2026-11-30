@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type WheelEvent } from "react";
 import { MovieScrollerBase, type MovieScrollerBaseProps, type MovieScrollerCardState, type MovieScrollerScrollRequest, type PosterSourceRect } from "./MovieScrollerBase";
-import { filterMaskFromUnchecked, getJerusalemCinemaDate, isDateInShowtimeLinkWindow } from "@kartiseret/contracts/showtime-links";
 import { MovieDetailsContent, type MovieDetailsShareSelection, type MovieDetailsVariant } from "./MovieDetailsContent";
-import { createPublicShowtimeSharePath, resolvePublicPathForLegacyPath } from "../../data/publicRoutes.js";
+import { encodeStructuredShowtimeShareCode, filterMaskFromUnchecked } from "@kartiseret/contracts/showtime-links";
 import { movieCollectionQueryOptions, selectMovies, type Movie } from "../../data/movieCatalog";
 import { useMovieDisplayPreferences } from "../../contexts/MovieDisplayPreferencesContext";
 import { applyMovieDisplayPreferences } from "../../data/movieDisplayPreferences";
@@ -807,31 +806,34 @@ function MovieScrollerContent({
     async (selection: MovieDetailsShareSelection) => {
       const movie = movieItems[displayMovieIndex];
       const movieCode = movie.movieCode;
-      const today = getJerusalemCinemaDate();
-
-      if (!isDateInShowtimeLinkWindow(selection.date, today)) {
-        showShareFeedback("Unable to share this selection");
-        return;
-      }
 
       let url: string;
       try {
-        const path = movieCode
-          ? await createPublicShowtimeSharePath({
-              movieCode,
-              city: selection.location,
-              date: selection.date,
-              filterMask: filterMaskFromUnchecked(
-                selection.filterState?.unchecked ?? {
-                  showType: [],
-                  screenFormat: [],
-                  screeningTech: [],
-                  dubLanguage: [],
-                },
-              ),
-              excludedCinemaIds: [...selection.excludedCinemaIds],
-            })
-          : await resolvePublicPathForLegacyPath("/showtimes");
+        const code =
+          movieCode && selection.excludedCinemaIds.length === 0
+            ? encodeStructuredShowtimeShareCode({
+                movieCode,
+                city: selection.location,
+                date: selection.date,
+                filterMask: filterMaskFromUnchecked(
+                  selection.filterState?.unchecked ?? {
+                    showType: [],
+                    screenFormat: [],
+                    screeningTech: [],
+                    dubLanguage: [],
+                  },
+                ),
+              })
+            : null;
+        if (selection.excludedCinemaIds.length > 0 || !code) {
+          showShareFeedback(
+            selection.excludedCinemaIds.length > 0
+              ? "Clear cinema exclusions before sharing"
+              : "Unable to share this selection",
+          );
+          return;
+        }
+        const path = `/${code}`;
         url = new URL(path, window.location.origin).toString();
       } catch {
         showShareFeedback("Unable to share this selection");

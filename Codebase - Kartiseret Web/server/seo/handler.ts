@@ -361,6 +361,7 @@ async function getMoviePage(
     routeCode,
     instant,
     requestedDate,
+    preferredCity,
   );
   if (!selection) return null;
   const repository = getProductionPublicDataRepository();
@@ -373,7 +374,10 @@ async function getMoviePage(
     if (!result) return null;
     let movie = result.movie;
     const isComingSoon = result.isComingSoon;
-    if (movie.movieCode) {
+    const parsedRoute = parseMovieRouteCode(routeCode);
+    const usesDirectMoviePath =
+      parsedRoute?.kind === "plain" || parsedRoute?.kind === "structured-share";
+    if (movie.movieCode && !usesDirectMoviePath) {
       try {
         const route = await new PostgresPublicRouteRegistry(
           getProductionDataRuntime().publicRoutePool,
@@ -387,10 +391,12 @@ async function getMoviePage(
         );
       }
     }
-    const parsedRoute = parseMovieRouteCode(routeCode);
     let rows: PublicShowtime[] = [];
     let allMovieShowtimes: PublicShowtime[] = [];
-    if (!isComingSoon || parsedRoute?.kind === "encoded") {
+    const hasExactShareSelection =
+      parsedRoute?.kind === "encoded" ||
+      parsedRoute?.kind === "structured-share";
+    if (!isComingSoon || hasExactShareSelection) {
       const fromDate = getCinemaDayDate(instant);
       allMovieShowtimes = await getMovieShowtimes(
         repository,
@@ -398,7 +404,7 @@ async function getMoviePage(
         fromDate,
       );
       rows = [...allMovieShowtimes];
-      if (parsedRoute?.kind === "encoded") {
+      if (hasExactShareSelection) {
         rows = rows.filter(
           (row) =>
             row.screeningCity === selection.city &&
@@ -416,7 +422,7 @@ async function getMoviePage(
     }
     const theaters = await getPublicTheaterData(repository);
     const posterUrl = safeHttpUrl(movie.imageSrc);
-    const isEncodedSelection = parsedRoute?.kind === "encoded";
+    const isEncodedSelection = hasExactShareSelection;
     const selectedShowtimes = rows
       .slice(0, 2)
       .map((row) => `${row.cinema} at ${row.showtime}`)
@@ -429,16 +435,10 @@ async function getMoviePage(
         ? socialPreviewImageUrl(imageOrigin, movie.socialPreviewFingerprint)
         : null) ?? posterUrl;
     const currentDate = getCinemaDayDate(instant);
-    const selectedCity =
-      parsedRoute?.kind === "encoded"
-        ? (selection.city as typeof DEFAULT_LOCATION)
-        : preferredCity;
-    const selectedDate =
-      parsedRoute?.kind === "encoded" ? selection.date : currentDate;
+    const selectedCity = selection.city as typeof DEFAULT_LOCATION;
+    const selectedDate = hasExactShareSelection ? selection.date : currentDate;
     const bootstrap = createPageBootstrap(
-      parsedRoute?.kind === "encoded"
-        ? `/${routeCode}?date=${encodeURIComponent(selection.date)}`
-        : `/${routeCode}`,
+      `/${routeCode}`,
       publicationRevision,
       instant,
       {},
@@ -448,7 +448,7 @@ async function getMoviePage(
           movie,
           mode: isComingSoon ? "comingSoon" : "nowPlaying",
         },
-        ...(!isComingSoon || parsedRoute?.kind === "encoded"
+        ...(!isComingSoon || hasExactShareSelection
           ? {
               targetedMovieShowtimes: {
                 city: selectedCity,
@@ -472,10 +472,7 @@ async function getMoviePage(
         title: `${movie.title}${isComingSoon ? " — Coming soon" : " showtimes in Israel"} | Kartiseret`,
         description,
         canonicalPath: `/${selection.movieCode}`,
-        openGraphPath:
-          parsedRoute?.kind === "encoded"
-            ? `/${routeCode}?date=${encodeURIComponent(selection.date)}`
-            : `/${routeCode}`,
+        openGraphPath: `/${routeCode}`,
         imageUrl: openGraphImageUrl,
         imageAlt: `${movie.title} movie preview`,
         jsonLd: movieJsonLd(movie),
@@ -1167,46 +1164,56 @@ export default async function handler(
       const legacyCode = Array.isArray(request.query.routeCode)
         ? (request.query.routeCode.at(-1) ?? "")
         : (request.query.routeCode ?? "");
-      const search = new URLSearchParams();
-      for (const name of ["date", "excludeCinemas"] as const) {
-        const value = request.query[name];
-        const selected = Array.isArray(value) ? value.at(-1) : value;
-        if (selected) search.set(name, selected);
-      }
-      const legacyPath = `/${legacyCode}${search.size ? `?${search}` : ""}`;
-      const input = resolveLegacyPublicRoute(legacyPath);
-      if (!input || (input.kind !== "movie" && input.kind !== "share")) {
+      const parsedRoute = parseMovieRouteCode(legacyCode);
+      if (
+        parsedRoute?.kind === "plain" ||
+        parsedRoute?.kind === "structured-share"
+      ) {
+        // Permanent movie IDs and structured showtime codes render directly.
+        // They do not allocate a public-route record or redirect to an opaque URL.
+        route = "movie";
+      } else {
+        const search = new URLSearchParams();
+        for (const name of ["date", "excludeCinemas"] as const) {
+          const value = request.query[name];
+          const selected = Array.isArray(value) ? value.at(-1) : value;
+          if (selected) search.set(name, selected);
+        }
+        const legacyPath = `/${legacyCode}${search.size ? `?${search}` : ""}`;
+        const input = resolveLegacyPublicRoute(legacyPath);
+        if (!input || (input.kind !== "movie" && input.kind !== "share")) {
+          response
+            .status(404)
+            .setHeader("Content-Type", "text/plain; charset=utf-8")
+            .setHeader("X-Robots-Tag", "noindex, nofollow")
+            .setHeader("Cache-Control", "no-store")
+            .send("Page not found.");
+          return;
+        }
+        const movie = await getMovieByPermanentCode(
+          getProductionPublicDataRepository(),
+          input.destinationId,
+        );
+        if (!movie) {
+          response
+            .status(404)
+            .setHeader("Content-Type", "text/plain; charset=utf-8")
+            .setHeader("X-Robots-Tag", "noindex, nofollow")
+            .setHeader("Cache-Control", "no-store")
+            .send("Page not found.");
+          return;
+        }
+        const runtime = getProductionDataRuntime();
+        const routeRecord = await new PostgresPublicRouteRegistry(
+          runtime.publicRoutePool,
+        ).getOrCreate(input);
         response
-          .status(404)
-          .setHeader("Content-Type", "text/plain; charset=utf-8")
-          .setHeader("X-Robots-Tag", "noindex, nofollow")
-          .setHeader("Cache-Control", "no-store")
-          .send("Page not found.");
+          .status(308)
+          .setHeader("Cache-Control", "public, max-age=300")
+          .setHeader("Location", `/${routeRecord.code}`)
+          .send("");
         return;
       }
-      const movie = await getMovieByPermanentCode(
-        getProductionPublicDataRepository(),
-        input.destinationId,
-      );
-      if (!movie) {
-        response
-          .status(404)
-          .setHeader("Content-Type", "text/plain; charset=utf-8")
-          .setHeader("X-Robots-Tag", "noindex, nofollow")
-          .setHeader("Cache-Control", "no-store")
-          .send("Page not found.");
-        return;
-      }
-      const runtime = getProductionDataRuntime();
-      const routeRecord = await new PostgresPublicRouteRegistry(
-        runtime.publicRoutePool,
-      ).getOrCreate(input);
-      response
-        .status(308)
-        .setHeader("Cache-Control", "public, max-age=300")
-        .setHeader("Location", `/${routeRecord.code}`)
-        .send("");
-      return;
     }
 
     if (route === "route-code") {

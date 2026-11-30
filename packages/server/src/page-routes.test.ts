@@ -3,6 +3,7 @@ import {
   PostgresPublicRouteRegistry,
   resolveLegacyPublicRoute,
 } from "./page-routes.js";
+import { encodeStructuredShowtimeShareCode } from "@kartiseret/contracts/showtime-links";
 import { getPublicRouteRenderPath } from "@kartiseret/contracts/public-routes";
 
 function poolReturning(rows: unknown[] = []) {
@@ -13,6 +14,18 @@ function poolReturning(rows: unknown[] = []) {
 describe("public page route registry", () => {
   it("does not recognize the obsolete cinema URL format", () => {
     expect(resolveLegacyPublicRoute("/c/smBcm2HtRvQA")).toBeNull();
+  });
+
+  it("leaves self-contained structured movie shares outside the route registry", () => {
+    const code = encodeStructuredShowtimeShareCode({
+      movieCode: "Ab1",
+      city: "Jerusalem",
+      date: "2027-03-01",
+      filterMask: 42,
+    });
+
+    expect(code).toHaveLength(10);
+    expect(resolveLegacyPublicRoute(`/${code}`)).toBeNull();
   });
 
   it("maps the static index alias to the opaque home page route", () => {

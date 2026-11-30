@@ -1,7 +1,7 @@
+import { decodeStructuredShowtimeShareCode, getJerusalemCinemaDate } from "@kartiseret/contracts/showtime-links";
 import { TicketAlertControl } from "../../src/components/scroller/TicketAlertControl";
 import { DEFAULT_TICKET_ALERT_CRITERIA } from "@kartiseret/contracts/private-data";
 import { useUserPreferencesStore } from "../../src/stores/userPreferencesStore";
-import { getJerusalemCinemaDate } from "@kartiseret/contracts/showtime-links";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ticketAlertQueryKeys } from "../../src/data/ticketAlerts";
 import { OPEN_AUTH_MENU_EVENT } from "../../src/lib/authMenu";
@@ -131,7 +131,14 @@ describe("TicketAlertControl", () => {
     renderControl();
 
     const link = await screen.findByRole("link", { name: "View showtimes" });
-    expect(link).toHaveAttribute("href", "/wxyz9876");
+    const shareCode = link.getAttribute("href")?.slice(1) ?? "";
+    expect(shareCode).toHaveLength(10);
+    expect(decodeStructuredShowtimeShareCode(shareCode)).toMatchObject({
+      movieCode: "Ab1",
+      city: "Jerusalem",
+      date,
+      filterMask: 0,
+    });
     expect(
       screen.getByText("Tickets are available in Jerusalem."),
     ).toBeInTheDocument();

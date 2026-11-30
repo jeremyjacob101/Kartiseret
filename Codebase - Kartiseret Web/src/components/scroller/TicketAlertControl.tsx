@@ -1,7 +1,8 @@
 import { selectTicketAlertAvailability, selectUserTicketAlert, ticketAlertAvailabilityQueryOptions, ticketAlertMutationOptions, ticketAlertPreferencesQueryOptions, ticketAlertQueryKeys, userTicketAlertSubscriptionsQueryOptions } from "../../data/ticketAlerts";
 import { DEFAULT_TICKET_ALERT_CRITERIA, resolveTicketAlertCriteria } from "@kartiseret/contracts/private-data";
-import { createPublicShowtimeSharePath, resolvePublicPathForLegacyPath } from "../../data/publicRoutes.js";
+import { encodeStructuredShowtimeShareCode } from "@kartiseret/contracts/showtime-links";
 import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
+import { resolvePublicPathForLegacyPath } from "../../data/publicRoutes.js";
 import { usePublicationRevision } from "../../hooks/usePublicationRevision";
 import { useUserPreferencesStore } from "../../stores/userPreferencesStore";
 import { normalizeTicketAlertTmdbId } from "../../domain/ticketAlerts";
@@ -134,7 +135,16 @@ function TicketAlertControlContent({
     ],
     queryFn: () =>
       state.availability?.shareState
-        ? createPublicShowtimeSharePath(state.availability.shareState)
+        ? (() => {
+            const { excludedCinemaIds = [], ...shareState } =
+              state.availability.shareState;
+            const code =
+              excludedCinemaIds.length === 0
+                ? encodeStructuredShowtimeShareCode(shareState)
+                : null;
+            if (!code) throw new Error("Unable to create a showtimes link.");
+            return `/${code}`;
+          })()
         : resolvePublicPathForLegacyPath("/showtimes"),
     enabled: Boolean(state.availability),
     staleTime: 5 * 60_000,
