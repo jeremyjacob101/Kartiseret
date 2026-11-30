@@ -569,6 +569,43 @@ const HEBREW_TEXT: Readonly<Record<string, string>> = {
   "Admin Edit": "עריכת מנהל",
   "Manual TMDB ID": "מזהה TMDB ידני",
   "Share showtimes": "שיתוף הקרנות",
+  "Saving…": "שומר…",
+  "ticket link unavailable": "קישור הכרטיסים אינו זמין",
+  "Choose featured item": "בחירת פריט מומלץ",
+  "Show featured item {index} of {count}":
+    "הצגת פריט מומלץ {index} מתוך {count}",
+  "Last updated": "עדכון אחרון",
+  "On this page": "בעמוד זה",
+  "Featured movies and cinema offers": "סרטים מומלצים ומבצעי קולנוע",
+  "Checking tickets…": "בודק זמינות כרטיסים…",
+  "Checking ticket availability.": "בודק אם יש כרטיסים זמינים.",
+  "Retry checking tickets": "בדיקה חוזרת של זמינות כרטיסים",
+  "Ticket alerts are temporarily unavailable.":
+    "התראות על כרטיסים אינן זמינות כרגע.",
+  "View showtimes": "צפייה בהקרנות",
+  "Showtimes link unavailable": "הקישור להקרנות אינו זמין",
+  "Preparing showtimes link…": "מכין קישור להקרנות…",
+  "Tickets are available in {city}.": "יש כרטיסים זמינים ב{city}.",
+  "Alert sent": "ההתראה נשלחה",
+  "Your selected ticket availability alerts are complete.":
+    "כל ההתראות שבחרתם על זמינות כרטיסים נשלחו.",
+  "Create an account to get a ticket alert for {movie}":
+    "צרו חשבון לקבלת התראה על כרטיסים לסרט {movie}",
+  "Notify me": "עדכנו אותי",
+  "Create an account or log in to receive a ticket alert.":
+    "צרו חשבון או התחברו לקבלת התראה על כרטיסים.",
+  "Cancel ticket alert for {movie}": "ביטול התראה על כרטיסים לסרט {movie}",
+  "Notify me when tickets for {movie} go on sale":
+    "עדכנו אותי כשיתחילו למכור כרטיסים לסרט {movie}",
+  "Email alert on": "התראה בדוא״ל פעילה",
+  "Watching remaining selected cities. Click to cancel.":
+    "עוקב אחר שאר הערים שבחרתם. לחצו לביטול.",
+  "Get an alert when tickets first appear in each remaining selected city.":
+    "קבלו התראה כשכרטיסים יהיו זמינים לראשונה בכל אחת מהערים שנותרו.",
+  "We’ll alert you when tickets first appear in a selected city. Click to cancel.":
+    "נשלח התראה כשכרטיסים יהיו זמינים לראשונה באחת מהערים שבחרתם. לחצו לביטול.",
+  "Get one alert when tickets first appear in your selected cities.":
+    "קבלו התראה אחת כשכרטיסים יהיו זמינים לראשונה באחת מהערים שבחרתם.",
 };
 
 export function translateHebrewText(text: string): string {

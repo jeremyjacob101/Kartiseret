@@ -481,7 +481,7 @@ export function HomepageFeaturedCarousel({
     <>
       <section
         className="homepage-featured"
-        aria-label="Featured movies and cinema offers"
+        aria-label={t("Featured movies and cinema offers")}
         tabIndex={-1}
         onPointerEnter={(event) => {
           if (event.pointerType !== "touch") setHovered(true);
@@ -505,7 +505,8 @@ export function HomepageFeaturedCarousel({
           ) {
             event.currentTarget.focus();
           }
-          navigate({ step: event.key === "ArrowRight" ? 1 : -1 });
+          const forwardKey = language === "he" ? "ArrowLeft" : "ArrowRight";
+          navigate({ step: event.key === forwardKey ? 1 : -1 });
         }}
       >
         {isAdmin ? (
@@ -636,13 +637,15 @@ export function HomepageFeaturedCarousel({
             <div
               className="homepage-featured-controls"
               role="group"
-              aria-label="Choose featured item"
+              aria-label={t("Choose featured item")}
             >
               {slides.map((item, index) => (
                 <button
                   key={slideId(item)}
                   type="button"
-                  aria-label={`Show featured item ${index + 1} of ${slides.length}`}
+                  aria-label={t("Show featured item {index} of {count}")
+                    .replace("{index}", String(index + 1))
+                    .replace("{count}", String(slides.length))}
                   aria-current={index === currentIndex ? "true" : undefined}
                   onClick={() => navigate({ index })}
                 />

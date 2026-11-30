@@ -653,7 +653,7 @@ export function App() {
 }
 
 function MainApplication() {
-  const { language, cityName } = useLocale();
+  const { language, cityName, t } = useLocale();
   const { cinemaPage: StaticCinemaPage } = usePublicRouteComponents();
   const publicRoutePaths = usePublicRoutePaths();
   const publicationRevision = usePublicationRevision();
@@ -988,7 +988,7 @@ function MainApplication() {
     }
     if (informationPage) {
       setSeoMetadata({
-        title: `${"title" in informationPage ? informationPage.title : informationPage.label} | Kartiseret`,
+        title: `${t("title" in informationPage ? informationPage.title : informationPage.label)} | Kartiseret`,
         description:
           language === "he"
             ? "מידע על סרטרט, תמיכה ופרטי האתר."
@@ -1024,6 +1024,7 @@ function MainApplication() {
     routeShowtimesCity,
     showtimeCityQuery.data,
     showtimesReady,
+    t,
   ]);
 
   useEffect(() => {

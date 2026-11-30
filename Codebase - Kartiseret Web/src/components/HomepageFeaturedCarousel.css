@@ -27,6 +27,16 @@
   --outgoing-offset: 100%;
 }
 
+html[dir="rtl"] .homepage-featured-frame[data-direction="forward"] {
+  --incoming-offset: -100%;
+  --outgoing-offset: 100%;
+}
+
+html[dir="rtl"] .homepage-featured-frame[data-direction="backward"] {
+  --incoming-offset: 100%;
+  --outgoing-offset: -100%;
+}
+
 .homepage-featured-slide {
   position: absolute;
   inset: 0;

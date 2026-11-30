@@ -606,6 +606,13 @@ test("cinematheque showings appear after commercial cinemas in movie showtimes",
     await expect(
       cinemaMovieRow.locator(".details-theater-name > span:last-child"),
     ).toHaveText(["Planet Cinema Jerusalem"]);
+
+    await page.goto("/he/cinematheques");
+    await expect(
+      page
+        .getByRole("heading", { name: "סינמטק ירושלים", exact: true })
+        .first(),
+    ).toBeVisible();
   } finally {
     await database.query(
       'DELETE FROM public."finalTheques" WHERE tmdb_id = $1',

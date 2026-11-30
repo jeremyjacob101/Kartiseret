@@ -119,3 +119,36 @@ for (const viewport of [
     );
   });
 }
+
+test("Hebrew information pages translate copy and preserve section and support links", async ({
+  page,
+}) => {
+  await page.goto("/he/support");
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await expect(
+    page.getByRole("heading", { name: "תמיכה", exact: true }),
+  ).toBeVisible();
+  const index = page.getByRole("navigation", { name: "בעמוד זה" });
+  await index.getByRole("link", { name: "הקרנות ותיקונים" }).click();
+  await expect(page).toHaveURL(/#showtime-corrections$/);
+  await expect(
+    page.getByRole("link", { name: "דיווח על בעיה בפרטי הקרנה" }),
+  ).toHaveAttribute("href", /^mailto:/);
+
+  const footer = page.getByRole("navigation", { name: "קישורים בתחתית העמוד" });
+  for (const [link, title, chapter] of [
+    ["נגישות", "נגישות", "תקנות הנגישות בישראל"],
+    ["פרטיות", "מדיניות פרטיות", "עוגיות, אחסון במכשיר ומיקום"],
+    ["תנאי שימוש", "תנאי שימוש", "רכישת כרטיסים"],
+    ["קרדיטים", "קרדיטים", "רישיונות וזכויות"],
+  ] as const) {
+    await footer.getByRole("link", { name: link, exact: true }).click();
+    await expect(page).toHaveURL(/\/he\/[a-z0-9]{8}$/);
+    await expect(
+      page.getByRole("heading", { level: 1, name: title }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 2, name: chapter }),
+    ).toBeVisible();
+  }
+});

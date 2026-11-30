@@ -150,9 +150,9 @@ export function CinemathequesPage() {
                 <section
                   className="cinematheques-cinema"
                   key={cinema}
-                  aria-label={cinema}
+                  aria-label={t(cinema)}
                 >
-                  <h3 className="cinematheques-cinema-title">{cinema}</h3>
+                  <h3 className="cinematheques-cinema-title">{t(cinema)}</h3>
                   <div className="cinematheques-poster-grid">
                     {movies.map(({ movie, theaters }) => (
                       <article
@@ -208,7 +208,7 @@ export function CinemathequesPage() {
                           aria-label={`${t("Showtimes for")} ${movieTitle(movie)}`}
                         >
                           {theaters[0]?.showtimes.map((showtime, index) => {
-                            const label = `${movieTitle(movie)} ${showtime.time} ${t("showtime at")} ${cinema}`;
+                            const label = `${movieTitle(movie)} ${showtime.time} ${t("showtime at")} ${t(cinema)}`;
                             const key = `${showtime.time}-${showtime.screeningTech}-${showtime.screeningType}-${showtime.dubLanguage}-${index}`;
                             const href = getShowtimeBookingLink(
                               showtime,
@@ -234,7 +234,7 @@ export function CinemathequesPage() {
                                     dubLanguage: showtime.dubLanguage,
                                   })
                                 }
-                                aria-label={`Open ${label}`}
+                                aria-label={`${t("Open")} ${label}`}
                               >
                                 {showtime.time}
                               </a>
@@ -242,7 +242,7 @@ export function CinemathequesPage() {
                               <span
                                 key={key}
                                 className="cinematheques-time cinematheques-time--unavailable"
-                                aria-label={`${label}, ticket link unavailable`}
+                                aria-label={`${label}, ${t("ticket link unavailable")}`}
                               >
                                 {showtime.time}
                               </span>
