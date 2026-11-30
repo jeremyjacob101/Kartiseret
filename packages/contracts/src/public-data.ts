@@ -69,6 +69,32 @@ export const publicShowtimeSchema = z.object({
   screeningType: z.string(),
   dubLanguage: z.string().nullable(),
 });
+
+export const ticketLinkClickRequestSchema = z
+  .object({
+    tmdbId: tmdbIdSchema
+      .refine(
+        (value) =>
+          value.length < 19 ||
+          (value.length === 19 && value <= "9223372036854775807"),
+        "Expected an ID within the database range.",
+      )
+      .nullable()
+      .optional(),
+    title: nonEmptyTrimmedStringSchema.max(200),
+    city: nonEmptyTrimmedStringSchema.max(200),
+    cinema: nonEmptyTrimmedStringSchema.max(200),
+    screeningDate: isoDateStringSchema,
+    screeningTime: showtimeStringSchema,
+    screeningTech: z.string().trim().max(100).nullable().optional(),
+    screeningType: z.string().trim().max(100).nullable().optional(),
+    dubLanguage: z.string().trim().max(100).nullable().optional(),
+  })
+  .strict();
+export type TicketLinkClickRequest = z.infer<
+  typeof ticketLinkClickRequestSchema
+>;
+
 export const publicShowtimeRangeDataSchema = z.object({
   showtimes: z.array(publicShowtimeSchema),
 });

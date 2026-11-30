@@ -1,6 +1,7 @@
 import { type Movie, type ShowtimeEntry, type TheaterShowtimes } from "../../data/movieCatalog";
 import { useUserPreferencesStore } from "../../stores/userPreferencesStore";
 import { recordWalletShowtimeClick } from "../../data/walletTickets";
+import { recordTicketLinkClick } from "../../data/ticketLinkClicks";
 import { getTheaterTheme, type TheaterTheme } from "./theaterTheme";
 import { getShowtimeTechLabel } from "./showtimeTechLabels";
 import { type CSSProperties, useEffect } from "react";
@@ -129,6 +130,17 @@ function renderShowtimeCard(
       rel="noreferrer"
       onClick={() => {
         const time = showtime.time.match(/^([01]\d|2[0-3]):[0-5]\d/)?.[0];
+        recordTicketLinkClick({
+          tmdbId: movieTmdbId,
+          title: movieTitle,
+          city,
+          cinema: theater,
+          screeningDate,
+          screeningTime: time ?? showtime.time,
+          screeningTech: showtime.screeningTech,
+          screeningType: showtime.screeningType,
+          dubLanguage: showtime.dubLanguage,
+        });
         if (!time) return;
         recordWalletShowtimeClick(userId, {
           tmdbId: movieTmdbId,

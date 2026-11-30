@@ -14,6 +14,7 @@ import { addCalendarDays } from "@kartiseret/contracts/showtime-links";
 import { recordWalletShowtimeClick } from "../../data/walletTickets";
 import { type AppLocation } from "../../prefs/definitions/locations";
 import { ShowtimeFilterMenu } from "../showtimes/ShowtimeFilterMenu";
+import { recordTicketLinkClick } from "../../data/ticketLinkClicks";
 import { ShowtimeDayPicker } from "../showtimes/ShowtimeDayPicker";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PublicRouteLink } from "../../routing/PublicRouteLink";
@@ -1792,6 +1793,21 @@ export function MovieDetailsContent({
                                           const time = showtime.time.match(
                                             /^([01]\d|2[0-3]):[0-5]\d/,
                                           )?.[0];
+                                          recordTicketLinkClick({
+                                            tmdbId: movie.tmdbId,
+                                            title: movie.title,
+                                            city: location,
+                                            cinema: theater.theater,
+                                            screeningDate:
+                                              effectiveSelectedShowtimeDay.date,
+                                            screeningTime:
+                                              time ?? showtime.time,
+                                            screeningTech:
+                                              showtime.screeningTech,
+                                            screeningType:
+                                              showtime.screeningType,
+                                            dubLanguage: showtime.dubLanguage,
+                                          });
                                           if (!time) return;
                                           recordWalletShowtimeClick(userId, {
                                             tmdbId: movie.tmdbId,

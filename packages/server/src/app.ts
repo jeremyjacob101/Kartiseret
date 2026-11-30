@@ -38,6 +38,7 @@ import type { PublicDataRepository } from "./public-data/repository.js";
 import {
   publicShowtimeRangeQuerySchema,
   publicCinemathequeQuerySchema,
+  ticketLinkClickRequestSchema,
   tmdbTitleSearchQuerySchema,
   ticketAvailabilityQuerySchema,
 } from "@kartiseret/contracts/public-data";
@@ -46,6 +47,7 @@ import {
   type CatalogRepository,
 } from "./catalog/service.js";
 import { HttpError } from "./http-errors.js";
+import type { TicketLinkClickWriter } from "./analytics/ticket-link-clicks.js";
 import { createArtworkHandler } from "./artwork/route.js";
 import { createSocialPreviewImageHandler } from "./artwork/social-preview-route.js";
 import { createR2ImageStore, type R2ImageStore } from "./artwork/s3.js";
@@ -89,6 +91,7 @@ export interface AppDependencies {
   artworkStore?: R2ImageStore | null;
   homepageFeatures?: HomepageFeaturedService;
   publicRoutes?: PublicRouteRegistry;
+  ticketLinkClickWriter?: TicketLinkClickWriter;
 }
 
 const defaultAppLogger: AppLogger = {
@@ -167,6 +170,7 @@ export function createApp({
   artworkStore,
   homepageFeatures,
   publicRoutes,
+  ticketLinkClickWriter,
 }: AppDependencies) {
   const app = express();
   app.disable("x-powered-by");
@@ -182,6 +186,7 @@ export function createApp({
       "/api/v1/ticket-alerts",
       "/api/v1/coming-soon-watches",
       "/api/v1/ticket-passes",
+      "/api/v1/ticket-link-clicks",
       "/api/v1/tmdb/search",
       "/api/v1/admin",
     ],
@@ -455,6 +460,62 @@ export function createApp({
   app.get("/api/v1/health", (_request, response) => {
     response.json({ data: { status: "ok" }, error: null });
   });
+
+  const ticketLinkClickLimiter = rateLimit({
+    windowMs: 60_000,
+    limit: 120,
+    standardHeaders: "draft-6",
+    legacyHeaders: false,
+    validate: { xForwardedForHeader: false },
+    skip: (request) => {
+      const candidate = process.env.VERCEL
+        ? request.get("x-real-ip")
+        : request.socket.remoteAddress;
+      return !candidate || !isIP(candidate);
+    },
+    keyGenerator: (request) => {
+      const candidate = process.env.VERCEL
+        ? request.get("x-real-ip")
+        : request.socket.remoteAddress;
+      return candidate && isIP(candidate)
+        ? `ticket-link-click:${ipKeyGenerator(candidate, 64)}`
+        : "ticket-link-click:unavailable";
+    },
+  });
+
+  app.post(
+    "/api/v1/ticket-link-clicks",
+    ticketLinkClickLimiter,
+    async (request, response, next) => {
+      const parsed = ticketLinkClickRequestSchema.safeParse(request.body);
+      if (!parsed.success) {
+        response.status(400).json({
+          data: null,
+          error: {
+            code: "invalid_request",
+            message: "The ticket link click is not valid.",
+          },
+        });
+        return;
+      }
+      if (!ticketLinkClickWriter) {
+        response.status(503).json({
+          data: null,
+          error: {
+            code: "ticket_clicks_unavailable",
+            message: "Ticket click tracking is temporarily unavailable.",
+          },
+        });
+        return;
+      }
+      try {
+        await ticketLinkClickWriter.recordClick(parsed.data);
+        response.status(204).end();
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
 
   app.get("/api/v1/tmdb/search", async (request, response, next) => {
     const query = tmdbTitleSearchQuerySchema.safeParse(request.query);
