@@ -6,6 +6,7 @@ import { applyMovieDisplayPreferences } from "../data/movieDisplayPreferences";
 import { usePublicationRevision } from "../hooks/usePublicationRevision";
 import { useUserPreferencesStore } from "../stores/userPreferencesStore";
 import { cinemathequeQueryOptions } from "../data/cinemathequeCatalog";
+import { getShowtimeBookingLink } from "../data/showtimeBookingLink";
 import { usePublicRenderClock } from "../contexts/PublicRenderClock";
 import { findMovieByCode, type Movie } from "../data/movieCatalog";
 import { buildCinemathequeSchedule } from "../data/cinematheques";
@@ -209,11 +210,15 @@ export function CinemathequesPage() {
                           {theaters[0]?.showtimes.map((showtime, index) => {
                             const label = `${movieTitle(movie)} ${showtime.time} ${t("showtime at")} ${cinema}`;
                             const key = `${showtime.time}-${showtime.screeningTech}-${showtime.screeningType}-${showtime.dubLanguage}-${index}`;
-                            return showtime.href ? (
+                            const href = getShowtimeBookingLink(
+                              showtime,
+                              language,
+                            );
+                            return href ? (
                               <a
                                 key={key}
                                 className="cinematheques-time"
-                                href={showtime.href}
+                                href={href}
                                 target="_blank"
                                 rel="noreferrer"
                                 onClick={() =>

@@ -268,9 +268,16 @@ class NowPlayingsTmdb(BaseDataflow):
 
         # 5) DEDUPE BY TMDB ID
         for key, res in self.key_result.items():
-            if (tmdb_id := res.get("tmdb_id")) and tmdb_id not in self.movies_by_tmdb:
+            tmdb_id = res.get("tmdb_id")
+            if not tmdb_id:
+                continue
+            if tmdb_id not in self.movies_by_tmdb:
                 self.movies_by_tmdb[tmdb_id] = res
                 self.trace_event("dedupe", "merged", "deduped_into_tmdb", key=key, payload={"key": key, "row_count": len(self.grouped_rows_by_key.get(key) or []), "representative_title": "", "parsed_year": None, "candidate_count": 0, "chosen_tmdb": tmdb_id, "chosen_path": "deduped_into_tmdb"})
+            else:
+                existing = self.movies_by_tmdb[tmdb_id]
+                if not self.clean_str(existing.get("hebrew_title")).strip():
+                    existing["hebrew_title"] = res.get("hebrew_title")
 
         # RECOVER MOVIE ROWS AFTER A PARTIAL/FAILED EARLIER RUN
         # finalShowtimes may already contain successfully published screenings even
@@ -278,14 +285,14 @@ class NowPlayingsTmdb(BaseDataflow):
         # missing referenced movie here so a normal retry repairs itself without
         # resetting allTheques.added or scraping again.
         recovery_movie_ids = set()
-        existing_final_movie_ids = {
-            self.clean_int(row.get("tmdb_id"))
+        existing_final_movies = {
+            tmdb_id: row
             for row in self.moving_to_table_2_rows
-            if self.clean_int(row.get("tmdb_id")) is not None
+            if (tmdb_id := self.clean_int(row.get("tmdb_id"))) is not None
         }
         for row in self.moving_to_table_rows:
             tmdb_id = self.clean_int(row.get("tmdb_id"))
-            if not tmdb_id or tmdb_id in existing_final_movie_ids or tmdb_id in self.movies_by_tmdb:
+            if not tmdb_id or tmdb_id in existing_final_movies or tmdb_id in self.movies_by_tmdb:
                 continue
             recovery_movie_ids.add(tmdb_id)
             self.movies_by_tmdb[tmdb_id] = {
@@ -309,6 +316,11 @@ class NowPlayingsTmdb(BaseDataflow):
             genres = ["Sci-Fi" if genre["name"] == "Science Fiction" else genre["name"] for genre in (data.get("genres") or []) if genre.get("name")][:3]
             trailer = next((v for v in ((data.get("videos") or {}).get("results") or []) if v.get("type") == "Trailer" and v.get("site") == "YouTube" and v.get("key") and v.get("iso_639_1") == "en"), None) or next((v for v in ((data.get("videos") or {}).get("results") or []) if v.get("type") == "Teaser" and v.get("site") == "YouTube" and v.get("key") and v.get("iso_639_1") == "en"), None)
 
+            res["hebrew_title"] = (
+                self.clean_str(res.get("hebrew_title")).strip()
+                or self.clean_str(existing_final_movies.get(tmdb_id, {}).get("hebrew_title")).strip()
+                or None
+            )
             res["english_title"] = data["title"].strip() if data.get("title") else res.get("english_title")
             res["runtime"] = data["runtime"] if data.get("runtime") is not None else res.get("runtime")
             res["popularity"] = data["popularity"] if data.get("popularity") is not None else res.get("popularity")

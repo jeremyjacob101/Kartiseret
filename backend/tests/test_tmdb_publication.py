@@ -83,6 +83,28 @@ class PublicationTests(TestCase):
             for row_id, _, _, hebrew, tmdb_id in inputs
         })
 
+    def test_now_playing_publication_prefers_scraped_hebrew_title_and_preserves_existing(self):
+        for later_title, expected in (("שם חדש", "שם חדש"), ("", "שם שמור")):
+            with self.subTest(later_title=later_title):
+                rows = [
+                    {**raw_row("first-title", "Alpha"), "cleaned": True},
+                    {**raw_row("later-title", "Alternate Alpha"), "cleaned": True, "hebrew_title": later_title},
+                ]
+
+                def tmdb(path, params):
+                    if path == "search/movie":
+                        return {"results": [{"id": 101}], "total_pages": 1}
+                    return None
+
+                flow = self.build_flow(FLOWS[1], rows, tmdb)
+                flow.supabase.tables["finalMovies"] = [
+                    {"tmdb_id": 101, "english_title": "Alpha", "hebrew_title": "שם שמור"},
+                ]
+                flow.refreshAllTables()
+                flow.logic()
+
+                self.assertEqual(flow.supabase.tables["finalMovies"][0]["hebrew_title"], expected)
+
     def test_hebrew_fallback_requires_one_same_run_candidate_and_respects_title_fixes(self):
         inputs = (
             ("conflict-alpha", "Planet Cinema", "Alpha", "סרט 2"),

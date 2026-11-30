@@ -1,11 +1,13 @@
 import { type Movie, type ShowtimeEntry, type TheaterShowtimes } from "../../data/movieCatalog";
 import { useUserPreferencesStore } from "../../stores/userPreferencesStore";
+import { getShowtimeBookingLink } from "../../data/showtimeBookingLink";
 import { recordWalletShowtimeClick } from "../../data/walletTickets";
 import { recordTicketLinkClick } from "../../data/ticketLinkClicks";
 import { getTheaterTheme, type TheaterTheme } from "./theaterTheme";
 import { getShowtimeTechLabel } from "./showtimeTechLabels";
 import { type CSSProperties, useEffect } from "react";
 import { type MetricDisplay } from "./showtimeUtils";
+import { useLocale } from "../../i18n/locale";
 import { createPortal } from "react-dom";
 import { Star, X } from "lucide-react";
 import "./ShowtimeShared.css";
@@ -48,6 +50,7 @@ function renderShowtimeCard(
   theater: string,
   showtime: ShowtimeEntry,
   colors: TheaterTheme,
+  href: string | null,
 ) {
   const showtimeTech = getShowtimeTechLabel(showtime.screeningTech);
   const dubFlagSrc = getDubFlagSrc(showtime.dubLanguage);
@@ -57,7 +60,7 @@ function renderShowtimeCard(
   );
   const showtimeCardClassName = [
     "details-showtime-card",
-    showtime.href ? "details-showtime-card--link" : null,
+    href ? "details-showtime-card--link" : null,
   ]
     .filter(Boolean)
     .join(" ");
@@ -123,9 +126,9 @@ function renderShowtimeCard(
     </>
   );
 
-  return showtime.href ? (
+  return href ? (
     <a
-      href={showtime.href}
+      href={href}
       target="_blank"
       rel="noreferrer"
       onClick={() => {
@@ -350,6 +353,7 @@ export function ShowtimeTheaters({
     (state) => state.preferences.location,
   );
   const screeningCity = city ?? defaultCity;
+  const { language } = useLocale();
   return (
     <div className="details-theaters showtime-theaters">
       {theaters.map((theater, theaterIndex) => {
@@ -400,6 +404,7 @@ export function ShowtimeTheaters({
                       theater.theater,
                       showtime,
                       colors,
+                      getShowtimeBookingLink(showtime, language),
                     )}
                   </div>
                 );

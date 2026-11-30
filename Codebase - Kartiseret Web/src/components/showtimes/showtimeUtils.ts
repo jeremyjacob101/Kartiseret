@@ -467,6 +467,7 @@ export function cloneShowtimeDays(
       showtimes: theater.showtimes.map((showtime) => ({
         time: showtime.time,
         href: showtime.href,
+        hebrewHref: showtime.hebrewHref,
         screeningTech: showtime.screeningTech,
         screeningType: showtime.screeningType,
         dubLanguage: showtime.dubLanguage,

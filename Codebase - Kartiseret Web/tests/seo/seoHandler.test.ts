@@ -241,6 +241,19 @@ describe("SEO request handler", () => {
     expect(response.headers.get("location")).toMatch(/^\/[a-z0-9]{8}$/);
   });
 
+  it.each(["/he/movies", "/he/showtimes"])(
+    "keeps Hebrew when redirecting %s",
+    async (path) => {
+      const response = createResponse();
+      await dispatchSeoHandler(
+        createRequest("/api/localized-page", { path }) as never,
+        response as never,
+      );
+      expect(response.statusCode).toBe(308);
+      expect(response.headers.get("location")).toMatch(/^\/he\/[a-z0-9]{8}$/);
+    },
+  );
+
   it("redirects the license text URL to a code and serves it from that code", async () => {
     const legacyResponse = createResponse();
     await dispatchSeoHandler(

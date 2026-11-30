@@ -1,17 +1,17 @@
 import { selectTicketAlertAvailability, selectUserTicketAlert, ticketAlertAvailabilityQueryOptions, ticketAlertMutationOptions, ticketAlertPreferencesQueryOptions, ticketAlertQueryKeys, userTicketAlertSubscriptionsQueryOptions } from "../../data/ticketAlerts";
 import { DEFAULT_TICKET_ALERT_CRITERIA, resolveTicketAlertCriteria } from "@kartiseret/contracts/private-data";
-import { encodeStructuredShowtimeShareCode } from "@kartiseret/contracts/showtime-links";
+import { getShowtimeSharePath, resolvePublicPathForLegacyPath } from "../../data/publicRoutes.js";
 import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
-import { resolvePublicPathForLegacyPath } from "../../data/publicRoutes.js";
 import { usePublicationRevision } from "../../hooks/usePublicationRevision";
 import { useUserPreferencesStore } from "../../stores/userPreferencesStore";
 import { normalizeTicketAlertTmdbId } from "../../domain/ticketAlerts";
 import { Bell, Check, LoaderCircle, Ticket } from "lucide-react";
+import { localizePathname } from "../../i18n/localeRouting";
 import { requestAuthMenuOpen } from "../../lib/authMenu";
 import type { Movie } from "../../data/movieCatalog";
 import { useShallow } from "zustand/react/shallow";
+import { useLocale } from "../../i18n/locale";
 import type { ReactNode } from "react";
-import { Link } from "react-router";
 
 type TicketAlertControlProps = {
   movie: Movie;
@@ -127,6 +127,7 @@ function TicketAlertControlContent({
         ? (subscriptionsQuery.error?.message ?? preferencesQuery.error?.message)
         : null),
   };
+  const { language } = useLocale();
   const showtimeRouteQuery = useQuery({
     queryKey: [
       "public-route",
@@ -135,16 +136,7 @@ function TicketAlertControlContent({
     ],
     queryFn: () =>
       state.availability?.shareState
-        ? (() => {
-            const { excludedCinemaIds = [], ...shareState } =
-              state.availability.shareState;
-            const code =
-              excludedCinemaIds.length === 0
-                ? encodeStructuredShowtimeShareCode(shareState)
-                : null;
-            if (!code) throw new Error("Unable to create a showtimes link.");
-            return `/${code}`;
-          })()
+        ? getShowtimeSharePath(state.availability.shareState)
         : resolvePublicPathForLegacyPath("/showtimes"),
     enabled: Boolean(state.availability),
     staleTime: 5 * 60_000,
@@ -190,13 +182,13 @@ function TicketAlertControlContent({
     hint = "Ticket alerts are temporarily unavailable.";
   } else if (state.availability && !hasCitiesLeft) {
     control = showtimeRouteQuery.data ? (
-      <Link
+      <a
         className="ticket-alert-button ticket-alert-button--available"
-        to={showtimeRouteQuery.data}
+        href={localizePathname(showtimeRouteQuery.data, language)}
       >
         <Ticket className="ticket-alert-icon" aria-hidden />
         View showtimes
-      </Link>
+      </a>
     ) : (
       <button className="ticket-alert-button" type="button" disabled>
         <Ticket className="ticket-alert-icon" aria-hidden />

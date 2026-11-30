@@ -51,6 +51,7 @@ export function resolvePreviewRouteSelection(
   instant: Date = new Date(),
   requestedDate?: string,
   preferredCity: AppLocation = DEFAULT_LOCATION,
+  preserveDate = false,
 ): PreviewRouteSelection | null {
   if (Number.isNaN(instant.getTime())) {
     return null;
@@ -70,7 +71,7 @@ export function resolvePreviewRouteSelection(
     const decodedCity = resolveCityCode(parsedRoute.cityCode, DEFAULT_LOCATION);
     const explicitDate = isoDateStringSchema.safeParse(requestedDate);
     const decodedDate = explicitDate.success
-      ? explicitDate.data < today
+      ? !preserveDate && explicitDate.data < today
         ? today
         : explicitDate.data
       : decodeDateCode(parsedRoute.dateCode, today);

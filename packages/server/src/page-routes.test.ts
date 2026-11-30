@@ -52,7 +52,7 @@ describe("public page route registry", () => {
     ).toBe("/third-party-licenses.txt");
   });
 
-  it("moves expired share routes to the current Israel date", () => {
+  it("keeps the exact date on expired stored share routes", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-11-26T12:00:00.000Z"));
     try {
@@ -71,7 +71,7 @@ describe("public page route registry", () => {
       expect(renderPath).not.toBeNull();
       expect(
         new URL(renderPath!, "https://seret.site").searchParams.get("date"),
-      ).toBe("2026-11-26");
+      ).toBe("2020-01-01");
     } finally {
       vi.useRealTimers();
     }

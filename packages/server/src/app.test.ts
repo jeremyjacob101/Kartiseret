@@ -5,7 +5,6 @@ import { CatalogDatabaseError } from "./catalog/errors.js";
 import { CINEMA_IDENTITIES } from "@kartiseret/contracts/cinema-identities";
 import type { CatalogRepository } from "./catalog/service.js";
 import type { PublicDataRepository } from "./public-data/repository.js";
-import { getCinemaDayDate } from "@kartiseret/contracts/showtime-day";
 
 describe("ticket link click tracking", () => {
   const click = {
@@ -123,7 +122,7 @@ function createRepository(
 }
 
 describe("opaque public routes", () => {
-  it("does not cache share-route resolutions whose date moves forward", async () => {
+  it("resolves stored shares with their original date", async () => {
     const route = {
       code: "share123",
       destinationKey: "share:expired",
@@ -147,9 +146,7 @@ describe("opaque public routes", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers["cache-control"]).toBe("no-store");
-    expect(response.body.data.renderPath).toContain(
-      `date=${getCinemaDayDate(new Date())}`,
-    );
+    expect(response.body.data.renderPath).toContain("date=2020-01-01");
   });
 });
 

@@ -211,20 +211,23 @@ export function AllShowtimesPage({
         }
         const entry: ShowtimeEntry = {
           time: screening.showtime.trim().slice(0, 5),
-          href: screening.englishHref || null,
+          href: screening.englishHref,
+          hebrewHref: screening.hebrewHref,
           screeningTech: screening.screeningTech,
           screeningType: screening.screeningType,
           dubLanguage: screening.dubLanguage,
         };
-        if (
-          !dayMovie.entries.some(
-            (existing) =>
-              existing.time === entry.time &&
-              existing.screeningTech === entry.screeningTech &&
-              existing.screeningType === entry.screeningType &&
-              existing.dubLanguage === entry.dubLanguage,
-          )
-        ) {
+        const existing = dayMovie.entries.find(
+          (candidate) =>
+            candidate.time === entry.time &&
+            candidate.screeningTech === entry.screeningTech &&
+            candidate.screeningType === entry.screeningType &&
+            candidate.dubLanguage === entry.dubLanguage,
+        );
+        if (existing) {
+          existing.href ??= entry.href;
+          existing.hebrewHref ??= entry.hebrewHref ?? null;
+        } else {
           dayMovie.entries.push(entry);
         }
       }

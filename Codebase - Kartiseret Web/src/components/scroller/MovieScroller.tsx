@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type WheelEvent } from "react";
 import { MovieScrollerBase, type MovieScrollerBaseProps, type MovieScrollerCardState, type MovieScrollerScrollRequest, type PosterSourceRect } from "./MovieScrollerBase";
 import { MovieDetailsContent, type MovieDetailsShareSelection, type MovieDetailsVariant } from "./MovieDetailsContent";
-import { encodeStructuredShowtimeShareCode, filterMaskFromUnchecked } from "@kartiseret/contracts/showtime-links";
 import { movieCollectionQueryOptions, selectMovies, type Movie } from "../../data/movieCatalog";
 import { useMovieDisplayPreferences } from "../../contexts/MovieDisplayPreferencesContext";
 import { applyMovieDisplayPreferences } from "../../data/movieDisplayPreferences";
+import { filterMaskFromUnchecked } from "@kartiseret/contracts/showtime-links";
 import { useDeviceStore } from "../../device/useDeviceType";
 import { MoviePosterArtwork } from "../MoviePosterArtwork";
 import { shareLink } from "../../routing/shareLink";
@@ -12,6 +12,7 @@ import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import "./MovieScroller.css";
 import { backdropPreloader, setResponsiveImageSource } from "./backdropPreloader";
+import { getShowtimeSharePath } from "../../data/publicRoutes";
 import { localizePathname } from "../../i18n/localeRouting";
 import { useLocale } from "../../i18n/locale";
 
@@ -812,34 +813,30 @@ function MovieScrollerContent({
 
       let url: string;
       try {
-        const code =
-          movieCode && selection.excludedCinemaIds.length === 0
-            ? encodeStructuredShowtimeShareCode({
-                movieCode,
-                city: selection.location,
-                date: selection.date,
-                filterMask: filterMaskFromUnchecked(
-                  selection.filterState?.unchecked ?? {
-                    showType: [],
-                    screenFormat: [],
-                    screeningTech: [],
-                    dubLanguage: [],
-                  },
-                ),
-              })
-            : null;
-        if (selection.excludedCinemaIds.length > 0 || !code) {
-          showShareFeedback(
-            selection.excludedCinemaIds.length > 0
-              ? "Clear cinema exclusions before sharing"
-              : "Unable to share this selection",
-          );
+        if (!movieCode) {
+          showShareFeedback(t("Unable to share this selection"));
           return;
         }
-        const path = localizePathname(`/${code}`, language);
+        const path = localizePathname(
+          await getShowtimeSharePath({
+            movieCode,
+            city: selection.location,
+            date: selection.date,
+            excludedCinemaIds: [...selection.excludedCinemaIds],
+            filterMask: filterMaskFromUnchecked(
+              selection.filterState?.unchecked ?? {
+                showType: [],
+                screenFormat: [],
+                screeningTech: [],
+                dubLanguage: [],
+              },
+            ),
+          }),
+          language,
+        );
         url = new URL(path, window.location.origin).toString();
       } catch {
-        showShareFeedback("Unable to share this selection");
+        showShareFeedback(t("Unable to share this selection"));
         return;
       }
 
@@ -850,11 +847,11 @@ function MovieScrollerContent({
       });
 
       if (result === "shared") {
-        showShareFeedback("Shared");
+        showShareFeedback(t("Shared"));
       } else if (result === "copied") {
-        showShareFeedback("Link copied");
+        showShareFeedback(t("Link copied"));
       } else if (result === "failed") {
-        showShareFeedback("Could not copy link");
+        showShareFeedback(t("Could not copy link"));
       }
     },
     [displayMovieIndex, language, movieItems, movieTitle, showShareFeedback, t],

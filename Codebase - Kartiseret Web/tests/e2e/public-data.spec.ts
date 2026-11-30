@@ -279,9 +279,17 @@ test("cinematheque showings appear after commercial cinemas in movie showtimes",
       await database.query(
         `INSERT INTO public."finalShowtimes"
           (tmdb_id, english_title, cinema, screening_city, date_of_showing,
-           showtime, english_href, screening_tech, screening_type)
-         VALUES ($1, $2, $3, 'Jerusalem', $4, $5, $6, '2D', 'Regular')`,
-        [tmdbId, title, cinema, fixtureDate, showtime, href],
+           showtime, english_href, hebrew_href, screening_tech, screening_type)
+         VALUES ($1, $2, $3, 'Jerusalem', $4, $5, $6, $7, '2D', 'Regular')`,
+        [
+          tmdbId,
+          title,
+          cinema,
+          fixtureDate,
+          showtime,
+          href,
+          cinema === "Planet Cinema" ? `${href}-he` : null,
+        ],
       );
     }
 
@@ -496,6 +504,59 @@ test("cinematheque showings appear after commercial cinemas in movie showtimes",
     await page.locator(".movie-page-card").screenshot({
       path: testInfo.outputPath("movie-detail-showtimes-desktop.png"),
     });
+
+    await page.getByRole("button", { name: "Filter showtimes" }).click();
+    const cinemaFilters = page.getByRole("region", { name: "Cinema filters" });
+    await cinemaFilters.getByRole("button", { name: /Lev Cinema/ }).click();
+    await page.keyboard.press("Escape");
+    await expect(detailVenueNames).not.toContainText(["Lev Cinema"]);
+
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "share", {
+        configurable: true,
+        value: async (data: ShareData) =>
+          sessionStorage.setItem("shared-showtimes-url", data.url ?? ""),
+      });
+    });
+    await page.getByRole("button", { name: "Share these showtimes" }).click();
+    const sharedUrl = () =>
+      page.evaluate(() => sessionStorage.getItem("shared-showtimes-url") ?? "");
+    await expect.poll(sharedUrl).toMatch(/\/[a-z0-9]{8}$/);
+    const shared = new URL(await sharedUrl());
+    expect(shared.search).toBe("");
+    await page.goto(`/he${shared.pathname}`);
+    await expect(page.locator("html")).toHaveAttribute("lang", "he");
+    await expect(detailsDayPanel).toHaveAttribute(
+      "data-showtime-date",
+      showtimeDate,
+    );
+    await expect(detailVenueNames).toHaveCount(4);
+    await expect(
+      detailsDayPanel.locator(
+        'a[href="https://tickets.example/planet-cinema-he"]',
+      ),
+    ).toBeVisible();
+    await expect(
+      detailsDayPanel.locator('a[href="https://tickets.example/lev-cinema"]'),
+    ).toHaveCount(0);
+
+    await page.evaluate(() => {
+      localStorage.setItem("guest_language_v1", "he");
+      sessionStorage.removeItem("shared-showtimes-url");
+    });
+    await page.goto(shared.pathname);
+    await expect(page.locator("html")).toHaveAttribute("lang", "he");
+    expect(new URL(page.url()).pathname).toBe(shared.pathname);
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "share", {
+        configurable: true,
+        value: async (data: ShareData) =>
+          sessionStorage.setItem("shared-showtimes-url", data.url ?? ""),
+      });
+    });
+    await page.getByRole("button", { name: "שיתוף ההקרנות האלה" }).click();
+    await expect.poll(sharedUrl).toMatch(/\/he\/[a-z0-9]{8}$/);
+    await page.evaluate(() => localStorage.removeItem("guest_language_v1"));
 
     const planetTheaterResult = await database.query(
       `INSERT INTO public.theaters

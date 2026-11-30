@@ -8,6 +8,7 @@ import { usePublicationRevision } from "../../hooks/usePublicationRevision";
 import { useUserPreferencesStore } from "../../stores/userPreferencesStore";
 import { type RatingSource } from "../../prefs/definitions/ratingSources";
 import { theaterDataQueryOptions, type City } from "../../data/theaters";
+import { getShowtimeBookingLink } from "../../data/showtimeBookingLink";
 import { usePublicRenderClock } from "../../contexts/PublicRenderClock";
 import { getShowtimeTechLabel } from "../showtimes/showtimeTechLabels";
 import { addCalendarDays } from "@kartiseret/contracts/showtime-links";
@@ -513,6 +514,7 @@ function cloneShowtimeDays(
       showtimes: theater.showtimes.map((showtime) => ({
         time: showtime.time,
         href: showtime.href,
+        hebrewHref: showtime.hebrewHref,
         screeningTech: showtime.screeningTech,
         screeningType: showtime.screeningType,
         dubLanguage: showtime.dubLanguage,
@@ -1768,9 +1770,13 @@ export function MovieDetailsContent({
                                     ]
                                       .filter(Boolean)
                                       .join(" ");
+                                    const href = getShowtimeBookingLink(
+                                      showtime,
+                                      language,
+                                    );
                                     const showtimeCardClassName = [
                                       "details-showtime-card",
-                                      showtime.href
+                                      href
                                         ? "details-showtime-card--link"
                                         : null,
                                     ]
@@ -1808,9 +1814,9 @@ export function MovieDetailsContent({
                                       showtime.screeningType,
                                       showtime.dubLanguage ?? "original",
                                     ].join("-");
-                                    const showtimeCard = showtime.href ? (
+                                    const showtimeCard = href ? (
                                       <a
-                                        href={showtime.href}
+                                        href={href}
                                         target="_blank"
                                         rel="noreferrer"
                                         onClick={() => {

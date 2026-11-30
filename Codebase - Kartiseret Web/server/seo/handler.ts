@@ -6,6 +6,7 @@ import { injectRenderedApplication, injectSeoPage, SITE_ORIGIN, buildSitemapXml,
 import { cinemaIdForLocation, findCinemaIdentityForScreening, getCinemaIdentityById } from "./identities.js";
 import { getPublicRouteRenderPath, isSecureEmailActionPath } from "@kartiseret/contracts/public-routes";
 import { getShowtimesCityFromPath, getShowtimesCityPath } from "@kartiseret/contracts/showtime-routes";
+import { parseExcludedCinemaIds, parseMovieRouteCode } from "@kartiseret/contracts/showtime-links";
 import { timeCatalogStage, timeCatalogStageSync } from "@kartiseret/server/catalog-timing";
 import { localizePathname, stripHebrewRoutePrefix } from "../../src/i18n/localeRouting.js";
 import { getProductionPublicDataRepository } from "@kartiseret/server/public-production";
@@ -15,7 +16,6 @@ import { getProductionDataRuntime } from "@kartiseret/server/public-production";
 import { HomepageFeaturedService } from "@kartiseret/server/homepage-featured";
 import { socialPreviewImageUrl } from "@kartiseret/contracts/social-preview";
 import { CINEMA_IDENTITIES } from "@kartiseret/contracts/cinema-identities";
-import { parseMovieRouteCode } from "@kartiseret/contracts/showtime-links";
 import type { VercelRequest, VercelResponse } from "../og/vercelTypes.js";
 import type { PublicShowtime } from "@kartiseret/contracts/public-data";
 import type { PublicRoute } from "@kartiseret/contracts/public-routes";
@@ -481,12 +481,14 @@ async function getMoviePage(
   imageOrigin = SITE_ORIGIN,
   requestedDate?: string,
   preferredCity: AppLocation = DEFAULT_LOCATION,
+  storedShareSearch?: string,
 ) {
   const selection = resolvePreviewRouteSelection(
     routeCode,
     instant,
     requestedDate,
     preferredCity,
+    storedShareSearch !== undefined,
   );
   if (!selection) return null;
   const repository = getProductionPublicDataRepository();
@@ -536,6 +538,18 @@ async function getMoviePage(
             row.dateOfShowing === selection.date,
         );
         rows = filterShowtimeRows(rows, parsedRoute.filterMask);
+        const exclusions = new Set(
+          parseExcludedCinemaIds(storedShareSearch ?? ""),
+        );
+        if (exclusions.size) {
+          rows = rows.filter((row) => {
+            const identity = findCinemaIdentityForScreening(
+              row.screeningCity,
+              row.cinema,
+            );
+            return !identity || !exclusions.has(identity.id);
+          });
+        }
       }
       rows = rows.filter((row) =>
         shouldIncludeShowtime(
@@ -1299,7 +1313,13 @@ export default async function handler(
         response
           .status(308)
           .setHeader("Cache-Control", "public, max-age=300")
-          .setHeader("Location", `/${routeRecord.code}`)
+          .setHeader(
+            "Location",
+            localizePathname(
+              `/${routeRecord.code}`,
+              localizedRoute ? "he" : "en",
+            ),
+          )
           .send("");
         return;
       }
@@ -1355,7 +1375,13 @@ export default async function handler(
         response
           .status(308)
           .setHeader("Cache-Control", "public, max-age=300")
-          .setHeader("Location", `/${routeRecord.code}`)
+          .setHeader(
+            "Location",
+            localizePathname(
+              `/${routeRecord.code}`,
+              localizedRoute ? "he" : "en",
+            ),
+          )
           .send("");
         return;
       }
@@ -1513,6 +1539,9 @@ export default async function handler(
             requestedDate,
             parseMovieRouteCode(routeCode)?.kind === "plain"
               ? (await identity)?.preferences.location
+              : undefined,
+            resolvedRoute?.route.kind === "share"
+              ? new URL(resolvedRoute.renderPath, SITE_ORIGIN).search
               : undefined,
           );
           pageResult = movie

@@ -18,6 +18,7 @@ import { safeSeoUrl, setSeoMetadata } from "../routing/seoMetadata";
 import { DEFAULT_LOCATION } from "../prefs/definitions/locations";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PublicRouteLink } from "../routing/PublicRouteLink";
+import { getShowtimeSharePath } from "../data/publicRoutes";
 import { useNavigate, useParams } from "react-router";
 import { useShallow } from "zustand/react/shallow";
 import { shareLink } from "../routing/shareLink";
@@ -136,6 +137,7 @@ function createInitialEncodedQueryState(
   today: string,
   preferenceLocation: string,
   search: string,
+  preserveDate: boolean,
 ): MoviePageQueryState | null {
   const parsedRoute = parseMovieRouteCode(routeCode);
   if (
@@ -164,7 +166,7 @@ function createInitialEncodedQueryState(
     new URLSearchParams(search).get("date"),
   );
   const date = requestedDate.success
-    ? requestedDate.data < today
+    ? !preserveDate && requestedDate.data < today
       ? today
       : requestedDate.data
     : decodeDateCode(parsedRoute.dateCode, today);
@@ -192,7 +194,7 @@ export function MoviePage({
   movieCodesReady,
   publicRoute,
 }: MoviePageProps) {
-  const { cityName, movieTitle, t } = useLocale();
+  const { cityName, language, movieTitle, t } = useLocale();
   const publicationRevision = usePublicationRevision();
   const queryClient = useQueryClient();
   const displayPreferences = useMovieDisplayPreferences();
@@ -259,6 +261,7 @@ export function MoviePage({
       today,
       preferenceLocation || DEFAULT_LOCATION,
       routeLocation.search,
+      publicRoute?.kind === "share",
     ));
   const routeIsEncodedSelection = [
     "plain",
@@ -427,7 +430,7 @@ export function MoviePage({
       new URLSearchParams(routeSearch).get("date"),
     );
     const decodedDate = requestedDate.success
-      ? requestedDate.data < currentToday
+      ? publicRoute?.kind !== "share" && requestedDate.data < currentToday
         ? currentToday
         : requestedDate.data
       : decodeDateCode(parsedRoute.dateCode, currentToday);
@@ -502,6 +505,7 @@ export function MoviePage({
     preferenceLocation,
     showtimePreferences,
     preferencesLoading,
+    publicRoute?.kind,
     routeCode,
     routeLocation.search,
     routeLocation.pathname,
@@ -748,26 +752,21 @@ export function MoviePage({
       return;
     }
 
-    if (currentState.excludedCinemaIds.length > 0) {
-      showShareFeedback(t("Clear cinema exclusions before sharing"));
-      return;
-    }
-
-    const code = encodeStructuredShowtimeShareCode({
-      movieCode: currentState.movieCode,
-      city: currentState.location,
-      date: currentState.date,
-      filterMask: currentState.filterMask,
-    });
-    if (!code) {
+    let url: string;
+    try {
+      const path = await getShowtimeSharePath({
+        movieCode: currentState.movieCode,
+        city: currentState.location,
+        date: currentState.date,
+        filterMask: currentState.filterMask,
+        excludedCinemaIds: currentState.excludedCinemaIds,
+      });
+      url = new URL(localizePathname(path, language), window.location.origin)
+        .href;
+    } catch {
       showShareFeedback(t("Unable to share this selection"));
       return;
     }
-
-    const url = new URL(
-      localizePathname(`/${code}`, getRouteLanguage(window.location.pathname)),
-      window.location.origin,
-    ).href;
 
     const result = await shareLink({
       title: `${movieTitle(routeMovie)} ${t("showtimes")}`,
