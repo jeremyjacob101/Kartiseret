@@ -213,10 +213,8 @@ private struct CinemathequeMovieRow: View {
                                 city: app.selectedCity,
                                 cinema: showtime.cinema
                             )
-                            Task {
-                                await app.api.recordTicketLinkClick(click)
-                                openURL(url)
-                            }
+                            Task { await app.api.recordTicketLinkClick(click) }
+                            openURL(url)
                         } label: {
                             ShowtimeTicketCell(showtime: showtime, theme: .cinematheque)
                         }
@@ -340,10 +338,8 @@ private struct CinemaScreeningRow: View {
                         city: entry.screening.screeningCity,
                         cinema: entry.screening.cinema
                     )
-                    Task {
-                        await app.api.recordTicketLinkClick(click)
-                        openURL(url)
-                    }
+                    Task { await app.api.recordTicketLinkClick(click) }
+                    openURL(url)
                 } label: {
                     ShowtimeTicketCell(showtime: entry.screening, theme: ShowtimeTheme.forCinema(entry.screening.cinema))
                 }

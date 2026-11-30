@@ -62,10 +62,8 @@ private struct ShowtimeRow: View {
                             cinema: cinemaName
                         )
                         store.captureFixtureBookingURL(url)
-                        Task {
-                            await store.api.recordTicketLinkClick(click)
-                            openURL(url)
-                        }
+                        Task { await store.api.recordTicketLinkClick(click) }
+                        openURL(url)
                         Task { await rememberShowtimeClick(showtime, clickedAt: clickedAt) }
                     } label: {
                         ShowtimeTicketCell(showtime: showtime, theme: theme)
