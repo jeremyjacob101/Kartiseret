@@ -185,6 +185,8 @@ struct CinemathequesView: View {
 private struct CinemathequeMovieRow: View {
     let movie: Movie
     let showtimes: [Showtime]
+    @Environment(AppStore.self) private var app
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -204,7 +206,18 @@ private struct CinemathequeMovieRow: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 74, maximum: 74), spacing: 7, alignment: .bottom)], alignment: .leading, spacing: 7) {
                 ForEach(showtimes) { showtime in
                     if let url = showtime.bookingURL {
-                        Link(destination: url) {
+                        Button {
+                            let click = TicketLinkClickRequest(
+                                showtime: showtime,
+                                title: movie.title,
+                                city: app.selectedCity,
+                                cinema: showtime.cinema
+                            )
+                            Task {
+                                await app.api.recordTicketLinkClick(click)
+                                openURL(url)
+                            }
+                        } label: {
                             ShowtimeTicketCell(showtime: showtime, theme: .cinematheque)
                         }
                         .buttonStyle(.plain)
@@ -307,6 +320,8 @@ private struct CinemaScheduleSection: Identifiable {
 private struct CinemaScreeningRow: View {
     let entry: CinemaScreening
     let displayedMovie: Movie?
+    @Environment(AppStore.self) private var app
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         HStack(spacing: 12) {
@@ -318,7 +333,18 @@ private struct CinemaScreeningRow: View {
             }
             Spacer()
             if let url = entry.screening.bookingURL {
-                Link(destination: url) {
+                Button {
+                    let click = TicketLinkClickRequest(
+                        showtime: entry.screening,
+                        title: entry.movie.title,
+                        city: entry.screening.screeningCity,
+                        cinema: entry.screening.cinema
+                    )
+                    Task {
+                        await app.api.recordTicketLinkClick(click)
+                        openURL(url)
+                    }
+                } label: {
                     ShowtimeTicketCell(showtime: entry.screening, theme: ShowtimeTheme.forCinema(entry.screening.cinema))
                 }
                 .buttonStyle(.plain)

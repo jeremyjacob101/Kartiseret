@@ -11,6 +11,7 @@ import { createApp } from "../../src/app.js";
 import { HomepageFeaturedService } from "../../src/homepage/featured.js";
 import { CatalogDatabaseError } from "../../src/catalog/errors.js";
 import { DrizzleCatalogRepository } from "../../src/catalog/drizzle-repository.js";
+import { DrizzleTicketLinkClickWriter } from "../../src/analytics/ticket-link-clicks.js";
 import { createDatabase } from "../../src/db/client.js";
 import * as schema from "../../src/db/schema.js";
 
@@ -75,6 +76,7 @@ const expectedTableNames = [
   "ticket_alert_subscriptions",
   "user_movie_display_preferences",
   "user_wallet_recent_showtime_clicks",
+  "ticket_link_clicks",
   "user_wallet_tickets",
   "user_wallet_ticket_qr_codes",
   "userPreferences",
@@ -543,6 +545,120 @@ describe("PostgreSQL 17 integration", () => {
       {
         definition:
           "FOREIGN KEY (source_id, user_id) REFERENCES letterboxd_sources(id, user_id) ON DELETE CASCADE",
+      },
+    ]);
+  });
+
+  it("stores anonymous ticket clicks with the actual screening date", async () => {
+    const writer = new DrizzleTicketLinkClickWriter(runtimeDatabase.db);
+    const tmdbId = 918765432;
+    const title = "Ticket click integration fixture";
+    try {
+      await writer.recordClick({
+        tmdbId: String(tmdbId),
+        title,
+        city: "Jerusalem",
+        cinema: "Integration Cinema",
+        screeningDate: "2026-11-29",
+        screeningTime: "00:45",
+        screeningTech: null,
+        screeningType: "Regular",
+        dubLanguage: null,
+      });
+
+      const { rows } = await adminDatabase.pool.query<{
+        screening_date: string;
+        screening_time: string;
+        clicked_at: string;
+      }>(
+        `
+        SELECT screening_date::text, screening_time::text, clicked_at::text
+        FROM public.ticket_link_clicks
+        WHERE tmdb_id = $1 AND title = $2
+      `,
+        [tmdbId, title],
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.screening_date).toBe("2026-11-30");
+      expect(rows[0]?.screening_time.slice(0, 5)).toBe("00:45");
+      expect(rows[0]?.clicked_at).toBeTruthy();
+
+      const { rows: columns } = await adminDatabase.pool.query<{
+        column_names: string[];
+      }>(`
+        SELECT array_to_json(array_agg(column_name ORDER BY ordinal_position)) AS column_names
+        FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'ticket_link_clicks'
+      `);
+      expect(columns[0]?.column_names).toEqual([
+        "id",
+        "clicked_at",
+        "tmdb_id",
+        "title",
+        "city",
+        "cinema",
+        "screening_date",
+        "screening_time",
+        "screening_tech",
+        "screening_type",
+        "dub_language",
+      ]);
+    } finally {
+      await adminDatabase.pool.query(
+        "DELETE FROM public.ticket_link_clicks WHERE tmdb_id = $1 AND title = $2",
+        [tmdbId, title],
+      );
+    }
+  });
+
+  it("allows only anonymous append-only runtime writes for ticket clicks", async () => {
+    const { rows } = await adminDatabase.pool.query<{
+      row_security: boolean;
+      runtime_select: boolean;
+      runtime_insert: boolean;
+      runtime_click_insert: boolean;
+      runtime_timestamp_insert: boolean;
+      runtime_delete: boolean;
+      service_select: boolean;
+      service_insert: boolean;
+      anon_select: boolean;
+      anon_insert: boolean;
+      authenticated_select: boolean;
+      authenticated_insert: boolean;
+    }>(`
+      SELECT
+        relation.relrowsecurity AS row_security,
+        has_table_privilege('kartiseret_runtime', relation.oid, 'SELECT') AS runtime_select,
+        has_table_privilege('kartiseret_runtime', relation.oid, 'INSERT') AS runtime_insert,
+        has_column_privilege('kartiseret_runtime', relation.oid, 'title', 'INSERT') AS runtime_click_insert,
+        has_column_privilege('kartiseret_runtime', relation.oid, 'clicked_at', 'INSERT') AS runtime_timestamp_insert,
+        has_table_privilege('kartiseret_runtime', relation.oid, 'DELETE') AS runtime_delete,
+        has_table_privilege('service_role', relation.oid, 'SELECT') AS service_select,
+        has_table_privilege('service_role', relation.oid, 'INSERT') AS service_insert,
+        has_table_privilege('anon', relation.oid, 'SELECT') AS anon_select,
+        has_table_privilege('anon', relation.oid, 'INSERT') AS anon_insert,
+        has_table_privilege('authenticated', relation.oid, 'SELECT') AS authenticated_select,
+        has_table_privilege('authenticated', relation.oid, 'INSERT') AS authenticated_insert
+      FROM pg_catalog.pg_class AS relation
+      JOIN pg_catalog.pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+      WHERE namespace.nspname = 'public'
+        AND relation.relname = 'ticket_link_clicks'
+    `);
+
+    expect(rows).toEqual([
+      {
+        row_security: true,
+        runtime_select: false,
+        runtime_insert: false,
+        runtime_click_insert: true,
+        runtime_timestamp_insert: false,
+        runtime_delete: false,
+        service_select: false,
+        service_insert: false,
+        anon_select: false,
+        anon_insert: false,
+        authenticated_select: false,
+        authenticated_insert: false,
       },
     ]);
   });

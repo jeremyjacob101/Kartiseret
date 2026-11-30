@@ -55,9 +55,18 @@ private struct ShowtimeRow: View {
                 if let url = showtime.bookingURL {
                     Button {
                         let clickedAt = Date.now
-                        Task { await rememberShowtimeClick(showtime, clickedAt: clickedAt) }
-                        openURL(url)
+                        let click = TicketLinkClickRequest(
+                            showtime: showtime,
+                            title: movie.title,
+                            city: city,
+                            cinema: cinemaName
+                        )
                         store.captureFixtureBookingURL(url)
+                        Task {
+                            await store.api.recordTicketLinkClick(click)
+                            openURL(url)
+                        }
+                        Task { await rememberShowtimeClick(showtime, clickedAt: clickedAt) }
                     } label: {
                         ShowtimeTicketCell(showtime: showtime, theme: theme)
                     }

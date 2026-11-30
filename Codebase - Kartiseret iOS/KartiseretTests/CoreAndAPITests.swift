@@ -416,6 +416,42 @@ final class CoreAndAPITests: XCTestCase {
         XCTAssertEqual(request.headers["X-Kartiseret-Publication"], "35")
     }
 
+    func testTicketClickRequestSendsOnlyAnonymousShowtimeDetails() async throws {
+        let transport = StubTransport(responses: [httpResponse("", statusCode: 204)])
+        let api = URLSessionKartiseretAPI(baseURL: URL(string: "https://seret.site")!, transport: transport)
+        let showtime = makeShowtime(
+            id: "550",
+            city: "Jerusalem",
+            cinema: "Lev Cinema",
+            time: "20:15",
+            date: "2026-11-30",
+            english: "https://tickets.example/booking"
+        )
+
+        await api.recordTicketLinkClick(TicketLinkClickRequest(
+            showtime: showtime,
+            title: "Drive My Car",
+            city: "Jerusalem",
+            cinema: "Lev Cinema"
+        ))
+
+        let requests = await transport.capturedRequests()
+        let request = try XCTUnwrap(requests.first)
+        XCTAssertEqual(request.url.path, "/api/v1/ticket-link-clicks")
+        XCTAssertEqual(request.method, "POST")
+        XCTAssertEqual(request.headers, ["Content-Type": "application/json"])
+        XCTAssertEqual(request.timeoutInterval, 2)
+        let body = try XCTUnwrap(request.body)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        XCTAssertEqual(json["tmdbId"] as? String, "550")
+        XCTAssertEqual(json["title"] as? String, "Drive My Car")
+        XCTAssertEqual(json["cinema"] as? String, "Lev Cinema")
+        XCTAssertEqual(json["screeningDate"] as? String, "2026-11-30")
+        XCTAssertEqual(json["screeningTime"] as? String, "20:15")
+        XCTAssertNil(json["userId"])
+        XCTAssertNil(json["href"])
+    }
+
     func testCinemaPageRequestUsesAValidatedIdentityRoute() async throws {
         let body = #"{"data":{"id":"smBcm2HtRvQA","displayName":"Jerusalem Cinematheque","city":"Jerusalem","address":"11 Hebron Road","mapUrl":"https://maps.example/cinema","latitude":31.77,"longitude":35.21,"screenings":[]},"error":null}"#
         let transport = StubTransport(responses: [httpResponse(body)])

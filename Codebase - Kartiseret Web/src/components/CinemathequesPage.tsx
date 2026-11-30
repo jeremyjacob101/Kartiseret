@@ -9,6 +9,7 @@ import { cinemathequeQueryOptions } from "../data/cinemathequeCatalog";
 import { usePublicRenderClock } from "../contexts/PublicRenderClock";
 import { findMovieByCode, type Movie } from "../data/movieCatalog";
 import { buildCinemathequeSchedule } from "../data/cinematheques";
+import { recordTicketLinkClick } from "../data/ticketLinkClicks";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { TheaterMapDialog } from "./maps/TheaterMapDialog";
 import { MoviePosterArtwork } from "./MoviePosterArtwork";
@@ -211,6 +212,19 @@ export function CinemathequesPage() {
                                 href={showtime.href}
                                 target="_blank"
                                 rel="noreferrer"
+                                onClick={() =>
+                                  recordTicketLinkClick({
+                                    tmdbId: movie.tmdbId,
+                                    title: movie.title,
+                                    city: location,
+                                    cinema,
+                                    screeningDate: day.date,
+                                    screeningTime: showtime.time,
+                                    screeningTech: showtime.screeningTech,
+                                    screeningType: showtime.screeningType,
+                                    dubLanguage: showtime.dubLanguage,
+                                  })
+                                }
                                 aria-label={`Open ${label}`}
                               >
                                 {showtime.time}

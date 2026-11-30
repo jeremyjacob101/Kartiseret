@@ -1,4 +1,5 @@
 import { getProductionDataRuntime } from "./public-production.js";
+import { DrizzleTicketLinkClickWriter } from "./analytics/ticket-link-clicks.js";
 import { HomepageFeaturedService } from "./homepage/featured.js";
 import { BetterAuthIdentityVerifier } from "./protected/identity.js";
 import { toNodeHandler } from "better-auth/node";
@@ -70,6 +71,7 @@ function createProductionRuntime(
     config,
     artworkStore: createR2ImageStore(selectedEnvironment as NodeJS.ProcessEnv),
     repository,
+    ticketLinkClickWriter: new DrizzleTicketLinkClickWriter(database.db),
     homepageFeatures: new HomepageFeaturedService(database.db),
     publicRoutes,
     tmdbSearch: createTmdbSearchProvider(config.TMDB_API_KEY),
@@ -151,6 +153,7 @@ export function createProductionApp(
     artworkStore: runtime.artworkStore,
     homepageFeatures: runtime.homepageFeatures,
     publicRoutes: runtime.publicRoutes,
+    ticketLinkClickWriter: runtime.ticketLinkClickWriter,
     logger: {
       error: (message, error) => {
         try {
