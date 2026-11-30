@@ -105,6 +105,7 @@ describe("cinematheque showtimes", () => {
                   {
                     time: "20:00",
                     href: "https://tickets.example.test/en",
+                    hebrewHref: null,
                     screeningTech: "35mm",
                     screeningType: "Film",
                     dubLanguage: null,
@@ -127,7 +128,8 @@ describe("cinematheque showtimes", () => {
                 showtimes: [
                   {
                     time: "19:30",
-                    href: "https://tickets.example.test/he",
+                    href: null,
+                    hebrewHref: "https://tickets.example.test/he",
                     screeningTech: "DCP",
                     screeningType: "Special",
                     dubLanguage: "Hebrew",
