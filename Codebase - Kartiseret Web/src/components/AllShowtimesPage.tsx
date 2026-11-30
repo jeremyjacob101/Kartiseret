@@ -31,6 +31,7 @@ import { PublicRouteLink } from "../routing/PublicRouteLink";
 import { CinemaRouteLink } from "../routing/CinemaRouteLink";
 import { getOpaquePublicPath } from "../data/publicRoutes";
 import { useNavigate } from "react-router";
+import { useLocale } from "../i18n/locale";
 import { MapPin } from "lucide-react";
 
 type ShowtimesDayPanel = {
@@ -50,6 +51,7 @@ export function AllShowtimesPage({
 }: {
   cinema?: PublicCinemaPageData;
 }) {
+  const { cityName, language, t } = useLocale();
   const { cinemaDate } = usePublicRenderClock();
   const routeLocation = usePublicRouteLocation();
   const navigate = useNavigate();
@@ -209,20 +211,23 @@ export function AllShowtimesPage({
         }
         const entry: ShowtimeEntry = {
           time: screening.showtime.trim().slice(0, 5),
-          href: screening.englishHref || null,
+          href: screening.englishHref,
+          hebrewHref: screening.hebrewHref,
           screeningTech: screening.screeningTech,
           screeningType: screening.screeningType,
           dubLanguage: screening.dubLanguage,
         };
-        if (
-          !dayMovie.entries.some(
-            (existing) =>
-              existing.time === entry.time &&
-              existing.screeningTech === entry.screeningTech &&
-              existing.screeningType === entry.screeningType &&
-              existing.dubLanguage === entry.dubLanguage,
-          )
-        ) {
+        const existing = dayMovie.entries.find(
+          (candidate) =>
+            candidate.time === entry.time &&
+            candidate.screeningTech === entry.screeningTech &&
+            candidate.screeningType === entry.screeningType &&
+            candidate.dubLanguage === entry.dubLanguage,
+        );
+        if (existing) {
+          existing.href ??= entry.href;
+          existing.hebrewHref ??= entry.hebrewHref ?? null;
+        } else {
           dayMovie.entries.push(entry);
         }
       }
@@ -620,7 +625,11 @@ export function AllShowtimesPage({
   return (
     <section
       className={`all-showtimes-page${cinema ? " cinema-showtimes-page" : ""}`}
-      aria-label={cinema ? `${cinema.displayName} showtimes` : "All Showtimes"}
+      aria-label={
+        cinema
+          ? `${t(cinema.displayName)} ${t("showtimes")}`
+          : t("All Showtimes")
+      }
     >
       {!showtimePreferencesReady ? (
         <p
@@ -628,31 +637,35 @@ export function AllShowtimesPage({
           role={showtimePreferencesLoadError ? "alert" : "status"}
         >
           {showtimePreferencesLoadError
-            ? "Your showtime preferences could not be loaded."
-            : "Loading your showtime preferences…"}
+            ? t("Your showtime preferences could not be loaded.")
+            : t("Loading your showtime preferences…")}
           {showtimePreferencesLoadError ? (
             <button type="button" onClick={retryShowtimePreferences}>
-              Retry
+              {t("Retry")}
             </button>
           ) : null}
         </p>
       ) : null}
       {cinema ? (
         <header className="cinema-showtimes-context">
-          <p className="section-kicker">Cinema · {cinema.city}</p>
-          <h1 className="section-title">{cinema.displayName} showtimes</h1>
+          <p className="section-kicker">
+            {t("Cinema")} · {cityName(cinema.city)}
+          </p>
+          <h1 className="section-title">
+            {t(cinema.displayName)} {t("showtimes")}
+          </h1>
           {cinema.displayName.toLocaleLowerCase("en").includes("planet") ? (
             <p className="cinema-showtimes-alias">
-              Also known as Yes Planet {cinema.city}
+              {t("Also known as Yes Planet")} {cityName(cinema.city)}
             </p>
           ) : null}
           {cinema.address ? <p>{cinema.address}</p> : null}
           <div className="cinema-showtimes-context-links">
             <a href={cinema.mapUrl} target="_blank" rel="noreferrer">
-              View location
+              {t("View location")}
             </a>
             <PublicRouteLink to={getShowtimesCityPath(location)}>
-              More showtimes in {location}
+              {t("More showtimes in")} {cityName(location)}
             </PublicRouteLink>
           </div>
         </header>
@@ -661,10 +674,10 @@ export function AllShowtimesPage({
         <div>
           <p className="section-kicker">
             {cinema
-              ? `Showtimes at ${cinema.displayName}`
+              ? `${t("Showtimes at")} ${t(cinema.displayName)}`
               : routeCity
-                ? `Movie showtimes in ${routeCity}`
-                : "All Showtimes in Israel"}
+                ? `${t("Movie showtimes in")} ${cityName(routeCity)}`
+                : t("All Showtimes in Israel")}
           </p>
           {cinema ? (
             <h2 className="section-title">
@@ -672,8 +685,8 @@ export function AllShowtimesPage({
             </h2>
           ) : (
             <h1 className="section-title">
-              {MOVIE_RELEASE_CATEGORY_LABELS[displayReleaseCategory]}
-              {routeCity ? ` in ${routeCity}` : ""}
+              {t(MOVIE_RELEASE_CATEGORY_LABELS[displayReleaseCategory])}
+              {routeCity ? ` ${t("in")} ${cityName(routeCity)}` : ""}
             </h1>
           )}
         </div>
@@ -681,7 +694,7 @@ export function AllShowtimesPage({
           <ReleaseCategorySwitcher
             category={displayReleaseCategory}
             onChange={handleReleaseCategoryChange}
-            routeLabel="All Showtimes"
+            routeLabel={t("All Showtimes")}
           />
         )}
       </div>
@@ -690,7 +703,7 @@ export function AllShowtimesPage({
         <>
           <div
             className="details-showtimes all-showtimes-day-picker-shell"
-            aria-label="Showtime day picker"
+            aria-label={t("Showtime day picker")}
           >
             {cinema ? (
               <div className="cinema-showtimes-city-label">
@@ -700,14 +713,14 @@ export function AllShowtimesPage({
             ) : (
               <TheaterMapDialog
                 className="all-showtimes-page-city city-map-trigger"
-                triggerLabel={location}
+                triggerLabel={cityName(location)}
                 locationOverride={location}
                 onLocationOverrideChange={handleLocationOverrideChange}
               />
             )}
             <ShowtimeDayPicker
               className="all-showtimes-day-picker-scroll"
-              ariaLabel="Choose showtime day"
+              ariaLabel={t("Choose showtime day")}
               dates={dayPanels.map((day) => day.date)}
               selectedDate={resolvedShowtimeDate}
               disabledBeforeDate={cinemaDate}
@@ -745,8 +758,8 @@ export function AllShowtimesPage({
             className="details-showtimes all-showtimes-browser"
             aria-label={
               cinema
-                ? `All showtimes at ${cinema.displayName}`
-                : `All showtimes in ${location}`
+                ? `${t("All showtimes at")} ${t(cinema.displayName)}`
+                : `${t("All showtimes in")} ${cityName(location)}`
             }
           >
             {effectiveSelectedDayPanel ? (
@@ -760,22 +773,24 @@ export function AllShowtimesPage({
                     aria-label={
                       hasFilteredOutAllSelectedDayMovies
                         ? cinema
-                          ? `No showtimes match current filters at ${cinema.displayName} on ${getShowtimeDateLabel(effectiveSelectedDayPanel.date, cinemaDate)}`
-                          : `No ${location} showtimes match current filters on ${getShowtimeDateLabel(effectiveSelectedDayPanel.date, cinemaDate)}`
+                          ? `${t("No showtimes match current filters at")} ${t(cinema.displayName)} ${t("on")} ${getShowtimeDateLabel(effectiveSelectedDayPanel.date, cinemaDate, language)}`
+                          : `${t("No showtimes match current filters in")} ${cityName(location)} ${t("on")} ${getShowtimeDateLabel(effectiveSelectedDayPanel.date, cinemaDate, language)}`
                         : cinema
-                          ? `No showtimes on ${getShowtimeDateLabel(effectiveSelectedDayPanel.date, cinemaDate)} at ${cinema.displayName}`
-                          : `No showtimes on ${getShowtimeDateLabel(effectiveSelectedDayPanel.date, cinemaDate)} in ${location}`
+                          ? `${t("No showtimes on")} ${getShowtimeDateLabel(effectiveSelectedDayPanel.date, cinemaDate, language)} ${t("at")} ${t(cinema.displayName)}`
+                          : `${t("No showtimes on")} ${getShowtimeDateLabel(effectiveSelectedDayPanel.date, cinemaDate, language)} ${t("in")} ${cityName(location)}`
                     }
                   >
                     <div className="details-empty-state-panel">
                       <p className="details-empty-state-title">
                         {hasFilteredOutAllSelectedDayMovies
                           ? cinema
-                            ? `No showtimes at ${cinema.displayName} match the active filters`
-                            : `No ${location} showtimes match the active filters`
+                            ? `${t("No showtimes at")} ${t(cinema.displayName)} ${t("match the active filters")}`
+                            : language === "he"
+                              ? `${t("No showtimes in")} ${cityName(location)} ${t("match the active filters")}`
+                              : `No ${location} showtimes match the active filters`
                           : cinema
-                            ? `No showtimes on this day at ${cinema.displayName}`
-                            : `No showtimes on this day in ${location}`}
+                            ? `${t("No showtimes on this day at")} ${t(cinema.displayName)}`
+                            : `${t("No showtimes on this day in")} ${cityName(location)}`}
                       </p>
 
                       {cinema ? (
@@ -783,7 +798,7 @@ export function AllShowtimesPage({
                           to={getShowtimesCityPath(location)}
                           className="details-empty-city-button"
                         >
-                          Browse more showtimes in {location}
+                          {t("Browse more showtimes in")} {cityName(location)}
                         </PublicRouteLink>
                       ) : (
                         <div className="details-empty-actions all-showtimes-empty-actions">
@@ -794,27 +809,27 @@ export function AllShowtimesPage({
                                 className="details-empty-city-button"
                                 onClick={showEverything}
                               >
-                                Show everything
+                                {t("Show everything")}
                               </button>
                               <PublicRouteLink
                                 to="/user"
                                 className="details-empty-city-button"
                               >
-                                Change saved preferences
+                                {t("Change saved preferences")}
                               </PublicRouteLink>
                             </div>
                           ) : null}
                           <div className="details-empty-nearby all-showtimes-empty-nearby">
                             <p className="details-empty-link-heading">
                               {hasFilteredOutAllSelectedDayMovies
-                                ? "Try nearby city showtimes"
-                                : "See showtimes in a nearby city"}
+                                ? t("Try nearby city showtimes")
+                                : t("See showtimes in a nearby city")}
                             </p>
 
                             {nearbyCityChoices.length > 0 ? (
                               <div
                                 className="details-empty-city-list"
-                                aria-label={`Nearby cities with showtimes on ${getShowtimeDateLabel(effectiveSelectedDayPanel.date, cinemaDate)}`}
+                                aria-label={`${t("Nearby cities with showtimes on")} ${getShowtimeDateLabel(effectiveSelectedDayPanel.date, cinemaDate, language)}`}
                               >
                                 {nearbyCityChoices.map((city) => (
                                   <button
@@ -831,13 +846,15 @@ export function AllShowtimesPage({
                                       className="details-empty-city-icon"
                                       aria-hidden="true"
                                     />
-                                    <span>{city.name}</span>
+                                    <span>{cityName(city.name)}</span>
                                   </button>
                                 ))}
                               </div>
                             ) : (
                               <p className="details-empty-note">
-                                No nearby cities have showtimes on this day.
+                                {t(
+                                  "No nearby cities have showtimes on this day.",
+                                )}
                               </p>
                             )}
                           </div>
@@ -869,7 +886,7 @@ export function AllShowtimesPage({
                 className="details-day-panel all-showtimes-day-panel"
                 data-showtime-date={cinemaDate}
               >
-                <p className="details-day-empty">No showtimes listed.</p>
+                <p className="details-day-empty">{t("No showtimes listed.")}</p>
               </article>
             )}
           </section>
@@ -877,12 +894,15 @@ export function AllShowtimesPage({
       ) : (
         <section className="details-showtimes all-showtimes-empty-category">
           <p className="details-day-empty" role="status">
-            No{" "}
-            {MOVIE_RELEASE_CATEGORY_LABELS[
-              displayReleaseCategory
-            ].toLowerCase()}{" "}
-            with showtimes are currently available{" "}
-            {cinema ? `at ${cinema.displayName}` : `in ${location}`}.
+            {t("No")}{" "}
+            {t(
+              MOVIE_RELEASE_CATEGORY_LABELS[displayReleaseCategory],
+            ).toLowerCase()}{" "}
+            {t("with showtimes are currently available")}{" "}
+            {cinema
+              ? `${t("at")} ${t(cinema.displayName)}`
+              : `${t("in")} ${cityName(location)}`}
+            .
           </p>
         </section>
       )}
@@ -890,15 +910,15 @@ export function AllShowtimesPage({
       {!cinema ? (
         <nav
           className="all-showtimes-local-links"
-          aria-label="Browse local showtimes"
+          aria-label={t("Browse local showtimes")}
         >
           <details>
-            <summary>Browse showtimes by city in Israel</summary>
+            <summary>{t("Browse showtimes by city in Israel")}</summary>
             <ul className="all-showtimes-city-links">
               {ALL_LOCATIONS.map((city) => (
                 <li key={city}>
                   <PublicRouteLink to={getShowtimesCityPath(city)}>
-                    Movie showtimes in {city}
+                    {t("Movie showtimes in")} {cityName(city)}
                   </PublicRouteLink>
                 </li>
               ))}
@@ -906,7 +926,9 @@ export function AllShowtimesPage({
           </details>
           {routeCity ? (
             <details>
-              <summary>Browse cinemas in {location}</summary>
+              <summary>
+                {t("Browse cinemas in")} {cityName(location)}
+              </summary>
               <ul className="all-showtimes-city-links">
                 {getCinemaIdentitiesForCity(location)
                   .filter((identity) =>
@@ -917,7 +939,7 @@ export function AllShowtimesPage({
                   .map((identity) => (
                     <li key={identity.id}>
                       <CinemaRouteLink cinemaId={identity.id}>
-                        {identity.displayName} showtimes
+                        {t(identity.displayName)} {t("showtimes")}
                       </CinemaRouteLink>
                     </li>
                   ))}

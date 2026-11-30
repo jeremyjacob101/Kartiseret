@@ -169,6 +169,17 @@ class ProviderFreshnessTests(TestCase):
             self.assertEqual(state["last_success_at"], old_event["checked_at"])
             self.assertEqual(original["imdbRating"], 8.0)
 
+    def test_now_playing_refresh_preserves_hebrew_title(self):
+        for solo in (False, True):
+            with self.subTest(solo=solo):
+                flow = self.flow(NowPlayingsUpdate, solo=solo)
+                flow.tmdbForUpdate = Mock(return_value={})
+                flow.updateMovieRatings = Mock()
+                row = {**self.row(), "hebrew_title": "שם הסרט"}
+                with patch("backend.dataflow.nowplayings.NowPlayingsUpdate.resolve_tmdb_artwork"):
+                    result = flow.process_row(row)
+                self.assertEqual(result["hebrew_title"], "שם הסרט")
+
     def test_imdb_dataset_304_missing_id_and_storage_failure_are_distinct(self):
         client = Client()
         self.addCleanup(client.closeDataflowRequests)

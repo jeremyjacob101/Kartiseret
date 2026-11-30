@@ -1,10 +1,12 @@
 import { cinemathequeSources, mapDataSources, ratingSources, theaterChainSources } from "./creditSources";
 import { supportEmail, type SiteInformationPage } from "../../routing/siteInformation";
+import type { AppLanguage } from "@kartiseret/contracts/preferences";
 import mitLicenseUrl from "../../../../LICENSE.md?url&no-inline";
+import { useLocale } from "../../i18n/locale";
 import { ArrowUpRight } from "lucide-react";
 import { useLocation } from "react-router";
+import { useEffect, useMemo } from "react";
 import type { ReactNode } from "react";
-import { useEffect } from "react";
 import "./SiteInformation.css";
 import { PublicRouteLink } from "../../routing/PublicRouteLink";
 
@@ -46,6 +48,7 @@ function SourceLinks({
     darkLogo?: boolean;
   }[];
 }) {
+  const { t } = useLocale();
   return (
     <ul className="site-info-sources">
       {sources.map(({ name, href, logoSrc, darkLogo }) => (
@@ -59,7 +62,7 @@ function SourceLinks({
                 className={darkLogo ? "site-info-source-logo--dark" : undefined}
               />
             </span>
-            <span>{name}</span>
+            <span>{t(name)}</span>
             <ArrowUpRight size={15} aria-hidden="true" />
           </a>
         </li>
@@ -68,564 +71,657 @@ function SourceLinks({
   );
 }
 
-const documents: Record<SiteInformationPage["path"], InformationDocument> = {
-  "/support": {
-    intro: "Get help with Kartiseret or tell me what needs fixing.",
-    sections: [
-      {
-        id: "contact",
-        title: "Contact",
-        content: (
-          <p>
-            Kartiseret is operated by Jeremy Jacob. Email{" "}
-            <EmailLink topic="Support">{supportEmail}</EmailLink> for help with
-            the website or iOS app.
-          </p>
-        ),
-      },
-      {
-        id: "showtime-corrections",
-        title: "Showtimes and corrections",
-        content: (
-          <p>
-            For an incorrect listing or broken booking link, send the movie,
-            cinema, date and time, and the Kartiseret page link. A link to the
-            cinema’s listing is helpful.{" "}
-            <EmailLink topic="Listing correction">
-              Report a listing issue
-            </EmailLink>
-            .
-          </p>
-        ),
-      },
-      {
-        id: "bookings",
-        title: "Tickets and refunds",
-        content: (
-          <p>
-            Contact the cinema or ticket seller listed on your confirmation for
-            payments, changes, cancellations, refunds, and seat or venue
-            accessibility questions.
-          </p>
-        ),
-      },
-      {
-        id: "accounts-and-alerts",
-        title: "Accounts and alerts",
-        content: (
-          <p>
-            Manage alerts and account security in{" "}
-            <PublicRouteLink to="/user">User Preferences</PublicRouteLink>. For
-            trouble signing in or receiving an alert, describe what happened and
-            when. Please leave passwords, verification codes, and payment
-            details out of your email.{" "}
-            <EmailLink topic="Account or alert help">
-              Get account help
-            </EmailLink>
-            .
-          </p>
-        ),
-      },
-    ],
-  },
-  "/accessibility": {
-    intro: "I want everyone to be able to find a film and plan a cinema visit.",
-    updated: { date: "2026-11-26", label: "26 November 2026" },
-    sections: [
-      {
-        id: "commitment",
-        title: "Our commitment",
-        content: (
-          <p>
-            Kartiseret is a free, independently run personal project. I’m doing
-            everything I can to make the website and iOS app as accessible as
-            possible. I’ll keep working to meet the accessibility requirements
-            that apply and update this statement as I make improvements.
-          </p>
-        ),
-      },
-      {
-        id: "israeli-accessibility-rules",
-        title: "Israeli accessibility rules",
-        content: (
-          <>
+function getDocuments(
+  language: AppLanguage,
+): Record<SiteInformationPage["path"], InformationDocument> {
+  const copy = (english: string, hebrew: string) =>
+    language === "he" ? hebrew : english;
+  return {
+    "/support": {
+      intro: copy(
+        "Get help with Kartiseret or tell me what needs fixing.",
+        "כאן אפשר לקבל עזרה בשימוש בסרטרט או לדווח על בעיה.",
+      ),
+      sections: [
+        {
+          id: "contact",
+          title: copy("Contact", "יצירת קשר"),
+          content: (
             <p>
-              I’m including the regulation here for reference. Kartiseret earns
-              no revenue and has no ads, paid subscriptions, or booking
-              commissions. Based on how the project operates today, my
-              understanding is that the low-turnover exemption in Regulation{" "}
-              <bdi dir="rtl" lang="he">
-                35ו(ז)
-              </bdi>{" "}
-              may apply. The regulation provides a separate turnover route
-              alongside the VAT-exempt dealer route:
+              {copy(
+                "Kartiseret is operated by Jeremy Jacob. Email",
+                "ג׳רמי ג׳ייקוב מפעיל את סרטרט. אפשר לפנות בדוא״ל לכתובת",
+              )}{" "}
+              <EmailLink topic="Support">{supportEmail}</EmailLink>{" "}
+              {copy(
+                "for help with the website or iOS app.",
+                "לקבלת עזרה באתר או באפליקציית iOS.",
+              )}
             </p>
-            <blockquote lang="he" dir="rtl">
-              או שהמחזור השנתי הממוצע שלו אינו עולה על 100,000 שקלים חדשים, יהיה
-              פטור מביצוע התאמות נגישות לפי סימן זה.
-            </blockquote>
+          ),
+        },
+        {
+          id: "showtime-corrections",
+          title: copy("Showtimes and corrections", "הקרנות ותיקונים"),
+          content: (
             <p>
-              In English, the quoted provision exempts a service provider whose
-              average annual turnover does not exceed ₪100,000 from the internet
-              accessibility adjustments in that section. Regulation 35 defines
-              qualifying turnover at the operator level. I’ll revisit how the
-              exemption applies if the project’s circumstances change.
+              {copy(
+                "For an incorrect listing or broken booking link, send the movie, cinema, date and time, and the Kartiseret page link. A link to the cinema’s listing is helpful.",
+                "אם מצאתם פרטי הקרנה שגויים או קישור הזמנה שבור, שלחו את שם הסרט, בית הקולנוע, התאריך והשעה וקישור לעמוד בסרטרט. כדאי לצרף גם קישור לעמוד ההקרנה של בית הקולנוע.",
+              )}{" "}
+              <EmailLink topic="Listing correction">
+                {copy("Report a listing issue", "דיווח על בעיה בפרטי הקרנה")}
+              </EmailLink>
+              .
             </p>
+          ),
+        },
+        {
+          id: "bookings",
+          title: copy("Tickets and refunds", "כרטיסים והחזרים"),
+          content: (
             <p>
-              <a href="https://www.osh.org.il/UploadedImages/10_2017/kt_7876.pdf#page=7">
-                Published regulation in Hebrew
-              </a>{" "}
-              ·{" "}
-              <a href="https://www.gov.il/en/pages/website_accessibility">
-                Israeli internet accessibility guidance
-              </a>
+              {copy(
+                "Contact the cinema or ticket seller listed on your confirmation for payments, changes, cancellations, refunds, and seat or venue accessibility questions.",
+                "לשאלות על תשלומים, שינויים, ביטולים, החזרים ונגישות המושבים או המקום, פנו לבית הקולנוע או למוכר הכרטיסים המופיעים באישור ההזמנה.",
+              )}
             </p>
-          </>
-        ),
-      },
-      {
-        id: "available-features",
-        title: "Features available today",
-        content: (
-          <ul>
-            <li>
-              On the website, you can tab through the main navigation and use
-              the arrow keys to change films or Escape to close an open film in
-              the movie carousel.
-            </li>
-            <li>
-              The website’s movie carousel respects the system’s reduced-motion
-              setting for some animations.
-            </li>
-            <li>
-              The iOS app includes accessibility labels for movie cards,
-              ratings, showtime filters, and booking controls.
-            </li>
-          </ul>
-        ),
-      },
-      {
-        id: "current-limitations",
-        title: "Current limitations",
-        content: (
-          <p>
-            A full accessibility audit of the website and iOS app is pending.
-            Some interactions, including maps and embedded trailers, may be
-            harder to use with assistive technology. Cinema booking pages are
-            operated by the ticket sellers.
-          </p>
-        ),
-      },
-      {
-        id: "accessibility-help",
-        title: "Report an accessibility problem",
-        content: (
-          <p>
-            Please email{" "}
-            <EmailLink topic="Accessibility">{supportEmail}</EmailLink> if
-            something gets in your way or you need help finding a screening. If
-            you can, include the page or screen, what you were trying to do, and
-            your device or assistive technology. I’ll look into it as soon as I
-            can and help you find another way to get the information in the
-            meantime. <strong>Jeremy Jacob</strong> is the accessibility
-            contact.
-          </p>
-        ),
-      },
-    ],
-  },
-  "/privacy": {
-    intro:
-      "How Kartiseret handles information when you browse, create an account, or sign up for alerts.",
-    updated: { date: "2026-11-23", label: "23 November 2026" },
-    sections: [
-      {
-        id: "operator",
-        title: "Who handles your information",
-        content: (
-          <p>
-            Jeremy Jacob operates Kartiseret and is responsible for the personal
-            information described here. This policy covers the website and iOS
-            app. For privacy questions or requests, email{" "}
-            <EmailLink topic="Privacy">{supportEmail}</EmailLink>.
-          </p>
-        ),
-      },
-      {
-        id: "accounts",
-        title: "Accounts and preferences",
-        content: (
-          <p>
-            You can browse listings without an account. If you choose to
-            register by email, we use your name, email address, password hash,
-            account status, and session information to verify your email, sign
-            you in, secure the account, and help you recover it. If you use
-            Google or Apple sign-in, we receive the account identifiers and
-            profile details the provider shares. We use your saved city, display
-            preferences, and movie settings to personalize your experience and
-            sync it across supported devices. Providing account information is
-            voluntary and required to use account features such as synced
-            preferences and alerts.
-          </p>
-        ),
-      },
-      {
-        id: "ticket-imports",
-        title: "Imported tickets and showtime suggestions",
-        content: (
-          <p>
-            If you import a ticket, the website or iOS app reads one or more QR
-            codes on your device; screenshots are not uploaded or stored by
-            Kartiseret. When you save the booking, Kartiseret stores its QR
-            contents, movie, cinema, city, date, time, and one reminder setting
-            in your private account so it can appear on your devices and create
-            grouped Apple Wallet passes. QR contents can include unique ticket
-            codes, so keep your account secure. You can review or delete a saved
-            booking in My Tickets. To help prefill a ticket, Kartiseret may
-            store the latest showtime you opened while signed in: the movie,
-            city, cinema, date, time, and click time, without storing the
-            booking-link URL. This suggestion is eligible for 24 hours and is
-            deleted when My Tickets checks it after expiring, replaced by a
-            later showtime click, cleared when you import a ticket, or removed
-            with your account. Optional ticket reminders are scheduled as local
-            iOS notifications and open the saved ticket in the app.
-          </p>
-        ),
-      },
-      {
-        id: "device-storage",
-        title: "Cookies, device storage and location",
-        content: (
-          <>
+          ),
+        },
+        {
+          id: "accounts-and-alerts",
+          title: copy("Accounts and alerts", "חשבונות והתראות"),
+          content: (
             <p>
-              The website uses sign-in cookies to keep your account signed in.
-              Browser storage remembers the city you select as a guest and can
-              cache your theme so it appears when the page loads. Clearing
-              Kartiseret’s site data in your browser can sign you out and reset
-              these local choices. Preferences saved to your account are managed
-              in User Preferences. The iOS app keeps sign-in credentials in the
-              iOS Keychain and stores preferences on the device.
+              {copy(
+                "Manage alerts and account security in",
+                "אפשר לנהל התראות ואת אבטחת החשבון בעמוד",
+              )}{" "}
+              <PublicRouteLink to="/user">
+                {copy("User Preferences", "העדפות משתמש")}
+              </PublicRouteLink>
+              {copy(
+                ". For trouble signing in or receiving an alert, describe what happened and when. Please leave passwords, verification codes, and payment details out of your email.",
+                ". אם נתקלתם בבעיה בכניסה או בקבלת התראה, תארו מה קרה ומתי. אל תכללו בדוא״ל סיסמאות, קודי אימות או פרטי תשלום.",
+              )}{" "}
+              <EmailLink topic="Account or alert help">
+                {copy("Get account help", "קבלת עזרה בחשבון")}
+              </EmailLink>
+              .
             </p>
+          ),
+        },
+      ],
+    },
+    "/accessibility": {
+      intro: copy(
+        "I want everyone to be able to find a film and plan a cinema visit.",
+        "חשוב לי שכל אחד ואחת יוכלו למצוא סרט ולתכנן ביקור בקולנוע.",
+      ),
+      updated: {
+        date: "2026-11-26",
+        label: copy("26 November 2026", "26 בנובמבר 2026"),
+      },
+      sections: [
+        {
+          id: "commitment",
+          title: copy("Our commitment", "המחויבות שלנו"),
+          content: (
             <p>
-              On the web, choosing the nearest-city option asks your browser for
-              your location. The website uses the coordinates on your device to
-              match a city and saves the selected city as a preference. You can
-              pick a city manually and manage location access in your browser
-              settings.
+              {copy(
+                "Kartiseret is a free, independently run personal project. I’m doing everything I can to make the website and iOS app as accessible as possible. I’ll keep working to meet the accessibility requirements that apply and update this statement as I make improvements.",
+                "סרטרט הוא פרויקט אישי וחינמי שאני מפעיל באופן עצמאי. אני עושה כמיטב יכולתי כדי להנגיש את האתר ואת אפליקציית iOS. אמשיך לפעול לעמידה בדרישות הנגישות החלות ולעדכן את ההצהרה עם ביצוע שיפורים.",
+              )}
             </p>
-          </>
-        ),
-      },
-      {
-        id: "israeli-privacy-rules",
-        title: "Israeli privacy rules",
-        content: (
-          <>
+          ),
+        },
+        {
+          id: "israeli-accessibility-rules",
+          title: copy("Israeli accessibility rules", "תקנות הנגישות בישראל"),
+          content: (
+            <>
+              <p>
+                {copy(
+                  "I’m including the regulation here for reference. Kartiseret earns no revenue and has no ads, paid subscriptions, or booking commissions. Based on how the project operates today, my understanding is that the low-turnover exemption in Regulation",
+                  "התקנה מובאת כאן לעיון. לסרטרט אין הכנסות, פרסומות, מינויים בתשלום או עמלות הזמנה. להבנתי, לפי אופן הפעילות הנוכחי של הפרויקט, ייתכן שחל הפטור בשל מחזור נמוך לפי תקנה",
+                )}{" "}
+                <bdi dir="rtl" lang="he">
+                  35ו(ז)
+                </bdi>{" "}
+                {copy(
+                  "may apply. The regulation provides a separate turnover route alongside the VAT-exempt dealer route:",
+                  ". התקנה קובעת מסלול לפי מחזור לצד המסלול לעוסק פטור ממע״מ:",
+                )}
+              </p>
+              <blockquote lang="he" dir="rtl">
+                או שהמחזור השנתי הממוצע שלו אינו עולה על 100,000 שקלים חדשים,
+                יהיה פטור מביצוע התאמות נגישות לפי סימן זה.
+              </blockquote>
+              <p>
+                {copy(
+                  "In English, the quoted provision exempts a service provider whose average annual turnover does not exceed ₪100,000 from the internet accessibility adjustments in that section. Regulation 35 defines qualifying turnover at the operator level. I’ll revisit how the exemption applies if the project’s circumstances change.",
+                  "לפי הסעיף המצוטט, נותן שירות שמחזורו השנתי הממוצע אינו עולה על 100,000 ש״ח פטור מהתאמות הנגישות לאינטרנט שבאותו סימן. תקנה 35 מגדירה את המחזור המזכה ברמת המפעיל. אם נסיבות הפרויקט ישתנו, אבחן מחדש את תחולת הפטור.",
+                )}
+              </p>
+              <p>
+                <a href="https://www.osh.org.il/UploadedImages/10_2017/kt_7876.pdf#page=7">
+                  {copy(
+                    "Published regulation in Hebrew",
+                    "התקנה כפי שפורסמה בעברית",
+                  )}
+                </a>{" "}
+                ·{" "}
+                <a href="https://www.gov.il/en/pages/website_accessibility">
+                  {copy(
+                    "Israeli internet accessibility guidance",
+                    "הנחיות לנגישות באינטרנט בישראל",
+                  )}
+                </a>
+              </p>
+            </>
+          ),
+        },
+        {
+          id: "available-features",
+          title: copy("Features available today", "תכונות זמינות כיום"),
+          content: (
+            <ul>
+              <li>
+                {copy(
+                  "On the website, you can tab through the main navigation and use the arrow keys to change films or Escape to close an open film in the movie carousel.",
+                  "באתר אפשר לעבור בין פריטי הניווט הראשיים באמצעות Tab, לעבור בין סרטים באמצעות מקשי החצים ולסגור סרט פתוח בקרוסלה באמצעות Escape.",
+                )}
+              </li>
+              <li>
+                {copy(
+                  "The website’s movie carousel respects the system’s reduced-motion setting for some animations.",
+                  "קרוסלת הסרטים באתר מכבדת את הגדרת הפחתת התנועה של המערכת בחלק מההנפשות.",
+                )}
+              </li>
+              <li>
+                {copy(
+                  "The iOS app includes accessibility labels for movie cards, ratings, showtime filters, and booking controls.",
+                  "אפליקציית iOS כוללת תוויות נגישות לכרטיסי סרטים, דירוגים, מסנני הקרנות ופעולות הזמנה.",
+                )}
+              </li>
+            </ul>
+          ),
+        },
+        {
+          id: "current-limitations",
+          title: copy("Current limitations", "מגבלות נוכחיות"),
+          content: (
             <p>
-              Kartiseret is a free project I run as an independent developer. I
-              do my best to understand and apply Israel’s Privacy Protection Law
-              with your privacy in mind. That means explaining what Kartiseret
-              collects, why it collects it, and what choices you have.
+              {copy(
+                "A full accessibility audit of the website and iOS app is pending. Some interactions, including maps and embedded trailers, may be harder to use with assistive technology. Cinema booking pages are operated by the ticket sellers.",
+                "טרם נערכה בדיקת נגישות מלאה לאתר ולאפליקציית iOS. חלק מהפעולות, ובהן שימוש במפות ובקדימונים מוטמעים, עשויות להיות קשות יותר עם טכנולוגיה מסייעת. מוכרי הכרטיסים מפעילים את עמודי ההזמנות של בתי הקולנוע.",
+              )}
             </p>
+          ),
+        },
+        {
+          id: "accessibility-help",
+          title: copy(
+            "Report an accessibility problem",
+            "דיווח על בעיית נגישות",
+          ),
+          content: (
             <p>
-              Kartiseret explains why it asks for information at sign-up and
-              password reset. The website runs Vercel Web Analytics by default
-              without analytics cookies. The Israeli Privacy Protection
-              Authority’s general guidance leaves open whether a particular
-              cookieless analytics setup requires consent. I’m doing my best to
-              apply that guidance with users in mind, starting by explaining
-              here how Kartiseret uses analytics.
+              {copy("Please email", "אפשר לפנות בדוא״ל לכתובת")}{" "}
+              <EmailLink topic="Accessibility">{supportEmail}</EmailLink>{" "}
+              {copy(
+                "if something gets in your way or you need help finding a screening. If you can, include the page or screen, what you were trying to do, and your device or assistive technology. I’ll look into it as soon as I can and help you find another way to get the information in the meantime.",
+                "אם נתקלתם בקושי או זקוקים לעזרה במציאת הקרנה. אם אפשר, ציינו את העמוד או המסך, מה ניסיתם לעשות ובאיזה מכשיר או טכנולוגיה מסייעת השתמשתם. אבדוק את הפנייה בהקדם ואעזור לכם בינתיים למצוא דרך אחרת לקבל את המידע.",
+              )}{" "}
+              <strong>{copy("Jeremy Jacob", "ג׳רמי ג׳ייקוב")}</strong>{" "}
+              {copy("is the accessibility contact.", "הוא איש הקשר לנגישות.")}
             </p>
+          ),
+        },
+      ],
+    },
+    "/privacy": {
+      intro: copy(
+        "How Kartiseret handles information when you browse, create an account, or sign up for alerts.",
+        "כיצד סרטרט מטפל במידע כשאתם גולשים, יוצרים חשבון או נרשמים להתראות.",
+      ),
+      updated: {
+        date: "2026-11-23",
+        label: copy("23 November 2026", "23 בנובמבר 2026"),
+      },
+      sections: [
+        {
+          id: "operator",
+          title: copy("Who handles your information", "מי מטפל במידע שלכם"),
+          content: (
             <p>
-              If you have questions or concerns, please email me at{" "}
-              <EmailLink topic="Privacy request">{supportEmail}</EmailLink>. I’m
-              happy to clarify or update this policy and help you access,
-              correct, or delete personal information Kartiseret holds about
-              you, where applicable. I’d be glad to hear from anyone with
-              suggestions or who’d like to help improve how Kartiseret handles
-              privacy.
+              {copy(
+                "Jeremy Jacob operates Kartiseret and is responsible for the personal information described here. This policy covers the website and iOS app. For privacy questions or requests, email",
+                "ג׳רמי ג׳ייקוב מפעיל את סרטרט ואחראי למידע האישי המתואר כאן. המדיניות חלה על האתר ועל אפליקציית iOS. לשאלות ולבקשות בנושאי פרטיות אפשר לפנות לכתובת",
+              )}{" "}
+              <EmailLink topic="Privacy">{supportEmail}</EmailLink>.
             </p>
+          ),
+        },
+        {
+          id: "accounts",
+          title: copy("Accounts and preferences", "חשבונות והעדפות"),
+          content: (
             <p>
-              <a href="https://main.knesset.gov.il/apps-lgs/legislation/main/laws/2000234">
-                Privacy Protection Law in Hebrew
-              </a>{" "}
-              ·{" "}
-              <a href="https://www.gov.il/he/pages/duty_to_notify">
-                Privacy Protection Authority guidance on notice
-              </a>{" "}
-              ·{" "}
-              <a href="https://www.gov.il/he/pages/consent-2026">
-                Privacy Protection Authority guidance on consent
-              </a>
+              {copy(
+                "You can browse listings without an account. If you choose to register by email, we use your name, email address, password hash, account status, and session information to verify your email, sign you in, secure the account, and help you recover it. If you use Google or Apple sign-in, we receive the account identifiers and profile details the provider shares. We use your saved city, display preferences, and movie settings to personalize your experience and sync it across supported devices. Providing account information is voluntary and required to use account features such as synced preferences and alerts.",
+                "אפשר לעיין בהקרנות ללא חשבון. אם תירשמו בדוא״ל, נשתמש בשם, בכתובת הדוא״ל, בגיבוב הסיסמה, במצב החשבון ובפרטי החיבור כדי לאמת את כתובת הדוא״ל, לחבר אתכם, לאבטח את החשבון ולסייע בשחזורו. אם תיכנסו באמצעות Google או Apple, נקבל את מזהי החשבון ואת פרטי הפרופיל שהספק משתף. אנו משתמשים בעיר השמורה, בהעדפות התצוגה ובהגדרות הסרטים כדי להתאים את החוויה ולסנכרן אותה בין מכשירים נתמכים. מסירת פרטי חשבון היא מרצון ונדרשת לשימוש בתכונות חשבון כגון סנכרון העדפות והתראות.",
+              )}
             </p>
-          </>
-        ),
-      },
-      {
-        id: "email",
-        title: "Account emails and movie alerts",
-        content: (
-          <p>
-            We use your email to deliver verification, password reset, and
-            deletion messages. If you set up movie alerts, we use your email,
-            alert settings, watched titles, and any public Letterboxd list you
-            connect to check for updates, send alerts and avoid duplicate
-            deliveries. Change or remove alerts in{" "}
-            <PublicRouteLink to="/user">User Preferences</PublicRouteLink>, or
-            use the unsubscribe option when provided in an alert email.
-          </p>
-        ),
-      },
-      {
-        id: "providers",
-        title: "Hosting, analytics and other services",
-        content: (
-          <>
+          ),
+        },
+        {
+          id: "ticket-imports",
+          title: copy(
+            "Imported tickets and showtime suggestions",
+            "כרטיסים שיובאו והצעות להקרנות",
+          ),
+          content: (
             <p>
-              Vercel serves the website and API, Supabase hosts the database,
-              and Resend delivers emails on our behalf. Requests can include
-              technical information such as IP address, user agent, and
-              timestamps, which our infrastructure can use to deliver the
-              service, diagnose errors and limit abuse. Providers may process
-              information outside Israel.
+              {copy(
+                "If you import a ticket, the website or iOS app reads one or more QR codes on your device; screenshots are not uploaded or stored by Kartiseret. When you save the booking, Kartiseret stores its QR contents, movie, cinema, city, date, time, and one reminder setting in your private account so it can appear on your devices and create grouped Apple Wallet passes. QR contents can include unique ticket codes, so keep your account secure. You can review or delete a saved booking in My Tickets. To help prefill a ticket, Kartiseret may store the latest showtime you opened while signed in: the movie, city, cinema, date, time, and click time, without storing the booking-link URL. This suggestion is eligible for 24 hours and is deleted when My Tickets checks it after expiring, replaced by a later showtime click, cleared when you import a ticket, or removed with your account. Optional ticket reminders are scheduled as local iOS notifications and open the saved ticket in the app.",
+                "כשאתם מייבאים כרטיס, האתר או אפליקציית iOS קוראים קוד QR אחד או יותר במכשיר שלכם. סרטרט אינו מעלה או שומר צילומי מסך. בשמירת ההזמנה סרטרט שומר בחשבון הפרטי את תוכן קודי ה־QR, הסרט, בית הקולנוע, העיר, התאריך, השעה והגדרת תזכורת אחת. כך ההזמנה יכולה להופיע במכשירים שלכם ואפשר ליצור כרטיסים מקובצים ב־Apple Wallet. תוכן קודי ה־QR עשוי לכלול קודי כרטיס ייחודיים, ולכן חשוב להגן על החשבון. אפשר לעיין בהזמנה שמורה או למחוק אותה ב״הכרטיסים שלי״. כדי לסייע במילוי פרטי הכרטיס מראש, סרטרט עשוי לשמור את ההקרנה האחרונה שפתחתם בזמן שהייתם מחוברים: הסרט, העיר, בית הקולנוע, התאריך, השעה ושעת הלחיצה, ללא כתובת קישור ההזמנה. ההצעה תקפה ל־24 שעות ונמחקת כאשר ״הכרטיסים שלי״ בודק אותה לאחר פקיעתה, כאשר לחיצה מאוחרת יותר מחליפה אותה, בעת ייבוא כרטיס או עם מחיקת החשבון. תזכורות אופציונליות מתוזמנות כהתראות מקומיות ב־iOS ופותחות את הכרטיס השמור באפליקציה.",
+              )}
             </p>
+          ),
+        },
+        {
+          id: "device-storage",
+          title: copy(
+            "Cookies, device storage and location",
+            "עוגיות, אחסון במכשיר ומיקום",
+          ),
+          content: (
+            <>
+              <p>
+                {copy(
+                  "The website uses sign-in cookies to keep your account signed in. Browser storage remembers the city and language you select as a guest and can cache your theme so it appears when the page loads. Clearing Kartiseret’s site data in your browser can sign you out and reset these local choices. Preferences saved to your account are managed in User Preferences. The iOS app keeps sign-in credentials in the iOS Keychain and stores preferences on the device.",
+                  "האתר משתמש בעוגיות כניסה כדי להשאיר אתכם מחוברים. האחסון בדפדפן זוכר את העיר והשפה שבחרתם כאורחים, ויכול לשמור את ערכת העיצוב כדי שתופיע עם טעינת העמוד. מחיקת נתוני האתר של סרטרט בדפדפן עלולה לנתק אתכם ולאפס את הבחירות המקומיות האלה. העדפות שנשמרו בחשבון מנוהלות בהעדפות המשתמש. אפליקציית iOS שומרת פרטי כניסה ב־Keychain של iOS והעדפות במכשיר.",
+                )}
+              </p>
+              <p>
+                {copy(
+                  "On the web, choosing the nearest-city option asks your browser for your location. The website uses the coordinates on your device to match a city and saves the selected city as a preference. You can pick a city manually and manage location access in your browser settings.",
+                  "באתר, בחירה באפשרות העיר הקרובה ביותר מבקשת מהדפדפן גישה למיקום. האתר משתמש בקואורדינטות במכשיר כדי להתאים עיר ושומר את העיר שבחרתם כהעדפה. אפשר לבחור עיר ידנית ולנהל את הגישה למיקום בהגדרות הדפדפן.",
+                )}
+              </p>
+            </>
+          ),
+        },
+        {
+          id: "israeli-privacy-rules",
+          title: copy("Israeli privacy rules", "כללי הפרטיות בישראל"),
+          content: (
+            <>
+              <p>
+                {copy(
+                  "Kartiseret is a free project I run as an independent developer. I do my best to understand and apply Israel’s Privacy Protection Law with your privacy in mind. That means explaining what Kartiseret collects, why it collects it, and what choices you have.",
+                  "סרטרט הוא פרויקט חינמי שאני מפעיל כמפתח עצמאי. אני עושה כמיטב יכולתי להבין וליישם את חוק הגנת הפרטיות בישראל תוך התחשבות בפרטיות שלכם. לכן אני מסביר מה סרטרט אוסף, למה, ואילו אפשרויות עומדות לרשותכם.",
+                )}
+              </p>
+              <p>
+                {copy(
+                  "Kartiseret explains why it asks for information at sign-up and password reset. The website runs Vercel Web Analytics by default without analytics cookies. The Israeli Privacy Protection Authority’s general guidance leaves open whether a particular cookieless analytics setup requires consent. I’m doing my best to apply that guidance with users in mind, starting by explaining here how Kartiseret uses analytics.",
+                  "סרטרט מסביר מדוע הוא מבקש מידע בהרשמה ובאיפוס סיסמה. האתר משתמש כברירת מחדל ב־Vercel Web Analytics ללא עוגיות ניתוח שימוש. ההנחיות הכלליות של הרשות להגנת הפרטיות בישראל מותירות פתוחה את השאלה אם תצורה מסוימת של ניתוח שימוש ללא עוגיות דורשת הסכמה. אני עושה כמיטב יכולתי ליישם את ההנחיות תוך התחשבות במשתמשים, ומתחיל בהסבר כאן על אופן השימוש של סרטרט בכלים האלה.",
+                )}
+              </p>
+              <p>
+                {copy(
+                  "If you have questions or concerns, please email me at",
+                  "לשאלות או לחששות אפשר לפנות אליי בכתובת",
+                )}{" "}
+                <EmailLink topic="Privacy request">{supportEmail}</EmailLink>
+                {copy(
+                  ". I’m happy to clarify or update this policy and help you access, correct, or delete personal information Kartiseret holds about you, where applicable. I’d be glad to hear from anyone with suggestions or who’d like to help improve how Kartiseret handles privacy.",
+                  ". אשמח להבהיר או לעדכן את המדיניות ולעזור לכם לעיין במידע האישי שסרטרט מחזיק עליכם, לתקנו או למחוק אותו, לפי העניין. אשמח לקבל הצעות ועזרה בשיפור הטיפול של סרטרט בפרטיות.",
+                )}
+              </p>
+              <p>
+                <a href="https://main.knesset.gov.il/apps-lgs/legislation/main/laws/2000234">
+                  {copy(
+                    "Privacy Protection Law in Hebrew",
+                    "חוק הגנת הפרטיות בעברית",
+                  )}
+                </a>{" "}
+                ·{" "}
+                <a href="https://www.gov.il/he/pages/duty_to_notify">
+                  {copy(
+                    "Privacy Protection Authority guidance on notice",
+                    "הנחיות הרשות להגנת הפרטיות בנושא יידוע",
+                  )}
+                </a>{" "}
+                ·{" "}
+                <a href="https://www.gov.il/he/pages/consent-2026">
+                  {copy(
+                    "Privacy Protection Authority guidance on consent",
+                    "הנחיות הרשות להגנת הפרטיות בנושא הסכמה",
+                  )}
+                </a>
+              </p>
+            </>
+          ),
+        },
+        {
+          id: "email",
+          title: copy(
+            "Account emails and movie alerts",
+            "הודעות חשבון והתראות על סרטים",
+          ),
+          content: (
             <p>
-              On the website, Vercel Web Analytics measures visits using
-              information such as pages viewed, referrer, browser, device and
-              approximate region. It uses no analytics cookies. Map requests go
-              to CARTO and trailer requests go to YouTube’s privacy-enhanced
-              player. These providers receive technical request information when
-              their content loads. Some Coming Soon movie details can load the
-              YouTube player before you press Play. Google and Apple handle
-              authentication if you choose their sign-in option. If you follow a
-              cinema booking link, the seller handles information you provide
-              there under its own policy.
+              {copy(
+                "We use your email to deliver verification, password reset, and deletion messages. If you set up movie alerts, we use your email, alert settings, watched titles, and any public Letterboxd list you connect to check for updates, send alerts and avoid duplicate deliveries. Change or remove alerts in",
+                "אנו משתמשים בכתובת הדוא״ל שלכם כדי לשלוח הודעות אימות, איפוס סיסמה ומחיקת חשבון. אם הגדרתם התראות על סרטים, נשתמש בכתובת הדוא״ל, בהגדרות ההתראה, בכותרי הסרטים שבמעקב וברשימות Letterboxd ציבוריות שחיברתם כדי לבדוק עדכונים, לשלוח התראות ולמנוע כפילויות. אפשר לשנות או להסיר התראות דרך",
+              )}{" "}
+              <PublicRouteLink to="/user">
+                {copy("User Preferences", "העדפות משתמש")}
+              </PublicRouteLink>
+              {copy(
+                ", or use the unsubscribe option when provided in an alert email.",
+                ", או להשתמש באפשרות ביטול ההרשמה אם היא מופיעה בהודעת ההתראה.",
+              )}
             </p>
+          ),
+        },
+        {
+          id: "providers",
+          title: copy(
+            "Hosting, analytics and other services",
+            "אחסון, ניתוח שימוש ושירותים נוספים",
+          ),
+          content: (
+            <>
+              <p>
+                {copy(
+                  "Vercel serves the website and API, Supabase hosts the database, and Resend delivers emails on our behalf. Requests can include technical information such as IP address, user agent, and timestamps, which our infrastructure can use to deliver the service, diagnose errors and limit abuse. Providers may process information outside Israel.",
+                  "Vercel מספקת את האתר וה־API, Supabase מארחת את מסד הנתונים ו־Resend שולחת עבורנו הודעות דוא״ל. בקשות עשויות לכלול מידע טכני כמו כתובת IP, פרטי דפדפן וחותמות זמן. התשתית יכולה להשתמש במידע כדי לספק את השירות, לאבחן תקלות ולהגביל שימוש לרעה. ספקים עשויים לעבד מידע מחוץ לישראל.",
+                )}
+              </p>
+              <p>
+                {copy(
+                  "On the website, Vercel Web Analytics measures visits using information such as pages viewed, referrer, browser, device and approximate region. It uses no analytics cookies. Map requests go to CARTO and trailer requests go to YouTube’s privacy-enhanced player. These providers receive technical request information when their content loads. Some Coming Soon movie details can load the YouTube player before you press Play. Google and Apple handle authentication if you choose their sign-in option. If you follow a cinema booking link, the seller handles information you provide there under its own policy.",
+                  "באתר, Vercel Web Analytics מודד ביקורים באמצעות מידע כגון עמודים שנצפו, מקור ההפניה, דפדפן, מכשיר ואזור משוער. השירות פועל ללא עוגיות ניתוח שימוש. בקשות מפה נשלחות ל־CARTO ובקשות קדימונים לנגן YouTube במצב פרטיות משופר. הספקים האלה מקבלים פרטי בקשה טכניים בעת טעינת התוכן שלהם. בחלק מעמודי הסרטים שיוצגו בקרוב, נגן YouTube עשוי להיטען לפני הלחיצה על הפעלה. Google ו־Apple מטפלות באימות אם בחרתם להיכנס באמצעותן. אם תפתחו קישור להזמנה בבית קולנוע, המוכר יטפל במידע שתמסרו שם לפי המדיניות שלו.",
+                )}
+              </p>
+              <p>
+                {copy(
+                  "We may also disclose information when required by law or to protect the security of the service.",
+                  "אנו עשויים גם למסור מידע ככל שהדין מחייב זאת או כדי להגן על אבטחת השירות.",
+                )}
+              </p>
+            </>
+          ),
+        },
+        {
+          id: "retention",
+          title: copy("How long information is kept", "משך שמירת המידע"),
+          content: (
             <p>
-              We may also disclose information when required by law or to
-              protect the security of the service.
+              {copy(
+                "Account details, synced preferences and subscriptions are kept while your account is active or until you remove the relevant data. Web sessions expire 30 days after sign-in or the most recent renewal. Guest preferences can remain on your device until cleared or replaced. Account deletion removes the account and account-linked settings and alerts from the active database. Backup copies, security logs, email delivery records and support correspondence may persist for the time needed for recovery, security, delivery troubleshooting, support, or legal obligations.",
+                "פרטי החשבון, ההעדפות המסונכרנות והמינויים נשמרים כל עוד החשבון פעיל או עד שתסירו את הנתונים הרלוונטיים. החיבור באתר פג כעבור 30 יום מהכניסה או מהחידוש האחרון. העדפות אורח יכולות להישאר במכשיר עד למחיקתן או להחלפתן. מחיקת החשבון מסירה ממסד הנתונים הפעיל את החשבון ואת ההגדרות וההתראות המקושרות אליו. עותקי גיבוי, יומני אבטחה, רישומי מסירת דוא״ל והתכתבויות תמיכה עשויים להישמר למשך הזמן הנדרש לשחזור, לאבטחה, לפתרון בעיות מסירה, לתמיכה או לעמידה בחובות משפטיות.",
+              )}
             </p>
-          </>
-        ),
-      },
-      {
-        id: "retention",
-        title: "How long information is kept",
-        content: (
-          <p>
-            Account details, synced preferences and subscriptions are kept while
-            your account is active or until you remove the relevant data. Web
-            sessions expire 30 days after sign-in or the most recent renewal.
-            Guest preferences can remain on your device until cleared or
-            replaced. Account deletion removes the account and account-linked
-            settings and alerts from the active database. Backup copies,
-            security logs, email delivery records and support correspondence may
-            persist for the time needed for recovery, security, delivery
-            troubleshooting, support, or legal obligations.
-          </p>
-        ),
-      },
-      {
-        id: "your-choices",
-        title: "Access, correction and account deletion",
-        content: (
-          <p>
-            To ask to see or correct your personal information, request
-            deletion, or raise a privacy concern, email{" "}
-            <EmailLink topic="Privacy request">{supportEmail}</EmailLink>. To
-            delete your account yourself, open{" "}
-            <PublicRouteLink to="/user">User Preferences</PublicRouteLink>,
-            choose <strong>Sign-in &amp; security</strong> and follow the{" "}
-            <strong>Delete account</strong> steps, including the confirmation
-            email.
-          </p>
-        ),
-      },
-    ],
-  },
-  "/terms": {
-    intro:
-      "What to expect when you browse Kartiseret, follow a booking link, or set up a movie alert.",
-    updated: { date: "2026-11-23", label: "23 November 2026" },
-    sections: [
-      {
-        id: "the-service",
-        title: "Using Kartiseret",
-        content: (
-          <p>
-            Kartiseret, operated by Jeremy Jacob, brings together movie listings
-            and showtimes from cinemas and other sources. Listings may be
-            incomplete, delayed, inaccurate, or changed by the venue. Check the
-            cinema’s listing for the time, venue, language, format,
-            accessibility, and availability before making plans.{" "}
-            <PublicRouteLink to="/support#showtime-corrections">
-              Report a correction
-            </PublicRouteLink>
-            .
-          </p>
-        ),
-      },
-      {
-        id: "ticket-purchases",
-        title: "Ticket purchases",
-        content: (
-          <p>
-            Booking links take you to the cinema or another ticket seller. The
-            seller sets prices and fees, takes payment, issues tickets, and
-            handles seating, booking changes, cancellations and refunds under
-            its own terms. For purchase issues, contact the seller on your
-            booking confirmation.
-          </p>
-        ),
-      },
-      {
-        id: "movie-alerts",
-        title: "Movie alerts",
-        content: (
-          <p>
-            Alerts are informational. They can be delayed, and screenings or
-            release dates can change before an alert arrives. An alert does not
-            hold a seat or guarantee availability. Manage your alert choices in{" "}
-            <PublicRouteLink to="/user">User Preferences</PublicRouteLink>.
-          </p>
-        ),
-      },
-      {
-        id: "acceptable-use",
-        title: "Acceptable use",
-        content: (
-          <p>
-            Use the service lawfully and respect other users and rights holders.
-            Keep your account credentials private. Avoid impersonation, attempts
-            to access someone else’s account, bypassing service limits, or
-            automated traffic that disrupts the service. Access may be limited
-            to protect the service and its users.
-          </p>
-        ),
-      },
-      {
-        id: "rights-and-changes",
-        title: "Rights and changes",
-        content: (
-          <p>
-            See{" "}
-            <PublicRouteLink to="/attribution#licenses-and-rights">
-              Licenses &amp; rights
-            </PublicRouteLink>{" "}
-            before reusing material. Kartiseret may change or discontinue
-            features and will post updates to these terms on this page. Your
-            rights under applicable law continue to apply. For questions,
-            contact <EmailLink topic="Terms">{supportEmail}</EmailLink>.
-          </p>
-        ),
-      },
-    ],
-  },
-  "/attribution": {
-    intro:
-      "The people, cinema listings, film databases, maps and software behind Kartiseret.",
-    sections: [
-      {
-        id: "project",
-        title: "Kartiseret",
-        content: (
-          <p>
-            Created and operated by Jeremy Jacob.{" "}
-            <a
-              href="https://github.com/jeremyjacob101/"
-              target="_blank"
-              rel="noreferrer"
-            >
-              GitHub
-            </a>{" "}
-            ·{" "}
-            <a
-              href="https://www.linkedin.com/in/jeremyjacob101/"
-              target="_blank"
-              rel="noreferrer"
-            >
-              LinkedIn
-            </a>
-          </p>
-        ),
-      },
-      {
-        id: "movie-data",
-        title: "Movie data and ratings",
-        content: (
-          <>
+          ),
+        },
+        {
+          id: "your-choices",
+          title: copy(
+            "Access, correction and account deletion",
+            "עיון במידע, תיקונו ומחיקת חשבון",
+          ),
+          content: (
             <p>
-              This product uses the TMDB API but is not endorsed or certified by
-              TMDB.
+              {copy(
+                "To ask to see or correct your personal information, request deletion, or raise a privacy concern, email",
+                "כדי לבקש לעיין במידע האישי שלכם, לתקן או למחוק אותו, או להעלות חשש בנושא פרטיות, פנו בדוא״ל לכתובת",
+              )}{" "}
+              <EmailLink topic="Privacy request">{supportEmail}</EmailLink>
+              {copy(
+                ". To delete your account yourself, open",
+                ". כדי למחוק בעצמכם את החשבון, פתחו את",
+              )}{" "}
+              <PublicRouteLink to="/user">
+                {copy("User Preferences", "העדפות המשתמש")}
+              </PublicRouteLink>
+              {copy(", choose", ", בחרו")}{" "}
+              <strong>{copy("Sign-in & security", "כניסה ואבטחה")}</strong>{" "}
+              {copy("and follow the", "ובצעו את שלבי")}{" "}
+              <strong>{copy("Delete account", "מחיקת החשבון")}</strong>{" "}
+              {copy(
+                "steps, including the confirmation email.",
+                ", כולל האישור בדוא״ל.",
+              )}
             </p>
-            <p>
-              Film metadata, posters, and backdrops are sourced through TMDB.
-              Ratings are attributed to their respective providers. Trailers
-              play through YouTube.
-            </p>
-            <SourceLinks sources={ratingSources} />
-          </>
-        ),
+          ),
+        },
+      ],
+    },
+    "/terms": {
+      intro: copy(
+        "What to expect when you browse Kartiseret, follow a booking link, or set up a movie alert.",
+        "מה צפוי לכם בגלישה בסרטרט, בפתיחת קישור להזמנה או בהגדרת התראה על סרט.",
+      ),
+      updated: {
+        date: "2026-11-23",
+        label: copy("23 November 2026", "23 בנובמבר 2026"),
       },
-      {
-        id: "cinemas",
-        title: "Cinemas and cinematheques",
-        content: (
-          <>
+      sections: [
+        {
+          id: "the-service",
+          title: copy("Using Kartiseret", "שימוש בסרטרט"),
+          content: (
             <p>
-              Showtimes and venue details are compiled from cinema and
-              cinematheque websites. Check the venue’s listing for the latest
-              details.
+              {copy(
+                "Kartiseret, operated by Jeremy Jacob, brings together movie listings and showtimes from cinemas and other sources. Listings may be incomplete, delayed, inaccurate, or changed by the venue. Check the cinema’s listing for the time, venue, language, format, accessibility, and availability before making plans.",
+                "סרטרט, בהפעלת ג׳רמי ג׳ייקוב, מרכז מידע על סרטים והקרנות מבתי קולנוע וממקורות נוספים. המידע עשוי להיות חלקי, להתעדכן באיחור, לכלול שגיאות או להשתנות בידי בית הקולנוע. לפני שתתכננו ביקור, בדקו בפרסום של בית הקולנוע את השעה, המקום, השפה, הפורמט, הנגישות והזמינות.",
+              )}{" "}
+              <PublicRouteLink to="/support#showtime-corrections">
+                {copy("Report a correction", "דיווח על תיקון")}
+              </PublicRouteLink>
+              .
             </p>
-            <h3>Cinema chains</h3>
-            <SourceLinks sources={theaterChainSources} />
-            <h3>Cinematheques and independent venues</h3>
-            <SourceLinks sources={cinemathequeSources} />
-          </>
-        ),
-      },
-      {
-        id: "maps",
-        title: "Maps",
-        content: (
-          <>
+          ),
+        },
+        {
+          id: "ticket-purchases",
+          title: copy("Ticket purchases", "רכישת כרטיסים"),
+          content: (
             <p>
-              The website’s theater map uses CARTO basemaps and © OpenStreetMap
-              contributors.
+              {copy(
+                "Booking links take you to the cinema or another ticket seller. The seller sets prices and fees, takes payment, issues tickets, and handles seating, booking changes, cancellations and refunds under its own terms. For purchase issues, contact the seller on your booking confirmation.",
+                "קישורי ההזמנה מפנים לבית הקולנוע או למוכר כרטיסים אחר. המוכר קובע מחירים ועמלות, גובה תשלום, מנפיק כרטיסים ומטפל בהושבה, בשינויים, בביטולים ובהחזרים לפי תנאיו. לבעיות ברכישה פנו למוכר המופיע באישור ההזמנה.",
+              )}
             </p>
-            <SourceLinks sources={mapDataSources} />
-          </>
-        ),
-      },
-      {
-        id: "licenses-and-rights",
-        title: "Licenses & rights",
-        content: (
-          <>
+          ),
+        },
+        {
+          id: "movie-alerts",
+          title: copy("Movie alerts", "התראות על סרטים"),
+          content: (
             <p>
-              Kartiseret’s code is licensed under the{" "}
-              <a href={mitLicenseUrl}>MIT License</a>. See the{" "}
-              <PublicRouteLink to="/third-party-licenses.txt" reloadDocument>
-                third-party software notices
+              {copy(
+                "Alerts are informational. They can be delayed, and screenings or release dates can change before an alert arrives. An alert does not hold a seat or guarantee availability. Manage your alert choices in",
+                "ההתראות נועדו למסירת מידע. הן עלולות להתעכב, ומועדי הקרנות או יציאה לאקרנים יכולים להשתנות לפני קבלת ההתראה. התראה אינה שומרת מקום ואינה מבטיחה זמינות. אפשר לנהל את ההתראות בעמוד",
+              )}{" "}
+              <PublicRouteLink to="/user">
+                {copy("User Preferences", "העדפות משתמש")}
+              </PublicRouteLink>
+              .
+            </p>
+          ),
+        },
+        {
+          id: "acceptable-use",
+          title: copy("Acceptable use", "שימוש מותר"),
+          content: (
+            <p>
+              {copy(
+                "Use the service lawfully and respect other users and rights holders. Keep your account credentials private. Avoid impersonation, attempts to access someone else’s account, bypassing service limits, or automated traffic that disrupts the service. Access may be limited to protect the service and its users.",
+                "יש להשתמש בשירות כחוק ולכבד משתמשים אחרים ובעלי זכויות. שמרו על סודיות פרטי הכניסה. הימנעו מהתחזות, מניסיונות גישה לחשבונות של אחרים, מעקיפת מגבלות השירות ומתעבורה אוטומטית שמפריעה לשירות. הגישה עשויה להיות מוגבלת כדי להגן על השירות ועל משתמשיו.",
+              )}
+            </p>
+          ),
+        },
+        {
+          id: "rights-and-changes",
+          title: copy("Rights and changes", "זכויות ושינויים"),
+          content: (
+            <p>
+              {copy("See", "עיינו בסעיף")}{" "}
+              <PublicRouteLink to="/attribution#licenses-and-rights">
+                {copy("Licenses & rights", "רישיונות וזכויות")}
               </PublicRouteLink>{" "}
-              for the web build. The website uses system fonts.
+              {copy(
+                "before reusing material. Kartiseret may change or discontinue features and will post updates to these terms on this page. Your rights under applicable law continue to apply. For questions, contact",
+                "לפני שימוש חוזר בחומרים. סרטרט עשוי לשנות או להפסיק תכונות ויפרסם בעמוד הזה עדכונים לתנאים. זכויותיכם לפי הדין החל נשמרות. לשאלות אפשר לפנות לכתובת",
+              )}{" "}
+              <EmailLink topic="Terms">{supportEmail}</EmailLink>.
             </p>
+          ),
+        },
+      ],
+    },
+    "/attribution": {
+      intro: copy(
+        "The people, cinema listings, film databases, maps and software behind Kartiseret.",
+        "האנשים, לוחות ההקרנות, מאגרי הסרטים, המפות והתוכנה שמאחורי סרטרט.",
+      ),
+      sections: [
+        {
+          id: "project",
+          title: copy("Kartiseret", "סרטרט"),
+          content: (
             <p>
-              Film artwork, trailers, ratings, cinema logos, and other
-              third-party materials remain subject to their respective rights
-              and licenses. To flag a rights or attribution issue, email{" "}
-              <EmailLink topic="Rights or attribution">
-                {supportEmail}
-              </EmailLink>{" "}
-              with the Kartiseret URL, the work in question, and details of your
-              request.
+              {copy(
+                "Created and operated by Jeremy Jacob.",
+                "ג׳רמי ג׳ייקוב יצר את סרטרט ומפעיל אותו.",
+              )}{" "}
+              <a
+                href="https://github.com/jeremyjacob101/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                GitHub
+              </a>{" "}
+              ·{" "}
+              <a
+                href="https://www.linkedin.com/in/jeremyjacob101/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                LinkedIn
+              </a>
             </p>
-          </>
-        ),
-      },
-    ],
-  },
-};
+          ),
+        },
+        {
+          id: "movie-data",
+          title: copy("Movie data and ratings", "נתוני סרטים ודירוגים"),
+          content: (
+            <>
+              <p>
+                {copy(
+                  "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+                  "המוצר משתמש ב־API של TMDB, אך TMDB אינו מאשר, מסמיך או נותן חסות למוצר.",
+                )}
+              </p>
+              <p>
+                {copy(
+                  "Film metadata, posters, and backdrops are sourced through TMDB. Ratings are attributed to their respective providers. Trailers play through YouTube.",
+                  "מידע על סרטים, כרזות ותמונות רקע מגיעים דרך TMDB. הדירוגים מיוחסים לספקים שלהם. הקדימונים מופעלים דרך YouTube.",
+                )}
+              </p>
+              <SourceLinks sources={ratingSources} />
+            </>
+          ),
+        },
+        {
+          id: "cinemas",
+          title: copy("Cinemas and cinematheques", "בתי קולנוע וסינמטקים"),
+          content: (
+            <>
+              <p>
+                {copy(
+                  "Showtimes and venue details are compiled from cinema and cinematheque websites. Check the venue’s listing for the latest details.",
+                  "לוחות הקרנה ופרטי בתי קולנוע נאספים מאתרי בתי קולנוע וסינמטקים. לפרטים העדכניים בדקו את הפרסום של המקום.",
+                )}
+              </p>
+              <h3>{copy("Cinema chains", "רשתות בתי קולנוע")}</h3>
+              <SourceLinks sources={theaterChainSources} />
+              <h3>
+                {copy(
+                  "Cinematheques and independent venues",
+                  "סינמטקים ובתי קולנוע עצמאיים",
+                )}
+              </h3>
+              <SourceLinks sources={cinemathequeSources} />
+            </>
+          ),
+        },
+        {
+          id: "maps",
+          title: copy("Maps", "מפות"),
+          content: (
+            <>
+              <p>
+                {copy(
+                  "The website’s theater map uses CARTO basemaps and © OpenStreetMap contributors.",
+                  "מפת בתי הקולנוע באתר משתמשת במפות הבסיס של CARTO ובנתונים של © תורמי OpenStreetMap.",
+                )}
+              </p>
+              <SourceLinks sources={mapDataSources} />
+            </>
+          ),
+        },
+        {
+          id: "licenses-and-rights",
+          title: copy("Licenses & rights", "רישיונות וזכויות"),
+          content: (
+            <>
+              <p>
+                {copy(
+                  "Kartiseret’s code is licensed under the",
+                  "הקוד של סרטרט מופץ תחת",
+                )}{" "}
+                <a href={mitLicenseUrl}>{copy("MIT License", "רישיון MIT")}</a>
+                {copy(". See the", ". ראו את")}{" "}
+                <PublicRouteLink to="/third-party-licenses.txt" reloadDocument>
+                  {copy(
+                    "third-party software notices",
+                    "הודעות הרישוי לתוכנות צד שלישי",
+                  )}
+                </PublicRouteLink>{" "}
+                {copy(
+                  "for the web build. The website uses system fonts.",
+                  "של גרסת האתר. האתר משתמש בגופני המערכת.",
+                )}
+              </p>
+              <p>
+                {copy(
+                  "Film artwork, trailers, ratings, cinema logos, and other third-party materials remain subject to their respective rights and licenses. To flag a rights or attribution issue, email",
+                  "כרזות ותמונות מסרטים, קדימונים, דירוגים, סמלילי בתי קולנוע וחומרים אחרים של צדדים שלישיים כפופים לזכויות ולרישיונות שלהם. לדיווח על בעיית זכויות או ייחוס פנו לכתובת",
+                )}{" "}
+                <EmailLink topic="Rights or attribution">
+                  {supportEmail}
+                </EmailLink>{" "}
+                {copy(
+                  "with the Kartiseret URL, the work in question, and details of your request.",
+                  "וצרפו קישור לעמוד בסרטרט, את פרטי היצירה ואת פרטי הבקשה.",
+                )}
+              </p>
+            </>
+          ),
+        },
+      ],
+    },
+  };
+}
 
 export default function SiteInformation({
   page,
@@ -633,8 +729,12 @@ export default function SiteInformation({
   page: SiteInformationPage;
 }) {
   const { hash } = useLocation();
-  const title = "title" in page ? page.title : page.label;
-  const { intro, sections, updated } = documents[page.path];
+  const { language, t } = useLocale();
+  const title = t("title" in page ? page.title : page.label);
+  const { intro, sections, updated } = useMemo(
+    () => getDocuments(language)[page.path],
+    [language, page.path],
+  );
 
   useEffect(() => {
     if (hash) {
@@ -651,14 +751,15 @@ export default function SiteInformation({
         <p>{intro}</p>
         {updated ? (
           <p className="site-info-date">
-            Last updated <time dateTime={updated.date}>{updated.label}</time>
+            {t("Last updated")}{" "}
+            <time dateTime={updated.date}>{updated.label}</time>
           </p>
         ) : null}
       </header>
       <div className="site-info-layout">
         <aside>
-          <nav className="site-info-index" aria-label="On this page">
-            <h2>On this page</h2>
+          <nav className="site-info-index" aria-label={t("On this page")}>
+            <h2>{t("On this page")}</h2>
             <ul>
               {sections.map(({ id, title }) => (
                 <li key={id}>

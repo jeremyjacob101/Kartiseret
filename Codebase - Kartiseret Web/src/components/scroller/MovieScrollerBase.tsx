@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, type CSSProperties, type KeyboardEvent, type MouseEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { getHardwareDeviceType, useDeviceStore } from "../../device/useDeviceType";
+import { localizePathname } from "../../i18n/localeRouting";
 import { MoviePosterArtwork } from "../MoviePosterArtwork";
 import { backdropPreloader } from "./backdropPreloader";
 import { type Movie } from "../../data/movieCatalog";
+import { useLocale } from "../../i18n/locale";
 import { ScrollArrow } from "../ScrollArrow";
 
 export type PosterSourceRect = {
@@ -176,6 +178,7 @@ export function MovieScrollerBase({
   getCardClassName,
   getCardStyle,
 }: MovieScrollerBaseProps) {
+  const { language, movieTitle, t } = useLocale();
   const isMobile = useDeviceStore((state) => state.isMobile);
   const showDesktopArrows =
     showScrollArrows && getHardwareDeviceType() === "desktop";
@@ -687,10 +690,13 @@ export function MovieScrollerBase({
           const cardCenter = left + cardWidth / 2;
           const signedDistanceFromFocus = cardCenter - focusTrackCenter;
           const distanceFromCenter = Math.abs(signedDistanceFromFocus);
-          const directionalFadeEndDistance =
-            signedDistanceFromFocus < 0
-              ? leftFadeEndDistance
-              : rightFadeEndDistance;
+          const isVisuallyLeftOfFocus =
+            language === "he"
+              ? signedDistanceFromFocus > 0
+              : signedDistanceFromFocus < 0;
+          const directionalFadeEndDistance = isVisuallyLeftOfFocus
+            ? leftFadeEndDistance
+            : rightFadeEndDistance;
           const fadeProgress =
             directionalFadeEndDistance > fullOpacityRadius
               ? clamp(
@@ -719,8 +725,9 @@ export function MovieScrollerBase({
               : opacity;
           const introOpacity =
             isIntroPre && shouldAnimateIntroCard ? 0 : renderedOpacity;
-          const directionalWaveRadius =
-            signedDistanceFromFocus < 0 ? leftWaveRadius : rightWaveRadius;
+          const directionalWaveRadius = isVisuallyLeftOfFocus
+            ? leftWaveRadius
+            : rightWaveRadius;
           const waveProgress =
             effectiveViewportWidth > 0 && directionalWaveRadius > focusPlateau
               ? clamp(
@@ -844,12 +851,12 @@ export function MovieScrollerBase({
           };
           const poster = (
             <MoviePosterArtwork
-              title={movie.title}
+              title={movieTitle(movie)}
               tmdbId={movie.tmdbId}
               imageSrc={movie.imageSrc}
               imageSrcSet={movie.imageSrcSet}
               imageSizes={`${cardWidth}px`}
-              alt={movie.title}
+              alt={movieTitle(movie)}
               loading={isVisible || shouldAnimateIntroCard ? "eager" : "lazy"}
               fetchPriority={
                 isVisible || shouldAnimateIntroCard ? "high" : "low"
@@ -877,12 +884,12 @@ export function MovieScrollerBase({
             <a
               key={`${i}:${movie.tmdbId}`}
               {...cardData}
-              href={`/${movie.publicRouteCode}`}
+              href={localizePathname(`/${movie.publicRouteCode}`, language)}
               onClick={handleSelectMovie}
               tabIndex={isKeyboardInteractive && isVisible ? 0 : -1}
-              aria-label={`Open ${movie.title} details`}
+              aria-label={`${t("Open")} ${movieTitle(movie)} ${t("details")}`}
             >
-              {poster}
+              <span className="movie-scroller-card-content">{poster}</span>
             </a>
           ) : (
             <div
@@ -894,11 +901,11 @@ export function MovieScrollerBase({
               tabIndex={isTabbable ? 0 : undefined}
               aria-label={
                 isKeyboardInteractive
-                  ? `Open ${movie.title} details`
+                  ? `${t("Open")} ${movieTitle(movie)} ${t("details")}`
                   : undefined
               }
             >
-              {poster}
+              <span className="movie-scroller-card-content">{poster}</span>
             </div>
           );
         });
@@ -941,7 +948,7 @@ export function MovieScrollerBase({
 
   const scrollByPoster = (direction: -1 | 1) => {
     scrollerRef.current?.scrollBy({
-      left: direction * itemSpan,
+      left: direction * itemSpan * (language === "he" ? -1 : 1),
       behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
         ? "instant"
         : "smooth",
@@ -953,21 +960,26 @@ export function MovieScrollerBase({
     <div className="movie-scroller-arrow-row" style={{ maxWidth }}>
       <ScrollArrow
         direction={-1}
-        label="Scroll posters left"
+        label={t("Scroll posters left")}
         disabled={
           arrowDisabled ||
-          (viewport.clientWidth > 0 && viewport.scrollLeft <= 1)
+          (viewport.clientWidth > 0 &&
+            (language === "he"
+              ? viewport.scrollLeft + viewport.clientWidth >= trackWidth - 1
+              : viewport.scrollLeft <= 1))
         }
         onClick={() => scrollByPoster(-1)}
       />
       {scroller}
       <ScrollArrow
         direction={1}
-        label="Scroll posters right"
+        label={t("Scroll posters right")}
         disabled={
           arrowDisabled ||
           (viewport.clientWidth > 0 &&
-            viewport.scrollLeft + viewport.clientWidth >= trackWidth - 1)
+            (language === "he"
+              ? viewport.scrollLeft <= 1
+              : viewport.scrollLeft + viewport.clientWidth >= trackWidth - 1))
         }
         onClick={() => scrollByPoster(1)}
       />

@@ -31,6 +31,7 @@ export default defineConfig(({ mode }) => {
             const url = new URL(request.url ?? "/", "http://localhost");
             const pathname = url.pathname;
             const isOpaqueRouteCode = /^\/[a-z0-9]{8}$/.test(pathname);
+            const isMovieRouteCode = /^\/[0-9A-Za-z]{3,10}$/.test(pathname);
             const isSecureEmailAction =
               /^\/(?:e[A-Za-z0-9._-]{24,4094}|[rd][A-Za-z0-9_-]{16,256}|u[A-Za-z0-9_-]{43})$/.test(
                 pathname,
@@ -39,7 +40,10 @@ export default defineConfig(({ mode }) => {
               pathname.startsWith("/api/") ||
               pathname.startsWith("/assets/") ||
               pathname.startsWith("/.well-known/") ||
+              pathname === "/he" ||
+              pathname.startsWith("/he/") ||
               isOpaqueRouteCode ||
+              isMovieRouteCode ||
               isSecureEmailAction ||
               pathname === "/confirm-account-deletion" ||
               pathname === "/unsubscribe/letterboxd"

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { MoviePosterArtwork } from "./MoviePosterArtwork";
 import { type Movie } from "../data/movieCatalog";
+import { useLocale } from "../i18n/locale";
 import { Search } from "lucide-react";
 
 export type MovieSearchMode = "nowPlaying" | "comingSoon" | "cinematheque";
@@ -15,6 +16,7 @@ export type MovieSearchResult = {
   tmdbId: string;
   movieCode?: string;
   title: string;
+  hebrewTitle?: string | null;
   year: number;
   imageSrc: string;
   mode: MovieSearchMode;
@@ -37,30 +39,27 @@ function normalizeSearchText(value: string): string {
 }
 
 function getSearchScore(movie: Movie, query: string): number {
-  const title = normalizeSearchText(movie.title);
+  const titles = [movie.title, movie.hebrewTitle ?? ""].map(
+    normalizeSearchText,
+  );
   const year = String(movie.year);
 
-  if (title === query) {
-    return 500;
-  }
-
-  if (title.startsWith(query)) {
-    return 400;
-  }
-
-  if (title.includes(` ${query}`)) {
-    return 320;
-  }
-
-  if (title.includes(query)) {
-    return 240;
-  }
+  const titleScore = Math.max(
+    ...titles.map((title) => {
+      if (title === query) return 500;
+      if (title.startsWith(query)) return 400;
+      if (title.includes(` ${query}`)) return 320;
+      if (title.includes(query)) return 240;
+      return 0;
+    }),
+  );
+  if (titleScore > 0) return titleScore;
 
   if (year === query) {
     return 180;
   }
 
-  if (`${title} ${year}`.includes(query)) {
+  if (titles.some((title) => `${title} ${year}`.includes(query))) {
     return 120;
   }
 
@@ -74,6 +73,7 @@ export function MovieSearchMenu({
   onOpen,
   onSelectResult,
 }: MovieSearchMenuProps) {
+  const { t, movieTitle } = useLocale();
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState("");
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -142,6 +142,7 @@ export function MovieSearchMenu({
               tmdbId: movie.tmdbId,
               movieCode: movie.movieCode,
               title: movie.title,
+              hebrewTitle: movie.hebrewTitle,
               year: movie.year,
               imageSrc: movie.imageSrc,
               mode: collection.mode,
@@ -190,7 +191,7 @@ export function MovieSearchMenu({
         className={`movie-search-trigger${isOpen ? " is-open" : ""}`}
         aria-haspopup="dialog"
         aria-expanded={isOpen}
-        aria-label="Search movies"
+        aria-label={t("Search movies")}
         onClick={() => {
           setIsOpen((open) => !open);
         }}
@@ -202,7 +203,7 @@ export function MovieSearchMenu({
         <div
           className="movie-search-panel"
           role="dialog"
-          aria-label="Search movies"
+          aria-label={t("Search movies")}
         >
           <label className="movie-search-field">
             <span className="movie-search-title">Search movies</span>
@@ -211,19 +212,21 @@ export function MovieSearchMenu({
               type="search"
               value={query}
               onChange={handleQueryChange}
-              placeholder="Search movies and cinematheque titles"
+              placeholder={t("Search movies and cinematheque titles")}
             />
           </label>
 
           <div className="movie-search-results" role="list">
             {!normalizedQuery ? (
               <p className="movie-search-empty">
-                Type a movie title to search.
+                {t("Type a movie title to search.")}
               </p>
             ) : loading && results.length === 0 ? (
-              <p className="movie-search-empty">Loading movie library...</p>
+              <p className="movie-search-empty">
+                {t("Loading movie library...")}
+              </p>
             ) : results.length === 0 ? (
-              <p className="movie-search-empty">No movies found.</p>
+              <p className="movie-search-empty">{t("No movies found.")}</p>
             ) : (
               results.map((result) => (
                 <button
@@ -235,7 +238,7 @@ export function MovieSearchMenu({
                   }}
                 >
                   <MoviePosterArtwork
-                    title={result.title}
+                    title={movieTitle(result)}
                     tmdbId={result.tmdbId}
                     imageSrc={result.imageSrc}
                     alt=""
@@ -246,16 +249,16 @@ export function MovieSearchMenu({
                   />
                   <span className="movie-search-result-copy">
                     <span className="movie-search-result-title">
-                      {result.title}
+                      {movieTitle(result)}
                     </span>
                     <span className="movie-search-result-meta">
                       {result.mode === "cinematheque"
-                        ? result.year || "Unknown year"
-                        : `${result.sectionLabel} • ${result.year || "Unknown year"}`}
+                        ? result.year || t("Unknown year")
+                        : `${t(result.sectionLabel)} • ${result.year || t("Unknown year")}`}
                     </span>
                     {result.isCinematheque ? (
                       <span className="movie-search-cinematheque-label">
-                        Cinematheque
+                        {t("Cinematheque")}
                       </span>
                     ) : null}
                   </span>
@@ -267,7 +270,7 @@ export function MovieSearchMenu({
                 className="movie-search-cinematheque-unavailable"
                 role="status"
               >
-                Cinematheque titles could not be loaded.
+                {t("Cinematheque titles could not be loaded.")}
               </p>
             ) : null}
           </div>

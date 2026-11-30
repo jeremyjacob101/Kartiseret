@@ -1,11 +1,13 @@
 import { type Movie, type ShowtimeEntry, type TheaterShowtimes } from "../../data/movieCatalog";
 import { useUserPreferencesStore } from "../../stores/userPreferencesStore";
+import { getShowtimeBookingLink } from "../../data/showtimeBookingLink";
 import { recordWalletShowtimeClick } from "../../data/walletTickets";
 import { recordTicketLinkClick } from "../../data/ticketLinkClicks";
 import { getTheaterTheme, type TheaterTheme } from "./theaterTheme";
 import { getShowtimeTechLabel } from "./showtimeTechLabels";
 import { type CSSProperties, useEffect } from "react";
 import { type MetricDisplay } from "./showtimeUtils";
+import { useLocale } from "../../i18n/locale";
 import { createPortal } from "react-dom";
 import { Star, X } from "lucide-react";
 import "./ShowtimeShared.css";
@@ -48,6 +50,7 @@ function renderShowtimeCard(
   theater: string,
   showtime: ShowtimeEntry,
   colors: TheaterTheme,
+  href: string | null,
 ) {
   const showtimeTech = getShowtimeTechLabel(showtime.screeningTech);
   const dubFlagSrc = getDubFlagSrc(showtime.dubLanguage);
@@ -57,7 +60,7 @@ function renderShowtimeCard(
   );
   const showtimeCardClassName = [
     "details-showtime-card",
-    showtime.href ? "details-showtime-card--link" : null,
+    href ? "details-showtime-card--link" : null,
   ]
     .filter(Boolean)
     .join(" ");
@@ -123,9 +126,9 @@ function renderShowtimeCard(
     </>
   );
 
-  return showtime.href ? (
+  return href ? (
     <a
-      href={showtime.href}
+      href={href}
       target="_blank"
       rel="noreferrer"
       onClick={() => {
@@ -178,6 +181,7 @@ export function MovieMetricsRow({
   onTrailerClick,
   className,
 }: MovieMetricsRowProps) {
+  const { t, movieTitle } = useLocale();
   const hasTrailerLaunch = Boolean(trailerEmbedUrl) && Boolean(onTrailerClick);
   const hasMetrics = metrics.length > 0;
 
@@ -193,7 +197,7 @@ export function MovieMetricsRow({
         <button
           type="button"
           className="details-trailer-launch details-trailer-launch--metrics"
-          aria-label={`Watch ${movie.title} trailer`}
+          aria-label={`${t("Watch")} ${movieTitle(movie)} ${t("trailer")}`}
           onClick={onTrailerClick}
         >
           <img
@@ -266,6 +270,9 @@ export function MovieTrailerModal({
   isOpen,
   onClose,
 }: MovieTrailerModalProps) {
+  const { t } = useLocale();
+  const trailerLabel = `${movieTitle} ${t("trailer")}`;
+
   useEffect(() => {
     if (!isOpen || !embedUrl) {
       return;
@@ -306,12 +313,12 @@ export function MovieTrailerModal({
         className="movie-trailer-modal-dialog"
         role="dialog"
         aria-modal="true"
-        aria-label={`${movieTitle} trailer`}
+        aria-label={trailerLabel}
       >
         <button
           type="button"
           className="movie-trailer-modal-close"
-          aria-label="Close trailer"
+          aria-label={t("Close trailer")}
           onClick={onClose}
         >
           <X size={20} strokeWidth={2.6} />
@@ -319,7 +326,7 @@ export function MovieTrailerModal({
         <div className="movie-trailer-modal-frame">
           <iframe
             src={`${embedUrl}&autoplay=1`}
-            title={`${movieTitle} trailer`}
+            title={trailerLabel}
             loading="eager"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
             allowFullScreen
@@ -350,6 +357,7 @@ export function ShowtimeTheaters({
     (state) => state.preferences.location,
   );
   const screeningCity = city ?? defaultCity;
+  const { language } = useLocale();
   return (
     <div className="details-theaters showtime-theaters">
       {theaters.map((theater, theaterIndex) => {
@@ -400,6 +408,7 @@ export function ShowtimeTheaters({
                       theater.theater,
                       showtime,
                       colors,
+                      getShowtimeBookingLink(showtime, language),
                     )}
                   </div>
                 );

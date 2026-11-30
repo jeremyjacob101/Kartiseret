@@ -341,6 +341,7 @@ describe.sequential(
       const first = await workflows.preferences(alice);
       expect(first).toEqual({
         location: "Haifa",
+        language: "en",
         showtimePreferences: DEFAULT_SHOWTIME_PREFERENCES,
         ratingSources: [],
         siteColor: "#a66ae3",
@@ -367,6 +368,7 @@ describe.sequential(
       ]);
       expect(await workflows.preferences(bob)).toEqual({
         location: "Raanana",
+        language: "en",
         showtimePreferences: DEFAULT_SHOWTIME_PREFERENCES,
         siteColor: "#123456",
         ratingSources: ["lbRating"],

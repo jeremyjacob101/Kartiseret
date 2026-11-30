@@ -2,6 +2,8 @@ import { initializeUserPreferencesStore, preparePublicPagePreferenceState } from
 import { privatePageDisplaySchema, type PrivatePageDisplay } from "@kartiseret/contracts/public-render";
 import { parsePublicPageBootstrap, seedPublicPageQueries } from "./publicRenderBootstrap";
 import { preloadPublicRouteModules } from "./routing/preloadPublicRouteModules";
+import { getRouteLanguage, stripHebrewRoutePrefix } from "./i18n/localeRouting";
+import { loadGuestLanguage } from "./prefs/definitions/language";
 import { hydrateRoot, createRoot } from "react-dom/client";
 import { EntryApplication } from "./entry-application";
 import { queryClient } from "./lib/queryClient";
@@ -85,8 +87,15 @@ function showReloadControl(): void {
 async function startClientApplication() {
   if (canHydrate && bootstrap) {
     try {
+      const initialLanguage =
+        bootstrap.language ?? getRouteLanguage(bootstrap.pathname);
+      const initialHebrewTranslator =
+        initialLanguage === "he" || display?.preferences.language === "he"
+          ? (await import("./i18n/hebrewDictionary")).translateHebrewText
+          : undefined;
       const publicRouteComponents = await preloadPublicRouteModules(
-        bootstrap.resolvedRoute?.renderPath ?? window.location.pathname,
+        bootstrap.resolvedRoute?.renderPath ??
+          stripHebrewRoutePrefix(window.location.pathname),
       );
       const publicPreferenceSnapshot =
         preparePublicPagePreferenceState(display);
@@ -96,6 +105,8 @@ async function startClientApplication() {
         <EntryApplication
           publicPreferenceSnapshot={publicPreferenceSnapshot}
           renderedAt={bootstrap.renderedAt}
+          initialLanguage={initialLanguage}
+          initialHebrewTranslator={initialHebrewTranslator}
           publicRouteComponents={publicRouteComponents}
           publicRoutePaths={bootstrap.publicRoutePaths}
         />,
@@ -107,7 +118,19 @@ async function startClientApplication() {
     return;
   }
 
-  createRoot(root).render(<EntryApplication publicPreferenceSnapshot={null} />);
+  const initialLanguage = getRouteLanguage(window.location.pathname);
+  const storedGuestLanguage = loadGuestLanguage();
+  const initialHebrewTranslator =
+    initialLanguage === "he" || storedGuestLanguage === "he"
+      ? (await import("./i18n/hebrewDictionary")).translateHebrewText
+      : undefined;
+  createRoot(root).render(
+    <EntryApplication
+      publicPreferenceSnapshot={null}
+      initialLanguage={initialLanguage}
+      initialHebrewTranslator={initialHebrewTranslator}
+    />,
+  );
 }
 
 void startClientApplication();

@@ -7,6 +7,7 @@ import { getProductionPublicDataRepository } from "@kartiseret/server/public-pro
 import { isoDateStringSchema, parseBoundary } from "@kartiseret/contracts/runtime";
 import type { PublicDataRepository } from "@kartiseret/server/public-data";
 import type { PublicShowtime } from "@kartiseret/contracts/public-data";
+import type { AppLocation } from "@kartiseret/contracts/preferences";
 import { DEFAULT_LOCATION } from "@kartiseret/contracts/preferences";
 import { logErrorSafely } from "@kartiseret/server/logging";
 
@@ -49,6 +50,8 @@ export function resolvePreviewRouteSelection(
   routeCode: string,
   instant: Date = new Date(),
   requestedDate?: string,
+  preferredCity: AppLocation = DEFAULT_LOCATION,
+  preserveDate = false,
 ): PreviewRouteSelection | null {
   if (Number.isNaN(instant.getTime())) {
     return null;
@@ -60,7 +63,7 @@ export function resolvePreviewRouteSelection(
   }
 
   const today = getCinemaDayDate(instant);
-  let city = DEFAULT_LOCATION;
+  let city = preferredCity;
   let date = today;
   let filterMask = 0;
 
@@ -68,7 +71,7 @@ export function resolvePreviewRouteSelection(
     const decodedCity = resolveCityCode(parsedRoute.cityCode, DEFAULT_LOCATION);
     const explicitDate = isoDateStringSchema.safeParse(requestedDate);
     const decodedDate = explicitDate.success
-      ? explicitDate.data < today
+      ? !preserveDate && explicitDate.data < today
         ? today
         : explicitDate.data
       : decodeDateCode(parsedRoute.dateCode, today);
@@ -77,6 +80,10 @@ export function resolvePreviewRouteSelection(
     }
     city = decodedCity;
     date = decodedDate;
+    filterMask = parsedRoute.filterMask;
+  } else if (parsedRoute.kind === "structured-share") {
+    city = parsedRoute.city as AppLocation;
+    date = parsedRoute.date;
     filterMask = parsedRoute.filterMask;
   }
 

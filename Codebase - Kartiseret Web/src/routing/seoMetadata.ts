@@ -1,5 +1,8 @@
+import { getRouteLanguage, localizePathname } from "../i18n/localeRouting";
+
 const SITE_ORIGIN = "https://seret.site";
-const OPAQUE_PAGE_PATH = /^\/[a-z0-9]{8}$/;
+const OPAQUE_PAGE_PATH =
+  /^\/(?:he\/)?(?:[a-z0-9]{8}|[A-Za-z0-9]{3}|[A-Za-z0-9]{10})$/;
 
 type SeoMetadata = {
   title: string;
@@ -74,12 +77,27 @@ export function setSeoMetadata(metadata: SeoMetadata): void {
     OPAQUE_PAGE_PATH.test(window.location.pathname)
       ? window.location.pathname
       : null;
+  const localizedCanonicalPath =
+    typeof window !== "undefined"
+      ? localizePathname(
+          metadata.canonicalPath,
+          getRouteLanguage(window.location.pathname),
+        )
+      : metadata.canonicalPath;
+  const localizedOpenGraphPath = metadata.openGraphPath
+    ? typeof window !== "undefined"
+      ? localizePathname(
+          metadata.openGraphPath,
+          getRouteLanguage(window.location.pathname),
+        )
+      : metadata.openGraphPath
+    : localizedCanonicalPath;
   const canonical = new URL(
-    currentPath ?? metadata.canonicalPath,
+    currentPath ?? localizedCanonicalPath,
     SITE_ORIGIN,
   ).toString();
   const openGraphUrl = new URL(
-    currentPath ?? metadata.openGraphPath ?? metadata.canonicalPath,
+    currentPath ?? localizedOpenGraphPath,
     SITE_ORIGIN,
   ).toString();
   const image =

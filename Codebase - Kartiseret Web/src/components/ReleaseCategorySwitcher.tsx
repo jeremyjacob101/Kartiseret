@@ -1,4 +1,5 @@
 import { MOVIE_RELEASE_CATEGORY_LABELS, type MovieReleaseCategory } from "../domain/movieRelease";
+import { useLocale } from "../i18n/locale";
 
 const RELEASE_CATEGORIES: readonly MovieReleaseCategory[] = [
   "newReleases",
@@ -14,11 +15,17 @@ export function ReleaseCategorySwitcher({
   onChange: (category: MovieReleaseCategory) => void;
   routeLabel: string;
 }) {
+  const { language, t } = useLocale();
+
   return (
     <div
       className="release-category-switcher"
       role="group"
-      aria-label={`${routeLabel} release category`}
+      aria-label={
+        language === "he"
+          ? `${t("Release category for")} ${t(routeLabel)}`
+          : `${routeLabel} release category`
+      }
     >
       {RELEASE_CATEGORIES.map((option) => (
         <button
@@ -32,7 +39,7 @@ export function ReleaseCategorySwitcher({
             onChange(option);
           }}
         >
-          {MOVIE_RELEASE_CATEGORY_LABELS[option]}
+          {t(MOVIE_RELEASE_CATEGORY_LABELS[option])}
         </button>
       ))}
     </div>

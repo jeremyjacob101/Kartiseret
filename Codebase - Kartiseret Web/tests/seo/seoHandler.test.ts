@@ -1,4 +1,4 @@
-import { addCalendarDays, buildMovieShowtimeShareUrl, getJerusalemCinemaDate } from "@kartiseret/contracts/showtime-links";
+import { addCalendarDays, buildMovieShowtimeShareUrl, encodeStructuredShowtimeShareCode, getJerusalemCinemaDate } from "@kartiseret/contracts/showtime-links";
 import { DEFAULT_SHOWTIME_PREFERENCES } from "@kartiseret/contracts/showtime-preferences";
 import { CINEMA_IDENTITIES } from "@kartiseret/contracts/cinema-identities";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -241,6 +241,19 @@ describe("SEO request handler", () => {
     expect(response.headers.get("location")).toMatch(/^\/[a-z0-9]{8}$/);
   });
 
+  it.each(["/he/movies", "/he/showtimes"])(
+    "keeps Hebrew when redirecting %s",
+    async (path) => {
+      const response = createResponse();
+      await dispatchSeoHandler(
+        createRequest("/api/localized-page", { path }) as never,
+        response as never,
+      );
+      expect(response.statusCode).toBe(308);
+      expect(response.headers.get("location")).toMatch(/^\/he\/[a-z0-9]{8}$/);
+    },
+  );
+
   it("redirects the license text URL to a code and serves it from that code", async () => {
     const legacyResponse = createResponse();
     await dispatchSeoHandler(
@@ -354,6 +367,7 @@ describe("SEO request handler", () => {
         preferences: {
           ratingSources: [],
           location: "Tel Aviv",
+          language: "en",
           siteColor: cookie === "one" ? "#69b0e2" : "#63ae3d",
           hideReReleases: true,
           notificationDelivery: "email",
@@ -514,6 +528,38 @@ describe("SEO request handler", () => {
     expect(response.body).toContain("Rendered application");
     expect(response.body).not.toContain("seo-content");
     expect(mocks.renderBuiltPublicApplication).toHaveBeenCalledOnce();
+  });
+
+  it("renders structured movie shares directly without allocating an opaque route", async () => {
+    const date = addCalendarDays(getJerusalemCinemaDate(), 140)!;
+    const routeCode = encodeStructuredShowtimeShareCode({
+      movieCode: "Ab1",
+      city: "Haifa",
+      date,
+      filterMask: 45120,
+    })!;
+    const response = createResponse();
+
+    await seoHandler(
+      createRequest(`/api/legacy-movie?routeCode=${routeCode}`, {
+        routeCode,
+      }),
+      response as never,
+    );
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers.get("location")).toBeUndefined();
+    expect(mocks.renderBuiltPublicApplication).toHaveBeenCalledOnce();
+    expect(mocks.renderBuiltPublicApplication.mock.calls[0]?.[0]).toMatchObject(
+      {
+        pathname: `/${routeCode}`,
+        targetedMovieShowtimes: {
+          city: "Haifa",
+          date,
+          tmdbId: sampleMovie.tmdbId,
+        },
+      },
+    );
   });
 
   it("keeps the general showtimes SEO Israel-wide while retaining the Jerusalem UI default", async () => {
@@ -686,8 +732,8 @@ describe("SEO request handler", () => {
 
     expect(response.statusCode).toBe(200);
     const bootstrap = mocks.renderBuiltPublicApplication.mock.calls[0]?.[0];
-    expect(bootstrap?.pathname).toMatch(/^\/[a-z0-9]{8}$/);
-    expect(bootstrap?.resolvedRoute?.renderPath).toBe("/Ab1");
+    expect(bootstrap?.pathname).toBe("/Ab1");
+    expect(bootstrap?.resolvedRoute).toBeUndefined();
     expect(bootstrap?.showtimeCity).toBeUndefined();
     expect(bootstrap?.targetedMovieShowtimes?.showtimes[0]).toMatchObject({
       cinema: "Unmapped Cinema",

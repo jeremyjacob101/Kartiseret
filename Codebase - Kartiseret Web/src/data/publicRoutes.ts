@@ -1,4 +1,4 @@
-import { movieShowtimeShareStateSchema } from "@kartiseret/contracts/showtime-links";
+import { encodeStructuredShowtimeShareCode, movieShowtimeShareStateSchema } from "@kartiseret/contracts/showtime-links";
 import { requestApiResponse, getApiResponse } from "./apiClient.js";
 import { z } from "zod";
 
@@ -23,6 +23,16 @@ export async function createPublicShowtimeSharePath(
     },
   );
   return response.data.path;
+}
+
+/** Keep common shares self-contained and store selections the codec cannot represent. */
+export async function getShowtimeSharePath(
+  state: PublicShowtimeShare,
+): Promise<string> {
+  const code = state.excludedCinemaIds?.length
+    ? null
+    : encodeStructuredShowtimeShareCode(state);
+  return code ? `/${code}` : createPublicShowtimeSharePath(state);
 }
 
 export async function resolvePublicPathForLegacyPath(

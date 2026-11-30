@@ -2,6 +2,7 @@ import { getCurrentRobotsDirectives, setSeoMetadata } from "../../src/routing/se
 import { afterEach, describe, expect, it } from "vitest";
 
 afterEach(() => {
+  window.history.replaceState({}, "", "/");
   document.head.innerHTML = "";
   document.body.innerHTML = "";
 });
@@ -57,6 +58,44 @@ describe("SEO metadata", () => {
     expect(
       document.querySelector<HTMLMetaElement>('meta[name="robots"]')?.content,
     ).toBe("noindex, nofollow");
+  });
+
+  it("keeps the Hebrew prefix on logical page canonical and social URLs", () => {
+    window.history.replaceState({}, "", "/he/movies");
+    setSeoMetadata({
+      title: "סרטים בקולנוע | Kartiseret",
+      description: "רשימת סרטים",
+      canonicalPath: "/movies",
+      openGraphPath: "/movies",
+    });
+
+    expect(
+      document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href,
+    ).toBe("https://seret.site/he/movies");
+    expect(
+      document.querySelector<HTMLMetaElement>('meta[property="og:url"]')
+        ?.content,
+    ).toBe("https://seret.site/he/movies");
+  });
+
+  it("uses the current prefixed opaque code for localized client metadata", () => {
+    window.history.replaceState({}, "", "/he/abcd1234");
+    setSeoMetadata({
+      title: "Movie | Kartiseret",
+      description: "Movie details",
+      canonicalPath: "/abcd1234",
+      jsonLd: { "@type": "Movie", url: "https://seret.site/abcd1234" },
+    });
+
+    expect(
+      document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href,
+    ).toBe("https://seret.site/he/abcd1234");
+    expect(
+      JSON.parse(
+        document.querySelector('script[type="application/ld+json"]')
+          ?.textContent ?? "null",
+      ).url,
+    ).toBe("https://seret.site/he/abcd1234");
   });
 
   it("replaces route JSON-LD and removes stale movie data on later routes", () => {

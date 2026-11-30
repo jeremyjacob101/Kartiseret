@@ -17,11 +17,15 @@
 }
 
 .scroll-arrow--left {
-  left: 0;
+  inset-inline-start: 0;
 }
 
 .scroll-arrow--right {
-  right: 0;
+  inset-inline-end: 0;
+}
+
+html[dir="rtl"] .scroll-arrow svg {
+  transform: scaleX(-1);
 }
 
 .scroll-arrow:hover:not(:disabled),

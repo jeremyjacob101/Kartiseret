@@ -155,8 +155,7 @@ button {
 }
 
 html[data-device-type="mobile"] .app-shell {
-  padding-left: 10px;
-  padding-right: 10px;
+  padding-inline: 10px;
   padding-bottom: 10px;
 }
 
@@ -225,8 +224,7 @@ html[data-device-type="mobile"] .scroller-slot {
 
 .poster-grid-page-heading {
   width: 100%;
-  margin-left: 0;
-  margin-right: 0;
+  margin-inline: 0;
 }
 
 .poster-grid-page-grid {
@@ -280,7 +278,7 @@ html[data-device-type="mobile"] .scroller-slot {
 .poster-grid-edit-trigger {
   position: absolute;
   top: 8px;
-  right: 8px;
+  inset-inline-end: 8px;
   z-index: 2;
   width: 28px;
   height: 28px;
@@ -530,8 +528,7 @@ html[data-device-type="mobile"] .scroller-slot {
 
 .showtimes-placeholder-heading {
   width: 100%;
-  margin-left: 0;
-  margin-right: 0;
+  margin-inline: 0;
 }
 
 .showtimes-placeholder-note {

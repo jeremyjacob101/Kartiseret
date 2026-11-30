@@ -65,8 +65,9 @@
   align-content: start;
   gap: 5px;
   min-width: 0;
-  padding: 6px 14px 6px 0;
-  border-right: 1px solid var(--prefs-divider);
+  padding-block: 6px;
+  padding-inline: 0 14px;
+  border-inline-end: 1px solid var(--prefs-divider);
 }
 
 .prefs-category-button {
@@ -76,15 +77,16 @@
   min-width: 0;
   min-height: 50px;
   border: 0;
-  border-left: 3px solid transparent;
-  border-radius: 0 11px 11px 0;
+  border-inline-start: 3px solid transparent;
+  border-start-end-radius: 11px;
+  border-end-end-radius: 11px;
   background: transparent;
   color: var(--prefs-secondary);
   padding: 0 12px;
   font: inherit;
   font-size: 0.94rem;
   font-weight: 650;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   transition:
     border-color 150ms ease,
@@ -103,7 +105,7 @@
 }
 
 .prefs-category-button.is-active {
-  border-left-color: var(--main-app-color);
+  border-inline-start-color: var(--main-app-color);
   background: color-mix(in srgb, var(--main-app-color) 17%, transparent);
   color: var(--prefs-foreground);
 }
@@ -250,7 +252,7 @@
   color: var(--prefs-foreground);
   padding: 13px 0;
   font: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   list-style: none;
 }
@@ -472,7 +474,7 @@ button.prefs-disclosure-summary[aria-expanded="true"]
   color: var(--prefs-secondary);
   font-size: 0.78rem;
   font-weight: 550;
-  text-align: right;
+  text-align: start;
 }
 
 .prefs-showtime-filter-content {
@@ -567,7 +569,7 @@ button.prefs-disclosure-summary[aria-expanded="true"]
 .prefs-switch-row input {
   position: absolute;
   z-index: 1;
-  right: 0;
+  inset-inline-end: 0;
   width: 44px;
   height: 26px;
   margin: 0;
@@ -593,7 +595,7 @@ button.prefs-disclosure-summary[aria-expanded="true"]
 .prefs-switch-visual::after {
   position: absolute;
   top: 3px;
-  left: 3px;
+  inset-inline-start: 3px;
   width: 18px;
   height: 18px;
   border-radius: 50%;
@@ -609,6 +611,10 @@ button.prefs-disclosure-summary[aria-expanded="true"]
 
 .prefs-switch-row input:checked + .prefs-switch-visual::after {
   transform: translateX(18px);
+}
+
+html[dir="rtl"] .prefs-switch-row input:checked + .prefs-switch-visual::after {
+  transform: translateX(-18px);
 }
 
 .prefs-switch-row input:focus-visible + .prefs-switch-visual {
@@ -631,6 +637,27 @@ button.prefs-disclosure-summary[aria-expanded="true"]
   gap: 24px;
   min-width: 0;
   padding: 21px 0 3px;
+}
+
+.prefs-language-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-width: 0;
+  padding: 8px 0 21px;
+  border-bottom: 1px solid var(--prefs-divider);
+}
+
+.prefs-language-setting select {
+  min-width: 150px;
+  min-height: 42px;
+  padding: 7px 12px;
+  border: 1px solid var(--prefs-divider);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--prefs-foreground);
+  font: inherit;
 }
 
 .prefs-color-copy {
@@ -931,7 +958,7 @@ a.prefs-alert-title:focus-visible {
   overflow: hidden;
   color: var(--prefs-secondary);
   font-size: 0.76rem;
-  text-align: right;
+  text-align: start;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1364,7 +1391,7 @@ a.prefs-alert-title:focus-visible {
     gap: 4px;
     overflow-x: auto;
     padding: 0 0 4px;
-    border-right: 0;
+    border-inline-end: 0;
     border-bottom: 1px solid var(--prefs-divider);
     scrollbar-width: none;
     scroll-snap-type: x proximity;
@@ -1377,7 +1404,7 @@ a.prefs-alert-title:focus-visible {
   .prefs-category-button {
     flex: 0 0 auto;
     min-height: 45px;
-    border-left: 0;
+    border-inline-start: 0;
     border-bottom: 2px solid transparent;
     border-radius: 0;
     padding: 0 12px;
@@ -1465,7 +1492,7 @@ a.prefs-alert-title:focus-visible {
   .prefs-showtime-filter-count {
     grid-column: 1;
     grid-row: 2;
-    text-align: left;
+    text-align: start;
   }
 
   .prefs-showtime-filter-group > summary .prefs-disclosure-chevron {

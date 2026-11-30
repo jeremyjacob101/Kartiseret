@@ -89,6 +89,7 @@ export type MovieShowtimeDay = {
 export type ShowtimeEntry = {
   time: string;
   href: string | null;
+  hebrewHref?: string | null;
   screeningTech: string;
   screeningType: string;
   dubLanguage: string | null;
@@ -348,6 +349,9 @@ function buildMovieShowtimesForCity(
     theaterShowtimes.set(showtimeKey, {
       time: showtime,
       href: existingEntry?.href ?? showtimeHref,
+      hebrewHref:
+        existingEntry?.hebrewHref ??
+        (normalizeText(row.hebrewHref ?? "") || null),
       screeningTech: existingEntry?.screeningTech ?? screeningTech,
       screeningType: existingEntry?.screeningType ?? screeningType,
       dubLanguage: existingEntry?.dubLanguage ?? dubLanguage,
@@ -463,6 +467,7 @@ function getCachedShowtimeRowKey(row: ShowtimeRow): string {
     row.screeningType,
     row.dubLanguage ?? "original",
     row.englishHref ?? "none",
+    row.hebrewHref ?? "none",
   ].join("::");
 }
 

@@ -6,6 +6,8 @@ export const LOCATION_DISABLED_MESSAGE =
   "Location services are disabled for this site.";
 export const LOCATION_UNSUPPORTED_MESSAGE =
   "Location services are not available in this browser.";
+type Translator = (text: string) => string;
+const identityTranslator: Translator = (text) => text;
 
 const OVERVIEW_CONTROL_ICON = renderToStaticMarkup(
   <Locate size={18} strokeWidth={2.5} />,
@@ -31,6 +33,11 @@ export class TheaterMapAttributionControl implements IControl {
   private container?: HTMLDivElement;
   private button?: HTMLButtonElement;
   private isOpen = false;
+  private readonly translate: Translator;
+
+  constructor(translate: Translator = identityTranslator) {
+    this.translate = translate;
+  }
 
   private readonly handleDocumentMouseDown = (event: MouseEvent) => {
     if (!this.container?.contains(event.target as Node)) {
@@ -55,9 +62,9 @@ export class TheaterMapAttributionControl implements IControl {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "theater-map-attribution-button";
-    button.setAttribute("aria-label", "Map attribution");
+    button.setAttribute("aria-label", this.translate("Map attribution"));
     button.setAttribute("aria-expanded", "false");
-    button.title = "Map attribution";
+    button.title = this.translate("Map attribution");
     button.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -142,9 +149,11 @@ export class TheaterMapAttributionControl implements IControl {
 export class TheaterMapCloseControl implements IControl {
   private container?: HTMLDivElement;
   private readonly onClose: () => void;
+  private readonly translate: Translator;
 
-  constructor(onClose: () => void) {
+  constructor(onClose: () => void, translate: Translator = identityTranslator) {
     this.onClose = onClose;
+    this.translate = translate;
   }
 
   onAdd() {
@@ -155,8 +164,8 @@ export class TheaterMapCloseControl implements IControl {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "theater-map-close-button";
-    button.setAttribute("aria-label", "Close map");
-    button.title = "Close map";
+    button.setAttribute("aria-label", this.translate("Close map"));
+    button.title = this.translate("Close map");
     button.addEventListener("click", this.onClose);
 
     const icon = document.createElement("span");
@@ -189,6 +198,7 @@ export class TheaterMapActionControl implements IControl {
   private isOverview = false;
   private selectedLocationLabel: string;
   private showMapPinButton: boolean;
+  private readonly translate: Translator;
   private readonly options: {
     blockedLocateMessage: string | null;
     onLocate: () => void;
@@ -197,6 +207,7 @@ export class TheaterMapActionControl implements IControl {
     onZoomToSelectedCity: () => void;
     selectedLocationLabel: string;
     showMapPinButton: boolean;
+    translate?: Translator;
   };
 
   constructor(options: {
@@ -207,11 +218,13 @@ export class TheaterMapActionControl implements IControl {
     onZoomToSelectedCity: () => void;
     selectedLocationLabel: string;
     showMapPinButton: boolean;
+    translate?: Translator;
   }) {
     this.options = options;
     this.blockedLocateMessage = options.blockedLocateMessage;
     this.selectedLocationLabel = options.selectedLocationLabel;
     this.showMapPinButton = options.showMapPinButton;
+    this.translate = options.translate ?? identityTranslator;
   }
 
   onAdd() {
@@ -342,10 +355,11 @@ export class TheaterMapActionControl implements IControl {
     }
 
     const selectedLocationLabel =
-      this.selectedLocationLabel.trim() || "selected city";
+      this.selectedLocationLabel.trim() || this.translate("selected city");
+    const zoomPrefix = this.translate("Zoom to");
     const label = this.isOverview
-      ? `Zoom to ${selectedLocationLabel}`
-      : "Return to full map view";
+      ? `${zoomPrefix}${zoomPrefix.endsWith("־") ? "" : " "}${selectedLocationLabel}`
+      : this.translate("Return to full map view");
 
     this.viewGlyph.innerHTML = this.isOverview
       ? FOCUS_SELECTED_CITY_CONTROL_ICON
@@ -374,15 +388,16 @@ export class TheaterMapActionControl implements IControl {
     this.mapPinButton.setAttribute(
       "aria-label",
       this.isLocatePending
-        ? "Waiting for location access"
-        : "Find nearest city to my location",
+        ? this.translate("Waiting for location access")
+        : this.translate("Find nearest city to my location"),
     );
     this.mapPinButton.tabIndex = this.showMapPinButton ? 0 : -1;
     this.mapPinGlyph.innerHTML = isBlocked
       ? BLOCKED_LOCATE_ICON
       : MAP_PIN_CONTROL_ICON;
-    this.mapPinTooltip.textContent =
-      this.blockedLocateMessage ?? LOCATION_DISABLED_MESSAGE;
+    this.mapPinTooltip.textContent = this.translate(
+      this.blockedLocateMessage ?? LOCATION_DISABLED_MESSAGE,
+    );
     this.mapPinTooltip.classList.remove("is-visible");
     this.mapPinTooltip.setAttribute("aria-hidden", "true");
 
@@ -392,7 +407,7 @@ export class TheaterMapActionControl implements IControl {
     }
 
     this.mapPinButton.title = this.isLocatePending
-      ? "Waiting for location access..."
-      : "Find nearest city to my location";
+      ? this.translate("Waiting for location access...")
+      : this.translate("Find nearest city to my location");
   }
 }

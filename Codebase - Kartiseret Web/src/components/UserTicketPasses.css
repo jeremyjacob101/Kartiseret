@@ -57,7 +57,7 @@
 }
 
 .wallet-ticket-suggestion {
-  border-left: 3px solid var(--main-app-color);
+  border-inline-start: 3px solid var(--main-app-color);
   padding: 8px 11px;
   background: color-mix(in srgb, var(--main-app-color) 10%, transparent);
 }
@@ -109,7 +109,7 @@
   display: grid;
   gap: 6px;
   margin: 0;
-  padding-left: 20px;
+  padding-inline-start: 20px;
 }
 
 .wallet-ticket-qr-ready li {
@@ -242,7 +242,7 @@
   background: transparent;
   font: inherit;
   font-size: 0.86rem;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 

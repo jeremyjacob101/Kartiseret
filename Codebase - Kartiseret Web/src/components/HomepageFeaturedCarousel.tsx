@@ -3,10 +3,13 @@ import { homepageFeatureRating, MAX_HOMEPAGE_FEATURE_RATING } from "@kartiseret/
 import { buildHomepageFeaturedSlides, type HomepageFeaturedSlide } from "../data/homepageFeaturedSlides";
 import type { HomepageFeaturedResponse } from "@kartiseret/contracts/homepage-featured";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { getHorizontalNavigationStep } from "../i18n/keyboardDirection";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { localizePathname } from "../i18n/localeRouting";
 import type { CSSProperties, FormEvent } from "react";
 import { ArrowRight, Plus, X } from "lucide-react";
 import type { Movie } from "../data/movieCatalog";
+import { useLocale } from "../i18n/locale";
 import "./HomepageFeaturedCarousel.css";
 
 type FeaturedPayload = HomepageFeaturedResponse["data"];
@@ -309,6 +312,7 @@ export function HomepageFeaturedCarousel({
   ) => Promise<void>;
   onAdminRemoveHomepageHighlight: (tmdbId: string) => Promise<void>;
 }) {
+  const { language, movieTitle, t } = useLocale();
   const slides = useMemo(
     () =>
       buildHomepageFeaturedSlides(config, nowPlayingMovies, comingSoonMovies),
@@ -478,7 +482,7 @@ export function HomepageFeaturedCarousel({
     <>
       <section
         className="homepage-featured"
-        aria-label="Featured movies and cinema offers"
+        aria-label={t("Featured movies and cinema offers")}
         tabIndex={-1}
         onPointerEnter={(event) => {
           if (event.pointerType !== "touch") setHovered(true);
@@ -490,10 +494,8 @@ export function HomepageFeaturedCarousel({
             setFocusWithin(false);
         }}
         onKeyDown={(event) => {
-          if (
-            slides.length < 2 ||
-            (event.key !== "ArrowRight" && event.key !== "ArrowLeft")
-          )
+          const step = getHorizontalNavigationStep(event.key, language);
+          if (slides.length < 2 || step === null || event.defaultPrevented)
             return;
           event.preventDefault();
           if (
@@ -502,7 +504,7 @@ export function HomepageFeaturedCarousel({
           ) {
             event.currentTarget.focus();
           }
-          navigate({ step: event.key === "ArrowRight" ? 1 : -1 });
+          navigate({ step });
         }}
       >
         {isAdmin ? (
@@ -556,25 +558,32 @@ export function HomepageFeaturedCarousel({
                       ) : null}
                       <p className="homepage-featured-status">
                         {item.mode === "nowPlaying"
-                          ? "Now playing"
-                          : "Coming soon"}
+                          ? t("Now playing")
+                          : t("Coming soon")}
                       </p>
-                      <h2>{item.movie.title}</h2>
+                      <h2>{movieTitle(item.movie)}</h2>
                       {item.movie.publicRouteCode ? (
                         <a
                           className="homepage-featured-cta"
-                          href={`/${item.movie.publicRouteCode}`}
+                          href={localizePathname(
+                            `/${item.movie.publicRouteCode}`,
+                            language,
+                          )}
                         >
-                          {item.ticketsOnSale ? "Get tickets" : "View movie"}
+                          {item.ticketsOnSale
+                            ? t("Get tickets")
+                            : t("View movie")}
                           <ArrowRight size={18} aria-hidden="true" />
                         </a>
                       ) : (
                         <span
                           className="homepage-featured-cta"
                           aria-disabled="true"
-                          title="Movie link temporarily unavailable"
+                          title={t("Movie link temporarily unavailable")}
                         >
-                          {item.ticketsOnSale ? "Get tickets" : "View movie"}
+                          {item.ticketsOnSale
+                            ? t("Get tickets")
+                            : t("View movie")}
                           <ArrowRight size={18} aria-hidden="true" />
                         </span>
                       )}
@@ -585,13 +594,15 @@ export function HomepageFeaturedCarousel({
                         className="homepage-featured-edit"
                         onClick={() => openFeatureEditor(item.movie)}
                       >
-                        Edit highlight
+                        {t("Edit highlight")}
                       </button>
                     ) : null}
                   </>
                 ) : (
                   <div className="homepage-featured-promo-copy">
-                    <p className="homepage-featured-status">Cinema offer</p>
+                    <p className="homepage-featured-status">
+                      {t("Cinema offer")}
+                    </p>
                     <h2>{item.promotion.title}</h2>
                     <p className="homepage-featured-promo-body">
                       {item.promotion.body}
@@ -624,13 +635,15 @@ export function HomepageFeaturedCarousel({
             <div
               className="homepage-featured-controls"
               role="group"
-              aria-label="Choose featured item"
+              aria-label={t("Choose featured item")}
             >
               {slides.map((item, index) => (
                 <button
                   key={slideId(item)}
                   type="button"
-                  aria-label={`Show featured item ${index + 1} of ${slides.length}`}
+                  aria-label={t("Show featured item {index} of {count}")
+                    .replace("{index}", String(index + 1))
+                    .replace("{count}", String(slides.length))}
                   aria-current={index === currentIndex ? "true" : undefined}
                   onClick={() => navigate({ index })}
                 />

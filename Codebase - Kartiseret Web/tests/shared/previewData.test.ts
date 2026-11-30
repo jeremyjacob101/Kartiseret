@@ -1,4 +1,4 @@
-import { decodeDateCode, encodeDateCode, encodeMovieRouteCode, filterMaskFromUnchecked } from "@kartiseret/contracts/showtime-links";
+import { decodeDateCode, encodeDateCode, encodeMovieRouteCode, encodeStructuredShowtimeShareCode, filterMaskFromUnchecked } from "@kartiseret/contracts/showtime-links";
 import { getPreviewData, resolvePreviewRouteSelection, type PreviewData } from "../../server/og/previewData";
 import { buildPreviewDescription, injectOpenGraphTags } from "../../server/og/previewHtml";
 import type { PublicDataRepository } from "@kartiseret/server/public-data";
@@ -108,6 +108,32 @@ describe("social preview route and data handling", () => {
       filterMask: 0,
     });
     expect(resolvePreviewRouteSelection("broken", instant)).toBeNull();
+    expect(
+      resolvePreviewRouteSelection("Ab1", instant, undefined, "Tel Aviv"),
+    ).toMatchObject({ city: "Tel Aviv", date: "2026-09-16", filterMask: 0 });
+  });
+
+  it("keeps structured share dates, cities, and filters exact beyond four months", () => {
+    const routeCode = encodeStructuredShowtimeShareCode({
+      movieCode: "Ab1",
+      city: "Haifa",
+      date: "2027-04-10",
+      filterMask: 45120,
+    });
+
+    expect(routeCode).toHaveLength(10);
+    expect(
+      resolvePreviewRouteSelection(
+        routeCode!,
+        new Date("2026-11-30T12:00:00Z"),
+        "2026-12-01",
+      ),
+    ).toEqual({
+      movieCode: "Ab1",
+      city: "Haifa",
+      date: "2027-04-10",
+      filterMask: 45120,
+    });
   });
 
   it("prefers a valid explicit date beyond the compact link window", () => {

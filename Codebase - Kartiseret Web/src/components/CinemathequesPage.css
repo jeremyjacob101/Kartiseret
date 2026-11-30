@@ -14,7 +14,7 @@
 }
 
 html[data-device-type="mobile"] .cinematheques-page-title {
-  margin-left: 0;
+  margin-inline-start: 0;
 }
 
 .cinematheques-page .cinematheques-day {
@@ -107,7 +107,7 @@ html[data-device-type="mobile"] .cinematheques-page-title {
   padding: 28px;
 }
 .cinematheques-dialog-content h2 {
-  padding-right: 30px;
+  padding-inline-end: 30px;
   margin: 0 0 12px;
 }
 .cinematheques-dialog-content p {
@@ -115,7 +115,7 @@ html[data-device-type="mobile"] .cinematheques-page-title {
 }
 .cinematheques-dialog-close {
   position: absolute;
-  right: 16px;
+  inset-inline-end: 16px;
   top: 12px;
   border: 0;
   background: transparent;

@@ -44,7 +44,7 @@
   position: sticky;
   top: 24px;
   padding: 0 0 0 16px;
-  border-left: 2px solid var(--info-divider);
+  border-inline-start: 2px solid var(--info-divider);
 }
 
 .site-info-index h2 {
@@ -195,7 +195,7 @@
 
   .site-info-index {
     position: static;
-    padding-left: 12px;
+    padding-inline-start: 12px;
   }
 
   .site-info-index ul {

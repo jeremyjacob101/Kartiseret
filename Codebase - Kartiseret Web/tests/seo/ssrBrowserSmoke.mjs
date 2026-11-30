@@ -85,12 +85,15 @@ async function htmlFor(
   const displayScript = display
     ? `<script id="kartiseret-display" type="application/json">${JSON.stringify(display)}</script>`
     : "";
-  const template = display
+  let template = display
     ? baseHtml.replace(
         "<html ",
         `<html data-initial-site-color="${display.preferences.siteColor}" style="--main-app-color:${display.preferences.siteColor}" `,
       )
     : baseHtml;
+  if (bootstrap.language === "he") {
+    template = template.replace('<html lang="en"', '<html lang="he" dir="rtl"');
+  }
   const homeIntroTemplate =
     renderPath === "/"
       ? template.replace(/<html\b/, '<html data-home-intro-route="true"')
@@ -184,20 +187,30 @@ const server = createServer(async (request, response) => {
     }
 
     const pathname = decodeURIComponent(url.pathname);
-    const legacyCode = legacyPathToCode.get(pathname);
+    const localizedRoute = pathname === "/he" || pathname.startsWith("/he/");
+    const logicalPath = localizedRoute
+      ? pathname === "/he"
+        ? "/"
+        : pathname.slice("/he".length)
+      : pathname;
+    const legacyCode = legacyPathToCode.get(logicalPath);
     if (legacyCode) {
-      response.writeHead(308, { Location: `/${legacyCode}${url.search}` });
+      response.writeHead(308, {
+        Location: `${localizedRoute ? "/he" : ""}/${legacyCode}${url.search}`,
+      });
       response.end();
       return;
     }
-    if (!publicRouteFixtures.has(pathname.slice(1))) {
+    if (!publicRouteFixtures.has(logicalPath.slice(1))) {
       response.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
       response.end(
         "<!doctype html><title>Not found</title><h1>Page not found</h1>",
       );
       return;
     }
-    const bootstrap = makeBootstrap(pathname);
+    const bootstrap = makeBootstrap(logicalPath);
+    bootstrap.pathname = pathname;
+    if (localizedRoute) bootstrap.language = "he";
     if (
       pathname === "/home0000" &&
       url.searchParams.get("five-posters") === "1"
@@ -229,6 +242,7 @@ const server = createServer(async (request, response) => {
             accountKey: "0".repeat(64),
             preferences: {
               location: "Tel Aviv",
+              language: "en",
               siteColor: "#69b0e2",
               hideReReleases: true,
               notificationDelivery: "email",
@@ -302,6 +316,62 @@ try {
   );
   assert.deepEqual(privateHomeErrors, []);
   await privateHome.close();
+
+  const hebrewPage = await browser.newPage({ reducedMotion: "reduce" });
+  const hebrewPageErrors = [];
+  hebrewPage.on("pageerror", (error) => hebrewPageErrors.push(error.message));
+  hebrewPage.on("console", (message) => {
+    if (/hydration|did not match|server rendered/i.test(message.text())) {
+      hebrewPageErrors.push(message.text());
+    }
+  });
+  await hebrewPage.route("**/api/auth/get-session", (route) =>
+    route.fulfill({ status: 503, json: { error: "Offline session fixture" } }));
+  const hebrewResponse = await hebrewPage.goto(`${baseUrl}/he/home0000`);
+  assert.equal(hebrewResponse?.status(), 200);
+  assert.equal(
+    await hebrewPage
+      .locator(".topnav-label", { hasText: "מוצגים כעת" })
+      .count(),
+    1,
+  );
+  assert.equal(
+    await hebrewPage
+      .evaluate(() => [
+        document.documentElement.lang,
+        document.documentElement.dir,
+      ])
+      .then((attributes) => attributes.join("/")),
+    "he/rtl",
+  );
+  const hebrewMoviesLink = hebrewPage.locator('a[href="/he/movies00"]');
+  await expect(hebrewMoviesLink).toHaveCount(1);
+  await hebrewMoviesLink.click();
+  await hebrewPage.waitForURL(`${baseUrl}/he/movies00`);
+  await expect(
+    hebrewPage.locator(".movie-poster-fallback-title").first(),
+  ).toHaveText("SSR Test Movie");
+  await hebrewPage.locator(".navbar-quick-preferences summary").click();
+  await hebrewPage
+    .locator(".navbar-quick-preferences select")
+    .first()
+    .selectOption("en");
+  await hebrewPage.waitForURL(`${baseUrl}/movies00`);
+  await expect(
+    hebrewPage.locator(".topnav-label", { hasText: "Now Playing" }),
+  ).toHaveCount(1);
+  assert.equal(
+    await hebrewPage
+      .evaluate(() => [
+        document.documentElement.lang,
+        document.documentElement.dir,
+        localStorage.getItem("guest_language_v1"),
+      ])
+      .then((attributes) => attributes.join("/")),
+    "en/ltr/en",
+  );
+  assert.deepEqual(hebrewPageErrors, []);
+  await hebrewPage.close();
 
   const introPage = await browser.newPage({ reducedMotion: "no-preference" });
   let releaseLastPoster;

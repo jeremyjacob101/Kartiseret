@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   ALL_LOCATIONS,
+  appLanguageSchema,
   DEFAULT_LOCATION,
   appLocationSchema,
   hideReReleasesSchema,
@@ -68,6 +69,7 @@ export const preferencesSchema = z
   .object({
     ratingSources: z.array(ratingSourceSchema).max(5),
     location: appLocationSchema.pipe(z.string().max(200)),
+    language: appLanguageSchema,
     siteColor: siteColorSchema,
     hideReReleases: hideReReleasesSchema,
     notificationDelivery: notificationDeliverySchema,

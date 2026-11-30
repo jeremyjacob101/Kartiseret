@@ -1,16 +1,17 @@
 import { selectTicketAlertAvailability, selectUserTicketAlert, ticketAlertAvailabilityQueryOptions, ticketAlertMutationOptions, ticketAlertPreferencesQueryOptions, ticketAlertQueryKeys, userTicketAlertSubscriptionsQueryOptions } from "../../data/ticketAlerts";
 import { DEFAULT_TICKET_ALERT_CRITERIA, resolveTicketAlertCriteria } from "@kartiseret/contracts/private-data";
-import { createPublicShowtimeSharePath, resolvePublicPathForLegacyPath } from "../../data/publicRoutes.js";
+import { getShowtimeSharePath, resolvePublicPathForLegacyPath } from "../../data/publicRoutes.js";
 import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
 import { usePublicationRevision } from "../../hooks/usePublicationRevision";
 import { useUserPreferencesStore } from "../../stores/userPreferencesStore";
 import { normalizeTicketAlertTmdbId } from "../../domain/ticketAlerts";
 import { Bell, Check, LoaderCircle, Ticket } from "lucide-react";
+import { localizePathname } from "../../i18n/localeRouting";
 import { requestAuthMenuOpen } from "../../lib/authMenu";
 import type { Movie } from "../../data/movieCatalog";
 import { useShallow } from "zustand/react/shallow";
+import { useLocale } from "../../i18n/locale";
 import type { ReactNode } from "react";
-import { Link } from "react-router";
 
 type TicketAlertControlProps = {
   movie: Movie;
@@ -126,6 +127,7 @@ function TicketAlertControlContent({
         ? (subscriptionsQuery.error?.message ?? preferencesQuery.error?.message)
         : null),
   };
+  const { language, t, cityName, movieTitle } = useLocale();
   const showtimeRouteQuery = useQuery({
     queryKey: [
       "public-route",
@@ -134,7 +136,7 @@ function TicketAlertControlContent({
     ],
     queryFn: () =>
       state.availability?.shareState
-        ? createPublicShowtimeSharePath(state.availability.shareState)
+        ? getShowtimeSharePath(state.availability.shareState)
         : resolvePublicPathForLegacyPath("/showtimes"),
     enabled: Boolean(state.availability),
     staleTime: 5 * 60_000,
@@ -158,7 +160,7 @@ function TicketAlertControlContent({
     control = (
       <button className="ticket-alert-button" type="button" disabled>
         <LoaderCircle className="ticket-alert-icon is-spinning" aria-hidden />
-        Checking tickets…
+        {t("Checking tickets…")}
       </button>
     );
     hint = "Checking ticket availability.";
@@ -174,33 +176,34 @@ function TicketAlertControlContent({
           }
         }}
       >
-        Retry checking tickets
+        {t("Retry checking tickets")}
       </button>
     );
     hint = "Ticket alerts are temporarily unavailable.";
   } else if (state.availability && !hasCitiesLeft) {
     control = showtimeRouteQuery.data ? (
-      <Link
+      <a
         className="ticket-alert-button ticket-alert-button--available"
-        to={showtimeRouteQuery.data}
+        href={localizePathname(showtimeRouteQuery.data, language)}
       >
         <Ticket className="ticket-alert-icon" aria-hidden />
-        View showtimes
-      </Link>
+        {t("View showtimes")}
+      </a>
     ) : (
       <button className="ticket-alert-button" type="button" disabled>
         <Ticket className="ticket-alert-icon" aria-hidden />
         {showtimeRouteQuery.isError
-          ? "Showtimes link unavailable"
-          : "Preparing showtimes link…"}
+          ? t("Showtimes link unavailable")
+          : t("Preparing showtimes link…")}
       </button>
     );
-    hint = `Tickets are available in ${state.availability.city}.`;
+    const city = cityName(state.availability.city);
+    hint = t("Tickets are available in {city}.").replace("{city}", () => city);
   } else if (state.notified) {
     control = (
       <button className="ticket-alert-button is-active" type="button" disabled>
         <TicketAlertBellIcon checked />
-        Alert sent
+        {t("Alert sent")}
       </button>
     );
     hint = "Your selected ticket availability alerts are complete.";
@@ -209,11 +212,13 @@ function TicketAlertControlContent({
       <button
         className="ticket-alert-button"
         type="button"
-        aria-label={`Create an account to get a ticket alert for ${movie.title}`}
+        aria-label={t(
+          "Create an account to get a ticket alert for {movie}",
+        ).replace("{movie}", () => movieTitle(movie))}
         onClick={requestAuthMenuOpen}
       >
         <TicketAlertBellIcon checked={false} />
-        Notify me
+        {t("Notify me")}
       </button>
     );
     hint = "Create an account or log in to receive a ticket alert.";
@@ -224,8 +229,12 @@ function TicketAlertControlContent({
         type="button"
         aria-label={
           state.subscribed
-            ? `Cancel ticket alert for ${movie.title}`
-            : `Notify me when tickets for ${movie.title} go on sale`
+            ? t("Cancel ticket alert for {movie}").replace("{movie}", () =>
+                movieTitle(movie))
+            : t("Notify me when tickets for {movie} go on sale").replace(
+                "{movie}",
+                () => movieTitle(movie),
+              )
         }
         aria-pressed={state.subscribed}
         disabled={state.pending}
@@ -239,10 +248,10 @@ function TicketAlertControlContent({
           <TicketAlertBellIcon checked={state.subscribed} />
         )}
         {state.pending
-          ? "Saving…"
+          ? t("Saving…")
           : state.subscribed
-            ? "Email alert on"
-            : "Notify me"}
+            ? t("Email alert on")
+            : t("Notify me")}
       </button>
     );
     hint =
@@ -262,11 +271,13 @@ function TicketAlertControlContent({
     >
       {control}
       <p className="ticket-alert-hint" aria-live="polite">
-        {hint}
+        {t(hint)}
       </p>
       {state.error ? (
         <p className="ticket-alert-error" role="alert">
-          {state.error}
+          {language === "he"
+            ? t("Ticket alerts are temporarily unavailable.")
+            : state.error}
         </p>
       ) : null}
     </div>

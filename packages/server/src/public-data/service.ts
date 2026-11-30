@@ -618,9 +618,12 @@ const theaterCityRowSchema = z.object({
   address: z.string().nullable(),
   location: z.string().nullable(),
   theaterName: z.string().nullable(),
+  hebrewName: z.string().nullable().optional(),
+  hebrewAddress: z.string().nullable().optional(),
   theaterLatitude: z.number().nullable(),
   theaterLongitude: z.number().nullable(),
   cityName: z.string().nullable(),
+  cityHebrewName: z.string().nullable().optional(),
   altSpellings: z.array(z.string()).nullable(),
   cityLatitude: z.number().nullable(),
   cityLongitude: z.number().nullable(),
@@ -654,6 +657,7 @@ function mapTheaterCityRows(rows: readonly unknown[]): PublicTheaterData {
 
     const cityResult = citySchema.safeParse({
       name: row.data.cityName,
+      hebrewName: row.data.cityHebrewName ?? null,
       altSpellings: row.data.altSpellings,
       latitude: row.data.cityLatitude,
       longitude: row.data.cityLongitude,
@@ -679,9 +683,11 @@ function mapTheaterCityRows(rows: readonly unknown[]): PublicTheaterData {
         ? canonicalCinemaName(row.data.chain)
         : row.data.chain,
       address: row.data.address,
+      hebrewAddress: row.data.hebrewAddress ?? null,
       theaterName: row.data.theaterName
         ? canonicalCinemaName(row.data.theaterName)
         : row.data.theaterName,
+      hebrewName: row.data.hebrewName ?? null,
       location: row.data.location,
       lat: row.data.theaterLatitude,
       lng: row.data.theaterLongitude,

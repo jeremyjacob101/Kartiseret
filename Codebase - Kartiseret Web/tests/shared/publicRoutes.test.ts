@@ -13,7 +13,7 @@ describe("opaque public routes", () => {
     expect(PUBLIC_ROUTE_CODE_CAPACITY).toBe(2_821_109_907_456);
   });
 
-  it("moves an expired shared showtime route to today without an extra notice state", () => {
+  it("keeps the original date when a stored share has expired", () => {
     const today = getCinemaDayDate(new Date());
     const yesterday = addCalendarDays(today, -1);
     expect(yesterday).not.toBeNull();
@@ -32,7 +32,7 @@ describe("opaque public routes", () => {
       payload: state,
     });
 
-    expect(path).toBe(buildMovieShowtimeSharePath({ ...state, date: today }));
+    expect(path).toBe(buildMovieShowtimeSharePath(state));
   });
 
   it("requests an opaque one-segment code when creating a public showtime share", async () => {

@@ -1,11 +1,11 @@
 .theater-map-panel .maplibregl-ctrl-top-left {
   top: 14px;
-  left: 14px;
+  inset-inline-start: 14px;
 }
 
 .theater-map-panel .maplibregl-ctrl-top-right {
   top: 14px;
-  right: 14px;
+  inset-inline-end: 14px;
 }
 
 .theater-map-panel .maplibregl-control-container,
@@ -16,7 +16,8 @@
 }
 
 .theater-map-panel .theater-map-close-control {
-  margin: 10px 10px 0 0;
+  margin-block-start: 10px;
+  margin-inline-end: 10px;
 }
 
 .theater-map-panel .theater-map-close-button {
@@ -159,14 +160,14 @@
 
 .theater-map-panel .maplibregl-ctrl-top-left .theater-map-attribution-control {
   position: absolute;
-  left: 0;
+  inset-inline-start: 0;
   top: 0;
   margin: 0;
 }
 
 .theater-map-panel .theater-map-attribution-button-shell {
   overflow: hidden;
-  margin-left: 0;
+  margin-inline-start: 0;
   border: 1px solid color-mix(in srgb, var(--main-app-color) 36%, transparent);
   border-radius: 999px;
   box-shadow: 0 14px 28px rgba(4, 6, 12, 0.24);
@@ -206,9 +207,9 @@
   min-height: 36px;
   max-width: 0;
   overflow: hidden;
-  margin-left: -18px;
+  margin-inline-start: -18px;
   border: 1px solid color-mix(in srgb, var(--main-app-color) 36%, transparent);
-  border-left: 0;
+  border-inline-start: 0;
   border-radius: 0 18px 18px 0;
   background: rgba(16, 20, 27, 0.96);
   box-shadow: 0 14px 28px rgba(4, 6, 12, 0.24);
@@ -254,7 +255,7 @@
 .theater-map-panel .theater-map-action-tooltip {
   position: absolute;
   top: 50%;
-  right: calc(100% + 10px);
+  inset-inline-end: calc(100% + 10px);
   z-index: 12;
   display: none;
   align-items: center;
@@ -280,7 +281,7 @@
 
 .theater-map-control-message {
   position: absolute;
-  left: 18px;
+  inset-inline-start: 18px;
   bottom: calc(18px + var(--theater-map-bottom-overlay-clearance));
   z-index: 2;
   max-width: min(320px, calc(100% - 36px));
@@ -302,7 +303,7 @@
 
 .theater-map-dialog .maplibregl-popup-close-button {
   top: 8px;
-  right: 10px;
+  inset-inline-end: 10px;
   color: rgba(72, 57, 92, 0.7);
 }
 

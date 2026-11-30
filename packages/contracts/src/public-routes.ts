@@ -3,7 +3,6 @@ import {
   movieShowtimeShareStateSchema,
 } from "./showtime-links.js";
 import { getShowtimesCityPath } from "./showtime-routes.js";
-import { getCinemaDayDate } from "./showtime-day.js";
 import { z } from "zod";
 
 export const PUBLIC_ROUTE_CODE_LENGTH = 8;
@@ -103,12 +102,7 @@ export function getPublicRouteRenderPath(route: PublicRoute): string | null {
     case "share": {
       const parsed = movieShowtimeShareStateSchema.safeParse(route.payload);
       if (!parsed.success) return null;
-      const today = getCinemaDayDate(new Date());
-      const state =
-        parsed.data.date < today
-          ? { ...parsed.data, date: today }
-          : parsed.data;
-      return buildMovieShowtimeSharePath(state);
+      return buildMovieShowtimeSharePath(parsed.data);
     }
   }
 }

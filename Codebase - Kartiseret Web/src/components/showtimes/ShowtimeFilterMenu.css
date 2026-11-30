@@ -24,7 +24,7 @@
 .showtime-filter-count {
   position: absolute;
   top: -5px;
-  right: -5px;
+  inset-inline-end: -5px;
   min-width: 19px;
   height: 19px;
   display: grid;

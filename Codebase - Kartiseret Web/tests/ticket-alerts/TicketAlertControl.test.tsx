@@ -1,13 +1,15 @@
+import { decodeStructuredShowtimeShareCode, getJerusalemCinemaDate } from "@kartiseret/contracts/showtime-links";
 import { TicketAlertControl } from "../../src/components/scroller/TicketAlertControl";
 import { DEFAULT_TICKET_ALERT_CRITERIA } from "@kartiseret/contracts/private-data";
 import { useUserPreferencesStore } from "../../src/stores/userPreferencesStore";
-import { getJerusalemCinemaDate } from "@kartiseret/contracts/showtime-links";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { translateHebrewText } from "../../src/i18n/hebrewDictionary";
 import { ticketAlertQueryKeys } from "../../src/data/ticketAlerts";
 import { OPEN_AUTH_MENU_EVENT } from "../../src/lib/authMenu";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { queryClient } from "../../src/lib/queryClient";
+import { LocaleProvider } from "../../src/i18n/locale";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { sampleMovie } from "../fixtures";
@@ -131,13 +133,52 @@ describe("TicketAlertControl", () => {
     renderControl();
 
     const link = await screen.findByRole("link", { name: "View showtimes" });
-    expect(link).toHaveAttribute("href", "/wxyz9876");
+    const shareCode = link.getAttribute("href")?.slice(1) ?? "";
+    expect(shareCode).toHaveLength(10);
+    expect(decodeStructuredShowtimeShareCode(shareCode)).toMatchObject({
+      movieCode: "Ab1",
+      city: "Jerusalem",
+      date,
+      filterMask: 0,
+    });
     expect(
       screen.getByText("Tickets are available in Jerusalem."),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /Notify me/ }),
     ).not.toBeInTheDocument();
+  });
+
+  it("localizes the available-ticket action and uses the Hebrew city and URL", async () => {
+    const date = getJerusalemCinemaDate();
+    queryClient.setQueryData(ticketAlertQueryKeys.availability("101", date), [
+      {
+        screening_city: "Jerusalem",
+        date_of_showing: date,
+        showtime: "23:59",
+        cinema: "Cinema City",
+        english_href: "https://tickets.example.test/101",
+      },
+    ]);
+    const { unmount } = render(
+      <LocaleProvider
+        initialLanguage="he"
+        initialHebrewTranslator={translateHebrewText}
+      >
+        <QueryClientProvider client={queryClient}>
+          <TicketAlertControl movie={sampleMovie} />
+        </QueryClientProvider>
+      </LocaleProvider>,
+    );
+    try {
+      const link = await screen.findByRole("link", { name: "צפייה בהקרנות" });
+      expect(link.getAttribute("href")).toMatch(/^\/he\/[A-Za-z0-9]{10}$/);
+      expect(screen.getByText("יש כרטיסים זמינים בירושלים.")).toBeVisible();
+    } finally {
+      unmount();
+      document.documentElement.lang = "en";
+      document.documentElement.dir = "ltr";
+    }
   });
 
   it("directs logged-out users to account auth instead of a guest alert form", async () => {

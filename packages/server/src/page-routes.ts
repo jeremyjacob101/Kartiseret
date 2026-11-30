@@ -168,6 +168,10 @@ export function resolveLegacyPublicRoute(
   const parsedRoute = legacyCode ? parseMovieRouteCode(legacyCode) : null;
   if (!legacyCode || !parsedRoute) return null;
 
+  // Structured showtime URLs are self-contained. They must stay on the
+  // human-readable movie route and must not allocate a public-route record.
+  if (parsedRoute.kind === "structured-share") return null;
+
   if (parsedRoute.kind === "plain") {
     if (searchParams.size !== 0) return null;
     return {

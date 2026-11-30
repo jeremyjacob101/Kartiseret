@@ -1,12 +1,6 @@
 import { APP_TIME_ZONE, fixedAppDateString, type Movie, type MovieShowtimeDay } from "../../data/movieCatalog";
 import { type RatingSource } from "../../prefs/definitions/ratingSources";
-
-const showtimeDateFormatter = new Intl.DateTimeFormat(undefined, {
-  timeZone: APP_TIME_ZONE,
-  weekday: "long",
-  month: "long",
-  day: "numeric",
-});
+import type { AppLanguage } from "@kartiseret/contracts/preferences";
 
 const releaseDateFormatter = new Intl.DateTimeFormat(undefined, {
   month: "long",
@@ -308,6 +302,7 @@ export function getMovieInfoParts(movie: Movie): string[] {
 export function getShowtimeDateLabel(
   dateString: string,
   todayString = fixedAppDateString,
+  language: AppLanguage = "en",
 ): string {
   const showDate = parseShowtimeDate(dateString);
   const today = parseShowtimeDate(todayString);
@@ -316,14 +311,19 @@ export function getShowtimeDateLabel(
   );
 
   if (dayOffset === 0) {
-    return "Today";
+    return language === "he" ? "היום" : "Today";
   }
 
   if (dayOffset === 1) {
-    return "Tomorrow";
+    return language === "he" ? "מחר" : "Tomorrow";
   }
 
-  return showtimeDateFormatter.format(showDate);
+  return new Intl.DateTimeFormat(language === "he" ? "he-IL" : "en-US", {
+    timeZone: APP_TIME_ZONE,
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+  }).format(showDate);
 }
 
 export function formatReleaseDate(dateString: string): string {
@@ -467,6 +467,7 @@ export function cloneShowtimeDays(
       showtimes: theater.showtimes.map((showtime) => ({
         time: showtime.time,
         href: showtime.href,
+        hebrewHref: showtime.hebrewHref,
         screeningTech: showtime.screeningTech,
         screeningType: showtime.screeningType,
         dubLanguage: showtime.dubLanguage,
