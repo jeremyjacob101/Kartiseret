@@ -3,6 +3,7 @@ import { homepageFeatureRating, MAX_HOMEPAGE_FEATURE_RATING } from "@kartiseret/
 import { buildHomepageFeaturedSlides, type HomepageFeaturedSlide } from "../data/homepageFeaturedSlides";
 import type { HomepageFeaturedResponse } from "@kartiseret/contracts/homepage-featured";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { getHorizontalNavigationStep } from "../i18n/keyboardDirection";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { localizePathname } from "../i18n/localeRouting";
 import type { CSSProperties, FormEvent } from "react";
@@ -493,10 +494,8 @@ export function HomepageFeaturedCarousel({
             setFocusWithin(false);
         }}
         onKeyDown={(event) => {
-          if (
-            slides.length < 2 ||
-            (event.key !== "ArrowRight" && event.key !== "ArrowLeft")
-          )
+          const step = getHorizontalNavigationStep(event.key, language);
+          if (slides.length < 2 || step === null || event.defaultPrevented)
             return;
           event.preventDefault();
           if (
@@ -505,8 +504,7 @@ export function HomepageFeaturedCarousel({
           ) {
             event.currentTarget.focus();
           }
-          const forwardKey = language === "he" ? "ArrowLeft" : "ArrowRight";
-          navigate({ step: event.key === forwardKey ? 1 : -1 });
+          navigate({ step });
         }}
       >
         {isAdmin ? (

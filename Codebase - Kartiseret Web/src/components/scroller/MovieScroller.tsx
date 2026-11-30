@@ -5,6 +5,7 @@ import { movieCollectionQueryOptions, selectMovies, type Movie } from "../../dat
 import { useMovieDisplayPreferences } from "../../contexts/MovieDisplayPreferencesContext";
 import { applyMovieDisplayPreferences } from "../../data/movieDisplayPreferences";
 import { filterMaskFromUnchecked } from "@kartiseret/contracts/showtime-links";
+import { getHorizontalNavigationStep } from "../../i18n/keyboardDirection";
 import { useDeviceStore } from "../../device/useDeviceType";
 import { MoviePosterArtwork } from "../MoviePosterArtwork";
 import { shareLink } from "../../routing/shareLink";
@@ -2160,21 +2161,17 @@ function MovieScrollerContent({
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+
       if (event.key === "Escape") {
         handleExitDetail();
         return;
       }
 
-      if (event.key === "ArrowRight") {
-        event.preventDefault();
-        handleNavigateDetail(1);
-        return;
-      }
-
-      if (event.key === "ArrowLeft") {
-        event.preventDefault();
-        handleNavigateDetail(-1);
-      }
+      const step = getHorizontalNavigationStep(event.key, language);
+      if (step === null) return;
+      event.preventDefault();
+      handleNavigateDetail(step);
     };
 
     window.addEventListener("keydown", handleKeyDown);
@@ -2182,7 +2179,7 @@ function MovieScrollerContent({
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [handleExitDetail, handleNavigateDetail, phase]);
+  }, [handleExitDetail, handleNavigateDetail, language, phase]);
 
   useEffect(() => {
     return () => {

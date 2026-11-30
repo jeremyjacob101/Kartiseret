@@ -135,7 +135,6 @@ class DataflowHelpers:
     def per_thread_updating_extract_existing_values(self, row):
         return {
             "english_title": self.clean_str(row.get("english_title")),
-            "hebrew_title": self.clean_str(row.get("hebrew_title")),
             "release_year": self.clean_int(row.get("release_year")),
             "runtime": self.clean_int(row.get("runtime")),
             "popularity": self.clean_float(row.get("popularity")),
