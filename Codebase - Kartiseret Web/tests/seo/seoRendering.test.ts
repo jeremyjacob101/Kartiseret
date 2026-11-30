@@ -49,6 +49,17 @@ describe("SEO HTML rendering", () => {
     expect(html).not.toContain("images.example.test");
   });
 
+  it("sets Hebrew document language and direction on localized renders", () => {
+    const html = injectRenderedApplication(
+      '<html lang="en"><head></head><body><div id="root"></div></body></html>',
+      "<main><h1>שלום</h1></main>",
+      { pathname: "/he/home0000", language: "he" },
+    );
+
+    expect(html).toContain('<html lang="he" dir="rtl"');
+    expect(html).toContain("<h1>שלום</h1>");
+  });
+
   it("marks opaque homepage responses before the early motion bootstrap runs", () => {
     const html = injectRenderedApplication(
       '<html><head></head><body><div id="root"></div></body></html>',
@@ -131,6 +142,21 @@ describe("SEO HTML rendering", () => {
     );
     expect(html).toContain(
       'name="twitter:image" content="https://seret.site/og/home.jpg"',
+    );
+  });
+
+  it("uses the homepage preview for the Hebrew homepage too", () => {
+    const html = injectSeoPage(
+      "<html><head><!-- SEO_META_START --><!-- SEO_META_END --></head><body><!-- SEO_CONTENT_START --><!-- SEO_CONTENT_END --></body></html>",
+      {
+        title: "סרטרט",
+        description: "הקרנות סרטים",
+        canonicalPath: "/he",
+      },
+    );
+
+    expect(html).toContain(
+      'property="og:image" content="https://seret.site/og/home.jpg"',
     );
   });
 });

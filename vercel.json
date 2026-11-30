@@ -123,6 +123,36 @@
       "destination": "/apple-app-site-association"
     },
     {
+      "source": "/he",
+      "has": [
+        {
+          "type": "header",
+          "key": "cookie",
+          "value": "(?:.*;\\s*)?(?:__Secure-)?kartiseret-(?:production|preview|development)\\.session_token=[^;]+(?:;.*)?"
+        }
+      ],
+      "destination": "/api/dispatch?__vercel_route=private-localized-page&path=/he"
+    },
+    {
+      "source": "/he",
+      "destination": "/api/dispatch?__vercel_route=localized-page&path=/he"
+    },
+    {
+      "source": "/he/:path*",
+      "has": [
+        {
+          "type": "header",
+          "key": "cookie",
+          "value": "(?:.*;\\s*)?(?:__Secure-)?kartiseret-(?:production|preview|development)\\.session_token=[^;]+(?:;.*)?"
+        }
+      ],
+      "destination": "/api/dispatch?__vercel_route=private-localized-page&path=/he/:path*"
+    },
+    {
+      "source": "/he/:path*",
+      "destination": "/api/dispatch?__vercel_route=localized-page&path=/he/:path*"
+    },
+    {
       "source": "/",
       "has": [
         {

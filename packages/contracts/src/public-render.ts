@@ -6,7 +6,7 @@ import {
   publicTheaterDataSchema,
 } from "./public-data.js";
 import { movieSchema } from "./movies.js";
-import { appLocationSchema } from "./preferences.js";
+import { appLanguageSchema, appLocationSchema } from "./preferences.js";
 import { isoDateStringSchema } from "./runtime.js";
 import { z } from "zod";
 import {
@@ -44,6 +44,7 @@ export const publicPageBootstrapSchema = z.object({
     })
     .optional(),
   pathname: z.string().min(1).max(2048),
+  language: appLanguageSchema.optional(),
   renderedAt: z.string().datetime({ offset: true }),
   publicationRevision: publicationRevisionSchema,
   catalogs: z.object({

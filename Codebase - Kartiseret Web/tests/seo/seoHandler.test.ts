@@ -354,6 +354,7 @@ describe("SEO request handler", () => {
         preferences: {
           ratingSources: [],
           location: "Tel Aviv",
+          language: "en",
           siteColor: cookie === "one" ? "#69b0e2" : "#63ae3d",
           hideReReleases: true,
           notificationDelivery: "email",

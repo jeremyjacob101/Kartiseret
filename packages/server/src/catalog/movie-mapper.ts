@@ -18,6 +18,7 @@ import { CatalogDataIntegrityError } from "./errors.js";
 const sourceMovieSchema = z.object({
   tmdbId: z.number().int().positive(),
   englishTitle: z.string(),
+  hebrewTitle: z.string().nullable().optional(),
   releaseYear: z.union([z.bigint(), z.number().int()]).nullable(),
   genres: z.union([z.array(z.string()), z.null()]),
   enPoster: z.string().nullable(),
@@ -264,6 +265,7 @@ function mapSourceMovie(
     imdbId: optionalId(row.imdbId),
     rtId: optionalId(row.rtId),
     title,
+    hebrewTitle: normalizeText(row.hebrewTitle ?? "") || null,
     year,
     genres,
     imageSrc: image.src,
@@ -291,6 +293,7 @@ function mapSourceMovie(
 const sourceComingSoonMovieSchema = z.object({
   tmdbId: z.number().int().positive(),
   englishTitle: z.string(),
+  hebrewTitle: z.string().nullable().optional(),
   releaseYear: z.number().int().nullable(),
   releaseDate: z.string(),
   genres: z.union([z.array(z.string()), z.null()]),
@@ -398,6 +401,7 @@ function mapSourceComingSoonMovie(
     tmdbId: String(row.tmdbId),
     movieCode,
     title,
+    hebrewTitle: normalizeText(row.hebrewTitle ?? "") || null,
     year: Number.isSafeInteger(parsedYear) && parsedYear > 0 ? parsedYear : 0,
     releaseDate: row.releaseDate,
     genres,

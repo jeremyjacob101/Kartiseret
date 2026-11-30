@@ -15,6 +15,7 @@ const sourceId = "00000000-0000-4000-8000-000000000099";
 const preferences = {
   ratingSources: ["imdbRating" as const],
   location: "Haifa",
+  language: "en" as const,
   siteColor: "#123456",
   hideReReleases: false,
   notificationDelivery: "email" as const,

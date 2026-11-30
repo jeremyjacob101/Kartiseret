@@ -96,6 +96,8 @@ export function createVercelDispatchHandler({
         "private-legacy-movie",
         "private-cinema",
         "private-page",
+        "localized-page",
+        "private-localized-page",
         "route-code",
         "private-route-code",
         "email-action",

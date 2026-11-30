@@ -1,12 +1,79 @@
 import { useEffect, useState, type MouseEventHandler } from "react";
-import { Clock8, Film } from "lucide-react";
+import { Clock8, Film, SlidersHorizontal } from "lucide-react";
 import { useLocation } from "react-router";
 import "./Navbar.css";
 import { MovieSearchMenu, type MovieSearchCollection, type MovieSearchResult } from "../MovieSearchMenu";
 import { usePublicRoutePaths } from "../../routing/PublicRoutePathsContext";
+import { useUserPreferencesStore } from "../../stores/userPreferencesStore";
 import { PublicRouteLink } from "../../routing/PublicRouteLink";
 import { TheaterMapDialog } from "../maps/TheaterMapDialog";
+import { useLocale } from "../../i18n/locale";
 import { UserMenu } from "../UserMenu";
+
+function QuickPreferences() {
+  const { language, setLanguage, t, cityName } = useLocale();
+  const location = useUserPreferencesStore(
+    (state) => state.preferences.location,
+  );
+  const allLocations = useUserPreferencesStore((state) => state.allLocations);
+  const user = useUserPreferencesStore((state) => state.user);
+  const syncing = useUserPreferencesStore((state) => state.syncing);
+  const saveLocation = useUserPreferencesStore((state) => state.saveLocation);
+
+  return (
+    <details className="navbar-quick-preferences">
+      <summary
+        className="navbar-quick-preferences-trigger"
+        aria-label={t("Language and city settings")}
+        title={t("Language and city settings")}
+      >
+        <SlidersHorizontal size={19} aria-hidden="true" />
+      </summary>
+      <div
+        className="navbar-quick-preferences-panel"
+        role="group"
+        aria-label={t("Set preferred city and language")}
+      >
+        <label>
+          <span>{t("Language")}</span>
+          <select
+            value={language}
+            disabled={syncing}
+            onChange={(event) => {
+              void setLanguage(
+                event.currentTarget.value === "he" ? "he" : "en",
+              );
+            }}
+          >
+            <option value="en">{t("English")}</option>
+            <option value="he">{t("Hebrew")}</option>
+          </select>
+        </label>
+        <label>
+          <span>{t("Preferred city")}</span>
+          <select
+            value={location}
+            disabled={syncing}
+            onChange={(event) => void saveLocation(event.currentTarget.value)}
+          >
+            {allLocations.map((city) => (
+              <option key={city} value={city}>
+                {cityName(city)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p>
+          {t(
+            user
+              ? "Your language preference is saved to your account."
+              : "Your preferences are saved on this device.",
+          )}
+        </p>
+      </div>
+    </details>
+  );
+}
 
 const NAVBAR_INTRO_DURATION_MS = 760;
 type NavbarActionsProps = {
@@ -52,6 +119,7 @@ function NavbarActions({
       <div>
         <TheaterMapDialog />
       </div>
+      <QuickPreferences />
       <div>
         <UserMenu />
       </div>
@@ -70,6 +138,7 @@ export function Navbar({
   onSelectResult,
   onSoonsNavClick,
 }: NavbarProps) {
+  const { t } = useLocale();
   const { pathname: currentPath } = useLocation();
   const routePaths = usePublicRoutePaths();
   const isCurrentRoute = (path: string) =>
@@ -101,7 +170,7 @@ export function Navbar({
           <button
             type="button"
             className="brand brand-button"
-            aria-label="Go to top of home page"
+            aria-label={t("Go to top of home page")}
             onClick={onHomeClick}
           >
             <span
@@ -113,7 +182,7 @@ export function Navbar({
             </span>
             <span className="visually-hidden">Kartiseret</span>
           </button>
-          <nav className="topnav" aria-label="Primary">
+          <nav className="topnav" aria-label={t("Primary")}>
             <PublicRouteLink
               to="/movies"
               className={`topnav-link topnav-button${
@@ -122,7 +191,7 @@ export function Navbar({
               onClick={onMoviesNavClick}
             >
               <Film className="topnav-icon" aria-hidden="true" />
-              <span className="topnav-label">Now Playing</span>
+              <span className="topnav-label">{t("Now Playing")}</span>
             </PublicRouteLink>
             <PublicRouteLink
               to="/soons"
@@ -135,7 +204,7 @@ export function Navbar({
                 className="topnav-icon topnav-icon--soon"
                 aria-hidden="true"
               />
-              <span className="topnav-label">Coming Soon</span>
+              <span className="topnav-label">{t("Coming Soon")}</span>
             </PublicRouteLink>
             <PublicRouteLink
               to="/showtimes"
@@ -144,7 +213,7 @@ export function Navbar({
               }`}
             >
               <Clock8 className="topnav-icon" aria-hidden="true" />
-              <span className="topnav-label">All Showtimes</span>
+              <span className="topnav-label">{t("All Showtimes")}</span>
             </PublicRouteLink>
           </nav>
           <NavbarActions

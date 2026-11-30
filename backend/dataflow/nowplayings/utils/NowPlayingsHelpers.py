@@ -121,6 +121,7 @@ class NowPlayingsHelpers:
 
     def load_update_final_movies_main_row(self, row: dict):
         self.english_title = self.clean_str(row.get("english_title"))
+        self.hebrew_title = self.clean_str(row.get("hebrew_title"))
         self.release_year = self.clean_int(row.get("release_year"))
         self.runtime = self.clean_int(row.get("runtime"))
         self.popularity = self.clean_float(row.get("popularity"))

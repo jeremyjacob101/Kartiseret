@@ -5,6 +5,7 @@ import { useMovieDisplayPreferences } from "../contexts/MovieDisplayPreferencesC
 import { movieShowtimeShareStateSchema } from "@kartiseret/contracts/showtime-links";
 import { applyMovieDisplayPreference } from "../data/movieDisplayPreferences";
 import { socialPreviewImageUrl } from "@kartiseret/contracts/social-preview";
+import { getRouteLanguage, localizePathname } from "../i18n/localeRouting";
 import { usePublicationRevision } from "../hooks/usePublicationRevision";
 import { useUserPreferencesStore } from "../stores/userPreferencesStore";
 import { usePublicRouteLocation } from "../routing/PublicRouteLocation";
@@ -20,6 +21,7 @@ import { PublicRouteLink } from "../routing/PublicRouteLink";
 import { useNavigate, useParams } from "react-router";
 import { useShallow } from "zustand/react/shallow";
 import { shareLink } from "../routing/shareLink";
+import { useLocale } from "../i18n/locale";
 import "./scroller/MovieScroller.css";
 import "./MoviePage.css";
 
@@ -49,14 +51,15 @@ type MoviePageQueryState = {
 };
 
 function MoviePageState({ message, title }: MoviePageStateProps) {
+  const { t } = useLocale();
   return (
     <section className="movie-page movie-page--state">
       <div className="movie-page-state" role="status">
-        <h1>{title}</h1>
-        <p>{message}</p>
+        <h1>{t(title)}</h1>
+        <p>{t(message)}</p>
         <div className="movie-page-state-actions">
-          <PublicRouteLink to="/movies">Now playing</PublicRouteLink>
-          <PublicRouteLink to="/soons">Coming soon</PublicRouteLink>
+          <PublicRouteLink to="/movies">{t("Now playing")}</PublicRouteLink>
+          <PublicRouteLink to="/soons">{t("Coming soon")}</PublicRouteLink>
         </div>
       </div>
     </section>
@@ -189,6 +192,7 @@ export function MoviePage({
   movieCodesReady,
   publicRoute,
 }: MoviePageProps) {
+  const { cityName, movieTitle, t } = useLocale();
   const publicationRevision = usePublicationRevision();
   const queryClient = useQueryClient();
   const displayPreferences = useMovieDisplayPreferences();
@@ -376,6 +380,9 @@ export function MoviePage({
     const currentToday = todayRef.current;
 
     if (parsedRoute.kind === "plain") {
+      if (routeLocation.search) {
+        navigate(routeLocation.pathname, { replace: true });
+      }
       const filterState = copyFilterState(showtimePreferences.screeningFilters);
       const nextState: MoviePageQueryState = {
         movieCode: candidateMovieCode,
@@ -393,6 +400,9 @@ export function MoviePage({
     }
 
     if (parsedRoute.kind === "structured-share") {
+      if (routeLocation.search) {
+        navigate(routeLocation.pathname, { replace: true });
+      }
       const cityCode = getExplicitCityCode(parsedRoute.city);
       const filterState = createFilterStateFromMask(parsedRoute.filterMask);
       if (!cityCode || !filterState) {
@@ -522,21 +532,26 @@ export function MoviePage({
       const location = currentState?.location;
       const isEncodedSelection =
         parseMovieRouteCode(routeCode)?.kind === "encoded";
+      const localizedTitle = movieTitle(routeMovie);
       const title =
         routeCatalogMode === "comingSoon"
-          ? `${routeMovie.title} — Coming soon | Kartiseret`
+          ? `${localizedTitle} — ${t("Coming soon")} | Kartiseret`
           : location
-            ? `${routeMovie.title} showtimes in ${location} | Kartiseret`
-            : `${routeMovie.title} showtimes in Israel | Kartiseret`;
+            ? `${localizedTitle} ${t("showtimes in")} ${cityName(location)} | Kartiseret`
+            : `${localizedTitle} ${t("showtimes in Israel")} | Kartiseret`;
+      const canonicalPath = localizePathname(
+        `/${publicRoute?.code ?? routeMovie.publicRouteCode ?? candidateMovieCode}`,
+        getRouteLanguage(window.location.pathname),
+      );
       const safeMovieImageUrl = safeSeoUrl(routeMovie.imageSrc);
       setSeoMetadata({
         title,
         description:
           isEncodedSelection && currentState
-            ? `${routeMovie.title} showtimes in ${currentState.location} on ${currentState.date} on Kartiseret.`
-            : `${routeMovie.title}${routeMovie.year ? ` (${routeMovie.year})` : ""}. ${routeCatalogMode === "comingSoon" ? "Coming soon information" : "Find movie showtimes at cinemas across Israel"} on Kartiseret.`,
-        canonicalPath: `/${publicRoute?.code ?? routeMovie.publicRouteCode ?? candidateMovieCode}`,
-        openGraphPath: `${routeLocation.pathname}${routeLocation.search}`,
+            ? `${localizedTitle} ${t("showtimes in")} ${cityName(currentState.location)} ${t("on")} ${currentState.date} ${t("on Kartiseret.")}`
+            : `${localizedTitle}${routeMovie.year ? ` (${routeMovie.year})` : ""}. ${t(routeCatalogMode === "comingSoon" ? "Coming soon information" : "Find movie showtimes at cinemas across Israel")} ${t("on Kartiseret.")}`,
+        canonicalPath,
+        openGraphPath: `${window.location.pathname}${routeLocation.search}`,
         imageUrl:
           (routeMovie.socialPreviewFingerprint
             ? socialPreviewImageUrl(
@@ -547,10 +562,10 @@ export function MoviePage({
         jsonLd: {
           "@context": "https://schema.org",
           "@type": "Movie",
-          name: routeMovie.title,
+          name: localizedTitle,
           ...(safeMovieImageUrl ? { image: safeMovieImageUrl } : {}),
           ...(routeMovie.genres.length ? { genre: routeMovie.genres } : {}),
-          url: `https://seret.site/${publicRoute?.code ?? routeMovie.publicRouteCode ?? encodeURIComponent(candidateMovieCode)}`,
+          url: new URL(canonicalPath, window.location.origin).toString(),
         },
       });
       return;
@@ -566,9 +581,11 @@ export function MoviePage({
   }, [
     candidateMovieCode,
     catalogReady,
+    cityName,
     exactShowtimeQuery.isSuccess,
     isActiveShowtimeDateLoaded,
     movieCodesReady,
+    movieTitle,
     publicRoute?.code,
     queryState,
     routeCode,
@@ -576,6 +593,7 @@ export function MoviePage({
     routeLocation.search,
     routeCatalogMode,
     routeMovie,
+    t,
   ]);
 
   useEffect(() => {
@@ -731,7 +749,7 @@ export function MoviePage({
     }
 
     if (currentState.excludedCinemaIds.length > 0) {
-      showShareFeedback("Clear cinema exclusions before sharing");
+      showShareFeedback(t("Clear cinema exclusions before sharing"));
       return;
     }
 
@@ -742,24 +760,27 @@ export function MoviePage({
       filterMask: currentState.filterMask,
     });
     if (!code) {
-      showShareFeedback("Unable to share this selection");
+      showShareFeedback(t("Unable to share this selection"));
       return;
     }
 
-    const url = new URL(`/${code}`, window.location.origin).href;
+    const url = new URL(
+      localizePathname(`/${code}`, getRouteLanguage(window.location.pathname)),
+      window.location.origin,
+    ).href;
 
     const result = await shareLink({
-      title: `${routeMovie.title} showtimes`,
-      text: `${routeMovie.title} showtimes on Kartiseret`,
+      title: `${movieTitle(routeMovie)} ${t("showtimes")}`,
+      text: `${movieTitle(routeMovie)} ${t("showtimes on Kartiseret")}`,
       url,
     });
 
     if (result === "shared") {
-      showShareFeedback("Shared");
+      showShareFeedback(t("Shared"));
     } else if (result === "copied") {
-      showShareFeedback("Link copied");
+      showShareFeedback(t("Link copied"));
     } else if (result === "failed") {
-      showShareFeedback("Could not copy link");
+      showShareFeedback(t("Could not copy link"));
     }
   };
 
@@ -828,7 +849,7 @@ export function MoviePage({
             movie={movie}
             titleId={titleId}
             titleAs="h1"
-            eyebrow={mode === "nowPlaying" ? "Now playing" : "Coming soon"}
+            eyebrow={t(mode === "nowPlaying" ? "Now playing" : "Coming soon")}
             variant={mode}
             preferredShowtimeDate={activeQueryState?.date ?? null}
             onPreferredShowtimeDateChange={
@@ -872,7 +893,7 @@ export function MoviePage({
               activeShowtimeError instanceof Error
                 ? activeShowtimeError.message
                 : activeShowtimeError
-                  ? "Could not load showtimes for this date."
+                  ? t("Could not load showtimes for this date.")
                   : null
             }
             showtimeDateWindowStart={today}

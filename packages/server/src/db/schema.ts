@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
+  check,
   date,
   doublePrecision,
   foreignKey,
@@ -39,6 +40,7 @@ const localTime = (name: string) => time(name, { precision: 6 });
 // application identity foreign keys.
 export const cities = pgTable("cities", {
   name: text("name").primaryKey(),
+  hebrewName: text("hebrew_name"),
   altSpellings: text("alt_spellings").array().notNull().default([]),
   zoomLayer: real("zoom_layer"),
   latitude: doublePrecision("latitude"),
@@ -168,6 +170,7 @@ export const finalMovies = pgTable("finalMovies", {
     .default({}),
   popularity: doublePrecision("popularity"),
   englishTitle: text("english_title").notNull(),
+  hebrewTitle: text("hebrew_title"),
   releaseYear: bigint("release_year", { mode: "bigint" }),
   runtime: real("runtime"),
   tmdbId: integer("tmdb_id").primaryKey(),
@@ -330,10 +333,12 @@ export const tableSkips = pgTable("tableSkips", {
 export const theaters = pgTable("theaters", {
   chain: text("chain"),
   address: text("address"),
+  hebrewAddress: text("hebrew_address"),
   location: text("location").primaryKey(),
   latitude: doublePrecision("latitude"),
   longitude: doublePrecision("longitude"),
   theaterName: text("theater_name"),
+  hebrewName: text("hebrew_name"),
   cityName: text("city_name")
     .notNull()
     .references(() => cities.name, { onUpdate: "cascade" }),
@@ -697,35 +702,45 @@ export const movieNotificationPushDeliveries = pgTable(
   },
 );
 
-export const userPreferences = pgTable("userPreferences", {
-  signupInitialized: boolean("signup_initialized").notNull().default(false),
-  // Identity references point to the app-owned auth schema.
-  userId: uuid("user_id")
-    .primaryKey()
-    .references(() => authUser.id, { onDelete: "cascade" }),
-  ratingSources: text("rating_sources").array().notNull().default([]),
-  location: text("location"),
-  siteColor: text("site_color"),
-  hideReReleases: boolean("hide_re_releases").notNull().default(false),
-  notificationDelivery: text("notification_delivery")
-    .notNull()
-    .default("email"),
-  showtimePreferences: jsonb("showtime_preferences")
-    .$type<ShowtimePreferences>()
-    .notNull()
-    .default({
-      screeningFilters: {
-        version: 3,
-        unchecked: {
-          showType: [],
-          screenFormat: [],
-          screeningTech: [],
-          dubLanguage: [],
+export const userPreferences = pgTable(
+  "userPreferences",
+  {
+    signupInitialized: boolean("signup_initialized").notNull().default(false),
+    // Identity references point to the app-owned auth schema.
+    userId: uuid("user_id")
+      .primaryKey()
+      .references(() => authUser.id, { onDelete: "cascade" }),
+    ratingSources: text("rating_sources").array().notNull().default([]),
+    location: text("location"),
+    language: text("language").notNull().default("en"),
+    siteColor: text("site_color"),
+    hideReReleases: boolean("hide_re_releases").notNull().default(false),
+    notificationDelivery: text("notification_delivery")
+      .notNull()
+      .default("email"),
+    showtimePreferences: jsonb("showtime_preferences")
+      .$type<ShowtimePreferences>()
+      .notNull()
+      .default({
+        screeningFilters: {
+          version: 3,
+          unchecked: {
+            showType: [],
+            screenFormat: [],
+            screeningTech: [],
+            dubLanguage: [],
+          },
         },
-      },
-      excludedCinemaIds: [],
-    }),
-});
+        excludedCinemaIds: [],
+      }),
+  },
+  (table) => [
+    check(
+      "user_preferences_language_check",
+      sql`${table.language} in ('en', 'he')`,
+    ),
+  ],
+);
 
 export const utilAvgTime = pgTable("utilAvgTime", {
   name: text("name").primaryKey(),

@@ -40,6 +40,8 @@ export default defineConfig(({ mode }) => {
               pathname.startsWith("/api/") ||
               pathname.startsWith("/assets/") ||
               pathname.startsWith("/.well-known/") ||
+              pathname === "/he" ||
+              pathname.startsWith("/he/") ||
               isOpaqueRouteCode ||
               isMovieRouteCode ||
               isSecureEmailAction ||

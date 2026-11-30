@@ -1,10 +1,12 @@
 import { usePublicRouteLocation } from "../../routing/PublicRouteLocation";
 import { siteInformationPages } from "../../routing/siteInformation";
 import { PublicRouteLink } from "../../routing/PublicRouteLink";
+import { useLocale } from "../../i18n/locale";
 import "./BottomBar.css";
 
 export function BottomBar() {
   const { pathname } = usePublicRouteLocation();
+  const { t } = useLocale();
   const year = new Date().toLocaleString("en", {
     timeZone: "Asia/Jerusalem",
     year: "numeric",
@@ -13,7 +15,7 @@ export function BottomBar() {
   return (
     <footer className="bottom-bar-shell">
       <div className="bottom-bar">
-        <nav className="bottom-bar-links" aria-label="Footer">
+        <nav className="bottom-bar-links" aria-label={t("Footer")}>
           {siteInformationPages.map(({ path, label }) => (
             <PublicRouteLink
               key={path}
@@ -21,7 +23,7 @@ export function BottomBar() {
               to={path}
               aria-current={pathname === path ? "page" : undefined}
             >
-              {label}
+              {t(label)}
             </PublicRouteLink>
           ))}
         </nav>
@@ -32,7 +34,7 @@ export function BottomBar() {
             href="https://github.com/jeremyjacob101/"
             target="_blank"
             rel="noreferrer"
-            aria-label="Jeremy Jacob on GitHub"
+            aria-label={t("Jeremy Jacob on GitHub")}
           >
             <span
               className="bottom-bar-link-icon bottom-bar-link-icon-github"
@@ -44,7 +46,7 @@ export function BottomBar() {
             href="https://www.linkedin.com/in/jeremyjacob101/"
             target="_blank"
             rel="noreferrer"
-            aria-label="Jeremy Jacob on LinkedIn"
+            aria-label={t("Jeremy Jacob on LinkedIn")}
           >
             <span
               className="bottom-bar-link-icon bottom-bar-link-icon-linkedin"

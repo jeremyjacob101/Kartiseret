@@ -37,10 +37,12 @@ import { PublicRouteLink } from "./routing/PublicRouteLink";
 import { getOpaquePublicPath } from "./data/publicRoutes";
 import { BottomBar } from "./components/bars/BottomBar";
 import { useDeviceStore } from "./device/useDeviceType";
+import { localizePathname } from "./i18n/localeRouting";
 import { PASSWORD_RESET_PATH } from "./lib/authRoutes";
 import { useShallow } from "zustand/react/shallow";
 import { getApiResponse } from "./data/apiClient";
 import { Navbar } from "./components/bars/Navbar";
+import { useLocale } from "./i18n/locale";
 import { z } from "zod";
 import "./index.css";
 
@@ -213,32 +215,34 @@ type HomeRouteProps = {
 };
 
 function CatalogErrorNote({ message }: { message: string | null }) {
+  const { t } = useLocale();
   if (!message) {
     return null;
   }
 
   return (
     <p className="app-inline-note" role="status">
-      {message}
+      {t(message)}
     </p>
   );
 }
 
 function NotFoundRoute() {
+  const { t } = useLocale();
   useEffect(() => {
     setSeoMetadata({
-      title: "Page not found | Kartiseret",
-      description: "This Kartiseret page is not available.",
+      title: `${t("Page not found")} | Kartiseret`,
+      description: t("This page is not available."),
       canonicalPath: window.location.pathname,
       robots: "noindex, nofollow",
     });
-  }, []);
+  }, [t]);
 
   return (
     <section className="page-panel">
-      <h1>Page not found</h1>
-      <p>This page is not available.</p>
-      <PublicRouteLink to="/">Return to Kartiseret</PublicRouteLink>
+      <h1>{t("Page not found")}</h1>
+      <p>{t("This page is not available.")}</p>
+      <PublicRouteLink to="/">{t("Return to Kartiseret")}</PublicRouteLink>
     </section>
   );
 }
@@ -264,17 +268,26 @@ export function CatalogRoute({
   onAdminSaveHomepageHighlight = async () => undefined,
   onAdminRemoveHomepageHighlight = async () => undefined,
 }: CatalogRouteProps) {
-  const routeLabel = jumpMode === "nowPlaying" ? "Now Playing" : "Coming Soon";
-  const releaseLabel = MOVIE_RELEASE_CATEGORY_LABELS[releaseCategory];
+  const { language, t } = useLocale();
+  const routeLabel = t(
+    jumpMode === "nowPlaying" ? "Now Playing" : "Coming Soon",
+  );
+  const releaseLabel = t(MOVIE_RELEASE_CATEGORY_LABELS[releaseCategory]);
+  const emptyMessage =
+    language === "he"
+      ? releaseCategory === "reReleases"
+        ? "אין כרגע הקרנות חוזרות זמינות."
+        : "אין כרגע סרטים חדשים זמינים."
+      : `No ${MOVIE_RELEASE_CATEGORY_LABELS[releaseCategory].toLowerCase()} are currently available.`;
   const catalogContent =
     movies.length === 0 ? (
       <p className="catalog-empty-state" role="status">
-        No {releaseLabel.toLowerCase()} are currently available.
+        {emptyMessage}
       </p>
     ) : view === "grid" ? (
       <Suspense fallback={null}>
         <PosterGridPage
-          title={routeLabel + " " + releaseLabel}
+          title={`${routeLabel} ${releaseLabel}`}
           movies={movies}
           onPosterSelect={(movie) => {
             onPosterSelect(movie.tmdbId);
@@ -343,6 +356,8 @@ function HomePosterRow({
   movies: readonly Movie[];
   prioritize?: boolean;
 }) {
+  const { language, movieTitle } = useLocale();
+
   return (
     <ul className="home-poster-row">
       {movies.map((movie, index) => {
@@ -368,13 +383,15 @@ function HomePosterRow({
             ) : (
               <span className="home-poster-placeholder" />
             )}
-            <span className="home-poster-title">{movie.title}</span>
+            <span className="home-poster-title">{movieTitle(movie)}</span>
           </>
         );
         return (
           <li key={movie.tmdbId}>
             {movie.publicRouteCode ? (
-              <a href={`/${movie.publicRouteCode}`}>{card}</a>
+              <a href={localizePathname(`/${movie.publicRouteCode}`, language)}>
+                {card}
+              </a>
             ) : (
               card
             )}
@@ -636,6 +653,7 @@ export function App() {
 }
 
 function MainApplication() {
+  const { language, cityName } = useLocale();
   const { cinemaPage: StaticCinemaPage } = usePublicRouteComponents();
   const publicRoutePaths = usePublicRoutePaths();
   const publicationRevision = usePublicationRevision();
@@ -869,9 +887,14 @@ function MainApplication() {
   useLayoutEffect(() => {
     if (pathname === "/") {
       setSeoMetadata({
-        title: "Kartiseret — Movie showtimes across Israel",
+        title:
+          language === "he"
+            ? "סרטים והקרנות בישראל | סרטרט"
+            : "Kartiseret — Movie showtimes across Israel",
         description:
-          "Find movie showtimes across Israeli cinemas in one place.",
+          language === "he"
+            ? "מציאת סרטים והקרנות בבתי קולנוע ברחבי ישראל."
+            : "Find movie showtimes across Israeli cinemas in one place.",
         canonicalPath: "/",
         jsonLd: {
           "@context": "https://schema.org",
@@ -903,11 +926,19 @@ function MainApplication() {
       const hasPublicMovies = catalogMovies.some((movie) => movie.movieCode);
       setSeoMetadata({
         title: isSoon
-          ? "Coming soon movies in Israel | Kartiseret"
-          : "Movies showing in Israel | Kartiseret",
+          ? language === "he"
+            ? "סרטים בקרוב בישראל | סרטרט"
+            : "Coming soon movies in Israel | Kartiseret"
+          : language === "he"
+            ? "סרטים שמוצגים כעת בישראל | סרטרט"
+            : "Movies showing in Israel | Kartiseret",
         description: isSoon
-          ? "Browse upcoming movie releases on Kartiseret."
-          : "Browse movies showing at cinemas across Israel.",
+          ? language === "he"
+            ? "עיון בסרטים שעומדים להגיע לבתי הקולנוע בישראל."
+            : "Browse upcoming movie releases on Kartiseret."
+          : language === "he"
+            ? "עיון בסרטים שמוקרנים כעת בבתי קולנוע ברחבי ישראל."
+            : "Browse movies showing at cinemas across Israel.",
         canonicalPath: pathname,
         robots:
           listingCodeStatus === "ready"
@@ -929,11 +960,19 @@ function MainApplication() {
       );
       setSeoMetadata({
         title: routeShowtimesCity
-          ? `Movie showtimes in ${routeShowtimesCity} — Now Playing | Kartiseret`
-          : "Movie showtimes in Israel — Now Playing | Kartiseret",
+          ? language === "he"
+            ? `הקרנות סרטים ב${cityName(routeShowtimesCity)} | סרטרט`
+            : `Movie showtimes in ${routeShowtimesCity} — Now Playing | Kartiseret`
+          : language === "he"
+            ? "הקרנות סרטים ברחבי ישראל | סרטרט"
+            : "Movie showtimes in Israel — Now Playing | Kartiseret",
         description: routeShowtimesCity
-          ? `Browse movies currently showing in ${routeShowtimesCity}, with local cinema times and booking links.`
-          : "Browse movies currently showing at cinemas across Israel, with showtimes and booking links.",
+          ? language === "he"
+            ? `לצפייה בסרטים שמוצגים כעת ב${cityName(routeShowtimesCity)}, עם מועדי הקרנה וקישורים לרכישת כרטיסים.`
+            : `Browse movies currently showing in ${routeShowtimesCity}, with local cinema times and booking links.`
+          : language === "he"
+            ? "לצפייה בסרטים שמוצגים כעת בבתי קולנוע ברחבי ישראל, עם זמני הקרנה וקישורים לרכישת כרטיסים."
+            : "Browse movies currently showing at cinemas across Israel, with showtimes and booking links.",
         canonicalPath: routeShowtimesCity
           ? getShowtimesCityPath(routeShowtimesCity)
           : "/showtimes",
@@ -950,7 +989,10 @@ function MainApplication() {
     if (informationPage) {
       setSeoMetadata({
         title: `${"title" in informationPage ? informationPage.title : informationPage.label} | Kartiseret`,
-        description: "Kartiseret support and site information.",
+        description:
+          language === "he"
+            ? "מידע על סרטרט, תמיכה ופרטי האתר."
+            : "Kartiseret support and site information.",
         canonicalPath: pathname,
         robots: "noindex, nofollow",
       });
@@ -971,6 +1013,8 @@ function MainApplication() {
     comingSoonQuery.data?.movies,
     comingSoonQuery.data?.movieCodesStatus,
     informationPage,
+    language,
+    cityName,
     nowPlayingQuery.data?.movies,
     nowPlayingQuery.data?.movieCodesStatus,
     pathname,

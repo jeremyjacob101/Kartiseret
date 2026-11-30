@@ -15,6 +15,7 @@ import { useUserPreferencesStore } from "../stores/userPreferencesStore";
 import { getPasswordResetRedirectUrl } from "../lib/authRoutes";
 import { OPEN_AUTH_MENU_EVENT } from "../lib/authMenu";
 import { getAuthClient } from "../lib/authClient";
+import { useLocale } from "../i18n/locale";
 
 type AuthMode = "login" | "signup" | "forgotPassword";
 const authClient = getAuthClient();
@@ -94,6 +95,7 @@ function getAccentForegroundColor(): string {
 }
 
 export function UserMenu() {
+  const { language, t } = useLocale();
   const location = usePublicRouteLocation();
   const navigate = useNavigate();
   const publicRoutePaths = usePublicRoutePaths();
@@ -318,16 +320,31 @@ export function UserMenu() {
 
   const privacyNote = (
     <p className="user-menu-privacy-note">
-      {authMode === "forgotPassword"
-        ? "Jeremy Jacob uses the email address you enter to send a password reset link. "
-        : authMode === "signup"
-          ? "Creating an account is optional. Jeremy Jacob uses the information you provide to run your account. Anyone can browse listings. You need an account to sync preferences and receive movie alerts. "
-          : "Kartiseret uses the information you provide to sign you in. You can browse listings without an account. "}
-      The{" "}
-      <PublicRouteLink to="/privacy" onClick={() => setIsOpen(false)}>
-        Privacy Policy
-      </PublicRouteLink>{" "}
-      explains who receives it and how to request access or correction.
+      {t(
+        authMode === "forgotPassword"
+          ? "Jeremy Jacob uses the email address you enter to send a password reset link."
+          : authMode === "signup"
+            ? "Creating an account is optional. Jeremy Jacob uses the information you provide to run your account. Anyone can browse listings. You need an account to sync preferences and receive movie alerts."
+            : "Kartiseret uses the information you provide to sign you in. You can browse listings without an account.",
+      )}{" "}
+      {language === "he" ? (
+        <>
+          <PublicRouteLink to="/privacy" onClick={() => setIsOpen(false)}>
+            {t("Privacy Policy")}
+          </PublicRouteLink>{" "}
+          {t(
+            "explains who receives it and how to request access or correction.",
+          )}
+        </>
+      ) : (
+        <>
+          The{" "}
+          <PublicRouteLink to="/privacy" onClick={() => setIsOpen(false)}>
+            Privacy Policy
+          </PublicRouteLink>{" "}
+          explains who receives it and how to request access or correction.
+        </>
+      )}
     </p>
   );
 
@@ -365,13 +382,13 @@ export function UserMenu() {
                   </span>
                   <span className="user-menu-brand-copy">
                     <strong>KARTISERET</strong>
-                    <span>YOUR CINEMA, YOUR WAY</span>
+                    <span>{t("YOUR CINEMA, YOUR WAY")}</span>
                   </span>
                 </div>
                 <button
                   type="button"
                   className="user-menu-close"
-                  aria-label="Close sign in"
+                  aria-label={t("Close sign in")}
                   onClick={() => setIsOpen(false)}
                 >
                   <X size={19} aria-hidden="true" />
@@ -381,22 +398,28 @@ export function UserMenu() {
               <div className="user-menu-dialog-heading">
                 <p className="user-menu-dialog-kicker">
                   {authMode === "signup"
-                    ? "Join the community"
-                    : "Welcome to Kartiseret"}
+                    ? t("Join the community")
+                    : t("Welcome to Kartiseret")}
                 </p>
                 <h2 id="user-menu-dialog-title">
                   {authMode === "forgotPassword"
-                    ? "Reset your password"
+                    ? t("Reset your password")
                     : authMode === "signup"
-                      ? "Create your account"
-                      : "Welcome back"}
+                      ? t("Create your account")
+                      : t("Welcome back")}
                 </h2>
                 <p id="user-menu-dialog-description">
                   {authMode === "forgotPassword"
-                    ? "We’ll email you a secure link to choose a new password."
+                    ? t(
+                        "We’ll email you a secure link to choose a new password.",
+                      )
                     : authMode === "signup"
-                      ? "Save the cinemas, films, and showtimes you care about."
-                      : "Sign in to pick up where your next movie night begins."}
+                      ? t(
+                          "Save the cinemas, films, and showtimes you care about.",
+                        )
+                      : t(
+                          "Sign in to pick up where your next movie night begins.",
+                        )}
                 </p>
               </div>
 
@@ -405,7 +428,7 @@ export function UserMenu() {
               {authMode !== "forgotPassword" && socialProviders.length > 0 ? (
                 <div
                   className="user-menu-social-options"
-                  aria-label="Social sign-in"
+                  aria-label={t("Social sign-in")}
                 >
                   {socialProviders.map((provider) => (
                     <button
@@ -422,8 +445,8 @@ export function UserMenu() {
                       )}
                       <span>
                         {pendingProvider === provider
-                          ? `Opening ${providerLabels[provider]}…`
-                          : `Continue with ${providerLabels[provider]}`}
+                          ? `${t("Opening")} ${providerLabels[provider]}…`
+                          : `${t("Continue with")} ${providerLabels[provider]}`}
                       </span>
                       <ArrowUpRight size={16} aria-hidden="true" />
                     </button>
@@ -434,7 +457,7 @@ export function UserMenu() {
               {authMode !== "forgotPassword" && socialProviders.length > 0 ? (
                 <div className="user-menu-or-divider" aria-hidden="true">
                   <span />
-                  <small>OR CONTINUE WITH EMAIL</small>
+                  <small>{t("OR CONTINUE WITH EMAIL")}</small>
                   <span />
                 </div>
               ) : null}
@@ -454,13 +477,13 @@ export function UserMenu() {
                         setAuthError(null);
                       }}
                     >
-                      Back to log in
+                      {t("Back to log in")}
                     </button>
                   ) : (
                     <div
                       className="user-menu-auth-toggle"
                       role="tablist"
-                      aria-label="Account action"
+                      aria-label={t("Account action")}
                     >
                       <button
                         type="button"
@@ -473,7 +496,7 @@ export function UserMenu() {
                           setAuthError(null);
                         }}
                       >
-                        Log in
+                        {t("Log in")}
                       </button>
                       <button
                         type="button"
@@ -486,14 +509,14 @@ export function UserMenu() {
                           setAuthError(null);
                         }}
                       >
-                        Create account
+                        {t("Create account")}
                       </button>
                     </div>
                   )}
 
                   {authMode === "signup" ? (
                     <label className="user-menu-field">
-                      <span>Name</span>
+                      <span>{t("Name")}</span>
                       <input
                         type="text"
                         autoComplete="name"
@@ -505,7 +528,7 @@ export function UserMenu() {
                   ) : null}
 
                   <label className="user-menu-field">
-                    <span>Email address</span>
+                    <span>{t("Email address")}</span>
                     <input
                       type="email"
                       autoComplete="email"
@@ -518,12 +541,13 @@ export function UserMenu() {
 
                   {authMode === "forgotPassword" ? (
                     <p className="user-menu-form-note">
-                      Enter your email and we&apos;ll send a reset link if an
-                      account exists.
+                      {t(
+                        "Enter your email and we’ll send a reset link if an account exists.",
+                      )}
                     </p>
                   ) : (
                     <label className="user-menu-field">
-                      <span>Password</span>
+                      <span>{t("Password")}</span>
                       <input
                         minLength={
                           authMode === "signup" ? PASSWORD_MIN_LENGTH : 1
@@ -537,7 +561,7 @@ export function UserMenu() {
                         }
                         value={password}
                         onChange={(event) => setPassword(event.target.value)}
-                        placeholder="At least 8 characters"
+                        placeholder={t("At least 8 characters")}
                         required
                       />
                     </label>
@@ -550,15 +574,15 @@ export function UserMenu() {
                   >
                     {authPending
                       ? authMode === "signup"
-                        ? "Creating account…"
+                        ? t("Creating account…")
                         : authMode === "forgotPassword"
-                          ? "Sending link…"
-                          : "Signing in…"
+                          ? t("Sending link…")
+                          : t("Signing in…")
                       : authMode === "signup"
-                        ? "Create account"
+                        ? t("Create account")
                         : authMode === "forgotPassword"
-                          ? "Send reset link"
-                          : "Log in"}
+                          ? t("Send reset link")
+                          : t("Log in")}
                   </button>
 
                   {authMode === "login" ? (
@@ -572,7 +596,7 @@ export function UserMenu() {
                         setAuthError(null);
                       }}
                     >
-                      Forgot password?
+                      {t("Forgot password?")}
                     </button>
                   ) : null}
                   {authMode === "login" ? privacyNote : null}
@@ -581,7 +605,7 @@ export function UserMenu() {
 
               {authMessage ? (
                 <p className="user-menu-feedback" role="status">
-                  {authMessage}
+                  {t(authMessage)}
                 </p>
               ) : null}
               {authError ? (
@@ -589,7 +613,7 @@ export function UserMenu() {
                   className="user-menu-feedback user-menu-feedback--error"
                   role="alert"
                 >
-                  {authError}
+                  {t(authError)}
                 </p>
               ) : null}
             </div>
@@ -605,7 +629,7 @@ export function UserMenu() {
         className={`user-menu-trigger${isOpen ? " is-open" : ""}`}
         aria-haspopup={user ? undefined : "dialog"}
         aria-expanded={user ? undefined : isOpen}
-        aria-label={user ? "Open User Preferences" : "Sign up or log in"}
+        aria-label={t(user ? "Open User Preferences" : "Sign up or log in")}
         onClick={() => {
           if (user) {
             setIsOpen(false);

@@ -1,9 +1,11 @@
 import { PublicRouteLink } from "../routing/PublicRouteLink";
 import { useEffect, useState } from "react";
+import { useLocale } from "../i18n/locale";
 
 type VerificationState = "checking" | "verified" | "invalid";
 
 export function SecureEmailVerificationPage({ token }: { token: string }) {
+  const { t } = useLocale();
   const [state, setState] = useState<VerificationState>("checking");
 
   useEffect(() => {
@@ -34,24 +36,24 @@ export function SecureEmailVerificationPage({ token }: { token: string }) {
   }, [token]);
 
   return (
-    <section className="page-panel" aria-label="Email verification">
-      <p className="section-kicker">Account security</p>
+    <section className="page-panel" aria-label={t("Email verification")}>
+      <p className="section-kicker">{t("Account security")}</p>
       <h1 className="section-title">
         {state === "checking"
-          ? "Checking your email link…"
+          ? t("Checking your email link…")
           : state === "verified"
-            ? "Email verified"
-            : "This email link is invalid or expired"}
+            ? t("Email verified")
+            : t("This email link is invalid or expired")}
       </h1>
       {state === "verified" ? (
-        <p>Your Kartiseret email address is confirmed.</p>
+        <p>{t("Your Kartiseret email address is confirmed.")}</p>
       ) : state === "invalid" ? (
-        <p>Request a new verification email and try again.</p>
+        <p>{t("Request a new verification email and try again.")}</p>
       ) : (
-        <p role="status">Please keep this page open for a moment.</p>
+        <p role="status">{t("Please keep this page open for a moment.")}</p>
       )}
       {state !== "checking" ? (
-        <PublicRouteLink to="/">Continue to Kartiseret</PublicRouteLink>
+        <PublicRouteLink to="/">{t("Continue to Kartiseret")}</PublicRouteLink>
       ) : null}
     </section>
   );

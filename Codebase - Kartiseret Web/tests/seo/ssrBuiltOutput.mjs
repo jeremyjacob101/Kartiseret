@@ -345,6 +345,39 @@ if (isStandalone) {
   );
   assert.ok(encodedMarkup.includes("SSR Test Movie"));
 
+  const hebrewHomepageMarkup = await renderPublicApplication({
+    ...makeBootstrap("/home0000"),
+    pathname: "/he/home0000",
+    language: "he",
+  });
+  assert.ok(hebrewHomepageMarkup.includes("מוצגים כעת"));
+
+  const englishAccountDisplay = {
+    version: 1,
+    accountKey: "0".repeat(64),
+    preferences: {
+      location: DEFAULT_LOCATION,
+      language: "en",
+      ratingSources: [],
+      siteColor: "#69b0e2",
+      hideReReleases: true,
+      notificationDelivery: "email",
+      showtimePreferences: DEFAULT_SHOWTIME_PREFERENCES,
+    },
+    movieTreatments: null,
+  };
+  const accountLanguageWinsMarkup = await renderPublicApplication(
+    {
+      ...makeBootstrap("/home0000"),
+      pathname: "/he/home0000",
+      language: "he",
+    },
+    12_000,
+    englishAccountDisplay,
+  );
+  assert.ok(accountLanguageWinsMarkup.includes("Now Playing"));
+  assert.ok(!accountLanguageWinsMarkup.includes("מוצגים כעת"));
+
   console.log(
     "Built SSR output renders home, listings, showtimes, movie, encoded movie and cinema routes.",
   );

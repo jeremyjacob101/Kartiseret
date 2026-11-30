@@ -3,6 +3,7 @@ import { type RatingSource } from "../../prefs/definitions/ratingSources";
 import type { Movie, TheaterShowtimes } from "../../data/movieCatalog";
 import { MovieMetricsRow, ShowtimeTheaters } from "./ShowtimeShared";
 import { MoviePosterArtwork } from "../MoviePosterArtwork";
+import { useLocale } from "../../i18n/locale";
 import { Link } from "react-router";
 
 export function ShowtimesMovieRow({
@@ -20,6 +21,8 @@ export function ShowtimesMovieRow({
   sources: readonly RatingSource[];
   onOpenTrailer: (movieId: string) => void;
 }) {
+  const { movieTitle, t } = useLocale();
+  const title = movieTitle(movie);
   const infoParts = getMovieInfoParts(movie);
   const metaParts =
     movie.genres.length > 0
@@ -33,12 +36,12 @@ export function ShowtimesMovieRow({
       <div className="all-showtimes-movie-summary">
         <div className="all-showtimes-poster-shell">
           <MoviePosterArtwork
-            title={movie.title}
+            title={title}
             tmdbId={movie.tmdbId}
             imageSrc={movie.imageSrc}
             imageSrcSet={movie.imageSrcSet}
             imageSizes="(max-width: 640px) 97px, 124px"
-            alt={movie.title}
+            alt={title}
             className="all-showtimes-poster"
             fallbackClassName="all-showtimes-poster"
             draggable={false}
@@ -50,13 +53,13 @@ export function ShowtimesMovieRow({
             {movie.publicRouteCode ? (
               <Link
                 to={`/${movie.publicRouteCode}`}
-                title={`Open ${movie.title} movie page`}
+                title={`${t("Open")} ${title} ${t("movie page")}`}
                 className="all-showtimes-title-link"
               >
-                {movie.title}
+                {title}
               </Link>
             ) : (
-              movie.title
+              title
             )}
           </h3>
 

@@ -2,10 +2,18 @@ import { type ShowtimeFilterOptions, type ShowtimeFilterSelections } from "./sho
 import { Armchair, Building2, Glasses, Languages, ListFilter, TvMinimal } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { formatScreeningTechLabel } from "./showtimeTechLabels";
+import { useLocale } from "../../i18n/locale";
 import { createPortal } from "react-dom";
 import "./ShowtimeFilterMenu.css";
 
 type FilterGroup = keyof ShowtimeFilterOptions;
+
+const FILTER_GROUP_LABEL: Record<FilterGroup, string> = {
+  showType: "Screening type",
+  screenFormat: "Format",
+  screeningTech: "Screening technology",
+  dubLanguage: "Language",
+};
 
 type ShowtimeFilterMenuProps = {
   className?: string;
@@ -45,6 +53,7 @@ export function ShowtimeFilterMenu({
   onRestoreDefaults,
 }: ShowtimeFilterMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const { language, t } = useLocale();
   const [panelStyle, setPanelStyle] = useState<{
     top: number;
     left: number;
@@ -86,7 +95,8 @@ export function ShowtimeFilterMenu({
         panelRef.current?.getBoundingClientRect().height ?? 540;
       const maxTop = Math.max(8, viewportHeight - estimatedPanelHeight - 8);
       const desiredTop = triggerRect.bottom + 10;
-      const desiredLeft = triggerRect.right - panelWidth;
+      const desiredLeft =
+        language === "he" ? triggerRect.left : triggerRect.right - panelWidth;
 
       setPanelStyle({
         top: Math.min(maxTop, Math.max(8, desiredTop)),
@@ -104,7 +114,7 @@ export function ShowtimeFilterMenu({
       window.removeEventListener("resize", updatePanelPosition);
       window.removeEventListener("scroll", updatePanelPosition, true);
     };
-  }, [isOpen]);
+  }, [isOpen, language]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -156,7 +166,7 @@ export function ShowtimeFilterMenu({
         aria-haspopup="dialog"
         aria-expanded={isOpen}
         aria-controls={panelId}
-        aria-label={`Filter showtimes${activeFilterCount ? `, ${activeFilterCount} active` : ""}`}
+        aria-label={`${t("Filter showtimes")}${activeFilterCount ? `, ${language === "he" ? `${activeFilterCount} פעילים` : `${activeFilterCount} active`}` : ""}`}
         onClick={() => {
           setIsOpen((open) => !open);
         }}
@@ -182,21 +192,22 @@ export function ShowtimeFilterMenu({
               id={panelId}
               className="showtime-filter-panel"
               role="dialog"
-              aria-label="Showtime filters"
+              aria-label={t("Showtime filters")}
               style={{
                 top: `${panelStyle.top}px`,
                 left: `${panelStyle.left}px`,
+                right: "auto",
                 width: `${panelStyle.width}px`,
               }}
             >
               {cinemas.length > 0 ? (
                 <section
                   className="showtime-filter-group"
-                  aria-label="Cinema filters"
+                  aria-label={t("Cinema filters")}
                 >
                   <div className="showtime-filter-section-header">
                     <span>
-                      <Building2 size={16} /> Cinemas
+                      <Building2 size={16} /> {t("Cinemas")}
                     </span>
                     <button
                       type="button"
@@ -204,8 +215,8 @@ export function ShowtimeFilterMenu({
                       onClick={onToggleCinemaGroup}
                     >
                       {cinemas.every(({ id }) => !excludedCinemaIds.has(id))
-                        ? "Exclude all"
-                        : "Include all"}
+                        ? t("Exclude all")
+                        : t("Include all")}
                     </button>
                   </div>
                   <div className="showtime-filter-options">
@@ -219,7 +230,7 @@ export function ShowtimeFilterMenu({
                           aria-pressed={included}
                           onClick={() => onToggleCinema?.(id)}
                         >
-                          <span>{displayName}</span>
+                          <span>{t(displayName)}</span>
                         </button>
                       );
                     })}
@@ -241,7 +252,11 @@ export function ShowtimeFilterMenu({
                   <section
                     key={group}
                     className="showtime-filter-group"
-                    aria-label={`${group} filters`}
+                    aria-label={
+                      language === "he"
+                        ? `${t(FILTER_GROUP_LABEL[group])} ${t("filters")}`
+                        : `${group} filters`
+                    }
                   >
                     <div className="showtime-filter-options">
                       <button
@@ -249,8 +264,8 @@ export function ShowtimeFilterMenu({
                         className={`showtime-filter-group-icon${allSelected ? " is-selected" : ""}`}
                         aria-label={
                           allSelected
-                            ? `Unselect all ${group} filters`
-                            : `Select all ${group} filters`
+                            ? `${t("Unselect all")} ${language === "he" ? t(FILTER_GROUP_LABEL[group]) : group} ${t("filters")}`
+                            : `${t("Select all")} ${language === "he" ? t(FILTER_GROUP_LABEL[group]) : group} ${t("filters")}`
                         }
                         aria-pressed={allSelected}
                         onClick={() => {
@@ -274,8 +289,8 @@ export function ShowtimeFilterMenu({
                           >
                             <span>
                               {group === "screeningTech"
-                                ? formatScreeningTechLabel(value)
-                                : value}
+                                ? t(formatScreeningTechLabel(value))
+                                : t(value)}
                             </span>
                           </button>
                         );
@@ -284,12 +299,12 @@ export function ShowtimeFilterMenu({
                         <div className="showtime-filter-actions">
                           {onShowEverything ? (
                             <button type="button" onClick={onShowEverything}>
-                              Show everything
+                              {t("Show everything")}
                             </button>
                           ) : null}
                           {onRestoreDefaults ? (
                             <button type="button" onClick={onRestoreDefaults}>
-                              Restore my defaults
+                              {t("Restore my defaults")}
                             </button>
                           ) : null}
                         </div>

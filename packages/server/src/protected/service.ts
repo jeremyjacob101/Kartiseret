@@ -15,10 +15,12 @@ import {
   DEFAULT_HIDE_RE_RELEASES,
   DEFAULT_RATING_SOURCES,
   DEFAULT_SITE_COLOR,
+  DEFAULT_APP_LANGUAGE,
   normalizeHideReReleases,
   normalizeLocation,
   normalizeRatingSources,
   normalizeSiteColor,
+  normalizeAppLanguage,
 } from "@kartiseret/contracts/preferences";
 import {
   DEFAULT_SHOWTIME_PREFERENCES,
@@ -455,6 +457,7 @@ export class ProtectedWorkflows {
         userId: user.id,
         ratingSources: [...DEFAULT_RATING_SOURCES],
         location: initialLocation,
+        language: DEFAULT_APP_LANGUAGE,
         siteColor: DEFAULT_SITE_COLOR,
         hideReReleases: DEFAULT_HIDE_RE_RELEASES,
         notificationDelivery: "email",
@@ -478,6 +481,7 @@ export class ProtectedWorkflows {
           ? initialLocation
           : row.location,
       ),
+      language: normalizeAppLanguage(row.language),
       siteColor: normalizeSiteColor(row.siteColor),
       hideReReleases: normalizeHideReReleases(row.hideReReleases),
       notificationDelivery:
@@ -497,6 +501,7 @@ export class ProtectedWorkflows {
         .update(userPreferences)
         .set({
           location: result.location,
+          language: result.language,
           siteColor: result.siteColor,
           notificationDelivery: result.notificationDelivery,
           signupInitialized: true,
@@ -526,6 +531,7 @@ export class ProtectedWorkflows {
             ? initialLocation
             : row.location,
         ),
+        language: normalizeAppLanguage(row?.language),
         ratingSources: row
           ? normalizeRatingSources(row.ratingSources, { allowEmpty: true })
           : [...DEFAULT_RATING_SOURCES],

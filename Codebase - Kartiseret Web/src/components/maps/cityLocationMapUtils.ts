@@ -91,12 +91,22 @@ export const NON_ROAD_LABEL_KEYWORDS = [
   "boundary",
   "housenumber",
 ];
-type EnglishLabelTextFieldExpression = ["coalesce", ...Array<["get", string]>];
+type LabelTextFieldExpression = ["coalesce", ...Array<["get", string]>];
 
-export const ENGLISH_LABEL_TEXT_FIELD: EnglishLabelTextFieldExpression = [
+export const ENGLISH_LABEL_TEXT_FIELD: LabelTextFieldExpression = [
   "coalesce",
   ["get", "name_en"],
   ["get", "name:en"],
+  ["get", "name:latin"],
+  ["get", "name_int"],
+  ["get", "name"],
+];
+export const HEBREW_LABEL_TEXT_FIELD: LabelTextFieldExpression = [
+  "coalesce",
+  ["get", "name:he"],
+  ["get", "name_he"],
+  ["get", "name:en"],
+  ["get", "name_en"],
   ["get", "name:latin"],
   ["get", "name_int"],
   ["get", "name"],
@@ -152,6 +162,7 @@ export const SECONDARY_CITIES: ReadonlyArray<{
 
 export type CityEntry = {
   location: string;
+  hebrewName?: string | null;
   center: [number, number];
   labelCenter: [number, number];
   searchTerms: string[];
@@ -343,13 +354,16 @@ export function buildCityEntries(theaters: readonly Theater[]): CityEntry[] {
 
       return {
         location,
+        hebrewName: firstTheater.city.hebrewName,
         center: [cityLongitude, cityLatitude - CITY_LABEL_NORTH_OFFSET],
         labelCenter: [cityLongitude, cityLatitude],
         searchTerms: [
           ...new Set(
-            cityTheaters
-              .flatMap((theater) => theater.city.altSpellings)
-              .concat(location),
+            cityTheaters.flatMap((theater) => [
+              theater.city.name,
+              ...(theater.city.hebrewName ? [theater.city.hebrewName] : []),
+              ...theater.city.altSpellings,
+            ]),
           ),
         ].map(normalizeCitySearchQuery),
         theaterCount: cityTheaters.length,
@@ -740,7 +754,10 @@ export function chooseTheaterPopupAnchor(options: {
   return bestAnchor;
 }
 
-export function configureBaseLabels(map: MapLibreMap) {
+export function configureBaseLabels(
+  map: MapLibreMap,
+  language: "en" | "he" = "en",
+) {
   const layers = map.getStyle().layers ?? [];
 
   for (const layer of layers) {
@@ -765,7 +782,13 @@ export function configureBaseLabels(map: MapLibreMap) {
       }
 
       if (map.getLayoutProperty(layer.id, "text-field") !== undefined) {
-        map.setLayoutProperty(layer.id, "text-field", ENGLISH_LABEL_TEXT_FIELD);
+        map.setLayoutProperty(
+          layer.id,
+          "text-field",
+          language === "he"
+            ? HEBREW_LABEL_TEXT_FIELD
+            : ENGLISH_LABEL_TEXT_FIELD,
+        );
       }
     } catch {
       continue;

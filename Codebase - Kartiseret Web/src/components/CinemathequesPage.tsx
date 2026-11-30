@@ -15,11 +15,13 @@ import { TheaterMapDialog } from "./maps/TheaterMapDialog";
 import { MoviePosterArtwork } from "./MoviePosterArtwork";
 import { setSeoMetadata } from "../routing/seoMetadata";
 import { useShallow } from "zustand/react/shallow";
+import { useLocale } from "../i18n/locale";
 import { Link } from "react-router";
 import "./AllShowtimesPage.css";
 import "./CinemathequesPage.css";
 
 export function CinemathequesPage() {
+  const { cityName, language, movieTitle, t } = useLocale();
   const { cinemaDate } = usePublicRenderClock();
   const publicationRevision = usePublicationRevision();
   const queryClient = useQueryClient();
@@ -89,8 +91,8 @@ export function CinemathequesPage() {
           movie.tmdbId,
     );
     setSeoMetadata({
-      title: `Cinematheque showtimes in ${location} | Kartiseret`,
-      description: `Browse upcoming cinematheque movie screenings in ${location}.`,
+      title: `${t("Cinematheque showtimes in")} ${cityName(location)} | Kartiseret`,
+      description: `${t("Browse upcoming cinematheque movie screenings in")} ${cityName(location)}.`,
       canonicalPath: "/cinematheques",
       robots:
         cinemathequeQuery.data.movieCodesStatus === "ready" &&
@@ -98,38 +100,40 @@ export function CinemathequesPage() {
           ? "index, follow"
           : "noindex, nofollow",
     });
-  }, [cinemathequeQuery.data, isLoading, location, queryClient]);
+  }, [cinemathequeQuery.data, cityName, isLoading, location, queryClient, t]);
 
   return (
     <section
       className="all-showtimes-page cinematheques-page"
-      aria-label="Cinematheque showtimes"
+      aria-label={t("Cinematheque showtimes")}
     >
-      <h1 className="cinematheques-page-title">Cinematheque Showtimes</h1>
+      <h1 className="cinematheques-page-title">
+        {t("Cinematheque Showtimes")}
+      </h1>
 
       <div
         className="details-showtimes all-showtimes-day-picker-shell"
-        aria-label="Choose city"
+        aria-label={t("Choose city")}
       >
         <TheaterMapDialog
           className="all-showtimes-page-city city-map-trigger"
           locationOverride={location}
           onLocationOverrideChange={handleLocationChange}
-          triggerLabel={location}
+          triggerLabel={cityName(location)}
         />
       </div>
 
       <section
         className="details-showtimes all-showtimes-browser"
-        aria-label={`Cinematheque showtimes in ${location}`}
+        aria-label={`${t("Cinematheque showtimes in")} ${cityName(location)}`}
       >
         {isLoading ? (
           <p className="details-day-empty" role="status">
-            Loading cinematheque showtimes…
+            {t("Loading cinematheque showtimes…")}
           </p>
         ) : cinemathequeQuery.isError ? (
           <p className="details-day-empty" role="alert">
-            Could not load cinematheque showtimes.
+            {t("Could not load cinematheque showtimes.")}
           </p>
         ) : dayPanels.length ? (
           dayPanels.map((day) => (
@@ -139,7 +143,7 @@ export function CinemathequesPage() {
               key={day.date}
             >
               <h2 className="cinematheques-date">
-                {getShowtimeDateLabel(day.date, cinemaDate)}
+                {getShowtimeDateLabel(day.date, cinemaDate, language)}
               </h2>
               {day.cinemas.map(({ cinema, movies }) => (
                 <section
@@ -161,10 +165,10 @@ export function CinemathequesPage() {
                           <Link
                             className="cinematheques-poster-button"
                             to={`/${movie.publicRouteCode}`}
-                            aria-label={`View details for ${movie.title}`}
+                            aria-label={`${t("View details for")} ${movieTitle(movie)}`}
                           >
                             <MoviePosterArtwork
-                              title={movie.title}
+                              title={movieTitle(movie)}
                               tmdbId={movie.tmdbId}
                               imageSrc={movie.imageSrc}
                               imageSrcSet={movie.imageSrcSet}
@@ -179,14 +183,14 @@ export function CinemathequesPage() {
                           <button
                             className="cinematheques-poster-button"
                             type="button"
-                            aria-label={`View details for ${movie.title}`}
+                            aria-label={`${t("View details for")} ${movieTitle(movie)}`}
                             onClick={(event) => {
                               detailTriggerRef.current = event.currentTarget;
                               setDetailMovie(movie);
                             }}
                           >
                             <MoviePosterArtwork
-                              title={movie.title}
+                              title={movieTitle(movie)}
                               tmdbId={movie.tmdbId}
                               imageSrc={movie.imageSrc}
                               imageSrcSet={movie.imageSrcSet}
@@ -200,10 +204,10 @@ export function CinemathequesPage() {
                         )}
                         <div
                           className="cinematheques-times"
-                          aria-label={`Showtimes for ${movie.title}`}
+                          aria-label={`${t("Showtimes for")} ${movieTitle(movie)}`}
                         >
                           {theaters[0]?.showtimes.map((showtime, index) => {
-                            const label = `${movie.title} ${showtime.time} showtime at ${cinema}`;
+                            const label = `${movieTitle(movie)} ${showtime.time} ${t("showtime at")} ${cinema}`;
                             const key = `${showtime.time}-${showtime.screeningTech}-${showtime.screeningType}-${showtime.dubLanguage}-${index}`;
                             return showtime.href ? (
                               <a
@@ -251,7 +255,7 @@ export function CinemathequesPage() {
           <div className="details-empty-state all-showtimes-empty-state">
             <div className="details-empty-state-panel">
               <p className="details-empty-state-title">
-                No cinematheque showtimes listed in {location}
+                {t("No cinematheque showtimes listed in")} {cityName(location)}
               </p>
             </div>
           </div>
@@ -272,7 +276,7 @@ export function CinemathequesPage() {
       ) : null}
 
       <MovieTrailerModal
-        movieTitle={openTrailerMovie?.title ?? ""}
+        movieTitle={openTrailerMovie ? movieTitle(openTrailerMovie) : ""}
         embedUrl={openTrailerEmbedUrl}
         isOpen={Boolean(openTrailerMovie && openTrailerEmbedUrl)}
         onClose={() => {
@@ -296,6 +300,7 @@ function CinemathequeMovieDialog({
   onClose: () => void;
   onOpenTrailer: (id: string) => void;
 }) {
+  const { movieTitle, t } = useLocale();
   const dialogRef = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -311,7 +316,7 @@ function CinemathequeMovieDialog({
   return (
     <dialog
       className="cinematheques-dialog"
-      aria-label={`${movie.title} details`}
+      aria-label={`${movieTitle(movie)} ${t("details")}`}
       ref={dialogRef}
       onClose={onClose}
       onClick={(event) => {
@@ -323,12 +328,12 @@ function CinemathequeMovieDialog({
           className="cinematheques-dialog-close"
           type="button"
           onClick={onClose}
-          aria-label="Close movie details"
+          aria-label={t("Close movie details")}
           autoFocus
         >
           ×
         </button>
-        <h2>{movie.title}</h2>
+        <h2>{movieTitle(movie)}</h2>
         {info.length ? <p>{info.join(" · ")}</p> : null}
         <MovieMetricsRow
           movie={movie}

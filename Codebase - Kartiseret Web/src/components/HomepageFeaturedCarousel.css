@@ -210,7 +210,7 @@
   position: absolute;
   z-index: -1;
   top: -38%;
-  right: -7%;
+  inset-inline-end: -7%;
   width: min(50vw, 520px);
   aspect-ratio: 1;
   border: 1px solid rgba(255, 255, 255, 0.16);
@@ -246,10 +246,14 @@
   font-size: clamp(1rem, 1.8vw, 1.2rem);
 }
 
+html[dir="rtl"] .homepage-featured-cta > svg {
+  transform: scaleX(-1);
+}
+
 .homepage-featured-edit {
   position: absolute;
   top: 14px;
-  right: 14px;
+  inset-inline-end: 14px;
   z-index: 2;
   min-height: 32px;
   padding: 0 12px;
@@ -478,7 +482,7 @@
 .poster-grid-highlight-trigger {
   position: absolute;
   top: 8px;
-  left: 8px;
+  inset-inline-start: 8px;
   z-index: 2;
   display: inline-flex;
   width: 28px;

@@ -7,6 +7,7 @@ import { cinemaIdForLocation, findCinemaIdentityForScreening, getCinemaIdentityB
 import { getPublicRouteRenderPath, isSecureEmailActionPath } from "@kartiseret/contracts/public-routes";
 import { getShowtimesCityFromPath, getShowtimesCityPath } from "@kartiseret/contracts/showtime-routes";
 import { timeCatalogStage, timeCatalogStageSync } from "@kartiseret/server/catalog-timing";
+import { localizePathname, stripHebrewRoutePrefix } from "../../src/i18n/localeRouting.js";
 import { getProductionPublicDataRepository } from "@kartiseret/server/public-production";
 import { filterShowtimeRows, resolvePreviewRouteSelection } from "../og/previewData.js";
 import { DEFAULT_LOCATION, type AppLocation } from "@kartiseret/contracts/preferences";
@@ -348,6 +349,130 @@ function createPageBootstrap(
     },
     ...extra,
   });
+}
+
+const HEBREW_CITY_NAMES: Readonly<Record<string, string>> = {
+  Afula: "עפולה",
+  Acre: "עכו",
+  Ashdod: "אשדוד",
+  Ashkelon: "אשקלון",
+  Ayalon: "איילון",
+  "Bat Yam": "בת ים",
+  "Beer Sheva": "באר שבע",
+  Carmiel: "כרמיאל",
+  Chadera: "חדרה",
+  "Even Yehuda": "אבן יהודה",
+  Givatayim: "גבעתיים",
+  Glilot: "גלילות",
+  Haifa: "חיפה",
+  Herziliya: "הרצליה",
+  Jerusalem: "ירושלים",
+  "Kfar Saba": "כפר סבא",
+  "Kiryat Bialik": "קריית ביאליק",
+  "Kiryat Ono": "קריית אונו",
+  Modiin: "מודיעין",
+  Nahariya: "נהריה",
+  Netanya: "נתניה",
+  Omer: "עומר",
+  "Petach Tikvah": "פתח תקווה",
+  Raanana: "רעננה",
+  "Ramat Hasharon": "רמת השרון",
+  Rehovot: "רחובות",
+  "Rishon Letzion": "ראשון לציון",
+  "Tel Aviv": "תל אביב",
+  "Zichron Yaakov": "זכרון יעקב",
+  Holon: "חולון",
+};
+
+function localizeCinemaName(name: string): string {
+  let localized = name;
+  for (const [english, hebrew] of [
+    ["Cinema City", "סינמה סיטי"],
+    ["Planet Cinema", "פלאנט סינמה"],
+    ["Yes Planet", "יס פלאנט"],
+    ["Hot Cinema", "הוט סינמה"],
+    ["MovieLand", "מובילנד"],
+    ["Lev Cinema", "לב סינמה"],
+    ["Rav Hen", "רב חן"],
+    ["Jaffa Cinema", "קולנוע יפו"],
+    ["Sam Spiegel Cinema", "קולנוע סם שפיגל"],
+  ] as const) {
+    localized = localized.replaceAll(english, hebrew);
+  }
+  for (const [english, hebrew] of Object.entries(HEBREW_CITY_NAMES)) {
+    localized = localized.replaceAll(english, hebrew);
+  }
+  return localized;
+}
+
+function localizeServerPageMetadata(
+  page: { title: string; description: string; jsonLd?: unknown },
+  bootstrap: PublicPageBootstrap,
+  renderPath: string,
+): void {
+  const movie = bootstrap.movieDetail?.movie;
+  if (movie) {
+    const title = movie.hebrewTitle?.trim() || movie.title;
+    page.title = `${title} — הקרנות סרטים | סרטרט`;
+    page.description = `${title}${movie.year ? ` (${movie.year})` : ""}. הקרנות סרטים בבתי קולנוע ברחבי ישראל באתר סרטרט.`;
+    if (page.jsonLd && typeof page.jsonLd === "object") {
+      page.jsonLd = { ...page.jsonLd, name: title };
+    }
+    return;
+  }
+
+  const cinema = bootstrap.cinema;
+  if (cinema) {
+    const name = localizeCinemaName(cinema.displayName);
+    const city = HEBREW_CITY_NAMES[cinema.city] ?? cinema.city;
+    page.title = `${name} — הקרנות סרטים ב${city} | סרטרט`;
+    page.description = `עיון בהקרנות הסרטים הקרובות ב${name}, ${city}.`;
+    if (page.jsonLd && typeof page.jsonLd === "object") {
+      page.jsonLd = {
+        ...page.jsonLd,
+        name,
+        address: {
+          ...(typeof (page.jsonLd as Record<string, unknown>).address ===
+          "object"
+            ? (page.jsonLd as { address: Record<string, unknown> }).address
+            : {}),
+          addressLocality: city,
+        },
+      };
+    }
+    return;
+  }
+
+  const city = getShowtimesCityFromPath(renderPath);
+  if (city) {
+    const localizedCity = HEBREW_CITY_NAMES[city] ?? city;
+    page.title = `הקרנות סרטים ב${localizedCity} | סרטרט`;
+    page.description = `לצפייה בסרטים שמוצגים כעת ב${localizedCity}, עם מועדי הקרנה וקישורים לרכישת כרטיסים.`;
+    return;
+  }
+
+  switch (renderPath) {
+    case "/":
+      page.title = "סרטים והקרנות בישראל | סרטרט";
+      page.description = "מציאת סרטים והקרנות בבתי קולנוע ברחבי ישראל.";
+      break;
+    case "/movies":
+      page.title = "סרטים שמוצגים כעת בישראל | סרטרט";
+      page.description = "עיון בסרטים שמוקרנים כעת בבתי קולנוע בישראל.";
+      break;
+    case "/soons":
+      page.title = "סרטים בקרוב בישראל | סרטרט";
+      page.description = "מידע על סרטים שעומדים להגיע לבתי הקולנוע בישראל.";
+      break;
+    case "/showtimes":
+      page.title = "הקרנות סרטים ברחבי ישראל | סרטרט";
+      page.description = "מציאת הקרנות סרטים בבתי קולנוע ברחבי ישראל.";
+      break;
+    case "/cinematheques":
+      page.title = "הקרנות בסינמטקים בישראל | סרטרט";
+      page.description = "עיון בהקרנות הקרובות בסינמטקים ברחבי ישראל.";
+      break;
+  }
 }
 
 async function getMoviePage(
@@ -1068,10 +1193,12 @@ export default async function handler(
     "private-movie",
     "private-legacy-movie",
     "private-route-code",
+    "private-localized-page",
   ].includes(dispatchRoute);
   let route = privateRoute
     ? dispatchRoute.slice("private-".length)
     : dispatchRoute;
+  const localizedRoute = route === "localized-page";
   let resolvedRoute: { route: PublicRoute; renderPath: string } | undefined;
   if (privateRoute) {
     response
@@ -1098,6 +1225,24 @@ export default async function handler(
   response.setHeader("Content-Security-Policy", "frame-ancestors 'none'");
   const html = getBaseHtml();
   try {
+    if (localizedRoute) {
+      const requestedPath = Array.isArray(request.query.path)
+        ? (request.query.path.at(-1) ?? "")
+        : (request.query.path ?? "");
+      const logicalPath = stripHebrewRoutePrefix(requestedPath);
+      request.query.path = logicalPath;
+      const routeCode = /^\/([^/]+)\/?$/.exec(logicalPath)?.[1];
+      if (routeCode && /^[a-z0-9]{8}$/.test(routeCode)) {
+        route = "route-code";
+        request.query.code = routeCode;
+      } else if (routeCode && parseMovieRouteCode(routeCode)) {
+        route = "movie";
+        request.query.routeCode = routeCode;
+      } else {
+        route = "page";
+      }
+    }
+
     if (route === "email-action") {
       const code = Array.isArray(request.query.code)
         ? (request.query.code.at(-1) ?? "")
@@ -1436,23 +1581,57 @@ export default async function handler(
       if (remainingMs <= 0) {
         throw new Error("Public page request exceeded its deadline.");
       }
+      const pageLanguage =
+        account?.preferences.language ?? (localizedRoute ? "he" : "en");
+      const renderPath =
+        resolvedRoute?.renderPath ??
+        stripHebrewRoutePrefix(result.bootstrap.pathname);
+      if (pageLanguage === "he") {
+        localizeServerPageMetadata(result.page, result.bootstrap, renderPath);
+      }
       const bootstrappedRoute = resolvedRoute
         ? {
             ...result.bootstrap,
             publicRoutePaths,
-            pathname: `/${resolvedRoute.route.code}`,
+            pathname: localizePathname(
+              `/${resolvedRoute.route.code}`,
+              localizedRoute ? "he" : "en",
+            ),
+            language: pageLanguage,
             resolvedRoute,
           }
-        : { ...result.bootstrap, publicRoutePaths };
+        : {
+            ...result.bootstrap,
+            publicRoutePaths,
+            pathname: localizePathname(
+              stripHebrewRoutePrefix(result.bootstrap.pathname),
+              localizedRoute ? "he" : "en",
+            ),
+            language: pageLanguage,
+          };
       if (resolvedRoute) {
-        result.page.canonicalPath = `/${resolvedRoute.route.code}`;
-        result.page.openGraphPath = `/${resolvedRoute.route.code}`;
+        const canonicalPath = localizePathname(
+          `/${resolvedRoute.route.code}`,
+          localizedRoute ? "he" : "en",
+        );
+        result.page.canonicalPath = canonicalPath;
+        result.page.openGraphPath = canonicalPath;
         if (result.page.jsonLd) {
           result.page.jsonLd = {
             ...result.page.jsonLd,
-            url: `${SITE_ORIGIN}/${resolvedRoute.route.code}`,
+            url: `${SITE_ORIGIN}${canonicalPath}`,
           };
         }
+      }
+      if (localizedRoute && !resolvedRoute) {
+        result.page.canonicalPath = localizePathname(
+          result.page.canonicalPath,
+          "he",
+        );
+        result.page.openGraphPath = localizePathname(
+          result.page.openGraphPath ?? result.page.canonicalPath,
+          "he",
+        );
       }
       const metadataHtml = injectSeoPage(html, result.page);
       const markup = await timeCatalogStage("html_render", () =>

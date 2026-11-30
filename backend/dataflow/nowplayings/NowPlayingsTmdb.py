@@ -405,6 +405,7 @@ class NowPlayingsTmdb(BaseDataflow):
                     prepared_movies.append({
                         "tmdb_id": movie_id,
                         "english_title": res.get("english_title"),
+                        "hebrew_title": res.get("hebrew_title") or None,
                         "runtime": res.get("runtime"),
                         "popularity": res.get("popularity"),
                         "imdb_id": res.get("imdb_id") or None,
@@ -459,7 +460,7 @@ class NowPlayingsTmdb(BaseDataflow):
             if not tmdb_id:
                 continue
             imdb_id = res.get("imdb_id") or None
-            self.updates.append({"tmdb_id": tmdb_id, "english_title": res.get("english_title"), "runtime": res.get("runtime"), "popularity": res.get("popularity"), "imdb_id": imdb_id, "genres": res.get("genres"), "en_poster": res.get("en_poster"), "en_trailer": res.get("en_trailer"), "backdrop": res.get("backdrop"), "release_year": res.get("release_year"), "alt_options": res.get("alt_options") or []})
+            self.updates.append({"tmdb_id": tmdb_id, "english_title": res.get("english_title"), "hebrew_title": res.get("hebrew_title") or None, "runtime": res.get("runtime"), "popularity": res.get("popularity"), "imdb_id": imdb_id, "genres": res.get("genres"), "en_poster": res.get("en_poster"), "en_trailer": res.get("en_trailer"), "backdrop": res.get("backdrop"), "release_year": res.get("release_year"), "alt_options": res.get("alt_options") or []})
 
         needs_movie_write = bool(legacy_cinemas or recovery_movie_ids) or any(
             not self.snapshotPublicationReached(snapshot_id, "movies_written")

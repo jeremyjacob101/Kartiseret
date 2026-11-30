@@ -292,6 +292,66 @@ span.topnav-icon {
   gap: 10px;
 }
 
+.navbar-quick-preferences {
+  position: relative;
+}
+
+.navbar-quick-preferences-trigger {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 2px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-strong);
+  color: var(--text-main);
+  cursor: pointer;
+  list-style: none;
+}
+
+.navbar-quick-preferences-trigger::-webkit-details-marker {
+  display: none;
+}
+
+.navbar-quick-preferences-panel {
+  position: absolute;
+  inset-block-start: calc(100% + 10px);
+  inset-inline-end: 0;
+  z-index: 180;
+  display: grid;
+  gap: 12px;
+  width: min(300px, calc(100vw - 24px));
+  padding: 16px;
+  border: 1px solid rgba(129, 95, 170, 0.45);
+  border-radius: 16px;
+  background: rgba(245, 239, 251, 0.98);
+  color: var(--text-main);
+  box-shadow: 0 24px 42px rgba(26, 20, 38, 0.28);
+}
+
+.navbar-quick-preferences-panel label {
+  display: grid;
+  gap: 5px;
+  font-weight: 650;
+}
+
+.navbar-quick-preferences-panel select {
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid rgba(93, 84, 105, 0.38);
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+.navbar-quick-preferences-panel p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
 .movie-search-trigger,
 .location-menu-trigger {
   display: grid;
@@ -330,7 +390,7 @@ span.topnav-icon {
 .movie-search-panel {
   position: absolute;
   top: calc(100% + 10px);
-  right: 0;
+  inset-inline-end: 0;
   z-index: 180;
   width: min(400px, calc(100vw - 24px));
   padding: 14px;
@@ -346,7 +406,7 @@ span.topnav-icon {
 .location-menu-panel {
   position: absolute;
   top: calc(100% + 10px);
-  right: 0;
+  inset-inline-end: 0;
   z-index: 180;
   width: min(88vw, 240px);
   padding: 14px;
@@ -414,7 +474,7 @@ span.topnav-icon {
   background: #fbf8ff;
   color: inherit;
   padding: 8px;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   transition:
     transform 140ms ease,
@@ -513,7 +573,7 @@ span.topnav-icon {
   padding: 9px 10px;
   font-size: 0.88rem;
   font-weight: 700;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 
@@ -605,7 +665,7 @@ html[data-device-type="mobile"] .topnav-link {
   justify-content: flex-start;
   gap: 8px;
   font-size: 0.92rem;
-  text-align: left;
+  text-align: start;
 }
 
 html[data-device-type="mobile"] .topnav-icon {
@@ -615,7 +675,7 @@ html[data-device-type="mobile"] .topnav-icon {
 html[data-device-type="mobile"] .topnav-label {
   margin-bottom: 0;
   line-height: 1.18;
-  text-align: left;
+  text-align: start;
   overflow-wrap: anywhere;
 }
 
@@ -649,7 +709,7 @@ html[data-device-type="mobile"] .movie-search-results {
     justify-content: space-between;
     justify-items: stretch;
     gap: 12px 24px;
-    text-align: left;
+    text-align: start;
   }
 
   html[data-device-type="mobile"] .navbar-content > .brand,
@@ -745,7 +805,7 @@ html[data-device-type="mobile"] .movie-search-results {
   }
 
   html[data-device-type="mobile"] .navbar-actions .movie-search-panel {
-    right: auto;
+    inset-inline-end: auto;
     left: 50%;
     transform: translateX(-50%);
   }

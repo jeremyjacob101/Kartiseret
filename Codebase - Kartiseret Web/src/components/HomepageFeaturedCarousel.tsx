@@ -4,9 +4,11 @@ import { buildHomepageFeaturedSlides, type HomepageFeaturedSlide } from "../data
 import type { HomepageFeaturedResponse } from "@kartiseret/contracts/homepage-featured";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { localizePathname } from "../i18n/localeRouting";
 import type { CSSProperties, FormEvent } from "react";
 import { ArrowRight, Plus, X } from "lucide-react";
 import type { Movie } from "../data/movieCatalog";
+import { useLocale } from "../i18n/locale";
 import "./HomepageFeaturedCarousel.css";
 
 type FeaturedPayload = HomepageFeaturedResponse["data"];
@@ -309,6 +311,7 @@ export function HomepageFeaturedCarousel({
   ) => Promise<void>;
   onAdminRemoveHomepageHighlight: (tmdbId: string) => Promise<void>;
 }) {
+  const { language, movieTitle, t } = useLocale();
   const slides = useMemo(
     () =>
       buildHomepageFeaturedSlides(config, nowPlayingMovies, comingSoonMovies),
@@ -556,25 +559,32 @@ export function HomepageFeaturedCarousel({
                       ) : null}
                       <p className="homepage-featured-status">
                         {item.mode === "nowPlaying"
-                          ? "Now playing"
-                          : "Coming soon"}
+                          ? t("Now playing")
+                          : t("Coming soon")}
                       </p>
-                      <h2>{item.movie.title}</h2>
+                      <h2>{movieTitle(item.movie)}</h2>
                       {item.movie.publicRouteCode ? (
                         <a
                           className="homepage-featured-cta"
-                          href={`/${item.movie.publicRouteCode}`}
+                          href={localizePathname(
+                            `/${item.movie.publicRouteCode}`,
+                            language,
+                          )}
                         >
-                          {item.ticketsOnSale ? "Get tickets" : "View movie"}
+                          {item.ticketsOnSale
+                            ? t("Get tickets")
+                            : t("View movie")}
                           <ArrowRight size={18} aria-hidden="true" />
                         </a>
                       ) : (
                         <span
                           className="homepage-featured-cta"
                           aria-disabled="true"
-                          title="Movie link temporarily unavailable"
+                          title={t("Movie link temporarily unavailable")}
                         >
-                          {item.ticketsOnSale ? "Get tickets" : "View movie"}
+                          {item.ticketsOnSale
+                            ? t("Get tickets")
+                            : t("View movie")}
                           <ArrowRight size={18} aria-hidden="true" />
                         </span>
                       )}
@@ -585,13 +595,15 @@ export function HomepageFeaturedCarousel({
                         className="homepage-featured-edit"
                         onClick={() => openFeatureEditor(item.movie)}
                       >
-                        Edit highlight
+                        {t("Edit highlight")}
                       </button>
                     ) : null}
                   </>
                 ) : (
                   <div className="homepage-featured-promo-copy">
-                    <p className="homepage-featured-status">Cinema offer</p>
+                    <p className="homepage-featured-status">
+                      {t("Cinema offer")}
+                    </p>
                     <h2>{item.promotion.title}</h2>
                     <p className="homepage-featured-promo-body">
                       {item.promotion.body}

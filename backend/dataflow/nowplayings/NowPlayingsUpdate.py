@@ -30,6 +30,7 @@ class NowPlayingsUpdate(ArchivedRatingsUpdate, BaseDataflow):
         trailer = next((v for v in ((data.get("videos") or {}).get("results") or []) if v.get("type") == "Trailer" and v.get("site") == "YouTube" and v.get("key") and v.get("iso_639_1") == "en"), None) or next((v for v in ((data.get("videos") or {}).get("results") or []) if v.get("type") == "Teaser" and v.get("site") == "YouTube" and v.get("key") and v.get("iso_639_1") == "en"), None)
 
         new_row["english_title"] = data["title"].strip() if data.get("title") else existing["english_title"]
+        new_row["hebrew_title"] = existing["hebrew_title"] or None
         new_row["runtime"] = data["runtime"] if data.get("runtime") is not None else existing["runtime"]
         new_row["popularity"] = data["popularity"] if data.get("popularity") is not None else existing["popularity"]
         new_row["imdb_id"] = data.get("external_ids", {}).get("imdb_id") or existing["imdb_id"]

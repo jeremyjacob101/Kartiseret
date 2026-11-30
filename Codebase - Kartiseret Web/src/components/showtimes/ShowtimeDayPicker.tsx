@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { usePublicRenderClock } from "../../contexts/PublicRenderClock";
 import { getShowtimeDateLabel } from "./showtimeUtils";
+import { useLocale } from "../../i18n/locale";
 import { ScrollArrow } from "../ScrollArrow";
 import "./ShowtimeDayPicker.css";
 
@@ -36,21 +37,6 @@ const POINTER_DRAG_THRESHOLD_PX = 5;
 const POINTER_RELEASE_PROJECTION_FRICTION = 0.006;
 const POINTER_VELOCITY_STALE_AFTER_MS = 80;
 const LEADING_GHOST_DAY_COUNT = 5;
-
-const weekdayFormatter = new Intl.DateTimeFormat(undefined, {
-  weekday: "short",
-});
-
-const monthFormatter = new Intl.DateTimeFormat(undefined, {
-  month: "short",
-});
-
-const accessibleDateFormatter = new Intl.DateTimeFormat(undefined, {
-  weekday: "long",
-  month: "long",
-  day: "numeric",
-  year: "numeric",
-});
 
 function parseCalendarDate(dateString: string): Date {
   const [year, month, day] = dateString
@@ -92,26 +78,43 @@ function getDayNumber(dateString: string): string {
   return String(parseCalendarDate(dateString).getDate());
 }
 
-function getDayWeekday(dateString: string): string {
-  return weekdayFormatter.format(parseCalendarDate(dateString));
+function getDayWeekday(dateString: string, language: "en" | "he"): string {
+  return new Intl.DateTimeFormat(language === "he" ? "he-IL" : "en-US", {
+    weekday: "short",
+  }).format(parseCalendarDate(dateString));
 }
 
-function getDayMonth(dateString: string): string {
-  return monthFormatter.format(parseCalendarDate(dateString));
+function getDayMonth(dateString: string, language: "en" | "he"): string {
+  return new Intl.DateTimeFormat(language === "he" ? "he-IL" : "en-US", {
+    month: "short",
+  }).format(parseCalendarDate(dateString));
 }
 
-function getDayAriaLabel(dateString: string, todayDate: string): string {
-  const relativeLabel = getShowtimeDateLabel(dateString, todayDate);
-  const calendarLabel = accessibleDateFormatter.format(
-    parseCalendarDate(dateString),
-  );
+function getDayAriaLabel(
+  dateString: string,
+  todayDate: string,
+  language: "en" | "he",
+): string {
+  const relativeLabel = getShowtimeDateLabel(dateString, todayDate, language);
+  const calendarLabel = new Intl.DateTimeFormat(
+    language === "he" ? "he-IL" : "en-US",
+    { weekday: "long", month: "long", day: "numeric", year: "numeric" },
+  ).format(parseCalendarDate(dateString));
 
   return calendarLabel.startsWith(relativeLabel)
     ? calendarLabel
     : `${relativeLabel}, ${calendarLabel}`;
 }
 
-function EdgeGhostDay({ date, index }: { date: string; index: number }) {
+function EdgeGhostDay({
+  date,
+  index,
+  language,
+}: {
+  date: string;
+  index: number;
+  language: "en" | "he";
+}) {
   return (
     <div
       className={`showtime-day-button showtime-day-button--disabled showtime-day-button--edge-ghost showtime-day-button--edge-ghost-before showtime-day-button--edge-ghost-${index}`}
@@ -119,20 +122,30 @@ function EdgeGhostDay({ date, index }: { date: string; index: number }) {
       aria-hidden="true"
     >
       <span className="showtime-day-button-tick showtime-day-button-tick--top" />
-      <span className="showtime-day-button-eyebrow">{getDayWeekday(date)}</span>
+      <span className="showtime-day-button-eyebrow">
+        {getDayWeekday(date, language)}
+      </span>
       <span className="showtime-day-button-number">{getDayNumber(date)}</span>
     </div>
   );
 }
 
-function TrailingPlaceholderDay({ date }: { date: string }) {
+function TrailingPlaceholderDay({
+  date,
+  language,
+}: {
+  date: string;
+  language: "en" | "he";
+}) {
   return (
     <div
       className="showtime-day-button showtime-day-button--placeholder"
       aria-hidden="true"
     >
       <span className="showtime-day-button-tick showtime-day-button-tick--top" />
-      <span className="showtime-day-button-eyebrow">{getDayWeekday(date)}</span>
+      <span className="showtime-day-button-eyebrow">
+        {getDayWeekday(date, language)}
+      </span>
       <span className="showtime-day-button-number">{getDayNumber(date)}</span>
     </div>
   );
@@ -160,6 +173,7 @@ export function ShowtimeDayPicker({
   trailingPlaceholderCount = 0,
 }: ShowtimeDayPickerProps) {
   const { cinemaDate } = usePublicRenderClock();
+  const { language, t } = useLocale();
   const entries = useMemo<DayPickerEntry[]>(
     () => buildDayPickerEntries(dates, disabledBeforeDate),
     [dates, disabledBeforeDate],
@@ -260,13 +274,24 @@ export function ShowtimeDayPicker({
       return 0;
     }
 
-    return Math.max(
+    const firstScrollLeft = Math.max(
       0,
       firstEnabledButton.offsetLeft +
         firstEnabledButton.offsetWidth / 2 -
         viewport.clientWidth / 2,
     );
-  }, [firstEnabledEntryDate]);
+    const lastButton = lastEntryDate
+      ? buttonRefs.current.get(lastEntryDate)
+      : null;
+    const lastScrollLeft = Math.max(
+      0,
+      (lastButton?.offsetLeft ?? firstEnabledButton.offsetLeft) +
+        (lastButton?.offsetWidth ?? firstEnabledButton.offsetWidth) / 2 -
+        viewport.clientWidth / 2,
+    );
+
+    return Math.min(firstScrollLeft, lastScrollLeft);
+  }, [firstEnabledEntryDate, lastEntryDate]);
 
   const getMaximumSelectableScrollLeft = useCallback((): number => {
     const viewport = viewportRef.current;
@@ -278,13 +303,24 @@ export function ShowtimeDayPicker({
       return 0;
     }
 
-    return Math.max(
+    const firstButton = firstEnabledEntryDate
+      ? buttonRefs.current.get(firstEnabledEntryDate)
+      : null;
+    const lastScrollLeft = Math.max(
       0,
       lastButton.offsetLeft +
         lastButton.offsetWidth / 2 -
         viewport.clientWidth / 2,
     );
-  }, [lastEntryDate]);
+    const firstScrollLeft = Math.max(
+      0,
+      (firstButton?.offsetLeft ?? lastButton.offsetLeft) +
+        (firstButton?.offsetWidth ?? lastButton.offsetWidth) / 2 -
+        viewport.clientWidth / 2,
+    );
+
+    return Math.max(firstScrollLeft, lastScrollLeft);
+  }, [firstEnabledEntryDate, lastEntryDate]);
 
   const getSelectableScrollBounds = useCallback(() => {
     const viewport = viewportRef.current;
@@ -682,10 +718,10 @@ export function ShowtimeDayPicker({
 
     switch (event.key) {
       case "ArrowLeft":
-        nextIndex = findEnabledIndex(index, -1);
+        nextIndex = findEnabledIndex(index, language === "he" ? 1 : -1);
         break;
       case "ArrowRight":
-        nextIndex = findEnabledIndex(index, 1);
+        nextIndex = findEnabledIndex(index, language === "he" ? -1 : 1);
         break;
       case "Home":
         nextIndex = findEnabledIndex(-1, 1);
@@ -863,7 +899,7 @@ export function ShowtimeDayPicker({
     >
       <ScrollArrow
         direction={-1}
-        label="Previous showtime date"
+        label={t("Previous showtime date")}
         disabled={previousIndex === selectedIndex}
         onClick={() => requestDate(entries[previousIndex].date)}
       />
@@ -931,6 +967,7 @@ export function ShowtimeDayPicker({
               key={`before-${date}`}
               date={date}
               index={index + 1}
+              language={language}
             />
           ))}
           {entries.map((entry, index) => {
@@ -960,7 +997,7 @@ export function ShowtimeDayPicker({
                   .join(" ")}
                 aria-checked={isSelected}
                 aria-current={isSelected ? "date" : undefined}
-                aria-label={getDayAriaLabel(entry.date, cinemaDate)}
+                aria-label={getDayAriaLabel(entry.date, cinemaDate, language)}
                 disabled={entry.isDisabled}
                 tabIndex={isSelected ? 0 : -1}
                 onClick={(event) => {
@@ -978,21 +1015,25 @@ export function ShowtimeDayPicker({
               >
                 <span className="showtime-day-button-tick showtime-day-button-tick--top" />
                 <span className="showtime-day-button-eyebrow">
-                  {getDayWeekday(entry.date)}
+                  {getDayWeekday(entry.date, language)}
                 </span>
                 <span className="showtime-day-button-number">
                   {getDayNumber(entry.date)}
                 </span>
                 {isPreview && (
                   <span className="showtime-day-button-month">
-                    {getDayMonth(entry.date)}
+                    {getDayMonth(entry.date, language)}
                   </span>
                 )}
               </button>
             );
           })}
           {trailingPlaceholderDates.map((date) => (
-            <TrailingPlaceholderDay key={`placeholder-${date}`} date={date} />
+            <TrailingPlaceholderDay
+              key={`placeholder-${date}`}
+              date={date}
+              language={language}
+            />
           ))}
           <span
             className="showtime-day-picker-edge-spacer"
@@ -1002,7 +1043,7 @@ export function ShowtimeDayPicker({
       </div>
       <ScrollArrow
         direction={1}
-        label="Next showtime date"
+        label={t("Next showtime date")}
         disabled={nextIndex === selectedIndex}
         onClick={() => requestDate(entries[nextIndex].date)}
       />
