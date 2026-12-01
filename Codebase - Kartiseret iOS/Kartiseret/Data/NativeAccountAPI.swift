@@ -34,6 +34,7 @@ struct AccountPreferences: Codable, Equatable, Sendable {
 
     var ratingSources: [String] = ["imdbRating", "rtAudienceRating", "rtCriticRating"]
     var location = "Jerusalem"
+    var language: String? = nil
     var siteColor = "#a66ae3"
     var hideReReleases = false
     var notificationDelivery: NotificationDelivery = .email
@@ -166,6 +167,13 @@ actor NativeAccountAPI {
             body: try jsonData(["fallbackLocation": fallbackLocation])
         )
         return result
+    }
+
+    func loadLanguage(token: String, accountID: String) async throws -> String? {
+        let result: AccountPreferences = try await protectedRequest(
+            path: "/api/v1/preferences", token: token, accountID: accountID, method: "GET", body: nil
+        )
+        return result.language
     }
 
     func savePreferences(token: String, accountID: String, patch: Data) async throws -> AccountPreferences {

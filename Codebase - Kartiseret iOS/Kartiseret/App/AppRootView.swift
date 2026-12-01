@@ -13,6 +13,7 @@ struct AppRootView: View {
     @Environment(AccountStore.self) private var accountStore
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage("kartiseret.guest.language") private var guestLanguage = "en"
     @State private var selectedTab: AppTab = .discover
     @State private var discoverPath = NavigationPath()
     @State private var showtimesPath = NavigationPath()
@@ -24,6 +25,10 @@ struct AppRootView: View {
     @State private var failedLinkURL: URL?
     @State private var isReadyForUniversalLinks = false
     @State private var pendingUniversalLinkURL: URL?
+
+    private var language: String {
+        accountStore.identity == nil ? guestLanguage : (accountStore.preferences.language ?? "en")
+    }
 
     var body: some View {
         ZStack {
@@ -64,8 +69,7 @@ struct AppRootView: View {
                 NavigationStack(path: $accountPath) {
                     YouView()
                         .navigationDestination(for: TicketPassRoute.self) { route in
-                            TicketPassesView(initialTicketID: route.ticketID)
-                                .id(accountStore.identity?.id ?? "signed-out")
+                            TicketPassDestination(route: route)
                         }
                 }
                 .tabItem { Label("You", systemImage: "person.crop.circle") }
@@ -79,6 +83,8 @@ struct AppRootView: View {
                 NavigationStack { ConfirmAccountDeletionView(token: deletionToken) }
             }
         }
+        .environment(\.locale, Locale(identifier: language))
+        .environment(\.layoutDirection, language == "he" ? .rightToLeft : .leftToRight)
         .preferredColorScheme(.dark)
         .onOpenURL(perform: handleIncomingURL)
         .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
@@ -134,6 +140,7 @@ struct AppRootView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 store.reconcileDay()
+                Task { await accountStore.refreshLanguage() }
                 Task { await accountStore.syncPushDeviceRegistration() }
                 Task { await TicketReminderManager.refreshFromServer(account: accountStore) }
             }
@@ -157,7 +164,16 @@ struct AppRootView: View {
             set: { if !$0 { linkError = nil; failedLinkURL = nil } }
         )) {
             Button("Try again") {
-                if let failedLinkURL { handleIncomingURL(failedLinkURL) }
+                if let failedLinkURL {
+                    movieLinkTask?.cancel()
+                    movieLinkTask = Task { @MainActor in
+                        if case .city = UniversalLinkDestination.parse(failedLinkURL), !store.citiesLoaded {
+                            await store.loadCities(forceRefresh: true)
+                        }
+                        guard !Task.isCancelled else { return }
+                        handleIncomingURL(failedLinkURL)
+                    }
+                }
             }
             Button("Open Website") {
                 if let failedLinkURL { openWebsiteFallback(failedLinkURL) }
@@ -226,11 +242,12 @@ struct AppRootView: View {
             selectedTab = .showtimes
             showtimesPath = NavigationPath()
         case .city(let slug):
-            if let city = store.cities.first(where: {
-                UniversalMovieLink.citySlug($0.name) == slug
-            }) {
-                store.selectCity(city.name)
+            guard let city = store.cityForShowtimesLink(slug: slug) else {
+                failedLinkURL = sourceURL
+                linkError = "Kartiseret couldn’t find the city for this link. Try again or open the website."
+                return
             }
+            store.selectCity(city.name)
             selectedTab = .showtimes
             showtimesPath = NavigationPath()
         case .cinematheques:
@@ -294,6 +311,20 @@ struct AppRootView: View {
         guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return }
         components.fragment = "no_universal_links"
         if let fallbackURL = components.url { openURL(fallbackURL) }
+    }
+}
+
+private struct TicketPassDestination: View {
+    @Environment(AccountStore.self) private var account
+    let route: TicketPassRoute
+
+    var body: some View {
+        if let identity = account.identity {
+            TicketPassesView(initialTicketID: route.ticketID)
+                .id(identity.id)
+        } else {
+            SignInView(dismissOnSuccess: false)
+        }
     }
 }
 

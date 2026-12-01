@@ -9,6 +9,7 @@ actor FixtureAPIClient: KartiseretAPI {
             Movie(
                 tmdbId: "9100001",
                 title: "Fixture Feature",
+                hebrewTitle: "סרט לדוגמה",
                 year: 2026,
                 releaseDate: "2026-10-30",
                 genres: ["Drama", "Mystery"],
@@ -64,6 +65,14 @@ actor FixtureAPIClient: KartiseretAPI {
 
     func loadCities() async throws -> [City] {
         [City(name: "Jerusalem"), City(name: "Haifa"), City(name: "Tel Aviv")]
+    }
+
+    func loadTheaterData() async throws -> TheaterData {
+        let cities = try await loadCities()
+        let theater = Theater(city: cities.first, chain: "Fixture Cinema",
+                              address: "Jerusalem", theaterName: "Fixture Cinema",
+                              lat: 31.77, lng: 35.22)
+        return TheaterData(cities: cities, theaters: [theater])
     }
 
     func hasTicketAvailability(movieID: String, at instant: Date) async throws -> Bool {

@@ -6,6 +6,7 @@ private struct PublicShareTaskIdentity: Hashable {
 }
 
 struct MovieDetailView: View {
+    @Environment(\.locale) private var locale
     let route: MovieRoute
 
     @Environment(AppStore.self) private var store
@@ -117,7 +118,7 @@ struct MovieDetailView: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if let movie, movie.movieCode != nil {
                     if let publicShareURL {
-                        ShareLink(item: publicShareURL, subject: Text(movie.title)) {
+                        ShareLink(item: publicShareURL, subject: Text(movie.title(in: locale))) {
                             Image(systemName: "square.and.arrow.up")
                         }
                         .accessibilityLabel("Share \(movie.title)")
@@ -222,7 +223,7 @@ struct MovieDetailView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(route.mode == .nowPlaying ? "NOW PLAYING" : "COMING SOON")
                             .font(.caption.weight(.bold)).tracking(1.3).foregroundStyle(BrandStyle.accent)
-                        Text(movie.title).font(.title2.weight(.bold)).foregroundStyle(.white)
+                        Text(movie.title(in: locale)).font(.title2.weight(.bold)).foregroundStyle(.white)
                             .fixedSize(horizontal: false, vertical: true)
                             .lineLimit(3)
                             .minimumScaleFactor(0.8)

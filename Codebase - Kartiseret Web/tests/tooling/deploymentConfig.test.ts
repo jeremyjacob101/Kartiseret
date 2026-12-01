@@ -45,15 +45,30 @@ describe("deployment performance boundaries", () => {
       expect.objectContaining({ "#": "no_universal_links", exclude: true }),
     );
     for (const path of [
-      "/????????", "/movies", "/soons", "/showtimes", "/showtimes/*",
-      "/cinematheques", "/he", "/he/", "/he/movies", "/he/soons",
-      "/he/showtimes", "/he/showtimes/*", "/he/cinematheques",
+      "/????????",
+      "/movies",
+      "/soons",
+      "/showtimes",
+      "/showtimes/*",
+      "/cinematheques",
+      "/cinemas/*",
+      "/he",
+      "/he/",
+      "/he/movies",
+      "/he/soons",
+      "/he/showtimes",
+      "/he/showtimes/*",
+      "/he/cinematheques",
+      "/he/cinemas/*",
     ]) {
       expect(components).toContainEqual(expect.objectContaining({ "/": path }));
     }
     for (const path of ["/user", "/he/user"]) {
-      expect(components.filter((component: Record<string, unknown>) => component["/"] === path))
-        .toEqual([{ "/": path, "?": { tab: "tickets" } }]);
+      expect(
+        components.filter(
+          (component: Record<string, unknown>) => component["/"] === path,
+        ),
+      ).toEqual([{ "/": path, "?": { tab: "tickets" } }]);
     }
     expect(components).not.toContainEqual(
       expect.objectContaining({ "/": "/c/*" }),

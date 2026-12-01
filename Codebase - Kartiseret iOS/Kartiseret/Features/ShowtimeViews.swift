@@ -38,6 +38,7 @@ struct ShowtimeSections: View {
 }
 
 private struct ShowtimeRow: View {
+    @Environment(\.locale) private var locale
     let showtimes: [Showtime]
     let cinemaName: String
     let city: String
@@ -52,7 +53,7 @@ private struct ShowtimeRow: View {
     var body: some View {
         LazyVGrid(columns: columns, alignment: .leading, spacing: 7) {
             ForEach(showtimes) { showtime in
-                if let url = showtime.bookingURL {
+                if let url = showtime.bookingURL(in: locale) {
                     Button {
                         let clickedAt = Date.now
                         let click = TicketLinkClickRequest(

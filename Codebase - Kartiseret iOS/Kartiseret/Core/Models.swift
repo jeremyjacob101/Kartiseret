@@ -24,10 +24,12 @@ enum CatalogMode: String, CaseIterable, Codable, Hashable, Identifiable, Sendabl
 struct Movie: Decodable, Hashable, Identifiable, Sendable {
     let tmdbId: String
     let title: String
+    var hebrewTitle: String? = nil
     let year: Int
     let releaseDate: String?
     let genres: [String]
     let runtime: Int
+    var popularity: Double? = nil
     var movieCode: String? = nil
     var publicRouteCode: String? = nil
     var imageSrc: String? = nil
@@ -47,10 +49,15 @@ struct Movie: Decodable, Hashable, Identifiable, Sendable {
     var lbId: String? = nil
 
     var id: String { tmdbId }
+
+    func title(in locale: Locale) -> String {
+        locale.kartiseretIsHebrew ? (hebrewTitle ?? title) : title
+    }
 }
 
 struct City: Decodable, Hashable, Identifiable, Sendable {
     let name: String
+    var hebrewName: String? = nil
     var altSpellings: [String]? = nil
     var latitude: Double? = nil
     var longitude: Double? = nil
@@ -58,6 +65,10 @@ struct City: Decodable, Hashable, Identifiable, Sendable {
     var neighboringCities: [String]? = nil
 
     var id: String { name }
+
+    func name(in locale: Locale) -> String {
+        locale.kartiseretIsHebrew ? (hebrewName ?? name) : name
+    }
 }
 
 struct MovieCatalogData: Decodable, Sendable {
@@ -76,6 +87,8 @@ struct Theater: Decodable, Hashable, Identifiable, Sendable {
     var chain: String? = nil
     var address: String? = nil
     var theaterName: String? = nil
+    var hebrewName: String? = nil
+    var hebrewAddress: String? = nil
     var location: String? = nil
     var lat: Double? = nil
     var lng: Double? = nil
@@ -132,8 +145,11 @@ struct Showtime: Decodable, Hashable, Identifiable, Sendable {
         ].joined(separator: "|")
     }
 
-    var bookingURL: URL? {
-        for candidate in [englishHref, hebrewHref].compactMap({ $0 }) {
+    var bookingURL: URL? { bookingURL(in: Locale(identifier: "en")) }
+
+    func bookingURL(in locale: Locale) -> URL? {
+        let candidates = locale.kartiseretIsHebrew ? [hebrewHref, englishHref] : [englishHref, hebrewHref]
+        for candidate in candidates.compactMap({ $0 }) {
             guard let url = URL(string: candidate),
                   let scheme = url.scheme?.lowercased(),
                   scheme == "https" || scheme == "http" else { continue }
@@ -227,4 +243,8 @@ struct MovieShowtimes: Identifiable, Sendable {
     let cinemas: [CinemaShowtimes]
 
     var id: String { movie.tmdbId }
+}
+
+extension Locale {
+    var kartiseretIsHebrew: Bool { language.languageCode?.identifier == "he" }
 }

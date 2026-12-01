@@ -71,6 +71,7 @@ struct CatalogView: View {
 }
 
 private struct MoviePosterTile: View {
+    @Environment(\.locale) private var locale
     let movie: Movie
     let mode: CatalogMode
 
@@ -89,7 +90,7 @@ private struct MoviePosterTile: View {
                     }
                 }
             .aspectRatio(148 / 220, contentMode: .fit)
-            Text(movie.title)
+            Text(movie.title(in: locale))
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.white)
                 .lineLimit(2, reservesSpace: true)
@@ -105,6 +106,7 @@ private struct MoviePosterTile: View {
 }
 
 struct MovieRow: View {
+    @Environment(\.locale) private var locale
     let movie: Movie
     let mode: CatalogMode
 
@@ -112,7 +114,7 @@ struct MovieRow: View {
         HStack(spacing: 14) {
             MovieArtwork(movie: movie, width: 76, height: 110)
             VStack(alignment: .leading, spacing: 7) {
-                Text(movie.title).font(.headline).foregroundStyle(.white).lineLimit(2)
+                Text(movie.title(in: locale)).font(.headline).foregroundStyle(.white).lineLimit(2)
                 Text(movie.year > 0 ? String(movie.year) : "").font(.subheadline).foregroundStyle(BrandStyle.secondary)
                 if mode == .comingSoon, let releaseDate = movie.releaseDate {
                     Text("Releases \(releaseDate)").font(.caption).foregroundStyle(BrandStyle.accent)

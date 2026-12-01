@@ -91,6 +91,8 @@ final class CoreAndAPITests: XCTestCase {
 
     func testUniversalLinksRouteHebrewPagesAndSavedTickets() {
         XCTAssertEqual(UniversalLinkDestination.parse(URL(string: "https://seret.site/he")!), .discover)
+        XCTAssertEqual(UniversalLinkDestination.parse(URL(string: "https://seret.site/he/cinemas/jerusalem-cinematheque")!), .cinema(id: "smBcm2HtRvQA"))
+        XCTAssertNil(UniversalLinkDestination.parse(URL(string: "https://seret.site/cinemas/unknown")!))
         XCTAssertEqual(UniversalLinkDestination.parse(URL(string: "https://seret.site/he/showtimes/haifa")!), .city(slug: "haifa"))
         XCTAssertEqual(UniversalLinkDestination.parse(URL(string: "https://seret.site/user?tab=tickets")!), .tickets)
         XCTAssertEqual(UniversalLinkDestination.parse(URL(string: "https://seret.site/he/user?tab=tickets")!), .tickets)
@@ -270,6 +272,9 @@ final class CoreAndAPITests: XCTestCase {
         let invalid = makeShowtime(english: "javascript:alert(1)", hebrew: nil)
 
         XCTAssertEqual(english.bookingURL?.absoluteString, "https://tickets.example/en")
+        XCTAssertEqual(english.bookingURL(in: Locale(identifier: "he-IL"))?.absoluteString, "https://tickets.example/he")
+        let hebrewFallback = makeShowtime(english: "https://tickets.example/en", hebrew: nil)
+        XCTAssertEqual(hebrewFallback.bookingURL(in: Locale(identifier: "he"))?.absoluteString, "https://tickets.example/en")
         XCTAssertEqual(fallback.bookingURL?.absoluteString, "https://tickets.example/he")
         XCTAssertNil(invalid.bookingURL)
     }
@@ -278,6 +283,18 @@ final class CoreAndAPITests: XCTestCase {
         XCTAssertEqual(ShowtimeLogic.releaseCategory(for: makeMovie(id: "2023", title: "Older", year: 2023), currentYear: 2026), .reReleases)
         XCTAssertEqual(ShowtimeLogic.releaseCategory(for: makeMovie(id: "2024", title: "Current", year: 2024), currentYear: 2026), .newReleases)
         XCTAssertEqual(ShowtimeLogic.releaseCategory(for: makeMovie(id: "0", title: "Unknown", year: 0), currentYear: 2026), .newReleases)
+    }
+
+    func testHebrewCatalogLabelsFallBackToEnglish() throws {
+        let cityJSON = #"{"name":"Haifa","hebrewName":"חיפה"}"#
+        let city = try JSONDecoder().decode(City.self, from: Data(cityJSON.utf8))
+        let he = Locale(identifier: "he")
+        XCTAssertEqual(city.name(in: he), "חיפה")
+        XCTAssertEqual(city.name(in: Locale(identifier: "en")), "Haifa")
+        XCTAssertEqual(makeMovie().title(in: he), makeMovie().title)
+        var movie = makeMovie()
+        movie.hebrewTitle = "סרט"
+        XCTAssertEqual(movie.title(in: he), "סרט")
     }
 
     func testSavedShowtimeFiltersMatchWebCanonicalGroups() {
@@ -369,19 +386,34 @@ final class CoreAndAPITests: XCTestCase {
         }
     }
 
-    func testHomepageFeaturedEndpointDecodesOrderedLineupAndEmptyWeek() async throws {
-        let featured = #"{"data":{"lineup":{"nowPlayingIds":["2","1"],"comingSoonIds":["3"]},"highlights":[],"promotions":[]},"error":null}"#
-        let empty = #"{"data":{"lineup":null,"highlights":[],"promotions":[]},"error":null}"#
-        let transport = StubTransport(responses: [httpResponse(featured), httpResponse(empty)])
+    func testHomepageFeaturedRanksMoviesWithoutWeeklyLineupAndInsertsPromotion() async throws {
+        let body = #"{"data":{"lineup":null,"highlights":[{"tmdbId":"2","enabled":true,"startsOn":"2026-11-01","endsOn":"2026-12-31","priority":10,"label":"kids"}],"promotions":[{"title":"Festival","body":"See the lineup","priority":4,"ctaLabel":"Browse","ctaHref":"/movies"}],"ranking":{"asOf":"2026-12-01","localReleaseDates":{},"ticketedUpcomingIds":["3"]}},"error":null}"#
+        let transport = StubTransport(responses: [httpResponse(body)])
         let api = URLSessionKartiseretAPI(baseURL: URL(string: "https://seret.site")!, transport: transport)
+        let featured = try await api.loadHomepageFeatured()
+        let data = try XCTUnwrap(featured)
+        let today = try XCTUnwrap(CinemaDay(isoDate: "2026-12-01"))
+        let now = [
+            Movie(tmdbId: "1", title: "Older", year: 2026, releaseDate: "2026-11-01", genres: [], runtime: 90, movieCode: "A11", imageSrc: "/old.jpg"),
+            Movie(tmdbId: "2", title: "Featured", year: 2026, releaseDate: "2026-12-01", genres: [], runtime: 90, movieCode: "A22", imageSrc: "/new.jpg"),
+        ]
+        let soon = [Movie(tmdbId: "3", title: "Upcoming", year: 2026, releaseDate: "2026-12-02", genres: [], runtime: 90, movieCode: "A33", imageSrc: "/soon.jpg")]
+        let slides = data.slides(nowPlaying: now, comingSoon: soon, today: today)
 
-        let lineup = try await api.loadHomepageLineup()
-        let emptyLineup = try await api.loadHomepageLineup()
-        XCTAssertEqual(lineup?.nowPlayingIds, ["2", "1"])
-        XCTAssertEqual(lineup?.comingSoonIds, ["3"])
-        XCTAssertNil(emptyLineup)
+        XCTAssertEqual(slides.count, 4)
+        guard case .movie(let lead)? = slides.first,
+              case .promotion(let promotion)? = slides.dropFirst().first else { return XCTFail("Expected a featured film and promotion") }
+        XCTAssertEqual(lead.movie.id, "2")
+        XCTAssertEqual(lead.label, "kids")
+        XCTAssertEqual(promotion.destination?.absoluteString, "https://seret.site/movies")
+        let upcoming = slides.compactMap { slide -> HomepageFeaturedData.MovieSlide? in
+            if case .movie(let entry) = slide, entry.movie.id == "3" { return entry }
+            return nil
+        }.first
+        XCTAssertEqual(upcoming?.mode, .comingSoon)
+        XCTAssertEqual(upcoming?.ticketsOnSale, true)
         let requests = await transport.capturedRequests()
-        XCTAssertEqual(requests.map { $0.url.path }, Array(repeating: "/api/v1/homepage/featured", count: 2))
+        XCTAssertEqual(requests.first?.url.path, "/api/v1/homepage/featured")
     }
 
     func testTheatersEnvelopeDecodesCitiesAndBuildsEndpoint() async throws {
@@ -620,6 +652,17 @@ final class CoreAndAPITests: XCTestCase {
         XCTAssertEqual(request.headers["Authorization"], "Bearer opaque-session-token")
         XCTAssertEqual(request.headers["X-Kartiseret-Account-Id"], "user-1")
         XCTAssertEqual(request.url.path, "/api/v1/preferences/initialize")
+    }
+
+    func testNativeLanguageRefreshUsesTheProtectedPreferencesContract() async throws {
+        let body = ##"{"data":{"ratingSources":["imdbRating"],"location":"Jerusalem","siteColor":"#a66ae3","language":"he","hideReReleases":false,"notificationDelivery":"email","showtimePreferences":{"screeningFilters":{"version":3,"unchecked":{"showType":[],"screenFormat":[],"screeningTech":[],"dubLanguage":[]}},"excludedCinemaIds":[]}},"error":null}"##
+        let transport = StubTransport(responses: [httpResponse(body)])
+        let api = NativeAccountAPI(baseURL: URL(string: "https://seret.site")!, transport: transport)
+        let language = try await api.loadLanguage(token: "fixture-session", accountID: "user-1")
+        XCTAssertEqual(language, "he")
+        let requests = await transport.capturedRequests()
+        XCTAssertEqual(requests.first?.url.path, "/api/v1/preferences")
+        XCTAssertEqual(requests.first?.headers["X-Kartiseret-Account-Id"], "user-1")
     }
 
     @MainActor

@@ -12,6 +12,7 @@
           {"/": "/showtimes"},
           {"/": "/showtimes/*"},
           {"/": "/cinematheques"},
+          {"/": "/cinemas/*"},
           {"/": "/he"},
           {"/": "/he/"},
           {"/": "/he/movies"},
@@ -19,6 +20,7 @@
           {"/": "/he/showtimes"},
           {"/": "/he/showtimes/*"},
           {"/": "/he/cinematheques"},
+          {"/": "/he/cinemas/*"},
           {"/": "/user", "?": {"tab": "tickets"}},
           {"/": "/he/user", "?": {"tab": "tickets"}},
           {"/": "/????????", "comment": "Open an opaque public page code."}

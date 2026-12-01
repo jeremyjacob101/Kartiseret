@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct CinemathequesView: View {
+    @Environment(\.locale) private var locale
+    @State private var showingCityPicker = false
     let isActive: Bool
 
     @Environment(AppStore.self) private var app
@@ -91,23 +93,17 @@ struct CinemathequesView: View {
         HStack {
             Label("City", systemImage: "mappin.and.ellipse").foregroundStyle(BrandStyle.secondary)
             Spacer()
-            Menu {
-                ForEach(app.cities) { city in
-                    Button {
-                        app.selectCity(city.name)
-                        Task { await account.saveLocation(city.name) }
-                    } label: {
-                        if city.name == app.selectedCity { Label(city.name, systemImage: "checkmark") }
-                        else { Text(city.name) }
-                    }
+            Button { showingCityPicker = true } label: {
+                HStack(spacing: 6) {
+                    Text(app.cityName(app.selectedCity, in: locale)).fontWeight(.semibold)
+                    Image(systemName: "chevron.down").font(.caption.bold())
                 }
-            } label: {
-                HStack(spacing: 6) { Text(app.selectedCity).fontWeight(.semibold); Image(systemName: "chevron.down").font(.caption.bold()) }
                     .foregroundStyle(.white)
                     .padding(.horizontal, 13).padding(.vertical, 9)
                     .background(BrandStyle.raised, in: Capsule())
             }
             .accessibilityIdentifier("cinematheques.city")
+            .sheet(isPresented: $showingCityPicker) { CityPickerSheet() }
         }
     }
 
@@ -183,6 +179,7 @@ struct CinemathequesView: View {
 }
 
 private struct CinemathequeMovieRow: View {
+    @Environment(\.locale) private var locale
     let movie: Movie
     let showtimes: [Showtime]
     @Environment(AppStore.self) private var app
@@ -194,7 +191,7 @@ private struct CinemathequeMovieRow: View {
                 HStack(spacing: 12) {
                     MovieArtwork(movie: movie, width: 58, height: 86)
                     VStack(alignment: .leading, spacing: 7) {
-                        Text(movie.title).font(.headline).foregroundStyle(.white).lineLimit(2)
+                        Text(movie.title(in: locale)).font(.headline).foregroundStyle(.white).lineLimit(2)
                         Text([String(movie.year), movie.runtime > 0 ? "\(movie.runtime) min" : nil, movie.genres.first].compactMap { $0 }.joined(separator: " · "))
                             .font(.caption).foregroundStyle(BrandStyle.secondary).lineLimit(1)
                     }
@@ -205,7 +202,7 @@ private struct CinemathequeMovieRow: View {
             .buttonStyle(.plain)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 74, maximum: 74), spacing: 7, alignment: .bottom)], alignment: .leading, spacing: 7) {
                 ForEach(showtimes) { showtime in
-                    if let url = showtime.bookingURL {
+                    if let url = showtime.bookingURL(in: locale) {
                         Button {
                             let click = TicketLinkClickRequest(
                                 showtime: showtime,
@@ -316,6 +313,7 @@ private struct CinemaScheduleSection: Identifiable {
 }
 
 private struct CinemaScreeningRow: View {
+    @Environment(\.locale) private var locale
     let entry: CinemaScreening
     let displayedMovie: Movie?
     @Environment(AppStore.self) private var app
@@ -330,7 +328,7 @@ private struct CinemaScreeningRow: View {
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
             Spacer()
-            if let url = entry.screening.bookingURL {
+            if let url = entry.screening.bookingURL(in: locale) {
                 Button {
                     let click = TicketLinkClickRequest(
                         showtime: entry.screening,

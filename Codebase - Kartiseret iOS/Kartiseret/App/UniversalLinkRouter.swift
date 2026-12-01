@@ -46,6 +46,12 @@ enum UniversalLinkDestination: Equatable, Sendable {
            CinemaIdentity.byID(segments[1]) != nil {
             return .cinema(id: segments[1])
         }
+        if segments.count == 2, segments[0] == "cinemas" {
+            let slug = segments[1]
+            return CinemaIdentity.all.first { identity in
+                UniversalMovieLink.citySlug(identity.displayName) == slug
+            }.map { .cinema(id: $0.id) }
+        }
         if segments.count == 2, segments[0] == "showtimes" {
             let slug = segments[1].lowercased()
             guard slug.range(of: #"^[a-z0-9]+(?:-[a-z0-9]+)*$"#, options: .regularExpression) != nil else { return nil }
@@ -93,7 +99,7 @@ struct UniversalMovieLink: Equatable, Sendable {
     static func citySlug(_ value: String) -> String {
         var result = ""
         var separatorPending = false
-        for scalar in value.decomposedStringWithCanonicalMapping.lowercased().unicodeScalars {
+        for scalar in value.decomposedStringWithCompatibilityMapping.lowercased().unicodeScalars {
             let isLetter = (97...122).contains(scalar.value)
             let isDigit = (48...57).contains(scalar.value)
             if isLetter || isDigit {

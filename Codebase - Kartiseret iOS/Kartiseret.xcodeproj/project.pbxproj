@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		EB1ECC3D3122653B2120C3A4 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 0FA1D931ECFDC9A8C9C5D34C /* Localizable.xcstrings */; };
 		0552A6F7BA887A217BF6B328 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2F7978CA6D77B00CBA8294C /* Models.swift */; };
 		067C599694DF45BCE2F0FB03 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A3ED3793B6B30AA59A2E8EC9 /* PrivacyInfo.xcprivacy */; };
 		08B01D5477BA3BE2E94C5BEF /* AccountStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE76D1645AF08371C4B7B5C8 /* AccountStore.swift */; };
@@ -65,6 +66,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		0FA1D931ECFDC9A8C9C5D34C /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		15A2D8FA6E8DA7A84D14074A /* MovieDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MovieDetailView.swift; sourceTree = "<group>"; };
 		1B0D7130B49EF63182E9FA69 /* HelpView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelpView.swift; sourceTree = "<group>"; };
 		1CFE1C04C55375FE82522648 /* Kartiseret.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Kartiseret.entitlements; sourceTree = "<group>"; };
@@ -131,6 +133,7 @@
 				6BA90945760B3A2A832556F3 /* Assets.xcassets */,
 				23FF2E5D8F2DFD12F85C4116 /* Info.plist */,
 				1CFE1C04C55375FE82522648 /* Kartiseret.entitlements */,
+				0FA1D931ECFDC9A8C9C5D34C /* Localizable.xcstrings */,
 				A3ED3793B6B30AA59A2E8EC9 /* PrivacyInfo.xcprivacy */,
 			);
 			path = Kartiseret;
@@ -315,6 +318,7 @@
 			knownRegions = (
 				Base,
 				en,
+				he,
 			);
 			mainGroup = E2CD42A2AFE29D85BA04132D;
 			minimizedProjectReferenceProxies = 1;
@@ -339,6 +343,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				C12100E02AC6AC7ED104B8C9 /* Assets.xcassets in Resources */,
+				EB1ECC3D3122653B2120C3A4 /* Localizable.xcstrings in Resources */,
 				067C599694DF45BCE2F0FB03 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

@@ -1,14 +1,21 @@
 import SwiftUI
 
 struct MovieArtwork: View {
+    @Environment(\.locale) private var locale
     var movie: Movie? = nil
     var width: CGFloat = 94
     var height: CGFloat = 138
+    var useBackdropFallback = false
+
+    private var artworkURL: URL? {
+        AppConfiguration.imageURL(movie?.imageSrc)
+            ?? (useBackdropFallback ? AppConfiguration.imageURL(movie?.backdropSrc) : nil)
+    }
 
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 11).fill(BrandStyle.raised)
-            if let url = AppConfiguration.imageURL(movie?.imageSrc) {
+            if let url = artworkURL {
                 AsyncImage(url: url) { phase in
                     if let image = phase.image {
                         image.resizable().scaledToFill()
@@ -25,7 +32,7 @@ struct MovieArtwork: View {
         .frame(width: width, height: height)
         .clipShape(RoundedRectangle(cornerRadius: 11))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(movie?.title ?? "Kartiseret movie card")
+        .accessibilityLabel(movie?.title(in: locale) ?? "Kartiseret movie card")
     }
 
     private var fallback: some View {
@@ -33,7 +40,7 @@ struct MovieArtwork: View {
             LinearGradient(colors: [BrandStyle.accent, BrandStyle.raised], startPoint: .topLeading, endPoint: .bottomTrailing)
             VStack(spacing: 8) {
                 Image(systemName: "film").font(.system(size: min(width, height) * 0.20, weight: .semibold))
-                Text(movie?.title ?? "KARTISERET")
+                Text(movie?.title(in: locale) ?? "KARTISERET")
                     .font(.system(size: min(width * 0.14, 12), weight: .bold, design: .rounded))
                     .multilineTextAlignment(.center).lineLimit(4).minimumScaleFactor(0.65)
             }

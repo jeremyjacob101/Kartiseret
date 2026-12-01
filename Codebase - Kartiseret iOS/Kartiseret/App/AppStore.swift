@@ -14,6 +14,7 @@ final class AppStore {
     private(set) var selectedCity: String
     private(set) var selectedDay: CinemaDay
     private(set) var cities: [City] = []
+    private(set) var theaters: [Theater] = []
     private(set) var citiesLoaded = false
     private(set) var isLoadingCities = false
     private(set) var cityError: String?
@@ -69,14 +70,23 @@ final class AppStore {
         if selectedDay < current { selectedDay = current }
     }
 
+    func cityName(_ name: String, in locale: Locale) -> String {
+        cities.first { $0.name == name }?.name(in: locale) ?? name
+    }
+
+    func cityForShowtimesLink(slug: String) -> City? {
+        cities.first { UniversalMovieLink.citySlug($0.name) == slug }
+    }
+
     func loadCities(forceRefresh: Bool = false) async {
         guard forceRefresh || !citiesLoaded else { return }
         isLoadingCities = true
         cityError = nil
         do {
-            let loaded = try await api.loadCities()
+            let loaded = try await api.loadTheaterData()
             guard !Task.isCancelled else { isLoadingCities = false; return }
-            cities = loaded.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            theaters = loaded.theaters ?? []
+            cities = loaded.cities.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
             citiesLoaded = true
             isLoadingCities = false
             if !cities.contains(where: { $0.name == selectedCity }) {

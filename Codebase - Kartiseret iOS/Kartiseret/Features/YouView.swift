@@ -5,6 +5,7 @@ import GoogleSignInSwift
 import SwiftUI
 
 struct YouView: View {
+    @AppStorage("kartiseret.guest.language") private var guestLanguage = "en"
     @Environment(AccountStore.self) private var account
     @Environment(AppStore.self) private var app
 
@@ -69,6 +70,10 @@ struct YouView: View {
                     .accessibilityIdentifier("account.signIn")
                     if account.appleSignInAvailable { SignInWithAppleControl() }
                     if account.googleSignInAvailable { GoogleSignInControl() }
+                    Picker("Language", selection: $guestLanguage) {
+                        Text("English").tag("en")
+                        Text("Hebrew").tag("he")
+                    }
                 } header: {
                     Text("Your Kartiseret")
                 } footer: {
@@ -108,6 +113,7 @@ struct YouView: View {
 }
 
 struct SignInView: View {
+    var dismissOnSuccess = true
     @Environment(AccountStore.self) private var account
     @Environment(AppStore.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -179,7 +185,7 @@ struct SignInView: View {
         .navigationBarTitleDisplayMode(.inline)
         .tint(BrandStyle.accent)
         .onChange(of: account.state) { _, state in
-            if state == .signedIn { dismiss() }
+            if state == .signedIn, dismissOnSuccess { dismiss() }
         }
     }
 
@@ -192,7 +198,7 @@ struct SignInView: View {
                 _ = try await account.signUp(name: name, email: email, password: password, fallbackLocation: app.selectedCity)
             } else {
                 try await account.signIn(email: email, password: password, fallbackLocation: app.selectedCity)
-                dismiss()
+                if dismissOnSuccess { dismiss() }
             }
         } catch {
             self.error = error.localizedDescription
@@ -457,7 +463,7 @@ struct DeleteAccountView: View {
                         Label("Check your email", systemImage: "envelope.badge")
                             .font(.headline)
                             .foregroundStyle(.green)
-                        Text("Open the confirmation link in your email to return to Kartiseret and review deletion. Your account has not been deleted yet.")
+                        Text("Open the confirmation link in your email. Sign in to the same account if prompted, then review and confirm deletion.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }

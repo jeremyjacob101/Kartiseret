@@ -251,6 +251,21 @@ final class AccountStore {
         }
     }
 
+    func refreshLanguage() async {
+        guard state == .signedIn, let token, let identity, !isSaving else { return }
+        let generation = saveGenerations["language"]
+        do {
+            let remote = try await api.loadLanguage(token: token, accountID: identity.id)
+            guard self.token == token, state == .signedIn, !isSaving,
+                  saveGenerations["language"] == generation, !Task.isCancelled else { return }
+            preferences.language = remote
+            confirmedPreferences.language = remote
+        } catch {
+            // Keep the last usable language when the network is unavailable.
+        }
+    }
+
+    func saveLanguage(_ value: String) async { await save(key: "language", value: value, apply: { $0.language = value }) }
     func saveLocation(_ value: String) async { await save(key: "location", value: value, apply: { $0.location = value }) }
     func saveSiteColor(_ value: String) async { await save(key: "siteColor", value: value, apply: { $0.siteColor = value }) }
     func saveRatingSources(_ value: [String]) async { await save(key: "ratingSources", value: value, apply: { $0.ratingSources = value }) }
@@ -471,6 +486,7 @@ final class AccountStore {
     private func restorePreference(_ key: String, from saved: AccountPreferences) {
         switch key {
         case "location": preferences.location = saved.location
+        case "language": preferences.language = saved.language
         case "siteColor": preferences.siteColor = saved.siteColor
         case "ratingSources": preferences.ratingSources = saved.ratingSources
         case "hideReReleases": preferences.hideReReleases = saved.hideReReleases

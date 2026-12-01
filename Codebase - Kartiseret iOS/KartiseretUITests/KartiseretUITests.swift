@@ -121,6 +121,28 @@ final class KartiseretUITests: XCTestCase {
         XCTAssertTrue(app.buttons["View on map"].exists)
     }
 
+    func testShowtimesCityPickerExposesCinemaMap() {
+        let app = launchFixture()
+        app.tabBars.buttons["Showtimes"].tap()
+        let cityPicker = app.buttons["selectedCityButton"]
+        XCTAssertTrue(cityPicker.waitForExistence(timeout: 5))
+        cityPicker.tap()
+        let map = app.buttons["Choose on map"]
+        XCTAssertTrue(map.waitForExistence(timeout: 5))
+        map.tap()
+        XCTAssertTrue(app.navigationBars["Cinema map"].waitForExistence(timeout: 5))
+    }
+
+    func testHebrewGuestLanguageLocalizesTabAndCatalogTitle() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-FixtureMode", "-ResetPreferences", "-kartiseret.guest.language", "he"]
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["גילוי"].waitForExistence(timeout: 5))
+        let title = app.staticTexts["movie.title.9100001"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertEqual(title.label, "סרט לדוגמה")
+    }
+
     func testShowtimeFilterSheetProvidesSavedFilterGroups() {
         let app = launchFixture()
         app.tabBars.buttons["Showtimes"].tap()

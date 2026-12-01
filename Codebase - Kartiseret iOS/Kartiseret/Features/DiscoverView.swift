@@ -1,11 +1,13 @@
 import SwiftUI
 
 struct DiscoverView: View {
+    @Environment(\.locale) private var locale
     let isActive: Bool
     @Environment(AppStore.self) private var store
     @Environment(AccountStore.self) private var account
     @State private var showingSearch = false
-    @State private var homepageLineup: HomepageLineup?
+    @State private var homepageFeatured: HomepageFeaturedData?
+    @State private var featuredRequest = 0
 
     private var nowPlaying: [Movie] { account.displayedMovies(store.catalogs[.nowPlaying]?.data.movies ?? [], mode: .nowPlaying) }
     private var comingSoon: [Movie] { account.displayedMovies(store.catalogs[.comingSoon]?.data.movies ?? [], mode: .comingSoon) }
@@ -17,8 +19,7 @@ struct DiscoverView: View {
             VStack(alignment: .leading, spacing: 28) {
                 introduction
                 catalogError
-                featuredShelf(ids: homepageLineup?.nowPlayingIds, movies: nowPlaying, mode: .nowPlaying)
-                featuredShelf(ids: homepageLineup?.comingSoonIds, movies: comingSoon, mode: .comingSoon)
+                featuredCarousel
                 if !newReleases.isEmpty {
                     MovieShelf(title: "New Releases", subtitle: "Now Playing", movies: newReleases, mode: .nowPlaying)
                 } else if store.catalogLoading.contains(.nowPlaying) {
@@ -59,39 +60,85 @@ struct DiscoverView: View {
         }
         .task(id: isActive) {
             guard isActive else { return }
-            async let featured: () = loadHomepageLineup()
+            async let featured: () = loadHomepageFeatured()
             await store.loadCatalog(.nowPlaying)
             guard !Task.isCancelled else { return }
             await store.loadCatalog(.comingSoon)
             await featured
         }
         .refreshable {
-            async let featured: () = loadHomepageLineup()
+            async let featured: () = loadHomepageFeatured()
             await store.loadCatalog(.nowPlaying, forceRefresh: true)
             await store.loadCatalog(.comingSoon, forceRefresh: true)
             await featured
         }
     }
 
-    private func loadHomepageLineup() async {
+    @MainActor
+    private func loadHomepageFeatured() async {
+        featuredRequest += 1
+        let request = featuredRequest
         do {
-            let lineup = try await store.api.loadHomepageLineup()
-            if !Task.isCancelled { homepageLineup = lineup }
+            let featured = try await store.api.loadHomepageFeatured()
+            if !Task.isCancelled, request == featuredRequest { homepageFeatured = featured }
         } catch {
             // Catalog shelves remain available when featured content cannot be loaded.
         }
     }
 
     @ViewBuilder
-    private func featuredShelf(ids: [String]?, movies: [Movie], mode: CatalogMode) -> some View {
-        let moviesByID = Dictionary(movies.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        var seen = Set<String>()
-        let featured = (ids ?? []).compactMap { id in
-            seen.insert(id).inserted ? moviesByID[id] : nil
+    private var featuredCarousel: some View {
+        let upcoming = ShowtimeLogic.movies(comingSoon, category: .newReleases)
+        let slides = homepageFeatured?.slides(nowPlaying: newReleases, comingSoon: upcoming, today: store.today) ?? []
+        if !slides.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Featured").font(.title2.bold()).padding(.horizontal, 18)
+                TabView {
+                    ForEach(slides.indices, id: \.self) { index in
+                        featuredCard(slides[index])
+                            .padding(.horizontal, 18)
+                            .padding(.bottom, 30)
+                    }
+                }
+                .tabViewStyle(.page(indexDisplayMode: slides.count > 1 ? .always : .never))
+                .frame(height: 260)
+            }
+            .accessibilityIdentifier("discover.featured")
         }
-        if !featured.isEmpty {
-            MovieShelf(title: mode == .nowPlaying ? "Featured Now Playing" : "Featured Coming Soon",
-                       subtitle: "This Week", movies: featured, mode: mode)
+    }
+
+    @ViewBuilder
+    private func featuredCard(_ slide: HomepageFeaturedData.Slide) -> some View {
+        switch slide {
+        case .movie(let entry):
+            NavigationLink(value: MovieRoute(mode: entry.mode, movieID: entry.movie.id, movie: entry.movie)) {
+                HStack(alignment: .center, spacing: 16) {
+                    MovieArtwork(movie: entry.movie, width: 104, height: 156, useBackdropFallback: true)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(entry.movie.title(in: locale)).font(.title3.bold())
+                        if let label = entry.label {
+                            Text(label == "sci-fi" ? "Sci-Fi" : label.capitalized).font(.caption.bold())
+                        }
+                        Text(entry.ticketsOnSale ? "Tickets on sale" : "Coming Soon").font(.subheadline)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(.plain)
+            .padding(14)
+            .background(BrandStyle.surface, in: RoundedRectangle(cornerRadius: 16))
+        case .promotion(let promotion):
+            VStack(alignment: .leading, spacing: 10) {
+                Text(promotion.title).font(.title3.bold())
+                Text(promotion.body).font(.subheadline)
+                if let label = promotion.ctaLabel, let destination = promotion.destination {
+                    Link(label, destination: destination)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .background(BrandStyle.surface, in: RoundedRectangle(cornerRadius: 16))
         }
     }
 
@@ -146,6 +193,7 @@ struct DiscoverView: View {
 }
 
 private struct MovieShelf: View {
+    @Environment(\.locale) private var locale
     let title: String
     let subtitle: String
     let movies: [Movie]
@@ -178,7 +226,7 @@ private struct MovieShelf: View {
                                                 .background(.black.opacity(0.7), in: Capsule()).padding(7)
                                         }
                                     }
-                                Text(movie.title).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                                Text(movie.title(in: locale)).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
                                     .lineLimit(2, reservesSpace: true)
                                     .frame(width: 132, alignment: .leading)
                                     .accessibilityIdentifier("movie.title.\(movie.tmdbId)")
