@@ -322,6 +322,8 @@ final class AccountStore {
         var displayed = movie
         displayed.imageSrc = ""
         displayed.imageSrcSet = nil
+        displayed.hebrewPosterSrc = nil
+        displayed.hebrewPosterSrcSet = nil
         if rule.hideBackdrop {
             displayed.backdropSrc = nil
             displayed.backdropSrcSet = nil

@@ -34,6 +34,8 @@ struct Movie: Decodable, Hashable, Identifiable, Sendable {
     var publicRouteCode: String? = nil
     var imageSrc: String? = nil
     var imageSrcSet: String? = nil
+    var hebrewPosterSrc: String? = nil
+    var hebrewPosterSrcSet: String? = nil
     var backdropSrc: String? = nil
     var backdropSrcSet: String? = nil
     var trailerKey: String? = nil

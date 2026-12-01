@@ -2,37 +2,56 @@ import SwiftUI
 
 struct MovieArtwork: View {
     @Environment(\.locale) private var locale
+    @Environment(\.displayScale) private var displayScale
     var movie: Movie? = nil
     var width: CGFloat = 94
     var height: CGFloat = 138
     var useBackdropFallback = false
 
-    private var artworkURL: URL? {
-        AppConfiguration.imageURL(movie?.imageSrc)
-            ?? (useBackdropFallback ? AppConfiguration.imageURL(movie?.backdropSrc) : nil)
-    }
-
     var body: some View {
+        let sources = MoviePosterSources(
+            movie: movie, locale: locale, pixelWidth: width * displayScale,
+            useBackdropFallback: useBackdropFallback
+        )
         ZStack {
             RoundedRectangle(cornerRadius: 11).fill(BrandStyle.raised)
-            if let url = artworkURL {
-                AsyncImage(url: url) { phase in
+            if let localized = sources.hebrew {
+                AsyncImage(url: localized) { phase in
                     if let image = phase.image {
                         image.resizable().scaledToFill()
+                    } else if phase.error != nil {
+                        standardArtwork(sources.standard)
                     } else {
                         fallback
                     }
                 }
                 .frame(width: width, height: height)
-                .clipped()
+                .id(localized)
             } else {
-                fallback
+                standardArtwork(sources.standard)
             }
         }
         .frame(width: width, height: height)
         .clipShape(RoundedRectangle(cornerRadius: 11))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(movie?.title(in: locale) ?? "Kartiseret movie card")
+    }
+
+    @ViewBuilder
+    private func standardArtwork(_ url: URL?) -> some View {
+        if let url {
+            AsyncImage(url: url) { phase in
+                if let image = phase.image {
+                    image.resizable().scaledToFill()
+                } else {
+                    fallback
+                }
+            }
+            .frame(width: width, height: height)
+            .id(url)
+        } else {
+            fallback
+        }
     }
 
     private var fallback: some View {
@@ -47,6 +66,41 @@ struct MovieArtwork: View {
             .foregroundStyle(.white)
             .padding(.horizontal, max(4, width * 0.06))
         }
+    }
+}
+
+struct MoviePosterSources {
+    let hebrew: URL?
+    let standard: URL?
+
+    init(movie: Movie?, locale: Locale, pixelWidth: CGFloat, useBackdropFallback: Bool = false) {
+        standard = Self.posterURL(movie?.imageSrc, srcSet: movie?.imageSrcSet, pixelWidth: pixelWidth)
+            ?? (useBackdropFallback ? Self.posterURL(movie?.backdropSrc, srcSet: nil, pixelWidth: pixelWidth) : nil)
+        let localized = locale.kartiseretIsHebrew
+            ? Self.posterURL(movie?.hebrewPosterSrc, srcSet: movie?.hebrewPosterSrcSet, pixelWidth: pixelWidth)
+            : nil
+        hebrew = localized == standard ? nil : localized
+    }
+
+    private static func posterURL(_ source: String?, srcSet: String?, pixelWidth: CGFloat) -> URL? {
+        // A source set belongs to its base poster. An empty source may represent a hidden poster.
+        guard let baseURL = imageURL(source) else { return nil }
+        let candidates = (srcSet ?? "").split(separator: ",").compactMap { entry -> (url: URL, width: Int)? in
+            let parts = entry.split(whereSeparator: { $0.isWhitespace })
+            guard parts.count == 2, parts[1].last == "w",
+                  let width = Int(parts[1].dropLast()), width > 0,
+                  let url = imageURL(String(parts[0])) else { return nil }
+            return (url, width)
+        }.sorted { $0.width < $1.width }
+        return candidates.first { CGFloat($0.width) >= pixelWidth }?.url ?? candidates.last?.url ?? baseURL
+    }
+
+    private static func imageURL(_ source: String?) -> URL? {
+        guard let value = source?.trimmingCharacters(in: .whitespacesAndNewlines),
+              let url = AppConfiguration.imageURL(value),
+              let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
+              url.host != nil, url.user == nil, url.password == nil else { return nil }
+        return url
     }
 }
 

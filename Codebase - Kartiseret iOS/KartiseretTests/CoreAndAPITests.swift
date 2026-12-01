@@ -330,6 +330,41 @@ final class CoreAndAPITests: XCTestCase {
         XCTAssertEqual(snapshot.data.movies.first?.title, "Sample")
     }
 
+    func testPosterSourcesUseOnlyTheSelectedLanguagesResponsiveArtwork() throws {
+        let json = #"{"tmdbId":"123","title":"Sample","year":2026,"genres":[],"runtime":95,"imageSrc":"/standard.webp","imageSrcSet":"/standard-small.webp 160w, /standard-large.webp 320w","hebrewPosterSrc":"/hebrew.webp","hebrewPosterSrcSet":"/hebrew-large.webp 320w, /hebrew-small.webp 160w"}"#
+        let movie = try JSONDecoder().decode(Movie.self, from: Data(json.utf8))
+        let hebrew = MoviePosterSources(movie: movie, locale: Locale(identifier: "he-IL"), pixelWidth: 220)
+        let english = MoviePosterSources(movie: movie, locale: Locale(identifier: "en"), pixelWidth: 120)
+
+        XCTAssertEqual(hebrew.hebrew?.path, "/hebrew-large.webp")
+        XCTAssertEqual(hebrew.standard?.path, "/standard-large.webp")
+        XCTAssertNil(english.hebrew)
+        XCTAssertEqual(english.standard?.path, "/standard-small.webp")
+    }
+
+    func testPosterSourcesFallBackForLegacyAndIncompleteCatalogEntries() {
+        let he = Locale(identifier: "he")
+        var movie = makeMovie()
+        movie.imageSrc = "/standard.webp"
+        movie.hebrewPosterSrc = " "
+        movie.hebrewPosterSrcSet = "/unused.webp 320w"
+        var sources = MoviePosterSources(movie: movie, locale: he, pixelWidth: 300)
+        XCTAssertNil(sources.hebrew)
+        XCTAssertEqual(sources.standard?.path, "/standard.webp")
+
+        movie.hebrewPosterSrc = "/hebrew.webp"
+        movie.hebrewPosterSrcSet = "invalid 0w"
+        movie.imageSrc = ""
+        movie.imageSrcSet = "/hidden.webp 320w"
+        movie.backdropSrc = "/backdrop.webp"
+        sources = MoviePosterSources(movie: movie, locale: he, pixelWidth: 300)
+        XCTAssertEqual(sources.hebrew?.path, "/hebrew.webp")
+        XCTAssertNil(sources.standard)
+
+        sources = MoviePosterSources(movie: movie, locale: he, pixelWidth: 300, useBackdropFallback: true)
+        XCTAssertEqual(sources.standard?.path, "/backdrop.webp")
+    }
+
     func testNativeShowtimeSharingRequestsAnOpaqueOneSegmentCode() async throws {
         let transport = StubTransport(responses: [
             httpResponse(#"{"data":{"path":"/abcde123"},"error":null}"#, statusCode: 201)
