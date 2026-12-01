@@ -192,6 +192,7 @@ type CatalogRouteProps = {
 };
 
 type HomeRouteProps = {
+  announcement?: ReactNode;
   catalogError: string | null;
   cardHeight: number;
   cardWidth: number;
@@ -402,6 +403,7 @@ function HomePosterRow({
 }
 
 export function HomeRoute({
+  announcement,
   catalogError,
   cardHeight,
   cardWidth,
@@ -427,7 +429,7 @@ export function HomeRoute({
   return (
     <section className="scroller-panel" aria-label={t("Movie releases")}>
       <CatalogErrorNote message={catalogError} />
-      <GiveawayAnnouncement />
+      {announcement}
       <HomepageFeaturedCarousel
         config={homepageFeaturedConfig}
         nowPlayingMovies={nowPlayingMovies}
@@ -1402,6 +1404,7 @@ function MainApplication() {
               path="/"
               element={
                 <HomeRoute
+                  announcement={<GiveawayAnnouncement />}
                   catalogError={catalogError}
                   cardHeight={scrollerCardHeight}
                   cardWidth={scrollerCardWidth}
