@@ -416,8 +416,9 @@ function getCollapsedFocusViewportCenter(
   cardWidth: number,
   itemSpan: number,
   gap: number,
+  focusOffsetItemSpans: number,
 ): number {
-  const desiredCenter = clientWidth / 2 - itemSpan;
+  const desiredCenter = clientWidth / 2 - itemSpan * focusOffsetItemSpans;
   const minimumCenter = gap + cardWidth / 2;
   const maximumCenter = Math.max(
     minimumCenter,
@@ -432,6 +433,7 @@ function getCollapsedScrollLeftForItem(
   clientWidth: number,
   cardWidth: number,
   gap: number,
+  focusOffsetItemSpans: number,
 ): number {
   const itemSpan = cardWidth + gap;
   const focusViewportCenter = getCollapsedFocusViewportCenter(
@@ -439,6 +441,7 @@ function getCollapsedScrollLeftForItem(
     cardWidth,
     itemSpan,
     gap,
+    focusOffsetItemSpans,
   );
 
   return Math.max(
@@ -453,6 +456,7 @@ function getCollapsedAnchorItemIndexFromScrollLeft(
   cardWidth: number,
   gap: number,
   totalItems: number,
+  focusOffsetItemSpans: number,
 ): number {
   const itemSpan = cardWidth + gap;
   const focusViewportCenter = getCollapsedFocusViewportCenter(
@@ -460,6 +464,7 @@ function getCollapsedAnchorItemIndexFromScrollLeft(
     cardWidth,
     itemSpan,
     gap,
+    focusOffsetItemSpans,
   );
   const centeredItemIndex = Math.round(
     (Math.max(scrollLeft, 0) + focusViewportCenter - cardWidth / 2 - gap) /
@@ -584,10 +589,14 @@ function MovieScrollerContent({
   gap = 16,
   maxWidth = "100%",
   showScrollArrows,
+  focusOffsetItemSpans: requestedFocusOffset,
   className,
 }: MovieScrollerContentProps) {
   const { language, movieTitle, t } = useLocale();
   const isMobile = useDeviceStore((state) => state.isMobile);
+  // On desktop the Hebrew row has more breathing room at its leading edge.
+  const focusOffsetItemSpans =
+    requestedFocusOffset ?? (language === "he" && !isMobile ? 0.5 : 1);
   const movieCount = movieItems.length;
   const collapsedRepeatSets = getRepeatSetCount(cardWidth + gap, movieCount);
   const collapsedMiddleStartIndex = getCollapsedMiddleStartIndex(
@@ -890,6 +899,7 @@ function MovieScrollerContent({
           fallbackClientWidth,
           cardWidth,
           gap,
+          focusOffsetItemSpans,
         );
       const itemSpan = cardWidth + gap;
       const maxCardHeight = Math.ceil(
@@ -900,6 +910,7 @@ function MovieScrollerContent({
         cardWidth,
         itemSpan,
         gap,
+        focusOffsetItemSpans,
       );
       const focusTrackCenter = scrollLeft + focusViewportCenter;
       const fullOpacityRadius =
@@ -986,7 +997,7 @@ function MovieScrollerContent({
         sourceOpacity: opacity,
       };
     },
-    [cardHeight, cardWidth, gap, language],
+    [cardHeight, cardWidth, focusOffsetItemSpans, gap, language],
   );
 
   const applyGhostBaseRect = useCallback((rect: PosterSourceRect) => {
@@ -1130,11 +1141,13 @@ function MovieScrollerContent({
         cardWidth,
         gap,
         collapsedRepeatSets * movieCount,
+        focusOffsetItemSpans,
       );
   }, [
     cardWidth,
     collapsedAnchorItemIndex,
     collapsedRepeatSets,
+    focusOffsetItemSpans,
     gap,
     getCollapsedScrollerElement,
     movieCount,
@@ -1301,6 +1314,7 @@ function MovieScrollerContent({
         scroller.clientWidth,
         cardWidth,
         gap,
+        focusOffsetItemSpans,
       );
       const initialScrollLeft = getScrollerOffset(scroller);
       const targetScrollTop =
@@ -1366,6 +1380,7 @@ function MovieScrollerContent({
       clearAllScheduledWork,
       collapsedMiddleStartIndex,
       finalizeExternalMovieOpen,
+      focusOffsetItemSpans,
       gap,
       getCollapsedScrollerElement,
       movieCount,
@@ -1394,6 +1409,7 @@ function MovieScrollerContent({
         clientWidth,
         cardWidth,
         gap,
+        focusOffsetItemSpans,
       );
 
       clearAllScheduledWork();
@@ -1420,6 +1436,7 @@ function MovieScrollerContent({
       cardWidth,
       clearAllScheduledWork,
       collapsedMiddleStartIndex,
+      focusOffsetItemSpans,
       gap,
       getCollapsedScrollerElement,
       maxWidth,
@@ -2365,6 +2382,7 @@ function MovieScrollerContent({
           gap={gap}
           maxWidth={maxWidth}
           showScrollArrows={showScrollArrows}
+          focusOffsetItemSpans={focusOffsetItemSpans}
           anchorItemIndex={collapsedAnchorItemIndex}
           scrollRequest={collapsedScrollRequest}
           onScrollRequestApplied={handleCollapsedScrollRequestApplied}

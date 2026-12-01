@@ -417,7 +417,7 @@ try {
       await track.locator('[aria-label*="Opening poster 0"]').first().waitFor();
       const geometry = await track.evaluate((element, rtl) => {
         const trackRect = element.getBoundingClientRect();
-        return [...element.querySelectorAll(".movie-scroller-card")]
+        const posters = [...element.querySelectorAll(".movie-scroller-card")]
           .map((card) => {
             const rect = card.getBoundingClientRect();
             const center = rect.left + rect.width / 2;
@@ -431,7 +431,13 @@ try {
           })
           .filter(({ offset }) => offset > 0 && offset < trackRect.width)
           .sort((left, right) => left.offset - right.offset);
+        return { posters, trackWidth: trackRect.width };
       }, direction === "rtl");
+      if (screenshotDir) {
+        await track.screenshot({
+          path: join(screenshotDir, `poster-focus-${direction}.png`),
+        });
+      }
       const left = page
         .locator(".movie-scroller-arrow-row")
         .first()
@@ -463,25 +469,23 @@ try {
     }
   }
 
-  const ltrPosters = await readPosterGeometry("/", "ltr");
-  const rtlPosters = await readPosterGeometry("/he", "rtl");
-  assert.ok(ltrPosters.length >= 3);
-  assert.equal(rtlPosters.length, ltrPosters.length);
-  for (const [index, poster] of ltrPosters.entries()) {
-    const mirrored = rtlPosters[index];
-    assert.ok(
-      Math.abs(poster.offset - mirrored.offset) < 1,
-      "Poster center mirrors",
-    );
-    assert.ok(
-      Math.abs(poster.width - mirrored.width) < 1,
-      "Poster scale mirrors",
-    );
-    assert.ok(
-      Math.abs(poster.opacity - mirrored.opacity) < 0.01,
-      "Poster fade mirrors",
-    );
-  }
+  const ltr = await readPosterGeometry("/", "ltr");
+  const rtl = await readPosterGeometry("/he", "rtl");
+  const getFocus = ({ posters }) =>
+    posters.reduce((best, poster) =>
+      poster.width > best.width ? poster : best);
+  const ltrFocus = getFocus(ltr);
+  const rtlFocus = getFocus(rtl);
+  const posterSpan = ltr.posters[1].offset - ltr.posters[0].offset;
+  assert.equal(ltr.trackWidth, rtl.trackWidth);
+  assert.ok(Math.abs(ltr.trackWidth / 2 - ltrFocus.offset - posterSpan) < 1);
+  assert.ok(
+    Math.abs(rtl.trackWidth / 2 - rtlFocus.offset - posterSpan / 2) < 1,
+  );
+  assert.ok(Math.abs(ltrFocus.width - rtlFocus.width) < 1);
+  console.log(
+    `Desktop poster focus from center: English ${(ltr.trackWidth / 2 - ltrFocus.offset).toFixed(1)}px left, Hebrew ${(rtl.trackWidth / 2 - rtlFocus.offset).toFixed(1)}px right.`,
+  );
 
   const touchPage = await browser.newPage({
     viewport: { width: 390, height: 844 },
