@@ -91,11 +91,11 @@
           "value": "(?:.*;\\s*)?(?:__Secure-)?kartiseret-(?:production|preview|development)\\.session_token=[^;]+(?:;.*)?"
         }
       ],
-      "dest": "/api/dispatch?__vercel_route=private-page&path=/"
+      "dest": "/api/dispatch?__vercel_route=private-page&path=/index.html"
     },
     {
       "src": "^/index\\.html$",
-      "dest": "/api/dispatch?__vercel_route=page&path=/"
+      "dest": "/api/dispatch?__vercel_route=page&path=/index.html"
     },
     {
       "src": "^/third-party-licenses\\.txt$",
@@ -176,11 +176,11 @@
           "value": "(?:.*;\\s*)?(?:__Secure-)?kartiseret-(?:production|preview|development)\\.session_token=[^;]+(?:;.*)?"
         }
       ],
-      "destination": "/api/dispatch?__vercel_route=private-page&path=/"
+      "destination": "/api/dispatch?__vercel_route=private-page&path=/index.html"
     },
     {
       "source": "/index.html",
-      "destination": "/api/dispatch?__vercel_route=page&path=/"
+      "destination": "/api/dispatch?__vercel_route=page&path=/index.html"
     },
     {
       "source": "/third-party-licenses.txt",
@@ -240,6 +240,21 @@
       "destination": "/api/dispatch?__vercel_route=page&path=/showtimes/:citySlug"
     },
     {
+      "source": "/cinemas/:cinemaSlug",
+      "has": [
+        {
+          "type": "header",
+          "key": "cookie",
+          "value": "(?:.*;\\s*)?(?:__Secure-)?kartiseret-(?:production|preview|development)\\.session_token=[^;]+(?:;.*)?"
+        }
+      ],
+      "destination": "/api/dispatch?__vercel_route=private-page&path=/cinemas/:cinemaSlug"
+    },
+    {
+      "source": "/cinemas/:cinemaSlug",
+      "destination": "/api/dispatch?__vercel_route=page&path=/cinemas/:cinemaSlug"
+    },
+    {
       "source": "/soons",
       "has": [
         {
@@ -275,7 +290,7 @@
     },
     {
       "source": "/confirm-account-deletion",
-      "destination": "/index.html"
+      "destination": "/api/dispatch?__vercel_route=page&path=/confirm-account-deletion"
     },
     {
       "source": "/reset-password",
@@ -303,7 +318,15 @@
     },
     {
       "source": "/unsubscribe/letterboxd",
-      "destination": "/index.html"
+      "destination": "/api/dispatch?__vercel_route=page&path=/unsubscribe/letterboxd"
+    },
+    {
+      "source": "/api",
+      "destination": "/api/dispatch"
+    },
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/dispatch?__vercel_route=$1"
     },
     {
       "source": "/:routeCode([a-z0-9]{8})",
@@ -338,14 +361,6 @@
     {
       "source": "/:routeCode([0-9A-Za-z]{3,10})",
       "destination": "/api/dispatch?__vercel_route=legacy-movie&routeCode=:routeCode"
-    },
-    {
-      "source": "/api",
-      "destination": "/api/dispatch"
-    },
-    {
-      "source": "/api/(.*)",
-      "destination": "/api/dispatch?__vercel_route=$1"
     },
     {
       "source": "/(.*)",

@@ -1,8 +1,5 @@
 import { useUserPreferencesStore } from "../stores/userPreferencesStore";
-import { usePublicRoutePaths } from "../routing/PublicRoutePathsContext";
-import { PublicRouteLink } from "../routing/PublicRouteLink";
-import { getOpaquePublicPath } from "../data/publicRoutes";
-import { useLocation, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { OPEN_AUTH_MENU_EVENT } from "../lib/authMenu";
 import { getAuthClient } from "../lib/authClient";
 import { useLocale } from "../i18n/locale";
@@ -17,7 +14,6 @@ export function DeleteAccountConfirmationPage({
   const { t } = useLocale();
   const location = useLocation();
   const navigate = useNavigate();
-  const publicRoutePaths = usePublicRoutePaths();
   const user = useUserPreferencesStore((state) => state.user);
   const loading = useUserPreferencesStore((state) => state.loading);
   const [pending, setPending] = useState(false);
@@ -61,9 +57,7 @@ export function DeleteAccountConfirmationPage({
         return;
       }
       setDeletionSucceeded(true);
-      void getOpaquePublicPath("/?accountDeleted=1", publicRoutePaths)
-        .then((path) => navigate(path, { replace: true }))
-        .catch(() => undefined);
+      navigate("/?accountDeleted=1", { replace: true });
     } catch {
       setError("The account could not be deleted. Please try again.");
     } finally {
@@ -88,18 +82,18 @@ export function DeleteAccountConfirmationPage({
                 "Your Kartiseret account has been deleted. To remove Kartiseret’s Apple access, open Settings → [your name] → Sign in with Apple, select Kartiseret, then tap Delete.",
               )}
             </p>
-            <PublicRouteLink to="/?accountDeleted=1" replace>
+            <Link to="/?accountDeleted=1" replace>
               {t("Done")}
-            </PublicRouteLink>
+            </Link>
           </>
         ) : deletionSucceeded ? (
           <>
             <p className="delete-confirmation-copy" role="status">
               {t("Your Kartiseret account has been deleted.")}
             </p>
-            <PublicRouteLink to="/?accountDeleted=1" replace>
+            <Link to="/?accountDeleted=1" replace>
               {t("Done")}
-            </PublicRouteLink>
+            </Link>
           </>
         ) : !validToken ? (
           <p className="delete-confirmation-copy" role="alert">
@@ -159,9 +153,9 @@ export function DeleteAccountConfirmationPage({
             ) : null}
           </>
         )}
-        <PublicRouteLink className="delete-confirmation-link" to="/">
+        <Link className="delete-confirmation-link" to="/">
           {t("Return to Kartiseret")}
-        </PublicRouteLink>
+        </Link>
       </div>
     </section>
   );

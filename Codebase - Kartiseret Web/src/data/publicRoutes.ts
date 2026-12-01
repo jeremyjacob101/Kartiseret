@@ -1,5 +1,5 @@
 import { encodeStructuredShowtimeShareCode, movieShowtimeShareStateSchema } from "@kartiseret/contracts/showtime-links";
-import { requestApiResponse, getApiResponse } from "./apiClient.js";
+import { requestApiResponse } from "./apiClient.js";
 import { z } from "zod";
 
 const opaquePathResponseSchema = z.object({
@@ -33,24 +33,4 @@ export async function getShowtimeSharePath(
     ? null
     : encodeStructuredShowtimeShareCode(state);
   return code ? `/${code}` : createPublicShowtimeSharePath(state);
-}
-
-export async function resolvePublicPathForLegacyPath(
-  path: string,
-): Promise<string> {
-  const response = await getApiResponse(
-    `/api/v1/public-routes/legacy?path=${encodeURIComponent(path)}`,
-    opaquePathResponseSchema,
-  );
-  return response.data.path;
-}
-
-/** Resolve an internal destination without ever falling back to its readable path. */
-export async function getOpaquePublicPath(
-  path: string,
-  knownPaths: Readonly<Record<string, string>> = {},
-): Promise<string> {
-  const knownPath = knownPaths[path];
-  if (knownPath && /^\/[a-z0-9]{8}$/.test(knownPath)) return knownPath;
-  return resolvePublicPathForLegacyPath(path);
 }

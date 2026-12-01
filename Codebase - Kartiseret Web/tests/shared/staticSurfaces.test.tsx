@@ -1,4 +1,3 @@
-import { PublicRoutePathsProvider } from "../../src/routing/PublicRoutePathsProvider";
 import SiteInformation from "../../src/components/legal/SiteInformation";
 import { siteInformationPages } from "../../src/routing/siteInformation";
 import { BottomBar } from "../../src/components/bars/BottomBar";
@@ -13,11 +12,7 @@ describe("site information", () => {
     )!;
     render(
       <MemoryRouter>
-        <PublicRoutePathsProvider
-          paths={{ "/third-party-licenses.txt": "/license1" }}
-        >
-          <SiteInformation page={credits} />
-        </PublicRoutePathsProvider>
+        <SiteInformation page={credits} />
       </MemoryRouter>,
     );
 
@@ -44,7 +39,7 @@ describe("site information", () => {
     );
     expect(
       screen.getByRole("link", { name: "third-party software notices" }),
-    ).toHaveAttribute("href", "/license1");
+    ).toHaveAttribute("href", "/third-party-licenses.txt");
     expect(
       screen.getByRole("link", { name: "jeremyjacob101@gmail.com" }),
     ).toHaveAttribute(
@@ -131,17 +126,7 @@ describe("site information", () => {
   it("lists the five footer destinations and marks only the current page", () => {
     render(
       <MemoryRouter initialEntries={["/privacy"]}>
-        <PublicRoutePathsProvider
-          paths={{
-            "/support": "/suppor1a",
-            "/accessibility": "/accessi1",
-            "/privacy": "/privac01",
-            "/terms": "/terms001",
-            "/attribution": "/credits1",
-          }}
-        >
-          <BottomBar />
-        </PublicRoutePathsProvider>
+        <BottomBar />
       </MemoryRouter>,
     );
 
@@ -153,11 +138,11 @@ describe("site information", () => {
         .getAllByRole("link")
         .map((link) => [link.textContent, link.getAttribute("href")]),
     ).toEqual([
-      ["Support", "/suppor1a"],
-      ["Accessibility", "/accessi1"],
-      ["Privacy", "/privac01"],
-      ["Terms of Use", "/terms001"],
-      ["Credits", "/credits1"],
+      ["Support", "/support"],
+      ["Accessibility", "/accessibility"],
+      ["Privacy", "/privacy"],
+      ["Terms of Use", "/terms"],
+      ["Credits", "/attribution"],
     ]);
     expect(
       footerNavigation.getByRole("link", { name: "Privacy", current: "page" }),

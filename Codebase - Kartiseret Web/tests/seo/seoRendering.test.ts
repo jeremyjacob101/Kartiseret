@@ -96,12 +96,19 @@ describe("SEO HTML rendering", () => {
   });
 
   it("builds a deduplicated XML sitemap and rejects noncanonical URL variants", () => {
-    const xml = buildSitemapXml(["/home0000", "/ab3xy678", "/ab3xy678"]);
+    const xml = buildSitemapXml([
+      "/",
+      "/showtimes/jerusalem",
+      "/ab3xy678",
+      "/ab3xy678",
+    ]);
     expect(xml).toContain('<?xml version="1.0" encoding="UTF-8"?>');
-    expect(xml.match(/<loc>/g)).toHaveLength(2);
+    expect(xml.match(/<loc>/g)).toHaveLength(3);
     expect(xml).toContain("https://seret.site/ab3xy678");
-    expect(() => buildSitemapXml(["/Ab3?date=today"])).toThrow(/opaque/);
-    expect(() => buildSitemapXml(["/showtimes/jerusalem"])).toThrow(/opaque/);
+    expect(() => buildSitemapXml(["/Ab3?date=today"])).toThrow(/canonical/);
+    expect(xml).toContain("https://seret.site/showtimes/jerusalem");
+    expect(() => buildSitemapXml(["/user"])).toThrow(/canonical/);
+    expect(() => buildSitemapXml(["/showtimes/unknown"])).toThrow(/canonical/);
     expect(() => xmlEscape("A & B")).not.toContain("A & B");
     expect(xmlEscape("A & B")).toBe("A &amp; B");
   });

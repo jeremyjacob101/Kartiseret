@@ -35,7 +35,10 @@ function pageTitle(pathname, bootstrap) {
   const renderPath = bootstrap.resolvedRoute?.renderPath ?? pathname;
   const city = getShowtimesCityFromPath(renderPath);
   if (city) return `Movie showtimes in ${city} — Now Playing | Kartiseret`;
-  if (renderPath.startsWith("/__cinema/")) {
+  if (
+    renderPath.startsWith("/__cinema/") ||
+    renderPath.startsWith("/cinemas/")
+  ) {
     return `${cinemaIdentity.displayName} showtimes | Kartiseret`;
   }
   if (renderPath === "/movies") return "Movies showing in Israel | Kartiseret";
@@ -193,15 +196,7 @@ const server = createServer(async (request, response) => {
         ? "/"
         : pathname.slice("/he".length)
       : pathname;
-    const legacyCode = legacyPathToCode.get(logicalPath);
-    if (legacyCode) {
-      response.writeHead(308, {
-        Location: `${localizedRoute ? "/he" : ""}/${legacyCode}${url.search}`,
-      });
-      response.end();
-      return;
-    }
-    if (!publicRouteFixtures.has(logicalPath.slice(1))) {
+    if (!cases.some(([path]) => path === logicalPath)) {
       response.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
       response.end(
         "<!doctype html><title>Not found</title><h1>Page not found</h1>",
@@ -211,10 +206,7 @@ const server = createServer(async (request, response) => {
     const bootstrap = makeBootstrap(logicalPath);
     bootstrap.pathname = pathname;
     if (localizedRoute) bootstrap.language = "he";
-    if (
-      pathname === "/home0000" &&
-      url.searchParams.get("five-posters") === "1"
-    ) {
+    if (pathname === "/" && url.searchParams.get("five-posters") === "1") {
       const original = bootstrap.catalogs.nowPlaying.movies[0];
       bootstrap.catalogs.nowPlaying.movies = Array.from({ length: 5 }, (
         _,
@@ -236,7 +228,7 @@ const server = createServer(async (request, response) => {
       };
     }
     const display =
-      pathname === "/home0000" && url.searchParams.get("private-home") === "1"
+      pathname === "/" && url.searchParams.get("private-home") === "1"
         ? {
             version: 1,
             accountKey: "0".repeat(64),
@@ -329,7 +321,7 @@ try {
     route.fulfill({ status: 503, json: { error: "Offline session fixture" } }));
   await hebrewPage.route("https://images.example.test/**", (route) =>
     route.fulfill({ contentType: "image/svg+xml", body: posterFixture }));
-  const hebrewResponse = await hebrewPage.goto(`${baseUrl}/he/home0000`);
+  const hebrewResponse = await hebrewPage.goto(`${baseUrl}/he`);
   assert.equal(hebrewResponse?.status(), 200);
   assert.equal(
     await hebrewPage
@@ -366,10 +358,10 @@ try {
     "dir",
     "ltr",
   );
-  const hebrewMoviesLink = hebrewPage.locator('a[href="/he/movies00"]');
+  const hebrewMoviesLink = hebrewPage.locator('a[href="/he/movies"]');
   await expect(hebrewMoviesLink).toHaveCount(1);
   await hebrewMoviesLink.click();
-  await hebrewPage.waitForURL(`${baseUrl}/he/movies00`);
+  await hebrewPage.waitForURL(`${baseUrl}/he/movies`);
   await expect(
     hebrewPage.getByRole("link", {
       name: "עמוד הסרט: SSR Test Movie",
@@ -381,7 +373,7 @@ try {
     .locator(".navbar-quick-preferences select")
     .first()
     .selectOption("en");
-  await hebrewPage.waitForURL(`${baseUrl}/movies00`);
+  await hebrewPage.waitForURL(`${baseUrl}/movies`);
   await expect(
     hebrewPage.locator(".topnav-label", { hasText: "Now Playing" }),
   ).toHaveCount(1);
@@ -1014,7 +1006,7 @@ try {
   assert.equal(await page.locator('link[rel="canonical"]').count(), 1);
   assert.equal(
     await page.locator('link[rel="canonical"]').getAttribute("href"),
-    "https://seret.site/movies00",
+    "https://seret.site/movies",
   );
   assert.deepEqual(hydrationErrors, []);
   if (screenshotDir) {
@@ -1128,7 +1120,7 @@ try {
     await cityShowtimesPage
       .locator('link[rel="canonical"]')
       .getAttribute("href"),
-    "https://seret.site/jeru0000",
+    "https://seret.site/showtimes/jerusalem",
   );
   assert.equal(
     await cityShowtimesPage.locator('a[href="/movie000"]').count(),
@@ -1147,7 +1139,7 @@ try {
   await obsoleteCinemaPage.close();
 
   const cinemaPage = await browser.newPage({ javaScriptEnabled: false });
-  await cinemaPage.goto(`${baseUrl}/cinema00`);
+  await cinemaPage.goto(`${baseUrl}/cinemas/cinema-city-jerusalem`);
   assert.equal(
     await cinemaPage
       .getByRole("heading", { name: cinemaIdentity.displayName })
@@ -1157,14 +1149,14 @@ try {
   assert.equal(await cinemaPage.locator('a[href="/movie000"]').count(), 1);
   assert.equal(
     await cinemaPage.locator('link[rel="canonical"]').getAttribute("href"),
-    "https://seret.site/cinema00",
+    "https://seret.site/cinemas/cinema-city-jerusalem",
   );
   await cinemaPage.close();
 
   const hydratedPublicRouteCases = [
     ["/showtimes", "SSR Test Movie"],
     ["/showtimes/jerusalem", "SSR Test Movie"],
-    ["/cinema00", cinemaIdentity.displayName],
+    ["/cinemas/cinema-city-jerusalem", cinemaIdentity.displayName],
   ];
   for (const [pathname, expectedContent] of hydratedPublicRouteCases) {
     const hydratedPage = await browser.newPage({ reducedMotion: "reduce" });

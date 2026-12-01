@@ -145,6 +145,19 @@ describe("deployment performance boundaries", () => {
     expect(indexOf("/reset-password")).toBeLessThan(
       indexOf("/:routeCode([a-z0-9]{8})"),
     );
+    for (const source of [
+      "/api",
+      "/he",
+      "/he/:path*",
+      "/showtimes",
+      "/support",
+      "/user",
+    ]) {
+      expect(indexOf(source)).toBeGreaterThanOrEqual(0);
+      expect(indexOf(source)).toBeLessThan(
+        indexOf("/:routeCode([0-9A-Za-z]{3,10})"),
+      );
+    }
     expect(indexOf("/index.html")).toBeLessThan(
       indexOf("/:routeCode([a-z0-9]{8})"),
     );
@@ -186,7 +199,7 @@ describe("deployment performance boundaries", () => {
       rewrites.find(
         (rewrite) => rewrite.source === "/index.html" && !rewrite.has,
       )?.destination,
-    ).toBe("/api/dispatch?__vercel_route=page&path=/");
+    ).toBe("/api/dispatch?__vercel_route=page&path=/index.html");
     expect(
       rewrites.find((rewrite) => rewrite.source === "/third-party-licenses.txt")
         ?.destination,
@@ -194,7 +207,7 @@ describe("deployment performance boundaries", () => {
     expect(
       rewrites.find((rewrite) => rewrite.source === "/unsubscribe/letterboxd")
         ?.destination,
-    ).toBe("/index.html");
+    ).toBe("/api/dispatch?__vercel_route=page&path=/unsubscribe/letterboxd");
     expect(
       rewrites.find((rewrite) => rewrite.source === "/sitemap.xml")
         ?.destination,
@@ -226,9 +239,11 @@ describe("deployment performance boundaries", () => {
     expect(rootRoute?.dest).toBe("/api/dispatch?__vercel_route=page&path=/");
     expect(rootRoute?.has).toBeUndefined();
     expect(privateIndexRoute?.dest).toBe(
-      "/api/dispatch?__vercel_route=private-page&path=/",
+      "/api/dispatch?__vercel_route=private-page&path=/index.html",
     );
-    expect(indexRoute?.dest).toBe("/api/dispatch?__vercel_route=page&path=/");
+    expect(indexRoute?.dest).toBe(
+      "/api/dispatch?__vercel_route=page&path=/index.html",
+    );
     expect(licenseRoute?.dest).toBe(
       "/api/dispatch?__vercel_route=page&path=/third-party-licenses.txt",
     );
@@ -319,5 +334,5 @@ it("serves the emailed deletion confirmation as an application route", () => {
       (rewrite: { source: string; destination: string }) =>
         rewrite.source === "/confirm-account-deletion",
     )?.destination,
-  ).toBe("/index.html");
+  ).toBe("/api/dispatch?__vercel_route=page&path=/confirm-account-deletion");
 });

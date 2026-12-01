@@ -23,14 +23,11 @@ import { getShowtimesCityFromPath, getShowtimesCityPath } from "@kartiseret/cont
 import { getCinemaIdentitiesForCity } from "@kartiseret/contracts/cinema-identities";
 import { useShowtimeViewPreferences } from "./showtimes/useShowtimeViewPreferences";
 import { type PublicCinemaPageData } from "@kartiseret/contracts/public-data";
-import { usePublicRoutePaths } from "../routing/PublicRoutePathsContext";
 import { usePublicRouteLocation } from "../routing/PublicRouteLocation";
 import { addCalendarDays } from "@kartiseret/contracts/showtime-links";
 import { normalizeLocation } from "../prefs/definitions/locations";
-import { PublicRouteLink } from "../routing/PublicRouteLink";
 import { CinemaRouteLink } from "../routing/CinemaRouteLink";
-import { getOpaquePublicPath } from "../data/publicRoutes";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { useLocale } from "../i18n/locale";
 import { MapPin } from "lucide-react";
 
@@ -55,7 +52,6 @@ export function AllShowtimesPage({
   const { cinemaDate } = usePublicRenderClock();
   const routeLocation = usePublicRouteLocation();
   const navigate = useNavigate();
-  const publicRoutePaths = usePublicRoutePaths();
   const routeCity = getShowtimesCityFromPath(routeLocation.pathname);
   const publicationRevision = usePublicationRevision();
   const displayPreferences = useMovieDisplayPreferences();
@@ -434,29 +430,18 @@ export function AllShowtimesPage({
   ]);
   const handleLocationOverrideChange = useCallback(
     async (nextLocation: AppLocation) => {
-      const cityPath = getShowtimesCityPath(nextLocation);
-      try {
-        const opaquePath = await getOpaquePublicPath(
-          cityPath,
-          publicRoutePaths,
-        );
-        setLocation(nextLocation);
-        navigate(opaquePath);
-        return true;
-      } catch {
-        return false;
-      }
+      setLocation(nextLocation);
+      navigate(getShowtimesCityPath(nextLocation));
+      return true;
     },
-    [navigate, publicRoutePaths, setLocation],
+    [navigate, setLocation],
   );
   const handleRestoreDefaults = useCallback(() => {
     restoreDefaults();
     if (!cinema && routeCity) {
-      void getOpaquePublicPath("/showtimes", publicRoutePaths)
-        .then((path) => navigate(path))
-        .catch(() => undefined);
+      navigate("/showtimes");
     }
-  }, [cinema, navigate, publicRoutePaths, restoreDefaults, routeCity]);
+  }, [cinema, navigate, restoreDefaults, routeCity]);
   const effectiveSelectedDayPanel =
     filteredSelectedDayPanel ?? selectedDayPanel;
   const openTrailerMovie = useMemo(
@@ -664,9 +649,9 @@ export function AllShowtimesPage({
             <a href={cinema.mapUrl} target="_blank" rel="noreferrer">
               {t("View location")}
             </a>
-            <PublicRouteLink to={getShowtimesCityPath(location)}>
+            <Link to={getShowtimesCityPath(location)}>
               {t("More showtimes in")} {cityName(location)}
-            </PublicRouteLink>
+            </Link>
           </div>
         </header>
       ) : null}
@@ -794,12 +779,12 @@ export function AllShowtimesPage({
                       </p>
 
                       {cinema ? (
-                        <PublicRouteLink
+                        <Link
                           to={getShowtimesCityPath(location)}
                           className="details-empty-city-button"
                         >
                           {t("Browse more showtimes in")} {cityName(location)}
-                        </PublicRouteLink>
+                        </Link>
                       ) : (
                         <div className="details-empty-actions all-showtimes-empty-actions">
                           {hasFilteredOutAllSelectedDayMovies ? (
@@ -811,12 +796,12 @@ export function AllShowtimesPage({
                               >
                                 {t("Show everything")}
                               </button>
-                              <PublicRouteLink
+                              <Link
                                 to="/user"
                                 className="details-empty-city-button"
                               >
                                 {t("Change saved preferences")}
-                              </PublicRouteLink>
+                              </Link>
                             </div>
                           ) : null}
                           <div className="details-empty-nearby all-showtimes-empty-nearby">
@@ -917,9 +902,9 @@ export function AllShowtimesPage({
             <ul className="all-showtimes-city-links">
               {ALL_LOCATIONS.map((city) => (
                 <li key={city}>
-                  <PublicRouteLink to={getShowtimesCityPath(city)}>
+                  <Link to={getShowtimesCityPath(city)}>
                     {t("Movie showtimes in")} {cityName(city)}
-                  </PublicRouteLink>
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -950,12 +935,9 @@ export function AllShowtimesPage({
       ) : null}
 
       <div className="all-showtimes-cinematheque-link">
-        <PublicRouteLink
-          className="cinematheque-link-button"
-          to="/cinematheques"
-        >
+        <Link className="cinematheque-link-button" to="/cinematheques">
           Cinematheque showtimes
-        </PublicRouteLink>
+        </Link>
       </div>
 
       <MovieTrailerModal

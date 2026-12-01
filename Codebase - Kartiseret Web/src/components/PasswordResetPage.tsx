@@ -1,6 +1,5 @@
 import { PasswordSecurityForm } from "./PasswordSecurityForm";
-import { PublicRouteLink } from "../routing/PublicRouteLink";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { useLocale } from "../i18n/locale";
 import "./PasswordResetPage.css";
 
@@ -43,9 +42,9 @@ export function PasswordResetPage({ resetToken }: { resetToken?: string }) {
                 {t("Request a new reset link from the login menu.")}
               </p>
             </div>
-            <PublicRouteLink className="password-reset-page-link" to="/">
+            <Link className="password-reset-page-link" to="/">
               {t("Return to Home")}
-            </PublicRouteLink>
+            </Link>
           </>
         )}
       </div>

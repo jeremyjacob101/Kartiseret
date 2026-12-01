@@ -1,5 +1,4 @@
 import { DeleteAccountConfirmationPage } from "../../src/components/DeleteAccountConfirmationPage";
-import { PublicRoutePathsProvider } from "../../src/routing/PublicRoutePathsProvider";
 import { useUserPreferencesStore } from "../../src/stores/userPreferencesStore";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
@@ -52,11 +51,7 @@ describe("DeleteAccountConfirmationPage", () => {
           "/confirm-account-deletion#token=delete-confirm-token",
         ]}
       >
-        <PublicRoutePathsProvider
-          paths={{ "/": "/home1234", "/?accountDeleted=1": "/deleted1" }}
-        >
-          <DeleteAccountConfirmationPage />
-        </PublicRoutePathsProvider>
+        <DeleteAccountConfirmationPage />
         <CurrentPath />
       </MemoryRouter>,
     );
@@ -77,7 +72,7 @@ describe("DeleteAccountConfirmationPage", () => {
       }));
     expect(fetchMock).not.toHaveBeenCalled();
     expect(await screen.findByLabelText("Current path")).toHaveTextContent(
-      "/deleted1",
+      "/?accountDeleted=1",
     );
   });
 
@@ -92,11 +87,7 @@ describe("DeleteAccountConfirmationPage", () => {
     });
     render(
       <MemoryRouter initialEntries={["/confirm-account-deletion#token=legacy"]}>
-        <PublicRoutePathsProvider
-          paths={{ "/": "/home1234", "/?accountDeleted=1": "/deleted1" }}
-        >
-          <DeleteAccountConfirmationPage />
-        </PublicRoutePathsProvider>
+        <DeleteAccountConfirmationPage />
       </MemoryRouter>,
     );
     await userEvent.click(
@@ -107,7 +98,7 @@ describe("DeleteAccountConfirmationPage", () => {
     );
     expect(screen.getByRole("link", { name: "Done" })).toHaveAttribute(
       "href",
-      "/deleted1",
+      "/?accountDeleted=1",
     );
   });
 });

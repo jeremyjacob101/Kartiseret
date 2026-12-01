@@ -9,10 +9,10 @@ import {
 } from "@kartiseret/contracts/showtime-links";
 import {
   PUBLIC_ROUTE_CODE_LENGTH,
-  publicAccountTabSchema,
+  isNamedPagePath,
+  isReservedRouteSegment,
 } from "@kartiseret/contracts/public-routes";
 import { getCinemaDayDate } from "@kartiseret/contracts/showtime-day";
-import { getShowtimesCityFromPath } from "@kartiseret/contracts/showtime-routes";
 
 export { PUBLIC_ROUTE_CODE_LENGTH };
 export const PUBLIC_ROUTE_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -36,42 +36,7 @@ export interface PublicRouteInput {
   payload?: Record<string, unknown>;
 }
 
-const FIXED_PUBLIC_PATHS = new Set([
-  "/",
-  "/movies",
-  "/soons",
-  "/showtimes",
-  "/cinematheques",
-  "/support",
-  "/accessibility",
-  "/privacy",
-  "/terms",
-  "/attribution",
-  "/third-party-licenses.txt",
-  "/reset-password",
-]);
-const USER_CALLBACK_KEYS = new Set(["tab", "linked", "linkError", "error"]);
-const HOME_CALLBACK_KEYS = new Set([
-  "verified",
-  "accountDeleted",
-  "authError",
-  "error",
-]);
-
-function canonicalQuery(searchParams: URLSearchParams): string {
-  return [...searchParams.entries()]
-    .sort(
-      ([leftKey, leftValue], [rightKey, rightValue]) =>
-        leftKey.localeCompare(rightKey) || leftValue.localeCompare(rightValue),
-    )
-    .map(
-      ([key, value]) =>
-        `${encodeURIComponent(key)}=${encodeURIComponent(value)}`,
-    )
-    .join("&");
-}
-
-/** Parse supported old browser paths into a stable route registry input. */
+/** Convert legacy movie addresses that still require a registry lookup. */
 export function resolveLegacyPublicRoute(
   rawPath: string,
   instant: Date = new Date(),
@@ -94,75 +59,13 @@ export function resolveLegacyPublicRoute(
   }
   if (url.origin !== "https://seret.site") return null;
 
-  const pathname = url.pathname === "/index.html" ? "/" : url.pathname;
-  const { searchParams } = url;
-  if (FIXED_PUBLIC_PATHS.has(pathname) && searchParams.size === 0) {
-    return {
-      destinationKey: `page:${pathname}`,
-      kind: "page",
-      destinationId: pathname,
-    };
-  }
-
-  if (pathname === "/user") {
-    if (searchParams.size === 0) {
-      return {
-        destinationKey: "page:/user",
-        kind: "page",
-        destinationId: "/user",
-      };
-    }
-    const allowed = [...searchParams].every(
-      ([key, value]) =>
-        USER_CALLBACK_KEYS.has(key) &&
-        searchParams.getAll(key).length === 1 &&
-        (key === "tab"
-          ? publicAccountTabSchema.safeParse(value).success
-          : key === "error"
-            ? /^[A-Za-z0-9_-]{1,64}$/.test(value)
-            : value === "1"),
-    );
-    if (!allowed) return null;
-    const query = canonicalQuery(searchParams);
-    const tab = searchParams.get("tab");
-    return {
-      destinationKey:
-        tab && searchParams.size === 1
-          ? `page:/user:tab:${tab}`
-          : `page:/user:query:${query}`,
-      kind: "page",
-      destinationId: `/user?${query}`,
-    };
-  }
-
-  if (pathname === "/" && searchParams.size > 0) {
-    const allowed = [...searchParams].every(
-      ([key, value]) =>
-        HOME_CALLBACK_KEYS.has(key) &&
-        searchParams.getAll(key).length === 1 &&
-        (key === "error" ? /^[A-Za-z0-9_-]{1,64}$/.test(value) : value === "1"),
-    );
-    if (!allowed) return null;
-    const query = canonicalQuery(searchParams);
-    return {
-      destinationKey: `page:/:query:${query}`,
-      kind: "page",
-      destinationId: `/?${query}`,
-    };
-  }
-
-  const city = getShowtimesCityFromPath(pathname);
-  if (city && searchParams.size === 0) {
-    return {
-      destinationKey: `city:${city}`,
-      kind: "city",
-      destinationId: city,
-    };
-  }
+  const { pathname, searchParams } = url;
+  if (isNamedPagePath(pathname)) return null;
 
   const legacyCode = /^\/([0-9A-Za-z]{3,10})$/.exec(pathname)?.[1];
   const parsedRoute = legacyCode ? parseMovieRouteCode(legacyCode) : null;
-  if (!legacyCode || !parsedRoute) return null;
+  if (!legacyCode || isReservedRouteSegment(legacyCode) || !parsedRoute)
+    return null;
 
   // Structured showtime URLs are self-contained. They must stay on the
   // human-readable movie route and must not allocate a public-route record.
@@ -295,8 +198,26 @@ export class PostgresPublicRouteRegistry {
     private readonly codeFactory: () => string = createCode,
   ) {}
 
+  private allocateCode(): string {
+    for (
+      let attempt = 0;
+      attempt < MAX_CODE_ALLOCATION_ATTEMPTS;
+      attempt += 1
+    ) {
+      const code = this.codeFactory();
+      if (!ROUTE_CODE_PATTERN.test(code)) {
+        throw new Error(
+          "The public route code generator returned an invalid code.",
+        );
+      }
+      if (!isReservedRouteSegment(code)) return code;
+    }
+    throw new Error("Could not allocate an unreserved public route code.");
+  }
+
   async getByCode(code: string): Promise<PublicRoute | null> {
-    if (!ROUTE_CODE_PATTERN.test(code)) return null;
+    if (!ROUTE_CODE_PATTERN.test(code) || isReservedRouteSegment(code))
+      return null;
     const result = await this.pool.query<RouteRow>(
       `SELECT code, destination_key, destination_type, destination_id, payload
        FROM app_auth.public_routes WHERE code = $1`,
@@ -317,12 +238,7 @@ export class PostgresPublicRouteRegistry {
       attempt < MAX_CODE_ALLOCATION_ATTEMPTS;
       attempt += 1
     ) {
-      const code = this.codeFactory();
-      if (!ROUTE_CODE_PATTERN.test(code)) {
-        throw new Error(
-          "The public route code generator returned an invalid code.",
-        );
-      }
+      const code = this.allocateCode();
 
       try {
         const result = await this.pool.query<RouteRow>(
@@ -399,12 +315,7 @@ export class PostgresPublicRouteRegistry {
       ) {
         const values: unknown[] = [];
         const placeholders = chunk.map((input, index) => {
-          const code = this.codeFactory();
-          if (!ROUTE_CODE_PATTERN.test(code)) {
-            throw new Error(
-              "The public route code generator returned an invalid code.",
-            );
-          }
+          const code = this.allocateCode();
           const offset = index * 5;
           values.push(
             code,

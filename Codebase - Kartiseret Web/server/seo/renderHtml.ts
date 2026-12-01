@@ -1,3 +1,5 @@
+import { isIndexableNamedPagePath, isReservedRouteSegment } from "@kartiseret/contracts/public-routes";
+import { getCinemaIdentityFromPath } from "@kartiseret/contracts/cinema-identities";
 import type { PrivatePageDisplay } from "@kartiseret/contracts/public-render";
 import { stripHebrewRoutePrefix } from "../../src/i18n/localeRouting.js";
 import { appLanguageSchema } from "@kartiseret/contracts/preferences";
@@ -195,11 +197,13 @@ export function buildSitemapXml(paths: readonly string[]): string {
       url.origin !== SITE_ORIGIN ||
       url.search ||
       url.hash ||
-      !/^\/[a-z0-9]{8}$/.test(path)
+      !(
+        isIndexableNamedPagePath(path) ||
+        getCinemaIdentityFromPath(path) !== null ||
+        (/^\/[a-z0-9]{8}$/.test(path) && !isReservedRouteSegment(path.slice(1)))
+      )
     ) {
-      throw new Error(
-        "Sitemap paths must be opaque canonical same-site paths.",
-      );
+      throw new Error("Sitemap paths must be canonical same-site paths.");
     }
     return `  <url><loc>${xmlEscape(url.toString())}</loc></url>`;
   });

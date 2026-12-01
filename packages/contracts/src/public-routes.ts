@@ -2,7 +2,10 @@ import {
   buildMovieShowtimeSharePath,
   movieShowtimeShareStateSchema,
 } from "./showtime-links.js";
-import { getShowtimesCityPath } from "./showtime-routes.js";
+import {
+  getShowtimesCityFromPath,
+  getShowtimesCityPath,
+} from "./showtime-routes.js";
 import { z } from "zod";
 
 export const PUBLIC_ROUTE_CODE_LENGTH = 8;
@@ -16,12 +19,16 @@ export function isSecureEmailActionPath(pathname: string): boolean {
   return SECURE_EMAIL_ACTION_PATH.test(pathname);
 }
 
-const fixedPublicPaths = new Set([
+const indexableListingPaths = new Set([
   "/",
   "/movies",
   "/soons",
   "/showtimes",
   "/cinematheques",
+]);
+
+const fixedPublicPaths = new Set([
+  ...indexableListingPaths,
   "/support",
   "/accessibility",
   "/privacy",
@@ -30,6 +37,37 @@ const fixedPublicPaths = new Set([
   "/third-party-licenses.txt",
   "/reset-password",
 ]);
+export function isIndexableNamedPagePath(pathname: string): boolean {
+  return (
+    indexableListingPaths.has(pathname) ||
+    getShowtimesCityFromPath(pathname) !== null
+  );
+}
+
+export function isNamedPagePath(pathname: string): boolean {
+  return (
+    fixedPublicPaths.has(pathname) ||
+    pathname === "/user" ||
+    pathname === "/confirm-account-deletion" ||
+    pathname === "/unsubscribe/letterboxd" ||
+    getShowtimesCityFromPath(pathname) !== null
+  );
+}
+
+const reservedRouteSegments = new Set([
+  "api",
+  "he",
+  "assets",
+  "cinemas",
+  ...[...fixedPublicPaths, "/user", "/confirm-account-deletion"].map((path) =>
+    path.slice(1),
+  ),
+]);
+
+export function isReservedRouteSegment(code: string): boolean {
+  return reservedRouteSegments.has(code.toLowerCase());
+}
+
 export const publicAccountTabSchema = z.enum([
   "showtimes",
   "discovery",

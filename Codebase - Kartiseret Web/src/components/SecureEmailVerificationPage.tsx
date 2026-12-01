@@ -1,6 +1,6 @@
-import { PublicRouteLink } from "../routing/PublicRouteLink";
 import { useEffect, useState } from "react";
 import { useLocale } from "../i18n/locale";
+import { Link } from "react-router";
 
 type VerificationState = "checking" | "verified" | "invalid";
 
@@ -53,7 +53,7 @@ export function SecureEmailVerificationPage({ token }: { token: string }) {
         <p role="status">{t("Please keep this page open for a moment.")}</p>
       )}
       {state !== "checking" ? (
-        <PublicRouteLink to="/">{t("Continue to Kartiseret")}</PublicRouteLink>
+        <Link to="/">{t("Continue to Kartiseret")}</Link>
       ) : null}
     </section>
   );

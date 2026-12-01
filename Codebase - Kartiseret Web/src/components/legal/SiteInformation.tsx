@@ -2,13 +2,12 @@ import { cinemathequeSources, mapDataSources, ratingSources, theaterChainSources
 import { supportEmail, type SiteInformationPage } from "../../routing/siteInformation";
 import type { AppLanguage } from "@kartiseret/contracts/preferences";
 import mitLicenseUrl from "../../../../LICENSE.md?url&no-inline";
+import { Link, useLocation } from "react-router";
 import { useLocale } from "../../i18n/locale";
 import { ArrowUpRight } from "lucide-react";
-import { useLocation } from "react-router";
 import { useEffect, useMemo } from "react";
 import type { ReactNode } from "react";
 import "./SiteInformation.css";
-import { PublicRouteLink } from "../../routing/PublicRouteLink";
 
 type InformationSection = {
   id: string;
@@ -137,9 +136,7 @@ function getDocuments(
                 "Manage alerts and account security in",
                 "אפשר לנהל התראות ואת אבטחת החשבון בעמוד",
               )}{" "}
-              <PublicRouteLink to="/user">
-                {copy("User Preferences", "העדפות משתמש")}
-              </PublicRouteLink>
+              <Link to="/user">{copy("User Preferences", "העדפות משתמש")}</Link>
               {copy(
                 ". For trouble signing in or receiving an alert, describe what happened and when. Please leave passwords, verification codes, and payment details out of your email.",
                 ". אם נתקלתם בבעיה בכניסה או בקבלת התראה, תארו מה קרה ומתי. אל תכללו בדוא״ל סיסמאות, קודי אימות או פרטי תשלום.",
@@ -418,9 +415,7 @@ function getDocuments(
                 "We use your email to deliver verification, password reset, and deletion messages. If you set up movie alerts, we use your email, alert settings, watched titles, and any public Letterboxd list you connect to check for updates, send alerts and avoid duplicate deliveries. Change or remove alerts in",
                 "אנו משתמשים בכתובת הדוא״ל שלכם כדי לשלוח הודעות אימות, איפוס סיסמה ומחיקת חשבון. אם הגדרתם התראות על סרטים, נשתמש בכתובת הדוא״ל, בהגדרות ההתראה, בכותרי הסרטים שבמעקב וברשימות Letterboxd ציבוריות שחיברתם כדי לבדוק עדכונים, לשלוח התראות ולמנוע כפילויות. אפשר לשנות או להסיר התראות דרך",
               )}{" "}
-              <PublicRouteLink to="/user">
-                {copy("User Preferences", "העדפות משתמש")}
-              </PublicRouteLink>
+              <Link to="/user">{copy("User Preferences", "העדפות משתמש")}</Link>
               {copy(
                 ", or use the unsubscribe option when provided in an alert email.",
                 ", או להשתמש באפשרות ביטול ההרשמה אם היא מופיעה בהודעת ההתראה.",
@@ -486,9 +481,9 @@ function getDocuments(
                 ". To delete your account yourself, open",
                 ". כדי למחוק בעצמכם את החשבון, פתחו את",
               )}{" "}
-              <PublicRouteLink to="/user">
+              <Link to="/user">
                 {copy("User Preferences", "העדפות המשתמש")}
-              </PublicRouteLink>
+              </Link>
               {copy(", choose", ", בחרו")}{" "}
               <strong>{copy("Sign-in & security", "כניסה ואבטחה")}</strong>{" "}
               {copy("and follow the", "ובצעו את שלבי")}{" "}
@@ -521,9 +516,9 @@ function getDocuments(
                 "Kartiseret, operated by Jeremy Jacob, brings together movie listings and showtimes from cinemas and other sources. Listings may be incomplete, delayed, inaccurate, or changed by the venue. Check the cinema’s listing for the time, venue, language, format, accessibility, and availability before making plans.",
                 "סרטרט, בהפעלת ג׳רמי ג׳ייקוב, מרכז מידע על סרטים והקרנות מבתי קולנוע וממקורות נוספים. המידע עשוי להיות חלקי, להתעדכן באיחור, לכלול שגיאות או להשתנות בידי בית הקולנוע. לפני שתתכננו ביקור, בדקו בפרסום של בית הקולנוע את השעה, המקום, השפה, הפורמט, הנגישות והזמינות.",
               )}{" "}
-              <PublicRouteLink to="/support#showtime-corrections">
+              <Link to="/support#showtime-corrections">
                 {copy("Report a correction", "דיווח על תיקון")}
-              </PublicRouteLink>
+              </Link>
               .
             </p>
           ),
@@ -549,9 +544,7 @@ function getDocuments(
                 "Alerts are informational. They can be delayed, and screenings or release dates can change before an alert arrives. An alert does not hold a seat or guarantee availability. Manage your alert choices in",
                 "ההתראות נועדו למסירת מידע. הן עלולות להתעכב, ומועדי הקרנות או יציאה לאקרנים יכולים להשתנות לפני קבלת ההתראה. התראה אינה שומרת מקום ואינה מבטיחה זמינות. אפשר לנהל את ההתראות בעמוד",
               )}{" "}
-              <PublicRouteLink to="/user">
-                {copy("User Preferences", "העדפות משתמש")}
-              </PublicRouteLink>
+              <Link to="/user">{copy("User Preferences", "העדפות משתמש")}</Link>
               .
             </p>
           ),
@@ -574,9 +567,9 @@ function getDocuments(
           content: (
             <p>
               {copy("See", "עיינו בסעיף")}{" "}
-              <PublicRouteLink to="/attribution#licenses-and-rights">
+              <Link to="/attribution#licenses-and-rights">
                 {copy("Licenses & rights", "רישיונות וזכויות")}
-              </PublicRouteLink>{" "}
+              </Link>{" "}
               {copy(
                 "before reusing material. Kartiseret may change or discontinue features and will post updates to these terms on this page. Your rights under applicable law continue to apply. For questions, contact",
                 "לפני שימוש חוזר בחומרים. סרטרט עשוי לשנות או להפסיק תכונות ויפרסם בעמוד הזה עדכונים לתנאים. זכויותיכם לפי הדין החל נשמרות. לשאלות אפשר לפנות לכתובת",
@@ -691,12 +684,12 @@ function getDocuments(
                 )}{" "}
                 <a href={mitLicenseUrl}>{copy("MIT License", "רישיון MIT")}</a>
                 {copy(". See the", ". ראו את")}{" "}
-                <PublicRouteLink to="/third-party-licenses.txt" reloadDocument>
+                <Link to="/third-party-licenses.txt" reloadDocument>
                   {copy(
                     "third-party software notices",
                     "הודעות הרישוי לתוכנות צד שלישי",
                   )}
-                </PublicRouteLink>{" "}
+                </Link>{" "}
                 {copy(
                   "for the web build. The website uses system fonts.",
                   "של גרסת האתר. האתר משתמש בגופני המערכת.",

@@ -1,9 +1,10 @@
 import { getMovieCatalog, getCinemathequeData, getCinemaPageData, getMovieByPermanentCode, getMovieShowtimes, getPublicTheaterData, getShowtimeRange, withPublicationSnapshot, type PublicCinemaPageContext } from "@kartiseret/server/public-data";
+import { getPublicRouteRenderPath, isSecureEmailActionPath, isNamedPagePath, isIndexableNamedPagePath, isReservedRouteSegment } from "@kartiseret/contracts/public-routes";
 import { privatePageDisplaySchema, publicPageBootstrapSchema, type PrivatePageDisplay, type PublicPageBootstrap } from "@kartiseret/contracts/public-render";
 import { PostgresPublicRouteRegistry, attachMoviePublicRouteCodes, moviePublicRouteInput, resolveLegacyPublicRoute } from "@kartiseret/server/page-routes";
 import { createShowtimeInclusionPredicate, getCinemaDayDate, shouldIncludeShowtime, SHOWTIME_TIME_ZONE } from "@kartiseret/contracts/showtime-day";
 import { injectRenderedApplication, injectSeoPage, SITE_ORIGIN, buildSitemapXml, safeHttpUrl, getRequestOrigin } from "./renderHtml.js";
-import { getPublicRouteRenderPath, isSecureEmailActionPath, publicAccountTabSchema } from "@kartiseret/contracts/public-routes";
+import { CINEMA_IDENTITIES, getCinemaIdentityFromPath, getCinemaPath } from "@kartiseret/contracts/cinema-identities";
 import { cinemaIdForLocation, findCinemaIdentityForScreening, getCinemaIdentityById } from "./identities.js";
 import { getShowtimesCityFromPath, getShowtimesCityPath } from "@kartiseret/contracts/showtime-routes";
 import { parseExcludedCinemaIds, parseMovieRouteCode } from "@kartiseret/contracts/showtime-links";
@@ -15,7 +16,6 @@ import { DEFAULT_LOCATION, type AppLocation } from "@kartiseret/contracts/prefer
 import { getProductionDataRuntime } from "@kartiseret/server/public-production";
 import { HomepageFeaturedService } from "@kartiseret/server/homepage-featured";
 import { socialPreviewImageUrl } from "@kartiseret/contracts/social-preview";
-import { CINEMA_IDENTITIES } from "@kartiseret/contracts/cinema-identities";
 import type { VercelRequest, VercelResponse } from "../og/vercelTypes.js";
 import type { PublicShowtime } from "@kartiseret/contracts/public-data";
 import type { PublicRoute } from "@kartiseret/contracts/public-routes";
@@ -69,87 +69,26 @@ const CLIENT_ONLY_PUBLIC_PATHS = new Set([
   "/privacy",
   "/terms",
   "/attribution",
-  "/third-party-licenses.txt",
   "/reset-password",
+  "/confirm-account-deletion",
+  "/unsubscribe/letterboxd",
 ]);
-const PUBLIC_PAGE_LINK_PATHS = [
-  "/",
-  "/movies",
-  "/soons",
-  "/showtimes",
-  "/cinematheques",
-  "/user",
-  ...publicAccountTabSchema.options.map((tab) => `/user?tab=${tab}`),
-  "/user?linked=1",
-  "/user?linkError=1",
-  "/support",
-  "/accessibility",
-  "/privacy",
-  "/terms",
-  "/attribution",
-  "/third-party-licenses.txt",
-  "/reset-password",
-  "/?verified=1",
-  "/?accountDeleted=1",
-  "/?authError=1",
-];
+const HOME_CALLBACK_QUERY_KEYS = [
+  "verified",
+  "accountDeleted",
+  "authError",
+  "error",
+] as const;
 
-const PUBLIC_PAGE_CALLBACK_QUERY_KEYS: Record<string, readonly string[]> = {
-  "/": ["verified", "accountDeleted", "authError", "error"],
-  "/user": ["tab", "linked", "linkError", "error"],
-};
-
-function getPublicPageRequestPath(
-  path: string,
-  query: VercelRequest["query"],
-): string {
-  const allowedKeys = PUBLIC_PAGE_CALLBACK_QUERY_KEYS[path];
-  if (!allowedKeys || path.includes("?")) return path;
-
+function getHomeCallbackSearch(query: VercelRequest["query"]): string {
   const search = new URLSearchParams();
-  for (const key of allowedKeys) {
+  for (const key of HOME_CALLBACK_QUERY_KEYS) {
     const value = query[key];
     for (const item of Array.isArray(value) ? value : [value]) {
       if (typeof item === "string") search.append(key, item);
     }
   }
-  const suffix = search.toString();
-  return suffix ? `${path}?${suffix}` : path;
-}
-
-async function createPublicRoutePathMap(
-  registry: PostgresPublicRouteRegistry,
-): Promise<Record<string, string>> {
-  const destinations = [
-    ...PUBLIC_PAGE_LINK_PATHS.map((path) => ({
-      path,
-      input: resolveLegacyPublicRoute(path),
-    })),
-    ...ALL_LOCATIONS.map((city) => {
-      const path = getShowtimesCityPath(city);
-      return { path, input: resolveLegacyPublicRoute(path) };
-    }),
-    ...CINEMA_IDENTITIES.map(({ id }) => ({
-      path: `/__cinema/${id}`,
-      input: {
-        destinationKey: `cinema:${id}`,
-        kind: "cinema" as const,
-        destinationId: id,
-      },
-    })),
-  ].filter(
-    (
-      destination,
-    ): destination is {
-      path: string;
-      input: NonNullable<ReturnType<typeof resolveLegacyPublicRoute>>;
-    } => destination.input !== null,
-  );
-  const inputs = destinations.map(({ input }) => input);
-  const routes = await registry.getOrCreateMany(inputs);
-  return Object.fromEntries(
-    destinations.map(({ path }, index) => [path, `/${routes[index]!.code}`]),
-  );
+  return search.toString();
 }
 
 const JERUSALEM_CLOCK = new Intl.DateTimeFormat("en-CA", {
@@ -684,7 +623,7 @@ async function getCinemaPage(cinemaId: string, instant = new Date()) {
               /^Yes Planet\s/i.test(name)),
           }
         : {}),
-      url: `${SITE_ORIGIN}/__cinema/${cinemaId}`,
+      url: `${SITE_ORIGIN}${getCinemaPath(identity)}`,
       address: {
         "@type": "PostalAddress",
         ...(address ? { streetAddress: address } : {}),
@@ -698,7 +637,7 @@ async function getCinemaPage(cinemaId: string, instant = new Date()) {
       },
     };
     const bootstrap = createPageBootstrap(
-      `/__cinema/${cinemaId}`,
+      getCinemaPath(identity),
       publicationRevision,
       instant,
       { nowPlaying, comingSoon },
@@ -709,7 +648,7 @@ async function getCinemaPage(cinemaId: string, instant = new Date()) {
       page: {
         title: `${cinema.displayName}${identity.cinemaNameKeys.find((name) => /^Yes Planet\s/i.test(name)) ? ` (${identity.cinemaNameKeys.find((name) => /^Yes Planet\s/i.test(name))})` : ""} showtimes in ${cinema.city} | Kartiseret`,
         description: `Browse upcoming movie showtimes at ${cinema.displayName}${identity.cinemaNameKeys.find((name) => /^Yes Planet\s/i.test(name)) ? `, also known as ${identity.cinemaNameKeys.find((name) => /^Yes Planet\s/i.test(name))}` : ""}, in ${cinema.city}.`,
-        canonicalPath: `/__cinema/${cinemaId}`,
+        canonicalPath: getCinemaPath(identity),
         jsonLd,
         noindex: cinemaWithMovieRoutes.screenings.length === 0,
       },
@@ -1122,14 +1061,10 @@ async function renderSitemap(response: VercelResponse): Promise<void> {
           return cinemaId ? [cinemaId] : [];
         }),
       );
-      const cinemaRoutes = CINEMA_IDENTITIES.filter(
+      const cinemaPaths = CINEMA_IDENTITIES.filter(
         ({ id }) =>
           theaterCinemaIds.has(id) && eligibility.activeCinemaIds.has(id),
-      ).map(({ id }) => ({
-        destinationKey: `cinema:${id}`,
-        kind: "cinema" as const,
-        destinationId: id,
-      }));
+      ).map(getCinemaPath);
       const listingPaths = [
         ...(nowPlaying.movies.some((movie) => movie.movieCode)
           ? ["/movies"]
@@ -1140,30 +1075,14 @@ async function renderSitemap(response: VercelResponse): Promise<void> {
         ...(eligibility.hasNationalShowtimes ? ["/showtimes"] : []),
         ...(cinemathequesListing.indexable ? ["/cinematheques"] : []),
       ];
-      const routeInputs = [
-        { destinationKey: "page:/", kind: "page" as const, destinationId: "/" },
-        ...listingPaths.map((path) => ({
-          destinationKey: `page:${path}`,
-          kind: "page" as const,
-          destinationId: path,
-        })),
-        ...eligibleCityPaths.flatMap((path) => {
-          const city = getShowtimesCityFromPath(path);
-          return city
-            ? [
-                {
-                  destinationKey: `city:${city}`,
-                  kind: "city" as const,
-                  destinationId: city,
-                },
-              ]
-            : [];
-        }),
-        ...movieRoutes,
-        ...cinemaRoutes,
+      const routes = await registry.getOrCreateMany(movieRoutes);
+      return [
+        "/",
+        ...listingPaths,
+        ...eligibleCityPaths,
+        ...cinemaPaths,
+        ...routes.map((route) => `/${route.code}`),
       ];
-      const routes = await registry.getOrCreateMany(routeInputs);
-      return routes.map((route) => `/${route.code}`);
     });
     const xml = buildSitemapXml(paths);
     const cachePolicy = publicCatalogCachePolicy(renderInstant, new Date());
@@ -1239,10 +1158,23 @@ export default async function handler(
       const logicalPath = stripHebrewRoutePrefix(requestedPath);
       request.query.path = logicalPath;
       const routeCode = /^\/([^/]+)\/?$/.exec(logicalPath)?.[1];
-      if (routeCode && /^[a-z0-9]{8}$/.test(routeCode)) {
+      if (isNamedPagePath(logicalPath) || logicalPath === "/index.html") {
+        route = "page";
+      } else if (isSecureEmailActionPath(logicalPath)) {
+        route = "email-action";
+        request.query.code = routeCode;
+      } else if (
+        routeCode &&
+        !isReservedRouteSegment(routeCode) &&
+        /^[a-z0-9]{8}$/.test(routeCode)
+      ) {
         route = "route-code";
         request.query.code = routeCode;
-      } else if (routeCode && parseMovieRouteCode(routeCode)) {
+      } else if (
+        routeCode &&
+        !isReservedRouteSegment(routeCode) &&
+        parseMovieRouteCode(routeCode)
+      ) {
         route = "movie";
         request.query.routeCode = routeCode;
       } else {
@@ -1274,55 +1206,33 @@ export default async function handler(
       return;
     }
 
-    if (route === "page" && !resolvedRoute) {
-      const legacyPath = Array.isArray(request.query.path)
-        ? (request.query.path.at(-1) ?? "")
-        : (request.query.path ?? "");
-      const publicPagePath = getPublicPageRequestPath(
-        legacyPath,
-        request.query,
-      );
-      const input = resolveLegacyPublicRoute(publicPagePath);
-      if (input) {
-        const runtime = getProductionDataRuntime();
-        if (input.kind === "movie" || input.kind === "share") {
-          const movie = await getMovieByPermanentCode(
-            getProductionPublicDataRepository(),
-            input.destinationId,
-          );
-          if (!movie) {
-            response
-              .status(404)
-              .setHeader("Content-Type", "text/plain; charset=utf-8")
-              .setHeader("X-Robots-Tag", "noindex, nofollow")
-              .setHeader("Cache-Control", "no-store")
-              .send("Page not found.");
-            return;
-          }
-        }
-        const routeRecord = await new PostgresPublicRouteRegistry(
-          runtime.publicRoutePool,
-        ).getOrCreate(input);
-        response
-          .status(308)
-          .setHeader("Cache-Control", "public, max-age=300")
-          .setHeader(
-            "Location",
-            localizePathname(
-              `/${routeRecord.code}`,
-              localizedRoute ? "he" : "en",
-            ),
-          )
-          .send("");
-        return;
-      }
+    const requestedPagePath = Array.isArray(request.query.path)
+      ? request.query.path.at(-1)
+      : request.query.path;
+    if (route === "page" && requestedPagePath === "/index.html") {
+      const search = getHomeCallbackSearch(request.query);
+      response
+        .status(308)
+        .setHeader(
+          "Location",
+          localizePathname("/", localizedRoute ? "he" : "en") +
+            (search ? `?${search}` : ""),
+        )
+        .setHeader(
+          "Cache-Control",
+          search ? "private, no-store" : "public, max-age=300",
+        )
+        .send("");
+      return;
     }
 
     if (route === "movie" || route === "legacy-movie") {
       const legacyCode = Array.isArray(request.query.routeCode)
         ? (request.query.routeCode.at(-1) ?? "")
         : (request.query.routeCode ?? "");
-      const parsedRoute = parseMovieRouteCode(legacyCode);
+      const parsedRoute = isReservedRouteSegment(legacyCode)
+        ? null
+        : parseMovieRouteCode(legacyCode);
       if (
         parsedRoute?.kind === "plain" ||
         parsedRoute?.kind === "structured-share"
@@ -1418,6 +1328,13 @@ export default async function handler(
           shareUrl.searchParams.get("excludeCinemas") ?? "";
       }
     }
+    const cinemaPath = Array.isArray(request.query.path)
+      ? request.query.path.at(-1)
+      : request.query.path;
+    if (route === "page" && cinemaPath?.startsWith("/cinemas/")) {
+      route = "cinema";
+      request.query.cinemaId = getCinemaIdentityFromPath(cinemaPath)?.id ?? "";
+    }
     const cinemaId = Array.isArray(request.query.cinemaId)
       ? (request.query.cinemaId.at(-1) ?? "")
       : (request.query.cinemaId ?? "");
@@ -1427,7 +1344,6 @@ export default async function handler(
     const normalizedPagePath = path.split("?", 1)[0] ?? "";
     if (
       route === "page" &&
-      resolvedRoute &&
       normalizedPagePath === "/third-party-licenses.txt"
     ) {
       try {
@@ -1458,22 +1374,36 @@ export default async function handler(
       }
       return;
     }
+    const homeCallback =
+      !resolvedRoute &&
+      normalizedPagePath === "/" &&
+      Boolean(getHomeCallbackSearch(request.query) || path.includes("?"));
     if (
       route === "page" &&
-      resolvedRoute &&
-      CLIENT_ONLY_PUBLIC_PATHS.has(normalizedPagePath)
+      (CLIENT_ONLY_PUBLIC_PATHS.has(normalizedPagePath) || homeCallback)
     ) {
+      const accountPage =
+        homeCallback ||
+        normalizedPagePath === "/user" ||
+        normalizedPagePath === "/reset-password" ||
+        normalizedPagePath === "/confirm-account-deletion" ||
+        normalizedPagePath === "/unsubscribe/letterboxd";
+      if (accountPage) response.setHeader("Referrer-Policy", "no-referrer");
       response
         .status(200)
         .setHeader("Content-Type", "text/html; charset=utf-8")
         .setHeader(
           "Cache-Control",
-          privateRoute && normalizedPagePath === "/user"
+          accountPage || privateRoute
             ? PRIVATE_PAGE_CACHE
             : "public, max-age=60, s-maxage=300",
         )
         .setHeader("X-Robots-Tag", "noindex, nofollow")
-        .send(html);
+        .send(
+          localizedRoute
+            ? html.replace('<html lang="en"', '<html lang="he" dir="rtl"')
+            : html,
+        );
       return;
     }
     if (route === "cinema" && !/^[A-Za-z0-9_-]{12}$/.test(cinemaId)) {
@@ -1485,13 +1415,7 @@ export default async function handler(
         .send("Cinema not found.");
       return;
     }
-    if (
-      route === "page" &&
-      !["/", "/movies", "/soons", "/showtimes", "/cinematheques"].includes(
-        normalizedPagePath,
-      ) &&
-      !getShowtimesCityFromPath(normalizedPagePath)
-    ) {
+    if (route === "page" && !isIndexableNamedPagePath(normalizedPagePath)) {
       response
         .status(404)
         .setHeader("Content-Type", "text/plain; charset=utf-8")
@@ -1577,28 +1501,6 @@ export default async function handler(
           movieTreatments,
         });
       }
-      let publicRoutePaths: Record<string, string> = {};
-      const routeAllocationBudget = deadlineAt - Date.now();
-      if (routeAllocationBudget <= 0) {
-        throw new Error("Public page request exceeded its deadline.");
-      }
-      try {
-        publicRoutePaths = await withDeadline(
-          () =>
-            createPublicRoutePathMap(
-              new PostgresPublicRouteRegistry(
-                getProductionDataRuntime().publicRoutePool,
-              ),
-            ),
-          routeAllocationBudget,
-        );
-      } catch (error) {
-        logErrorSafely(
-          "public_route_link_map_unavailable",
-          error,
-          "Could not prepare opaque links for the rendered page.",
-        );
-      }
       const remainingMs = deadlineAt - Date.now();
       if (remainingMs <= 0) {
         throw new Error("Public page request exceeded its deadline.");
@@ -1614,7 +1516,6 @@ export default async function handler(
       const bootstrappedRoute = resolvedRoute
         ? {
             ...result.bootstrap,
-            publicRoutePaths,
             pathname: localizePathname(
               `/${resolvedRoute.route.code}`,
               localizedRoute ? "he" : "en",
@@ -1624,7 +1525,6 @@ export default async function handler(
           }
         : {
             ...result.bootstrap,
-            publicRoutePaths,
             pathname: localizePathname(
               stripHebrewRoutePrefix(result.bootstrap.pathname),
               localizedRoute ? "he" : "en",

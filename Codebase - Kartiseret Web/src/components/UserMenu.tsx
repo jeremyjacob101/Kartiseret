@@ -1,11 +1,8 @@
 import { PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH } from "@kartiseret/contracts/private-data";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { Apple, ArrowUpRight, Clapperboard, User, X } from "lucide-react";
-import { usePublicRoutePaths } from "../routing/PublicRoutePathsContext";
 import { usePublicRouteLocation } from "../routing/PublicRouteLocation";
-import { PublicRouteLink } from "../routing/PublicRouteLink";
-import { getOpaquePublicPath } from "../data/publicRoutes";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { createPortal } from "react-dom";
 import { z } from "zod";
 import "./UserMenu.css";
@@ -98,7 +95,6 @@ export function UserMenu() {
   const { language, t } = useLocale();
   const location = usePublicRouteLocation();
   const navigate = useNavigate();
-  const publicRoutePaths = usePublicRoutePaths();
   const user = useUserPreferencesStore((state) => state.user);
   const callback = new URLSearchParams(
     location.pathname === "/" ? location.search : "",
@@ -329,9 +325,9 @@ export function UserMenu() {
       )}{" "}
       {language === "he" ? (
         <>
-          <PublicRouteLink to="/privacy" onClick={() => setIsOpen(false)}>
+          <Link to="/privacy" onClick={() => setIsOpen(false)}>
             {t("Privacy Policy")}
-          </PublicRouteLink>{" "}
+          </Link>{" "}
           {t(
             "explains who receives it and how to request access or correction.",
           )}
@@ -339,9 +335,9 @@ export function UserMenu() {
       ) : (
         <>
           The{" "}
-          <PublicRouteLink to="/privacy" onClick={() => setIsOpen(false)}>
+          <Link to="/privacy" onClick={() => setIsOpen(false)}>
             Privacy Policy
-          </PublicRouteLink>{" "}
+          </Link>{" "}
           explains who receives it and how to request access or correction.
         </>
       )}
@@ -633,9 +629,7 @@ export function UserMenu() {
         onClick={() => {
           if (user) {
             setIsOpen(false);
-            void getOpaquePublicPath("/user?tab=account", publicRoutePaths)
-              .then((path) => navigate(path))
-              .catch(() => undefined);
+            navigate("/user?tab=account");
             return;
           }
           setAuthError(null);

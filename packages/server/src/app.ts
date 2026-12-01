@@ -280,14 +280,12 @@ export function createApp({
       if (typeof rawPath !== "string") return null;
       const input = resolveLegacyPublicRoute(rawPath);
       if (!input) return null;
-      if (input.kind === "movie" || input.kind === "share") {
-        if (!publicDataRepository) return null;
-        const movie = await getMovieByPermanentCode(
-          publicDataRepository,
-          input.destinationId,
-        );
-        if (!movie) return null;
-      }
+      if (!publicDataRepository) return null;
+      const movie = await getMovieByPermanentCode(
+        publicDataRepository,
+        input.destinationId,
+      );
+      if (!movie) return null;
       return publicRoutes.getOrCreate(input);
     };
 

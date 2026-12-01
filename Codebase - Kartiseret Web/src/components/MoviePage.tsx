@@ -17,9 +17,8 @@ import { isoDateStringSchema } from "@kartiseret/contracts/runtime";
 import { safeSeoUrl, setSeoMetadata } from "../routing/seoMetadata";
 import { DEFAULT_LOCATION } from "../prefs/definitions/locations";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { PublicRouteLink } from "../routing/PublicRouteLink";
 import { getShowtimeSharePath } from "../data/publicRoutes";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { useShallow } from "zustand/react/shallow";
 import { shareLink } from "../routing/shareLink";
 import { useLocale } from "../i18n/locale";
@@ -59,8 +58,8 @@ function MoviePageState({ message, title }: MoviePageStateProps) {
         <h1>{t(title)}</h1>
         <p>{t(message)}</p>
         <div className="movie-page-state-actions">
-          <PublicRouteLink to="/movies">{t("Now playing")}</PublicRouteLink>
-          <PublicRouteLink to="/soons">{t("Coming soon")}</PublicRouteLink>
+          <Link to="/movies">{t("Now playing")}</Link>
+          <Link to="/soons">{t("Coming soon")}</Link>
         </div>
       </div>
     </section>

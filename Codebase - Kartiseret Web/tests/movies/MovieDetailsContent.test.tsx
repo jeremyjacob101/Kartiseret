@@ -199,7 +199,7 @@ describe("MovieDetailsContent", () => {
     expect(pill?.style.background).toBe("");
   });
 
-  it("links a verified screening venue using its opaque public route code", async () => {
+  it("links a verified screening venue using its readable URL", async () => {
     const cinema = CINEMA_IDENTITIES.find(
       (identity) => identity.displayName === "Cinema City Jerusalem",
     )!;
@@ -231,7 +231,7 @@ describe("MovieDetailsContent", () => {
 
     expect(
       await screen.findByRole("link", { name: "Cinema City Jerusalem" }),
-    ).toHaveAttribute("href", "/cinema88");
+    ).toHaveAttribute("href", "/cinemas/cinema-city-jerusalem");
   });
 
   it("renders a precise no-results state when every loaded filter option is unchecked", () => {

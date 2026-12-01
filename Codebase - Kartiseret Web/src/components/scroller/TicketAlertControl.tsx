@@ -1,10 +1,10 @@
 import { selectTicketAlertAvailability, selectUserTicketAlert, ticketAlertAvailabilityQueryOptions, ticketAlertMutationOptions, ticketAlertPreferencesQueryOptions, ticketAlertQueryKeys, userTicketAlertSubscriptionsQueryOptions } from "../../data/ticketAlerts";
 import { DEFAULT_TICKET_ALERT_CRITERIA, resolveTicketAlertCriteria } from "@kartiseret/contracts/private-data";
-import { getShowtimeSharePath, resolvePublicPathForLegacyPath } from "../../data/publicRoutes.js";
 import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
 import { usePublicationRevision } from "../../hooks/usePublicationRevision";
 import { useUserPreferencesStore } from "../../stores/userPreferencesStore";
 import { normalizeTicketAlertTmdbId } from "../../domain/ticketAlerts";
+import { getShowtimeSharePath } from "../../data/publicRoutes.js";
 import { Bell, Check, LoaderCircle, Ticket } from "lucide-react";
 import { localizePathname } from "../../i18n/localeRouting";
 import { requestAuthMenuOpen } from "../../lib/authMenu";
@@ -134,10 +134,10 @@ function TicketAlertControlContent({
       "ticket-alert-share",
       state.availability?.shareState ?? "showtimes",
     ],
-    queryFn: () =>
+    queryFn: async () =>
       state.availability?.shareState
         ? getShowtimeSharePath(state.availability.shareState)
-        : resolvePublicPathForLegacyPath("/showtimes"),
+        : "/showtimes",
     enabled: Boolean(state.availability),
     staleTime: 5 * 60_000,
     gcTime: 60 * 60_000,

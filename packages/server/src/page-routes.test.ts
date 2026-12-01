@@ -4,7 +4,10 @@ import {
   resolveLegacyPublicRoute,
 } from "./page-routes.js";
 import { encodeStructuredShowtimeShareCode } from "@kartiseret/contracts/showtime-links";
-import { getPublicRouteRenderPath } from "@kartiseret/contracts/public-routes";
+import {
+  getPublicRouteRenderPath,
+  isReservedRouteSegment,
+} from "@kartiseret/contracts/public-routes";
 
 function poolReturning(rows: unknown[] = []) {
   const query = vi.fn().mockResolvedValue({ rows });
@@ -28,28 +31,29 @@ describe("public page route registry", () => {
     expect(resolveLegacyPublicRoute(`/${code}`)).toBeNull();
   });
 
-  it("maps the static index alias to the opaque home page route", () => {
-    expect(resolveLegacyPublicRoute("/index.html")).toMatchObject({
-      destinationKey: "page:/",
-      kind: "page",
-      destinationId: "/",
-    });
+  it.each([
+    "/",
+    "/index.html",
+    "/movies",
+    "/showtimes",
+    "/showtimes/jerusalem",
+    "/third-party-licenses.txt",
+    "/user?tab=tickets",
+    "/?authError=1",
+    "/?error=account_not_linked",
+  ])("does not allocate a registry input for %s", (path) => {
+    expect(resolveLegacyPublicRoute(path)).toBeNull();
   });
 
-  it("allows the linked license document to resolve through one opaque segment", () => {
-    const input = resolveLegacyPublicRoute("/third-party-licenses.txt");
-    expect(input).toMatchObject({
-      destinationKey: "page:/third-party-licenses.txt",
-      kind: "page",
-      destinationId: "/third-party-licenses.txt",
+  it("reserves named segments before trying legacy movie codes", () => {
+    expect(isReservedRouteSegment("showtimes")).toBe(true);
+    expect(isReservedRouteSegment("API")).toBe(true);
+    expect(isReservedRouteSegment("Ab1")).toBe(false);
+    expect(resolveLegacyPublicRoute("/API")).toBeNull();
+    expect(resolveLegacyPublicRoute("/Ab1")).toMatchObject({
+      kind: "movie",
+      destinationId: "Ab1",
     });
-    expect(
-      getPublicRouteRenderPath({
-        code: "licens01",
-        ...input!,
-        payload: {},
-      }),
-    ).toBe("/third-party-licenses.txt");
   });
 
   it("keeps the exact date on expired stored share routes", () => {
@@ -75,31 +79,6 @@ describe("public page route registry", () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it("recognizes authentication error callbacks so they can be made opaque", () => {
-    expect(resolveLegacyPublicRoute("/?authError=1")).toMatchObject({
-      kind: "page",
-      destinationId: "/?authError=1",
-    });
-    expect(
-      resolveLegacyPublicRoute("/?error=account_not_linked"),
-    ).toMatchObject({
-      kind: "page",
-      destinationId: "/?error=account_not_linked",
-    });
-  });
-
-  it("resolves the My Tickets tab and recovers it from its opaque route", () => {
-    const input = resolveLegacyPublicRoute("/user?tab=tickets");
-    expect(input).toEqual({
-      destinationKey: "page:/user:tab:tickets",
-      kind: "page",
-      destinationId: "/user?tab=tickets",
-    });
-    expect(
-      getPublicRouteRenderPath({ code: "tickets1", ...input!, payload: {} }),
-    ).toBe("/user?tab=tickets");
   });
 
   it("uses an idempotent destination key and a random eight-character code", async () => {

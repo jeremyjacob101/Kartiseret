@@ -4,8 +4,8 @@ import { Client } from "pg";
 let testClientIndex = 0;
 
 async function login(page: Page, email = "browser@example.test") {
-  await page.goto("/user");
-  await expect(page).toHaveURL(/\/[a-z0-9]{8}$/);
+  await page.goto("/");
+  await expect(page).toHaveURL("/");
   await page
     .getByRole("button", { name: "Sign up or log in", exact: true })
     .click();
@@ -44,7 +44,7 @@ test.beforeEach(async ({ page, context }, testInfo) => {
     });
   });
 });
-test("My Tickets opens and stays selected after refreshing its opaque URL", async ({
+test("My Tickets opens and stays selected after refreshing its readable URL", async ({
   page,
 }) => {
   await login(page);
@@ -54,12 +54,10 @@ test("My Tickets opens and stays selected after refreshing its opaque URL", asyn
     exact: true,
   });
   await expect(tickets).toHaveAttribute("aria-pressed", "false");
-  const preferencesUrl = page.url();
   await tickets.click();
   await expect(tickets).toHaveAttribute("aria-pressed", "true");
   await expect(importHeading).toBeVisible();
-  await expect(page).toHaveURL(/\/[a-z0-9]{8}$/);
-  expect(page.url()).not.toBe(preferencesUrl);
+  await expect(page).toHaveURL("/user?tab=tickets");
   await page.reload();
   await expect(tickets).toHaveAttribute("aria-pressed", "true");
   await expect(importHeading).toBeVisible();

@@ -1,7 +1,7 @@
 import { usePublicRouteLocation } from "../../routing/PublicRouteLocation";
 import { siteInformationPages } from "../../routing/siteInformation";
-import { PublicRouteLink } from "../../routing/PublicRouteLink";
 import { useLocale } from "../../i18n/locale";
+import { Link } from "react-router";
 import "./BottomBar.css";
 
 export function BottomBar() {
@@ -17,14 +17,14 @@ export function BottomBar() {
       <div className="bottom-bar">
         <nav className="bottom-bar-links" aria-label={t("Footer")}>
           {siteInformationPages.map(({ path, label }) => (
-            <PublicRouteLink
+            <Link
               key={path}
               className="bottom-bar-link"
               to={path}
               aria-current={pathname === path ? "page" : undefined}
             >
               {t(label)}
-            </PublicRouteLink>
+            </Link>
           ))}
         </nav>
         <div className="bottom-bar-identity">

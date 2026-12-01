@@ -97,12 +97,6 @@ assert.ok(encodedUrl);
 export const encodedPath = new URL(encodedUrl).pathname;
 
 export const publicRouteFixtures = new Map([
-  ["home0000", route("home0000", "page", "/", "/")],
-  ["movies00", route("movies00", "page", "/movies", "/movies")],
-  ["soons000", route("soons000", "page", "/soons", "/soons")],
-  ["show0000", route("show0000", "page", "/showtimes", "/showtimes")],
-  ["jeru0000", route("jeru0000", "city", "Jerusalem", "/showtimes/jerusalem")],
-  ["theques0", route("theques0", "page", "/cinematheques", "/cinematheques")],
   ["movie000", route("movie000", "movie", "Ab1", "/Ab1")],
   ["soon0000", route("soon0000", "movie", "Cd2", "/Cd2")],
   [
@@ -127,12 +121,6 @@ export const publicRouteFixtures = new Map([
 ]);
 
 export const legacyPathToCode = new Map([
-  ["/", "home0000"],
-  ["/movies", "movies00"],
-  ["/soons", "soons000"],
-  ["/showtimes", "show0000"],
-  ["/showtimes/jerusalem", "jeru0000"],
-  ["/cinematheques", "theques0"],
   ["/Ab1", "movie000"],
   ["/Cd2", "soon0000"],
 ]);
@@ -236,7 +224,8 @@ export function makeBootstrap(pathname) {
           },
         }
       : {}),
-    ...(renderPath === `/__cinema/${cinemaIdentity.id}`
+    ...(renderPath === `/__cinema/${cinemaIdentity.id}` ||
+    renderPath === "/cinemas/cinema-city-jerusalem"
       ? {
           cinema: {
             id: cinemaIdentity.id,
@@ -264,14 +253,15 @@ export function makeBootstrap(pathname) {
 }
 
 export const cases = [
-  ["/home0000", "Now Playing"],
-  ["/movies00", "SSR Test Movie"],
-  ["/soons000", "SSR Coming Soon Movie"],
-  ["/show0000", "SSR Test Movie"],
-  ["/jeru0000", "Movie showtimes in Jerusalem"],
-  ["/theques0", "Cinematheque Showtimes"],
+  ["/", "Now Playing"],
+  ["/movies", "SSR Test Movie"],
+  ["/soons", "SSR Coming Soon Movie"],
+  ["/showtimes", "SSR Test Movie"],
+  ["/showtimes/jerusalem", "Movie showtimes in Jerusalem"],
+  ["/cinematheques", "Cinematheque Showtimes"],
   ["/movie000", "SSR Test Movie"],
   ["/cinema00", cinemaIdentity.displayName],
+  ["/cinemas/cinema-city-jerusalem", cinemaIdentity.displayName],
   ["/share000", "SSR Test Movie"],
 ];
 
@@ -286,7 +276,11 @@ if (isStandalone) {
       markup.includes(expectedContent),
       `${pathname} has ${expectedContent}`,
     );
-    if (pathname === "/home0000") {
+    if (pathname === "/") {
+      assert.ok(
+        markup.includes('href="/movies"'),
+        "Home links directly to Now Playing before hydration",
+      );
       assert.ok(
         markup.includes('href="/movie000"'),
         "Home links to the opaque movie route before hydration",
@@ -303,7 +297,7 @@ if (isStandalone) {
   }
 
   const privateHomeMarkup = await renderPublicApplication(
-    makeBootstrap("/home0000"),
+    makeBootstrap("/"),
     12_000,
     {
       version: 1,
@@ -332,7 +326,7 @@ if (isStandalone) {
   assert.ok(privateHomeMarkup.includes('href="/soon0000"'));
 
   const movieListingMarkup = await renderPublicApplication(
-    makeBootstrap("/movies00"),
+    makeBootstrap("/movies"),
   );
   assert.ok(movieListingMarkup.includes('href="/movie000"'));
   const cinemaMarkup = await renderPublicApplication(
@@ -346,8 +340,8 @@ if (isStandalone) {
   assert.ok(encodedMarkup.includes("SSR Test Movie"));
 
   const hebrewHomepageMarkup = await renderPublicApplication({
-    ...makeBootstrap("/home0000"),
-    pathname: "/he/home0000",
+    ...makeBootstrap("/"),
+    pathname: "/he",
     language: "he",
   });
   assert.ok(hebrewHomepageMarkup.includes("מוצגים כעת"));
@@ -368,8 +362,8 @@ if (isStandalone) {
   };
   const accountLanguageWinsMarkup = await renderPublicApplication(
     {
-      ...makeBootstrap("/home0000"),
-      pathname: "/he/home0000",
+      ...makeBootstrap("/"),
+      pathname: "/he",
       language: "he",
     },
     12_000,

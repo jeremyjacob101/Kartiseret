@@ -1,13 +1,12 @@
+import { getCinemaIdentityById, getCinemaIdentityFromPath } from "@kartiseret/contracts/cinema-identities";
 import { publicCinemaPageResponseSchema } from "@kartiseret/contracts/public-data";
-import { getCinemaIdentityById } from "@kartiseret/contracts/cinema-identities";
 import { getShowtimesCityPath } from "@kartiseret/contracts/showtime-routes";
-import { PublicRouteLink } from "../routing/PublicRouteLink";
 import { setSeoMetadata } from "../routing/seoMetadata";
 import { AllShowtimesPage } from "./AllShowtimesPage";
 import { getApiResponse } from "../data/apiClient";
 import { useQuery } from "@tanstack/react-query";
+import { Link, useParams } from "react-router";
 import { useLocale } from "../i18n/locale";
-import { useParams } from "react-router";
 import { useEffect } from "react";
 import "./CinemaPage.css";
 
@@ -29,8 +28,12 @@ function useCinemaPage(cinemaId: string | undefined) {
 
 export function CinemaPage() {
   const { cityName, language, t } = useLocale();
-  const { cinemaId } = useParams();
-  const identity = cinemaId ? getCinemaIdentityById(cinemaId) : null;
+  const { cinemaId, cinemaSlug } = useParams();
+  const identity = cinemaSlug
+    ? getCinemaIdentityFromPath(`/cinemas/${cinemaSlug}`)
+    : cinemaId
+      ? getCinemaIdentityById(cinemaId)
+      : null;
   const cinemaQuery = useCinemaPage(identity?.id);
   const cinema = cinemaQuery.data;
   const alias = identity?.cinemaNameKeys.find((name) =>
@@ -98,9 +101,7 @@ export function CinemaPage() {
         <div className="cinema-page-state">
           <h1>{t("Cinema not found")}</h1>
           <p>{t("This cinema page is not available.")}</p>
-          <PublicRouteLink to="/showtimes">
-            {t("Browse movie showtimes")}
-          </PublicRouteLink>
+          <Link to="/showtimes">{t("Browse movie showtimes")}</Link>
         </div>
       </section>
     );
@@ -112,9 +113,9 @@ export function CinemaPage() {
         <div className="cinema-page-state" role="alert">
           <h1>{localizedCinemaName}</h1>
           <p>{t("Cinema information is temporarily unavailable.")}</p>
-          <PublicRouteLink to={getShowtimesCityPath(identity.city)}>
+          <Link to={getShowtimesCityPath(identity.city)}>
             {t("Browse more showtimes in")} {localizedCity}
-          </PublicRouteLink>
+          </Link>
         </div>
       </section>
     );

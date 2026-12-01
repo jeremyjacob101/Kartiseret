@@ -150,7 +150,7 @@ function OpaqueShowtimesRoute({ children }: { children: ReactNode }) {
   );
 }
 
-function renderAllShowtimes(initialEntry = "/showtim1") {
+function renderAllShowtimes(initialEntry = "/showtimes") {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -386,7 +386,7 @@ describe("release category surfaces", () => {
 
     await waitFor(() =>
       expect(screen.getByLabelText("Current route")).toHaveTextContent(
-        "/telaviv1",
+        "/showtimes/tel-aviv",
       ));
     expect(useUserPreferencesStore.getState().preferences.location).toBe(
       "Jerusalem",
@@ -397,12 +397,12 @@ describe("release category surfaces", () => {
     installShowtimesQueryFixtures([
       makeMovie("current", "Current release", new Date().getFullYear()),
     ]);
-    const { queryClient } = renderAllShowtimes("/telaviv1");
+    const { queryClient } = renderAllShowtimes("/showtimes/tel-aviv");
     await userEvent.click(
       await screen.findByRole("button", { name: "Restore defaults" }),
     );
     expect(screen.getByLabelText("Current route")).toHaveTextContent(
-      /^\/showtim1$/,
+      /^\/showtimes$/,
     );
     expect(
       await screen.findByRole("button", { name: "Jerusalem" }),

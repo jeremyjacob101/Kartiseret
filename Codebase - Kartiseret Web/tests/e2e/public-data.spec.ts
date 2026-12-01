@@ -216,7 +216,7 @@ test("nationwide cinematheque search leaves the existing cinema page unchanged",
   expect(nationwideParams.get("endDate")).toBeTruthy();
 
   await result.click();
-  await expect(page).toHaveURL(/\/[a-z0-9]{8}$/);
+  await expect(page).toHaveURL("/cinematheques");
   await expect(
     page.getByRole("heading", { name: "Cinematheque Showtimes" }),
   ).toBeVisible();
@@ -364,7 +364,7 @@ test("cinematheque showings appear after commercial cinemas in movie showtimes",
       path: testInfo.outputPath("separate-search-mobile.png"),
     });
     await cinemathequeResult.click();
-    await expect(page).toHaveURL(/\/[a-z0-9]{8}$/);
+    await expect(page).toHaveURL("/cinematheques");
     await expect(
       page.getByRole("heading", { name: "Cinematheque Showtimes" }),
     ).toBeVisible();
@@ -649,7 +649,9 @@ test("cinematheque showings appear after commercial cinemas in movie showtimes",
     });
     await expect(planetCinemaLink).toBeVisible();
     await planetCinemaLink.click();
-    await expect(page).toHaveURL(/\/[a-z0-9]{8}$/);
+    await expect(page).toHaveURL("/cinemas/planet-cinema-jerusalem");
+    await page.reload();
+    await expect(page).toHaveURL("/cinemas/planet-cinema-jerusalem");
     await expect(
       page.getByRole("heading", {
         name: "Planet Cinema Jerusalem showtimes",

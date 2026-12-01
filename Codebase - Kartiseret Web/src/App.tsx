@@ -3,21 +3,21 @@ import { loadAllShowtimesPageModule, loadCinemaPageModule, loadCinemathequesPage
 import { homepageAdminQueryOptions, homepageHighlightMutationOptions, removeHomepageHighlightMutationOptions, homepageFeaturedQueryOptions, type HomepageMovieHighlight } from "./data/homepageFeatured";
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEventHandler, type ReactNode } from "react";
 import { filterMoviesByReleaseCategory, getMovieReleaseCategory, MOVIE_RELEASE_CATEGORY_LABELS, type MovieReleaseCategory } from "./domain/movieRelease";
+import { getPublicRouteRenderPath, isReservedRouteSegment, publicRouteSchema } from "@kartiseret/contracts/public-routes";
 import { INTRO_LEADING_CARD_COUNT, INTRO_TARGET_CARD_COUNT } from "./components/scroller/MovieScrollerBase";
 import { getCinemathequeDateRange, nationwideCinemathequeQueryOptions } from "./data/cinemathequeCatalog";
 import { getShowtimesCityFromPath, getShowtimesCityPath } from "@kartiseret/contracts/showtime-routes";
 import { MovieScroller, type MovieScrollerJumpRequest } from "./components/scroller/MovieScroller";
-import { getPublicRouteRenderPath, publicRouteSchema } from "@kartiseret/contracts/public-routes";
 import { DeleteAccountConfirmationPage } from "./components/DeleteAccountConfirmationPage";
 import type { HomepageFeaturedResponse } from "@kartiseret/contracts/homepage-featured";
 import { SecureEmailVerificationPage } from "./components/SecureEmailVerificationPage";
 import { useMovieDisplayPreferences } from "./contexts/MovieDisplayPreferencesContext";
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import { preloadCityLocationPicker } from "./components/maps/loadCityLocationPicker";
 import { usePublicRouteComponents } from "./routing/PublicRouteComponentsContext.js";
 import { PublicRouteLocationProvider } from "./routing/PublicRouteLocationProvider";
 import { getCurrentRobotsDirectives, setSeoMetadata } from "./routing/seoMetadata";
 import { LetterboxdUnsubscribePage } from "./components/LetterboxdUnsubscribePage";
-import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import { HomepageFeaturedCarousel } from "./components/HomepageFeaturedCarousel";
 import { resolveLegacyEmailActionPath } from "./routing/legacyEmailActionRoute";
 import { ReleaseCategorySwitcher } from "./components/ReleaseCategorySwitcher";
@@ -25,7 +25,6 @@ import type { ApplicationIdentity } from "@kartiseret/contracts/private-data";
 import { applyMovieDisplayPreferences } from "./data/movieDisplayPreferences";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { backdropPreloader } from "./components/scroller/backdropPreloader";
-import { usePublicRoutePaths } from "./routing/PublicRoutePathsContext.js";
 import { useUserPreferencesStore } from "./stores/userPreferencesStore";
 import { usePublicationRevision } from "./hooks/usePublicationRevision";
 import { type MovieSearchResult } from "./components/MovieSearchMenu";
@@ -33,8 +32,6 @@ import { PasswordResetPage } from "./components/PasswordResetPage";
 import { siteInformationPages } from "./routing/siteInformation";
 import { movieCodeSchema } from "@kartiseret/contracts/runtime";
 import { adminStatusQueryOptions } from "./data/adminStatus";
-import { PublicRouteLink } from "./routing/PublicRouteLink";
-import { getOpaquePublicPath } from "./data/publicRoutes";
 import { BottomBar } from "./components/bars/BottomBar";
 import { useDeviceStore } from "./device/useDeviceType";
 import { localizePathname } from "./i18n/localeRouting";
@@ -242,7 +239,7 @@ function NotFoundRoute() {
     <section className="page-panel">
       <h1>{t("Page not found")}</h1>
       <p>{t("This page is not available.")}</p>
-      <PublicRouteLink to="/">{t("Return to Kartiseret")}</PublicRouteLink>
+      <Link to="/">{t("Return to Kartiseret")}</Link>
     </section>
   );
 }
@@ -563,41 +560,13 @@ function UserRoute({
   user: ApplicationIdentity | null;
   loading: boolean;
 }) {
-  const publicRoutePaths = usePublicRoutePaths();
-  const navigate = useNavigate();
-  const [homeRouteUnavailable, setHomeRouteUnavailable] = useState(false);
-  useEffect(() => {
-    if (user || loading) return;
-    let active = true;
-    void getOpaquePublicPath("/", publicRoutePaths)
-      .then((path) => {
-        if (active) navigate(path, { replace: true });
-      })
-      .catch(() => {
-        if (active) setHomeRouteUnavailable(true);
-      });
-    return () => {
-      active = false;
-    };
-  }, [loading, navigate, publicRoutePaths, user]);
   if (!user && loading)
     return (
       <section className="page-panel">
         <p role="status">Loading your account…</p>
       </section>
     );
-  if (!user) {
-    return homeRouteUnavailable ? (
-      <section className="page-panel">
-        <p role="status">Sign in to view User Preferences.</p>
-        <PublicRouteLink to="/">Return to Kartiseret</PublicRouteLink>
-      </section>
-    ) : (
-      <section className="page-panel">
-        <p role="status">Returning to Kartiseret…</p>
-      </section>
-    );
-  }
+  if (!user) return <Navigate to="/" replace />;
 
   return (
     <section className="page-panel">
@@ -656,7 +625,6 @@ export function App() {
 function MainApplication() {
   const { language, cityName, t } = useLocale();
   const { cinemaPage: StaticCinemaPage } = usePublicRouteComponents();
-  const publicRoutePaths = usePublicRoutePaths();
   const publicationRevision = usePublicationRevision();
   const displayPreferences = useMovieDisplayPreferences();
   const routeLocation = useLocation();
@@ -672,8 +640,11 @@ function MainApplication() {
       })),
     );
   const routeCodeMatch = /^\/([a-z0-9]{8})$/.exec(routeLocation.pathname);
-  const routeCode = routeCodeMatch?.[1] ?? null;
-  const isMovieCodePath = /^\/[0-9A-Za-z]{3,10}$/.test(routeLocation.pathname);
+  const candidateCode = routeCodeMatch?.[1];
+  const routeCode =
+    candidateCode && !isReservedRouteSegment(candidateCode)
+      ? candidateCode
+      : null;
   const routeQuery = useQuery({
     queryKey: ["public-route", routeCode],
     queryFn: async () => {
@@ -689,32 +660,6 @@ function MainApplication() {
     },
     enabled: Boolean(routeCode),
   });
-  useEffect(() => {
-    if (routeCode || isMovieCodePath) return;
-    const legacyPath = routeLocation.pathname + routeLocation.search;
-    const hash = routeLocation.hash;
-    let active = true;
-    void getApiResponse(
-      `/api/v1/public-routes/legacy?path=${encodeURIComponent(legacyPath)}`,
-      legacyRouteResponseSchema,
-    )
-      .then((response) => {
-        if (active && response.data.path !== legacyPath) {
-          navigate(`${response.data.path}${hash}`, { replace: true });
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [
-    navigate,
-    routeCode,
-    isMovieCodePath,
-    routeLocation.hash,
-    routeLocation.pathname,
-    routeLocation.search,
-  ]);
   const effectiveRoute = routeQuery.data?.renderPath;
   const effectivePathname =
     effectiveRoute?.split("?", 1)[0] ?? routeLocation.pathname;
@@ -1290,9 +1235,7 @@ function MainApplication() {
   const handleMovieSearchSelect = useCallback(
     (result: MovieSearchResult) => {
       if (result.mode === "cinematheque") {
-        void getOpaquePublicPath("/cinematheques", publicRoutePaths)
-          .then((path) => navigate(path))
-          .catch(() => undefined);
+        navigate("/cinematheques");
         return;
       }
       if (result.movieCode) {
@@ -1322,9 +1265,7 @@ function MainApplication() {
       const targetPath = result.mode === "nowPlaying" ? "/movies" : "/soons";
 
       if (pathname !== targetPath) {
-        void getOpaquePublicPath(targetPath, publicRoutePaths)
-          .then((path) => navigate(path))
-          .catch(() => undefined);
+        navigate(targetPath);
       }
     },
     [
@@ -1334,7 +1275,6 @@ function MainApplication() {
       nowPlayingQuery.data?.movies,
       openCatalogMovie,
       pathname,
-      publicRoutePaths,
     ],
   );
 
@@ -1374,9 +1314,7 @@ function MainApplication() {
 
   const handleHomeClick = useCallback(() => {
     if (pathname !== "/") {
-      void getOpaquePublicPath("/", publicRoutePaths)
-        .then((path) => navigate(path))
-        .catch(() => undefined);
+      navigate("/");
     }
 
     window.requestAnimationFrame(() => {
@@ -1387,7 +1325,7 @@ function MainApplication() {
 
       window.scrollTo({ top: 0, behavior });
     });
-  }, [navigate, pathname, publicRoutePaths]);
+  }, [navigate, pathname]);
 
   const searchCollections = [
     {
@@ -1617,6 +1555,22 @@ function MainApplication() {
                 }
               />
             ))}
+            <Route
+              path="/cinemas/:cinemaSlug"
+              element={
+                StaticCinemaPage ? (
+                  <StaticCinemaPage />
+                ) : (
+                  <Suspense
+                    fallback={
+                      <section className="page-panel" aria-busy="true" />
+                    }
+                  >
+                    <CinemaPage />
+                  </Suspense>
+                )
+              }
+            />
             <Route
               path="/__cinema/:cinemaId"
               element={

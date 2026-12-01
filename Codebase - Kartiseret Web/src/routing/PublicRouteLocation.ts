@@ -1,7 +1,5 @@
 import { useLocation, useNavigate, type NavigateOptions } from "react-router";
 import { createContext, useCallback, useContext, useMemo } from "react";
-import { resolvePublicPathForLegacyPath } from "../data/publicRoutes";
-import { usePublicRoutePaths } from "./PublicRoutePathsContext";
 
 export const PublicRouteLocationContext = createContext<string | null>(null);
 
@@ -39,14 +37,11 @@ export function usePublicRouteSearchParams(): [
     options?: NavigateOptions,
   ) => void,
 ] {
-  const actualLocation = useLocation();
-  const logicalLocation = usePublicRouteLocation();
-  const renderPath = useContext(PublicRouteLocationContext);
-  const routePaths = usePublicRoutePaths();
+  const location = usePublicRouteLocation();
   const navigate = useNavigate();
   const params = useMemo(
-    () => new URLSearchParams(logicalLocation.search),
-    [logicalLocation.search],
+    () => new URLSearchParams(location.search),
+    [location.search],
   );
 
   const setSearchParams = useCallback(
@@ -57,48 +52,21 @@ export function usePublicRouteSearchParams(): [
     ) => {
       const resolved = copySearchParams(
         typeof next === "function"
-          ? next(new URLSearchParams(logicalLocation.search))
+          ? next(new URLSearchParams(location.search))
           : next,
       );
       const search = resolved.toString();
 
-      if (renderPath) {
-        const nextPath = `${logicalLocation.pathname}${search ? `?${search}` : ""}`;
-        const candidatePath = routePaths[nextPath];
-        const mappedPath =
-          candidatePath && /^\/[a-z0-9]{8}$/.test(candidatePath)
-            ? candidatePath
-            : null;
-        if (mappedPath) {
-          navigate(`${mappedPath}${actualLocation.hash}`, options);
-          return;
-        }
-        void resolvePublicPathForLegacyPath(nextPath)
-          .then((opaquePath) => {
-            navigate(`${opaquePath}${actualLocation.hash}`, options);
-          })
-          .catch(() => undefined);
-        return;
-      }
-
       navigate(
         {
-          pathname: actualLocation.pathname,
+          pathname: location.pathname,
           search: search ? `?${search}` : "",
-          hash: actualLocation.hash,
+          hash: location.hash,
         },
         options,
       );
     },
-    [
-      actualLocation.hash,
-      actualLocation.pathname,
-      logicalLocation.pathname,
-      logicalLocation.search,
-      navigate,
-      renderPath,
-      routePaths,
-    ],
+    [location.hash, location.pathname, location.search, navigate],
   );
 
   return [params, setSearchParams];

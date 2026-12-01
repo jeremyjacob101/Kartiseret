@@ -1,18 +1,55 @@
 import { expect, test } from "@playwright/test";
 
 const pages = [
-  ["Support", "Support"],
-  ["Accessibility", "Accessibility"],
-  ["Privacy", "Privacy Policy"],
-  ["Terms of Use", "Terms of Use"],
-  ["Credits", "Credits"],
+  ["Support", "Support", "/support"],
+  ["Accessibility", "Accessibility", "/accessibility"],
+  ["Privacy", "Privacy Policy", "/privacy"],
+  ["Terms of Use", "Terms of Use", "/terms"],
+  ["Credits", "Credits", "/attribution"],
 ] as const;
 
-test("direct static-index URLs resolve to the opaque home route", async ({
+test("direct static-index URLs resolve to the readable home route", async ({
   page,
 }) => {
   await page.goto("/index.html");
-  await expect(page).toHaveURL(/\/[a-z0-9]{8}$/);
+  await expect(page).toHaveURL("/");
+});
+
+test("Hebrew homepage, navigation, and callbacks keep readable URLs", async ({
+  page,
+}) => {
+  const conversions: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/v1/public-routes/legacy") {
+      conversions.push(request.url());
+    }
+  });
+
+  await page.goto("/he");
+  await expect(page).toHaveURL("/he");
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  const primary = page.getByRole("navigation", { name: "ניווט ראשי" });
+  for (const [label, path] of [
+    ["מוצגים כעת", "/he/movies"],
+    ["בקרוב", "/he/soons"],
+    ["כל ההקרנות", "/he/showtimes"],
+  ]) {
+    const link = primary.getByRole("link", { name: label, exact: true });
+    await expect(link).toHaveAttribute("href", path);
+    await link.click();
+    await expect(page).toHaveURL(path);
+    await page.reload();
+    await expect(page).toHaveURL(path);
+  }
+
+  await page.locator(".brand-button").click();
+  await expect(page).toHaveURL("/he");
+  await page.goto("/?accountDeleted=1");
+  await expect(
+    page.getByText("Your Kartiseret account has been deleted."),
+  ).toBeVisible();
+  await expect(page).toHaveURL("/?accountDeleted=1");
+  expect(conversions).toEqual([]);
 });
 
 for (const viewport of [
@@ -63,9 +100,9 @@ for (const viewport of [
     await page.goto("/support");
     const footer = page.getByRole("navigation", { name: "Footer" });
 
-    for (const [label, title] of pages) {
+    for (const [label, title, path] of pages) {
       await footer.getByRole("link", { name: label, exact: true }).click();
-      await expect(page).toHaveURL(/\/[a-z0-9]{8}$/);
+      await expect(page).toHaveURL(path);
       await expect(page).toHaveTitle(`${title} | Kartiseret`);
       await expect(
         page.getByRole("heading", { level: 1, name: title }),
@@ -88,7 +125,7 @@ for (const viewport of [
       .getByRole("link", { name: "Licenses & rights" })
       .click();
     const creditsPath = new URL(page.url()).pathname;
-    expect(creditsPath).toMatch(/^\/[a-z0-9]{8}$/);
+    expect(creditsPath).toBe("/attribution");
     await expect(page).toHaveURL(`${creditsPath}#licenses-and-rights`);
     await expect(
       page.getByRole("heading", { name: "Licenses & rights" }),
@@ -97,7 +134,7 @@ for (const viewport of [
     await footer.getByRole("link", { name: "Terms of Use" }).click();
     await page.getByRole("link", { name: "Report a correction" }).click();
     const supportPath = new URL(page.url()).pathname;
-    expect(supportPath).toMatch(/^\/[a-z0-9]{8}$/);
+    expect(supportPath).toBe("/support");
     await expect(page).toHaveURL(`${supportPath}#showtime-corrections`);
     await expect(
       page.getByRole("heading", { name: "Showtimes and corrections" }),
@@ -137,14 +174,14 @@ test("Hebrew information pages translate copy and preserve section and support l
 
   const footer = page.getByRole("navigation", { name: "קישורים בתחתית העמוד" });
   await page.setViewportSize({ width: 1280, height: 900 });
-  for (const [link, title, chapter] of [
-    ["נגישות", "נגישות", "תקנות הנגישות בישראל"],
-    ["פרטיות", "מדיניות פרטיות", "עוגיות, אחסון במכשיר ומיקום"],
-    ["תנאי שימוש", "תנאי שימוש", "רכישת כרטיסים"],
-    ["קרדיטים", "קרדיטים", "רישיונות וזכויות"],
+  for (const [link, title, chapter, path] of [
+    ["נגישות", "נגישות", "תקנות הנגישות בישראל", "/he/accessibility"],
+    ["פרטיות", "מדיניות פרטיות", "עוגיות, אחסון במכשיר ומיקום", "/he/privacy"],
+    ["תנאי שימוש", "תנאי שימוש", "רכישת כרטיסים", "/he/terms"],
+    ["קרדיטים", "קרדיטים", "רישיונות וזכויות", "/he/attribution"],
   ] as const) {
     await footer.getByRole("link", { name: link, exact: true }).click();
-    await expect(page).toHaveURL(/\/he\/[a-z0-9]{8}$/);
+    await expect(page).toHaveURL(path);
     await expect(
       page.getByRole("heading", { level: 1, name: title }),
     ).toBeVisible();

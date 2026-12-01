@@ -1,11 +1,10 @@
 import { useEffect, useState, type MouseEventHandler } from "react";
 import { Clock8, Film, SlidersHorizontal } from "lucide-react";
-import { useLocation } from "react-router";
+import { Link } from "react-router";
 import "./Navbar.css";
 import { MovieSearchMenu, type MovieSearchCollection, type MovieSearchResult } from "../MovieSearchMenu";
-import { usePublicRoutePaths } from "../../routing/PublicRoutePathsContext";
 import { useUserPreferencesStore } from "../../stores/userPreferencesStore";
-import { PublicRouteLink } from "../../routing/PublicRouteLink";
+import { usePublicRouteLocation } from "../../routing/PublicRouteLocation";
 import { TheaterMapDialog } from "../maps/TheaterMapDialog";
 import { useLocale } from "../../i18n/locale";
 import { UserMenu } from "../UserMenu";
@@ -139,15 +138,10 @@ export function Navbar({
   onSoonsNavClick,
 }: NavbarProps) {
   const { language, t } = useLocale();
-  const { pathname: currentPath } = useLocation();
-  const routePaths = usePublicRoutePaths();
-  const isCurrentRoute = (path: string) =>
-    currentPath === path || currentPath === routePaths[path];
+  const { pathname: currentPath } = usePublicRouteLocation();
+  const isCurrentRoute = (path: string) => currentPath === path;
   const isShowtimesRoute =
-    isCurrentRoute("/showtimes") ||
-    Object.entries(routePaths).some(
-      ([path, code]) => path.startsWith("/showtimes/") && code === currentPath,
-    );
+    isCurrentRoute("/showtimes") || currentPath.startsWith("/showtimes/");
   const [showNavbarIntro, setShowNavbarIntro] = useState(true);
 
   useEffect(() => {
@@ -205,7 +199,7 @@ export function Navbar({
             <span className="visually-hidden">{t("Kartiseret")}</span>
           </button>
           <nav className="topnav" aria-label={t("Primary")}>
-            <PublicRouteLink
+            <Link
               to="/movies"
               className={`topnav-link topnav-button${
                 isCurrentRoute("/movies") ? " topnav-link--active" : ""
@@ -214,8 +208,8 @@ export function Navbar({
             >
               <Film className="topnav-icon" aria-hidden="true" />
               <span className="topnav-label">{t("Now Playing")}</span>
-            </PublicRouteLink>
-            <PublicRouteLink
+            </Link>
+            <Link
               to="/soons"
               className={`topnav-link topnav-button${
                 isCurrentRoute("/soons") ? " topnav-link--active" : ""
@@ -227,8 +221,8 @@ export function Navbar({
                 aria-hidden="true"
               />
               <span className="topnav-label">{t("Coming Soon")}</span>
-            </PublicRouteLink>
-            <PublicRouteLink
+            </Link>
+            <Link
               to="/showtimes"
               className={`topnav-link topnav-button${
                 isShowtimesRoute ? " topnav-link--active" : ""
@@ -236,7 +230,7 @@ export function Navbar({
             >
               <Clock8 className="topnav-icon" aria-hidden="true" />
               <span className="topnav-label">{t("All Showtimes")}</span>
-            </PublicRouteLink>
+            </Link>
           </nav>
           <NavbarActions
             catalogReady={catalogReady}

@@ -101,26 +101,6 @@ async function seoHandler(
   response: ReturnType<typeof createResponse>,
 ): Promise<void> {
   await dispatchSeoHandler(request as never, response as never);
-  const location = response.headers.get("location");
-  if (
-    response.statusCode !== 308 ||
-    !location ||
-    !/^\/[a-z0-9]{8}$/.test(location)
-  ) {
-    return;
-  }
-
-  const isPrivateRoute = request.url?.includes("/api/private-") ?? false;
-  const followedResponse = createResponse();
-  const followedRequest = createRequest(
-    isPrivateRoute ? "/api/private-route-code" : "/api/route-code",
-    { code: location.slice(1) },
-  );
-  followedRequest.headers = request.headers;
-  await dispatchSeoHandler(followedRequest as never, followedResponse as never);
-  response.statusCode = followedResponse.statusCode;
-  response.headers = followedResponse.headers;
-  response.body = followedResponse.body;
 }
 
 const cinema = CINEMA_IDENTITIES.find(
@@ -229,93 +209,92 @@ beforeEach(() => {
 });
 
 describe("SEO request handler", () => {
-  it("redirects legacy page URLs directly to an opaque route code", async () => {
+  it.each([
+    ["/api/page", "/"],
+    ["/api/page", "/movies"],
+    ["/api/page", "/soons"],
+    ["/api/page", "/showtimes"],
+    ["/api/page", "/showtimes/jerusalem"],
+    ["/api/page", "/cinematheques"],
+    ["/api/localized-page", "/he"],
+    ["/api/localized-page", "/he/movies"],
+    ["/api/localized-page", "/he/showtimes"],
+    ["/api/localized-page", "/he/showtimes/jerusalem"],
+  ])("renders %s %s directly with a readable canonical", async (
+    route,
+    path,
+  ) => {
     const response = createResponse();
+    await seoHandler(createRequest(route, { path }), response);
 
-    await dispatchSeoHandler(
-      createRequest("/api/page", { path: "/movies" }) as never,
-      response as never,
+    expect(response.statusCode).toBe(200);
+    expect(response.headers.get("location")).toBeUndefined();
+    expect(mocks.renderBuiltPublicApplication.mock.calls[0]?.[0]).toMatchObject(
+      {
+        pathname: path,
+        language: route === "/api/localized-page" ? "he" : "en",
+      },
     );
-
-    expect(response.statusCode).toBe(308);
-    expect(response.headers.get("location")).toMatch(/^\/[a-z0-9]{8}$/);
+    expect(response.body).toContain(
+      `rel="canonical" href="https://seret.site${path}"`,
+    );
+    expect(
+      [...mocks.publicRouteRecords.values()].map(({ kind }) => kind),
+    ).not.toContain("page");
+    expect(
+      [...mocks.publicRouteRecords.values()].map(({ kind }) => kind),
+    ).not.toContain("city");
   });
 
-  it.each(["/he/movies", "/he/showtimes"])(
-    "keeps Hebrew when redirecting %s",
-    async (path) => {
-      const response = createResponse();
-      await dispatchSeoHandler(
-        createRequest("/api/localized-page", { path }) as never,
-        response as never,
-      );
-      expect(response.statusCode).toBe(308);
-      expect(response.headers.get("location")).toMatch(/^\/he\/[a-z0-9]{8}$/);
-    },
-  );
+  it.each([
+    ["/api/page", "/index.html", "/"],
+    ["/api/localized-page", "/he/index.html", "/he"],
+  ])("redirects only the static index alias to %s %s", async (
+    route,
+    path,
+    home,
+  ) => {
+    const response = createResponse();
+    await seoHandler(createRequest(route, { path }), response);
+    expect(response.statusCode).toBe(308);
+    expect(response.headers.get("location")).toBe(home);
+    expect(mocks.publicRouteRecords.size).toBe(0);
+  });
 
-  it("redirects the license text URL to a code and serves it from that code", async () => {
-    const legacyResponse = createResponse();
-    await dispatchSeoHandler(
-      createRequest("/api/page", {
-        path: "/third-party-licenses.txt",
-      }) as never,
-      legacyResponse as never,
-    );
-    expect(legacyResponse.statusCode).toBe(308);
-    const opaquePath = legacyResponse.headers.get("location");
-    expect(opaquePath).toMatch(/^\/[a-z0-9]{8}$/);
-
+  it("serves the readable license path as plain text", async () => {
     const response = createResponse();
     await seoHandler(
-      createRequest("/api/route-code", { code: opaquePath!.slice(1) }),
-      response as never,
+      createRequest("/api/page", { path: "/third-party-licenses.txt" }),
+      response,
     );
     expect(response.statusCode).toBe(200);
     expect(response.headers.get("content-type")).toBe(
       "text/plain; charset=utf-8",
     );
     expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(mocks.publicRouteRecords.size).toBe(0);
   });
 
-  it("preserves whitelisted account callback query parameters across Vercel rewrites", async () => {
+  it.each([
+    ["/api/page", { path: "/user", linked: "1" }],
+    ["/api/private-page", { path: "/user", tab: "tickets" }],
+    [
+      "/api/localized-page",
+      { path: "/he", authError: "1", error: "account_not_linked" },
+    ],
+    ["/api/localized-page", { path: "/he/reset-password", token: "fixture" }],
+  ])("serves account and callback URLs without redirects or caching", async (
+    route,
+    query,
+  ) => {
     const response = createResponse();
-    await dispatchSeoHandler(
-      createRequest("/api/page?path=%2Fuser&linked=1", {
-        path: "/user",
-        linked: "1",
-      }) as never,
-      response as never,
-    );
-
-    expect(response.statusCode).toBe(308);
-    expect(response.headers.get("location")).toMatch(/^\/[a-z0-9]{8}$/);
-    expect(
-      [...mocks.publicRouteRecords.values()].some(
-        (route) => route.destinationId === "/user?linked=1",
-      ),
-    ).toBe(true);
-  });
-
-  it("serves the private My Tickets page from its opaque URL", async () => {
-    const response = createResponse();
-
-    await seoHandler(
-      createRequest("/api/private-page?path=%2Fuser&tab=tickets", {
-        path: "/user",
-        tab: "tickets",
-      }),
-      response,
-    );
-
+    await seoHandler(createRequest(route, query), response);
     expect(response.statusCode).toBe(200);
+    expect(response.headers.get("location")).toBeUndefined();
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow");
-    expect(
-      mocks.publicRouteRecords.get("page:/user:tab:tickets"),
-    ).toMatchObject({
-      destinationId: "/user?tab=tickets",
-    });
+    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(mocks.publicRouteRecords.size).toBe(0);
   });
 
   it("renders opaque home callback routes against the home page while preserving callback state", async () => {
@@ -596,14 +575,12 @@ describe("SEO request handler", () => {
       "<title>Movie showtimes in Israel — Now Playing | Kartiseret</title>",
     );
     const bootstrap = mocks.renderBuiltPublicApplication.mock.calls[0]?.[0];
-    const publicPath = `/${bootstrap.resolvedRoute.route.code}`;
-    expect(publicPath).toMatch(/^\/[a-z0-9]{8}$/);
+    const publicPath = "/showtimes";
     expect(response.body).toContain(
       `<link rel="canonical" href="https://seret.site${publicPath}" />`,
     );
     expect(bootstrap).toMatchObject({
       pathname: publicPath,
-      resolvedRoute: { renderPath: "/showtimes" },
       showtimeCity: { city: "Jerusalem" },
     });
   });
@@ -691,14 +668,12 @@ describe("SEO request handler", () => {
     );
     expect(response.headers.get("x-robots-tag")).toBe("index, follow");
     const bootstrap = mocks.renderBuiltPublicApplication.mock.calls[0]?.[0];
-    const publicPath = `/${bootstrap.resolvedRoute.route.code}`;
-    expect(publicPath).toMatch(/^\/[a-z0-9]{8}$/);
+    const publicPath = "/showtimes/tel-aviv";
     expect(response.body).toContain(
       `<link rel="canonical" href="https://seret.site${publicPath}" />`,
     );
     expect(bootstrap).toMatchObject({
       pathname: publicPath,
-      resolvedRoute: { renderPath: "/showtimes/tel-aviv" },
       showtimeCity: {
         city: "Tel Aviv",
         showtimes: [{ screeningCity: "Tel Aviv" }],
@@ -789,16 +764,24 @@ describe("SEO request handler", () => {
         dubLanguage: null,
       },
     ]);
-    const response = createResponse();
+    const redirectResponse = createResponse();
 
     await seoHandler(
       createRequest(`/api/movie?routeCode=${routeCode}&date=${date}`, {
         routeCode,
         date,
       }),
-      response as never,
+      redirectResponse,
     );
 
+    expect(redirectResponse.statusCode).toBe(308);
+    const location = redirectResponse.headers.get("location");
+    expect(location).toMatch(/^\/[a-z0-9]{8}$/);
+    const response = createResponse();
+    await seoHandler(
+      createRequest("/api/route-code", { code: location!.slice(1) }),
+      response,
+    );
     expect(response.statusCode).toBe(200);
     const bootstrap = mocks.renderBuiltPublicApplication.mock.calls[0]?.[0];
     expect(bootstrap?.pathname).toMatch(/^\/[a-z0-9]{8}$/);
@@ -862,8 +845,8 @@ describe("SEO request handler", () => {
     const response = createResponse();
 
     await seoHandler(
-      createRequest(`/api/cinema?cinemaId=${cinemaTheater.id}`, {
-        cinemaId: cinemaTheater.id,
+      createRequest("/api/localized-page", {
+        path: "/he/cinemas/jerusalem-cinematheque",
       }),
       response as never,
     );
@@ -878,7 +861,7 @@ describe("SEO request handler", () => {
     expect(mocks.getMovieCatalog).toHaveBeenCalledTimes(2);
     expect(mocks.renderBuiltPublicApplication.mock.calls[0]?.[0]).toMatchObject(
       {
-        pathname: `/__cinema/${cinemaTheater.id}`,
+        pathname: "/he/cinemas/jerusalem-cinematheque",
         cinema: { displayName: cinemaTheater.displayName },
       },
     );
@@ -1016,9 +999,21 @@ describe("SEO request handler", () => {
       (match) => match[1],
     );
     expect(urls.length).toBeGreaterThan(0);
+    expect(urls).toEqual(
+      expect.arrayContaining([
+        "https://seret.site/",
+        "https://seret.site/movies",
+        "https://seret.site/showtimes",
+        "https://seret.site/showtimes/jerusalem",
+      ]),
+    );
+    expect(urls.every((url) => url?.startsWith("https://seret.site/"))).toBe(
+      true,
+    );
     expect(
-      urls.every((url) =>
-        /^https:\/\/seret\.site\/[a-z0-9]{8}$/.test(url ?? "")),
+      [...mocks.publicRouteRecords.values()].every(
+        ({ kind }) => kind !== "page" && kind !== "city",
+      ),
     ).toBe(true);
     expect(response.body).not.toContain("/c/");
     expect(response.body).not.toContain("attacker.example");

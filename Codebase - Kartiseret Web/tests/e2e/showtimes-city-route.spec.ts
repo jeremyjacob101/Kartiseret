@@ -6,7 +6,7 @@ test("city showtimes routes are shareable and work with browser history", async 
   await page.goto("/showtimes/tel-aviv");
   const telAvivUrl = page.url();
   const telAvivPath = new URL(telAvivUrl).pathname;
-  expect(telAvivPath).toMatch(/^\/[a-z0-9]{8}$/);
+  expect(telAvivPath).toBe("/showtimes/tel-aviv");
 
   await expect(
     page.getByRole("heading", { name: "New Releases in Tel Aviv" }),
@@ -32,8 +32,7 @@ test("city showtimes routes are shareable and work with browser history", async 
     .getByRole("link", { name: "Movie showtimes in Jerusalem" })
     .click();
   const jerusalemPath = new URL(page.url()).pathname;
-  expect(jerusalemPath).toMatch(/^\/[a-z0-9]{8}$/);
-  expect(jerusalemPath).not.toBe(telAvivPath);
+  expect(jerusalemPath).toBe("/showtimes/jerusalem");
   await expect(
     page.getByRole("heading", { name: "New Releases in Jerusalem" }),
   ).toBeVisible();
@@ -54,7 +53,7 @@ test("general showtimes does not inherit account-page noindex metadata", async (
     "noindex, nofollow",
   );
   await page.getByRole("link", { name: "All Showtimes", exact: true }).click();
-  await expect(page).toHaveURL(/\/[a-z0-9]{8}$/);
+  await expect(page).toHaveURL("/showtimes");
   await expect(page).toHaveTitle(
     "Movie showtimes in Israel — Now Playing | Kartiseret",
   );

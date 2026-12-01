@@ -19,7 +19,6 @@ import { ShowtimeFilterMenu } from "../showtimes/ShowtimeFilterMenu";
 import { recordTicketLinkClick } from "../../data/ticketLinkClicks";
 import { ShowtimeDayPicker } from "../showtimes/ShowtimeDayPicker";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { PublicRouteLink } from "../../routing/PublicRouteLink";
 import { CinemaRouteLink } from "../../routing/CinemaRouteLink";
 import { ShowtimeBadges } from "../showtimes/ShowtimeBadges";
 import { TheaterMapDialog } from "../maps/TheaterMapDialog";
@@ -29,6 +28,7 @@ import { TicketAlertControl } from "./TicketAlertControl";
 import { useShallow } from "zustand/react/shallow";
 import { useLocale } from "../../i18n/locale";
 import { createPortal } from "react-dom";
+import { Link } from "react-router";
 
 const RT_CRITIC_FRESH_MIN_SCORE = 60;
 const RT_CRITIC_CERTIFIED_FRESH_MIN_SCORE = 75;
@@ -1119,12 +1119,12 @@ export function MovieDetailsContent({
               >
                 {t("Show everything")}
               </button>
-              <PublicRouteLink to="/user" className="details-empty-city-button">
+              <Link to="/user" className="details-empty-city-button">
                 {t("Change saved preferences")}
-              </PublicRouteLink>
+              </Link>
             </>
           ) : null}
-          <PublicRouteLink to="/showtimes" className="details-empty-link">
+          <Link to="/showtimes" className="details-empty-link">
             <span className="details-empty-link-copy">
               <Clock8
                 size={16}
@@ -1142,7 +1142,7 @@ export function MovieDetailsContent({
               className="details-empty-link-arrow"
               aria-hidden="true"
             />
-          </PublicRouteLink>
+          </Link>
 
           <div
             className="details-empty-nearby"
