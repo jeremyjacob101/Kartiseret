@@ -228,6 +228,11 @@ function mapSourceMovie(
     deliveryOrigin,
     Boolean(row.enPoster?.trim()),
   );
+  const hebrewPoster = artworkDelivery(
+    row.hePoster?.trim() ?? "",
+    deliveryOrigin,
+    true,
+  );
   const backdrop = artworkDelivery(
     backdropSrc,
     deliveryOrigin,
@@ -270,9 +275,8 @@ function mapSourceMovie(
     year,
     genres,
     imageSrc: image.src,
-    hebrewPosterSrc: row.hePoster?.trim()
-      ? artworkDelivery(row.hePoster.trim(), deliveryOrigin, true).src
-      : undefined,
+    hebrewPosterSrc: hebrewPoster.src || undefined,
+    hebrewPosterSrcSet: hebrewPoster.srcSet,
     ...(image.srcSet ? { imageSrcSet: image.srcSet } : {}),
     backdropSrc: backdrop.src || undefined,
     ...(backdrop.srcSet ? { backdropSrcSet: backdrop.srcSet } : {}),
@@ -371,6 +375,11 @@ function mapSourceComingSoonMovie(
     deliveryOrigin,
     Boolean(row.enPoster?.trim()),
   );
+  const hebrewPoster = artworkDelivery(
+    row.hePoster?.trim() ?? "",
+    deliveryOrigin,
+    true,
+  );
   const backdrop = artworkDelivery(
     backdropSrc,
     deliveryOrigin,
@@ -411,9 +420,8 @@ function mapSourceComingSoonMovie(
     releaseDate: row.releaseDate,
     genres,
     imageSrc: image.src,
-    hebrewPosterSrc: row.hePoster?.trim()
-      ? artworkDelivery(row.hePoster.trim(), deliveryOrigin, true).src
-      : undefined,
+    hebrewPosterSrc: hebrewPoster.src || undefined,
+    hebrewPosterSrcSet: hebrewPoster.srcSet,
     ...(image.srcSet ? { imageSrcSet: image.srcSet } : {}),
     backdropSrc: backdrop.src || undefined,
     ...(backdrop.srcSet ? { backdropSrcSet: backdrop.srcSet } : {}),

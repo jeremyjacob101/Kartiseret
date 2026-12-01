@@ -28,6 +28,37 @@ describe("MoviePosterArtwork", () => {
     );
   });
 
+  it.each([false, true])(
+    "uses the English source after a Hebrew image error (loading fallback %s)",
+    (showFallbackWhileLoading) => {
+      const hebrewSrcSet =
+        "https://img.seret.site/artwork/hebrew-185.webp 185w";
+      const englishSrcSet = "/english-185.webp 185w";
+      render(
+        <LocaleProvider
+          initialLanguage="he"
+          initialHebrewTranslator={(text) => text}
+        >
+          <MoviePosterArtwork
+            title="Localized"
+            imageSrc="/english.jpg"
+            imageSrcSet={englishSrcSet}
+            hebrewPosterSrc="/hebrew.jpg"
+            hebrewPosterSrcSet={hebrewSrcSet}
+            showFallbackWhileLoading={showFallbackWhileLoading}
+          />
+        </LocaleProvider>,
+      );
+
+      const image = screen.getByRole("img", { name: "Localized" });
+      expect(image).toHaveAttribute("srcSet", hebrewSrcSet);
+      fireEvent.error(image);
+      const fallback = screen.getByRole("img", { name: "Localized" });
+      expect(fallback).toHaveAttribute("src", "/english.jpg");
+      expect(fallback).toHaveAttribute("srcSet", englishSrcSet);
+    },
+  );
+
   it("selects responsive R2 variants for catalog poster URLs", () => {
     render(
       <MoviePosterArtwork

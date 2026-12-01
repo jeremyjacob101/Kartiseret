@@ -39,6 +39,7 @@ export function ShowtimesMovieRow({
             title={title}
             tmdbId={movie.tmdbId}
             hebrewPosterSrc={movie.hebrewPosterSrc}
+            hebrewPosterSrcSet={movie.hebrewPosterSrcSet}
             imageSrc={movie.imageSrc}
             imageSrcSet={movie.imageSrcSet}
             imageSizes="(max-width: 640px) 97px, 124px"

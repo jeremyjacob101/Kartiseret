@@ -1482,6 +1482,7 @@ export function MovieDetailsContent({
               title={localizedMovieTitle}
               tmdbId={movie.tmdbId}
               hebrewPosterSrc={movie.hebrewPosterSrc}
+              hebrewPosterSrcSet={movie.hebrewPosterSrcSet}
               imageSrc={movie.imageSrc}
               imageSrcSet={movie.imageSrcSet}
               imageSizes="(max-width: 700px) 30vw, 216px"

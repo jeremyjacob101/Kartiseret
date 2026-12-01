@@ -279,7 +279,7 @@ class ComingSoonsTmdb(BaseDataflow):
 
             self.non_enriched_updates.append(best)
 
-        previous_posters = {self.clean_int(row.get("tmdb_id")): row for row in self.moving_to_table_rows if row.get("he_poster")}
+        previous_movies = {self.clean_int(row.get("tmdb_id")): row for row in self.moving_to_table_rows}
         raw_by_id = {row.get("id"): row for row in self.latest_snapshot_rows}
 
         # 6) ENRICH: TITLE + POSTER + IMDB_ID + TRAILER + RELEASE_YEAR + GENRES
@@ -309,7 +309,7 @@ class ComingSoonsTmdb(BaseDataflow):
             resolve_cinema_artwork(
                 self, new_row,
                 (raw_by_id.get(candidate.get("old_uuid"), {}) for candidate in grouped[tmdb_id]),
-                previous_posters.get(tmdb_id),
+                previous_movies.get(tmdb_id),
             )
             new_row["genres"] = genres or new_row.get("genres")
             new_row["en_trailer"] = trailer.get("key") if trailer else new_row.get("en_trailer")
@@ -359,6 +359,15 @@ class ComingSoonsTmdb(BaseDataflow):
         )
         pre_upsert_count = len(self.updates)
         if needs_movie_write:
+            # The existing row can win the final dedupe on metadata completeness.
+            # Carry a newly published poster onto that row as well.
+            for row in self.updates:
+                previous = previous_movies.get(self.clean_int(row.get("tmdb_id")))
+                if not previous or not previous.get("id") or not row.get("he_poster"):
+                    continue
+                artwork = {field: row[field] for field in ("he_poster", "he_poster_source")}
+                if any(previous.get(field) != value for field, value in artwork.items()):
+                    self.supabase.table(self.MOVING_TO_TABLE_NAME).update(artwork).eq("id", previous["id"]).execute()
             self.upsertUpdates(self.MOVING_TO_TABLE_NAME)
             self.trace_event("write", "mapped", "upserted", key=self.MOVING_TO_TABLE_NAME, payload={"title": "", "title_norm": "", "chosen_tmdb": ""})
             self.trace_write_action(f"upsertUpdates({self.MOVING_TO_TABLE_NAME}) rows={pre_upsert_count}")

@@ -2434,6 +2434,9 @@ function MovieScrollerContent({
                     title={movieTitle(previousAdjacentMovie)}
                     tmdbId={previousAdjacentMovie.tmdbId}
                     hebrewPosterSrc={previousAdjacentMovie.hebrewPosterSrc}
+                    hebrewPosterSrcSet={
+                      previousAdjacentMovie.hebrewPosterSrcSet
+                    }
                     imageSrc={previousAdjacentMovie.imageSrc}
                     imageSrcSet={previousAdjacentMovie.imageSrcSet}
                     alt={movieTitle(previousAdjacentMovie)}
@@ -2477,6 +2480,7 @@ function MovieScrollerContent({
                     title={movieTitle(nextAdjacentMovie)}
                     tmdbId={nextAdjacentMovie.tmdbId}
                     hebrewPosterSrc={nextAdjacentMovie.hebrewPosterSrc}
+                    hebrewPosterSrcSet={nextAdjacentMovie.hebrewPosterSrcSet}
                     imageSrc={nextAdjacentMovie.imageSrc}
                     imageSrcSet={nextAdjacentMovie.imageSrcSet}
                     alt={movieTitle(nextAdjacentMovie)}

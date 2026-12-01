@@ -48,7 +48,7 @@ class MovieLandBusinessDateTests(TestCase):
         discovered_fields = ['סרט חדש', 'New Film'] + [''] * 7 + ['12+'] + [''] * 4 + ['2026', 'דובר: אנגלית']
         home = '<div id="change-bg"><div class="movies-page"><a poster-summary href="/movie/1"></a></div></div><div class="newnav-upper-menu"><a class="dropdown-item" href="/theater/1296/test">בת ים</a></div>'
         catalog_film = '<div id="change-bg"><div class="bg-more-b">' + ''.join('<span>' + value + '</span>' for value in existing_fields) + '</div></div>'
-        discovered_film_page = '<div id="change-bg"><div class="bg-more-b">' + ''.join('<span>' + value + '</span>' for value in discovered_fields) + '</div></div>'
+        discovered_film_page = '<meta property="og:image" content="/found.jpg"><div id="change-bg"><div class="bg-more-b">' + ''.join('<span>' + value + '</span>' for value in discovered_fields) + '</div></div>'
         theater = '<div id="change-bg"><div class="container-fluid inner-page-header"><h1>בת ים</h1></div></div><script>eventsList.dates = [{"date":"2027-01-01T00:00:00"}];</script>'
         event = {'Date': '2027-01-01T00:30:00', 'Day': 'יום שישי 01.01', 'EventId': '7', 'TheaterId': 1296, 'Hour': '00:30', 'IsVip': True}
         discovered_film = {'Name': 'סרט חדש', 'MovieId': 7, 'Dates': [event]}
@@ -65,6 +65,7 @@ class MovieLandBusinessDateTests(TestCase):
             scraper.requests_logic()
         self.assertEqual(scraper.gathering_info['hebrew_title'], ['סרט חדש'])
         self.assertEqual(scraper.gathering_info['english_title'], ['New Film'])
+        self.assertEqual(scraper.gathering_info['hebrew_poster_link'], ['https://movieland.co.il/found.jpg'])
         self.assertEqual(scraper.gathering_info['screening_type'], ['Upgrade'])
         self.assertEqual(scraper._coverage['films_enriched_from_events'], 1)
         self.assertEqual(session.get.call_count, 5)

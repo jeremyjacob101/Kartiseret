@@ -91,6 +91,7 @@ describe("toNowPlayingMovie", () => {
 
     expect(movie.imageSrc).toBe("/english.jpg");
     expect(movie.hebrewPosterSrc).toBe(posterPath);
+    expect(movie.hebrewPosterSrcSet).toContain("/185.webp 185w");
     expect(toNowPlayingMovie(record).hebrewPosterSrc).toBeUndefined();
   });
 

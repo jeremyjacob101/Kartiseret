@@ -1,5 +1,6 @@
 """Extract film artwork from the already matched Hebrew film record."""
 
+import re
 from urllib.parse import urljoin, urlsplit
 
 from bs4 import BeautifulSoup
@@ -73,3 +74,8 @@ def planet_browser_poster(driver):
           .catch(() => done(null));
     """)
     return record_poster(details or {}, driver.current_url)
+
+
+def movie_page_id(url):
+    match = re.search(r"/movie/(\d+)(?:/|$)", urlsplit(url).path)
+    return match[1] if match else None

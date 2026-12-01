@@ -284,7 +284,7 @@ def pin_catalog_rows(rows):
     pins = set()
     bucket = os.environ['R2_BUCKET']
     for row in rows:
-        for field in ('en_poster', 'backdrop'):
+        for field in ('en_poster', 'he_poster', 'backdrop'):
             value = row.get(field)
             if isinstance(value, str):
                 match = re.fullmatch(r'/api/images/v1/(poster|backdrop)/([a-f0-9]{64})/(185|342|780|1280)\.webp', urlsplit(value).path)

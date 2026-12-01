@@ -28,6 +28,7 @@ import { backdropPreloader } from "./components/scroller/backdropPreloader";
 import { useUserPreferencesStore } from "./stores/userPreferencesStore";
 import { usePublicationRevision } from "./hooks/usePublicationRevision";
 import { type MovieSearchResult } from "./components/MovieSearchMenu";
+import { MoviePosterArtwork } from "./components/MoviePosterArtwork";
 import { PasswordResetPage } from "./components/PasswordResetPage";
 import { siteInformationPages } from "./routing/siteInformation";
 import { movieCodeSchema } from "@kartiseret/contracts/runtime";
@@ -364,16 +365,18 @@ function HomePosterRow({
           prioritize &&
           (index < INTRO_TARGET_CARD_COUNT - INTRO_LEADING_CARD_COUNT ||
             index >= movies.length - INTRO_LEADING_CARD_COUNT);
-        const hebrewPoster =
-          language === "he" ? movie.hebrewPosterSrc : undefined;
-        const poster = hebrewPoster || movie.imageSrc;
+        const hasPoster =
+          movie.imageSrc || (language === "he" && movie.hebrewPosterSrc);
         const card = (
           <>
-            {poster ? (
-              <img
-                src={poster}
-                srcSet={hebrewPoster ? undefined : movie.imageSrcSet}
-                sizes="(max-width: 699px) 160px, 220px"
+            {hasPoster ? (
+              <MoviePosterArtwork
+                title={movie.title}
+                imageSrc={movie.imageSrc}
+                imageSrcSet={movie.imageSrcSet}
+                hebrewPosterSrc={movie.hebrewPosterSrc}
+                hebrewPosterSrcSet={movie.hebrewPosterSrcSet}
+                imageSizes="(max-width: 699px) 160px, 220px"
                 width={220}
                 height={330}
                 alt=""
