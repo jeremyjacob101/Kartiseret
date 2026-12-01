@@ -169,7 +169,30 @@ struct HomepageFeaturedData: Decodable, Sendable {
     }
 }
 
+struct GiveawayCampaign: Decodable, Sendable {
+    enum Status: String, Decodable, Sendable {
+        case upcoming, active, closed, completed
+    }
+
+    let status: Status
+    let endsAt: Date?
+    let announcementEnabled: Bool
+    let serverNow: Date
+
+    var announcementDuration: TimeInterval? {
+        guard status == .active, announcementEnabled, let endsAt else { return nil }
+        let remaining = endsAt.timeIntervalSince(serverNow)
+        return remaining > 0 ? remaining : nil
+    }
+
+    static func pageURL(in locale: Locale, baseURL: URL = AppConfiguration.apiBaseURL) -> URL? {
+        let path = locale.kartiseretIsHebrew ? "/he/giveaway" : "/giveaway"
+        return URL(string: path, relativeTo: baseURL)?.absoluteURL
+    }
+}
+
 protocol KartiseretAPI: Sendable {
+    func loadGiveawayCampaign() async throws -> GiveawayCampaign?
     func loadHomepageFeatured() async throws -> HomepageFeaturedData?
     func loadCatalog(_ mode: CatalogMode) async throws -> CatalogSnapshot
     func loadCities() async throws -> [City]
@@ -194,6 +217,8 @@ protocol KartiseretAPI: Sendable {
 }
 
 extension KartiseretAPI {
+    func loadGiveawayCampaign() async throws -> GiveawayCampaign? { nil }
+
     func loadTheaterData() async throws -> TheaterData {
         TheaterData(cities: try await loadCities())
     }
@@ -267,6 +292,29 @@ struct URLSessionKartiseretAPI: KartiseretAPI {
     init(baseURL: URL, transport: any APITransport = URLSessionAPITransport()) {
         self.baseURL = baseURL
         self.transport = transport
+    }
+
+    func loadGiveawayCampaign() async throws -> GiveawayCampaign? {
+        guard let url = URL(string: "/api/v1/giveaway", relativeTo: baseURL)?.absoluteURL else {
+            throw APIClientError.invalidURL
+        }
+        let response = try await transport.send(APIHTTPRequest(
+            url: url, headers: ["Cache-Control": "no-cache"], timeoutInterval: 15
+        ))
+        guard (200..<300).contains(response.statusCode) else {
+            throw APIClientError.http(statusCode: response.statusCode)
+        }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { value in
+            let text = try value.singleValueContainer().decode(String.self)
+            let formatter = ISO8601DateFormatter()
+            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            if let date = formatter.date(from: text) { return date }
+            formatter.formatOptions = [.withInternetDateTime]
+            if let date = formatter.date(from: text) { return date }
+            throw APIClientError.invalidResponse
+        }
+        return try decoder.decode(GiveawayCampaign.self, from: response.body)
     }
 
     func loadHomepageFeatured() async throws -> HomepageFeaturedData? {

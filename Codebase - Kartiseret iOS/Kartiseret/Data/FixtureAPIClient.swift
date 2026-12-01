@@ -58,6 +58,12 @@ actor FixtureAPIClient: KartiseretAPI {
         movieCodesStatus: "ready"
     )
 
+    func loadGiveawayCampaign() async throws -> GiveawayCampaign? {
+        guard ProcessInfo.processInfo.arguments.contains("-FixtureActiveGiveaway") else { return nil }
+        return GiveawayCampaign(status: .active, endsAt: Self.referenceInstant.addingTimeInterval(3600),
+                                announcementEnabled: true, serverNow: Self.referenceInstant)
+    }
+
     func loadCatalog(_ mode: CatalogMode) async throws -> CatalogSnapshot {
         let data = mode == .nowPlaying ? nowPlaying : comingSoon
         return CatalogSnapshot(data: data, publicationRevision: "fixture-1")

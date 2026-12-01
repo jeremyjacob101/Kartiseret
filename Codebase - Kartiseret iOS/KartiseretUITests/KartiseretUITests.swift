@@ -2,6 +2,18 @@ import XCTest
 
 @MainActor
 final class KartiseretUITests: XCTestCase {
+    func testActiveGiveawayShowsLocalizedAnnouncementOnDiscover() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-FixtureMode", "-ResetPreferences", "-FixtureActiveGiveaway", "-kartiseret.guest.language", "he"]
+        app.launch()
+
+        let announcement = app.buttons["discover.giveaway"]
+        XCTAssertTrue(announcement.waitForExistence(timeout: 5))
+        XCTAssertTrue(announcement.label.contains("הגרלת ההשקה"))
+        app.tabBars.buttons["הקרנות"].tap()
+        XCTAssertFalse(announcement.exists)
+    }
+
     func testNowPlayingDetailCanChangeCityAndDay() {
         let app = launchFixture()
         let movie = app.buttons["movie.9100001"]

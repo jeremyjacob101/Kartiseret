@@ -1,11 +1,17 @@
+import SafariServices
 import SwiftUI
 
 struct DiscoverView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.scenePhase) private var scenePhase
     let isActive: Bool
     @Environment(AppStore.self) private var store
     @Environment(AccountStore.self) private var account
     @State private var showingSearch = false
+    @State private var showingGiveaway = false
+    @State private var giveawayDeadline: ContinuousClock.Instant?
+
+    private var shouldPollGiveaway: Bool { isActive && scenePhase == .active }
     @State private var homepageFeatured: HomepageFeaturedData?
     @State private var featuredRequest = 0
 
@@ -17,6 +23,7 @@ struct DiscoverView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
+                giveawayAnnouncement
                 introduction
                 catalogError
                 featuredCarousel
@@ -58,6 +65,15 @@ struct DiscoverView: View {
                     .navigationDestination(for: MovieRoute.self) { MovieDetailView(route: $0) }
             }
         }
+        .sheet(isPresented: $showingGiveaway) {
+            if let url = GiveawayCampaign.pageURL(in: locale) {
+                GiveawayWebPage(url: url)
+            }
+        }
+        .task(id: shouldPollGiveaway) {
+            giveawayDeadline = nil
+            if shouldPollGiveaway { await watchGiveaway() }
+        }
         .task(id: isActive) {
             guard isActive else { return }
             async let featured: () = loadHomepageFeatured()
@@ -71,6 +87,47 @@ struct DiscoverView: View {
             await store.loadCatalog(.nowPlaying, forceRefresh: true)
             await store.loadCatalog(.comingSoon, forceRefresh: true)
             await featured
+        }
+    }
+
+    @ViewBuilder
+    private var giveawayAnnouncement: some View {
+        if shouldPollGiveaway, let giveawayDeadline, giveawayDeadline > .now {
+            Button {
+                showingGiveaway = true
+            } label: {
+                Label("Win 2 movie tickets! Enter our launch giveaway", systemImage: "gift")
+                    .font(.subheadline.weight(.semibold))
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(14)
+                    .background(BrandStyle.surface, in: RoundedRectangle(cornerRadius: 12))
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 18)
+            .accessibilityIdentifier("discover.giveaway")
+        }
+    }
+
+    @MainActor
+    private func watchGiveaway() async {
+        let clock = ContinuousClock()
+        while !Task.isCancelled {
+            let started = clock.now
+            let campaign = try? await store.api.loadGiveawayCampaign()
+            guard !Task.isCancelled else { return }
+            let deadline = campaign?.announcementDuration.map { started.advanced(by: .seconds($0)) }
+            giveawayDeadline = deadline.flatMap { $0 > clock.now ? $0 : nil }
+            let nextPoll = clock.now.advanced(by: .seconds(30))
+            let wake = giveawayDeadline.map { min($0, nextPoll) } ?? nextPoll
+            do {
+                try await clock.sleep(until: wake)
+            } catch {
+                return
+            }
+            if let giveawayDeadline, giveawayDeadline <= .now {
+                self.giveawayDeadline = nil
+            }
         }
     }
 
@@ -190,6 +247,16 @@ struct DiscoverView: View {
             .padding(.horizontal, 16)
         }
     }
+}
+
+private struct GiveawayWebPage: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> SFSafariViewController {
+        SFSafariViewController(url: url)
+    }
+
+    func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
 }
 
 private struct MovieShelf: View {

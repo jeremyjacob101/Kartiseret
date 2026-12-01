@@ -59,6 +59,7 @@ enum UniversalLinkDestination: Equatable, Sendable {
         }
         guard segments.count == 1, let route = segments.first else { return nil }
         switch route {
+        case "giveaway": return nil
         case "movies": return .catalog(.nowPlaying)
         case "soons": return .catalog(.comingSoon)
         case "showtimes": return .showtimes

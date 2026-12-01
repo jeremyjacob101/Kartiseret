@@ -1992,6 +1992,17 @@
         }
       }
     },
+    "Win 2 movie tickets! Enter our launch giveaway": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "זכו בזוג כרטיסים לקולנוע! הצטרפו להגרלת ההשקה"
+          }
+        }
+      }
+    },
     "Yellow": {
       "extractionState": "manual",
       "localizations": {

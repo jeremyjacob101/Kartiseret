@@ -63,6 +63,21 @@ describe("deployment performance boundaries", () => {
     ]) {
       expect(components).toContainEqual(expect.objectContaining({ "/": path }));
     }
+    const opaqueRoute = components.findIndex(
+      ({ "/": path }) => path === "/????????",
+    );
+    for (const path of [
+      "/giveaway",
+      "/giveaway/",
+      "/he/giveaway",
+      "/he/giveaway/",
+    ]) {
+      const exclusion = components.findIndex(
+        (component) => component["/"] === path && component.exclude === true,
+      );
+      expect(exclusion).toBeGreaterThanOrEqual(0);
+      expect(exclusion).toBeLessThan(opaqueRoute);
+    }
     for (const path of ["/user", "/he/user"]) {
       expect(
         components.filter(

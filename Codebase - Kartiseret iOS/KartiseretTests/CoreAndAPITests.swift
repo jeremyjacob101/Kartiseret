@@ -421,6 +421,40 @@ final class CoreAndAPITests: XCTestCase {
         }
     }
 
+    func testGiveawayCampaignLoadsRawStatusAndUsesServerTimeForDeadline() async throws {
+        let active = #"{"status":"active","endsAt":"2026-12-20T22:00:00.000Z","announcementEnabled":true,"serverNow":"2026-12-20T21:59:00Z"}"#
+        let upcoming = #"{"status":"upcoming","endsAt":null,"announcementEnabled":false,"serverNow":"2026-12-01T10:00:00.000Z"}"#
+        let transport = StubTransport(responses: [httpResponse(active), httpResponse(upcoming)])
+        let api = URLSessionKartiseretAPI(baseURL: URL(string: "https://seret.site")!, transport: transport)
+
+        let liveCampaign = try await api.loadGiveawayCampaign()
+        let futureCampaign = try await api.loadGiveawayCampaign()
+        XCTAssertEqual(liveCampaign?.announcementDuration, 60)
+        XCTAssertNil(futureCampaign?.announcementDuration)
+        let requests = await transport.capturedRequests()
+        XCTAssertEqual(requests.map { $0.url.path }, ["/api/v1/giveaway", "/api/v1/giveaway"])
+        XCTAssertTrue(requests.allSatisfy { $0.method == "GET" })
+    }
+
+    func testGiveawayAnnouncementRequiresAnOpenEnabledCampaign() {
+        let now = Date(timeIntervalSince1970: 100)
+        let end = now.addingTimeInterval(20)
+        for status: GiveawayCampaign.Status in [.upcoming, .closed, .completed] {
+            XCTAssertNil(GiveawayCampaign(status: status, endsAt: end, announcementEnabled: true, serverNow: now).announcementDuration)
+        }
+        XCTAssertNil(GiveawayCampaign(status: .active, endsAt: end, announcementEnabled: false, serverNow: now).announcementDuration)
+        XCTAssertNil(GiveawayCampaign(status: .active, endsAt: now, announcementEnabled: true, serverNow: now).announcementDuration)
+    }
+
+    func testGiveawayPagesUseTheLocalizedWebsiteAndAreNotOpaqueCodes() throws {
+        let site = try XCTUnwrap(URL(string: "https://seret.site"))
+        for (language, path) in [("en", "/giveaway"), ("he-IL", "/he/giveaway")] {
+            let url = try XCTUnwrap(GiveawayCampaign.pageURL(in: Locale(identifier: language), baseURL: site))
+            XCTAssertEqual(url.path, path)
+            XCTAssertNil(UniversalLinkDestination.parse(url))
+        }
+    }
+
     func testHomepageFeaturedRanksMoviesWithoutWeeklyLineupAndInsertsPromotion() async throws {
         let body = #"{"data":{"lineup":null,"highlights":[{"tmdbId":"2","enabled":true,"startsOn":"2026-11-01","endsOn":"2026-12-31","priority":10,"label":"kids"}],"promotions":[{"title":"Festival","body":"See the lineup","priority":4,"ctaLabel":"Browse","ctaHref":"/movies"}],"ranking":{"asOf":"2026-12-01","localReleaseDates":{},"ticketedUpcomingIds":["3"]}},"error":null}"#
         let transport = StubTransport(responses: [httpResponse(body)])
