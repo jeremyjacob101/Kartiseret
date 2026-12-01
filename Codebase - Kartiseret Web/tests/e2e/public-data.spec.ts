@@ -500,10 +500,10 @@ test("cinematheque showings appear after commercial cinemas in movie showtimes",
       showtimeDate,
     );
     const detailVenueNames = detailsDayPanel.locator(
-      ".details-theater-name > span:last-child",
+      ".details-theater-name > :last-child",
     );
     await expect(detailVenueNames).toHaveText([
-      "Planet Cinema",
+      planetCinema.displayName,
       "Cinema City",
       "Lev Cinema",
       "Jerusalem Cinematheque",
