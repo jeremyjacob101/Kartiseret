@@ -22,6 +22,7 @@ const sourceMovieSchema = z.object({
   releaseYear: z.union([z.bigint(), z.number().int()]).nullable(),
   genres: z.union([z.array(z.string()), z.null()]),
   enPoster: z.string().nullable(),
+  hePoster: z.string().nullable().optional(),
   backdrop: z.string().nullable(),
   socialPreviewFingerprint: z.string().nullable().optional(),
   enTrailer: z.string().nullable(),
@@ -269,6 +270,9 @@ function mapSourceMovie(
     year,
     genres,
     imageSrc: image.src,
+    hebrewPosterSrc: row.hePoster?.trim()
+      ? artworkDelivery(row.hePoster.trim(), deliveryOrigin, true).src
+      : undefined,
     ...(image.srcSet ? { imageSrcSet: image.srcSet } : {}),
     backdropSrc: backdrop.src || undefined,
     ...(backdrop.srcSet ? { backdropSrcSet: backdrop.srcSet } : {}),
@@ -298,6 +302,7 @@ const sourceComingSoonMovieSchema = z.object({
   releaseDate: z.string(),
   genres: z.union([z.array(z.string()), z.null()]),
   enPoster: z.string().nullable(),
+  hePoster: z.string().nullable().optional(),
   backdrop: z.string().nullable(),
   socialPreviewFingerprint: z.string().nullable().optional(),
   enTrailer: z.string().nullable(),
@@ -406,6 +411,9 @@ function mapSourceComingSoonMovie(
     releaseDate: row.releaseDate,
     genres,
     imageSrc: image.src,
+    hebrewPosterSrc: row.hePoster?.trim()
+      ? artworkDelivery(row.hePoster.trim(), deliveryOrigin, true).src
+      : undefined,
     ...(image.srcSet ? { imageSrcSet: image.srcSet } : {}),
     backdropSrc: backdrop.src || undefined,
     ...(backdrop.srcSet ? { backdropSrcSet: backdrop.srcSet } : {}),

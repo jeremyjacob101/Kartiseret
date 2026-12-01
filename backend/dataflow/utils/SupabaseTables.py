@@ -236,6 +236,7 @@ class SupabaseTables:
         rich_cols = ["english_title", "hebrew_title", "release_date", "original_language", "release_year", "rating", "directed_by", "runtime"]
         return (
             1 if row.get("added") is True else 0,
+            bool(row.get("hebrew_poster_link")),
             self._filled_count(row, rich_cols),
             1 if has_directed_by else 0,
             1 if good_runtime else 0,

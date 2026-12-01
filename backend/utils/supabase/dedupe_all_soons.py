@@ -21,6 +21,7 @@ SOON_COLUMNS = [
     "created_at",
     "english_title",
     "hebrew_title",
+    "hebrew_poster_link",
     "release_date",
     "original_language",
     "release_year",
@@ -79,6 +80,7 @@ def keeper_key(row: dict) -> tuple:
     ]
     return (
         1 if row.get("added") is False else 0,
+        has_value(row.get("hebrew_poster_link")),
         sum(1 for column in rich_columns if has_value(row.get(column))),
         run_id,
         parse_created_at(row.get("created_at")),

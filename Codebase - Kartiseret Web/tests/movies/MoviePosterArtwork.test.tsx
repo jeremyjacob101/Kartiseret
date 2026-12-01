@@ -1,8 +1,33 @@
 import { MoviePosterArtwork } from "../../src/components/MoviePosterArtwork";
 import { fireEvent, render, screen } from "@testing-library/react";
+import { LocaleProvider } from "../../src/i18n/locale";
 import { describe, expect, it } from "vitest";
 
 describe("MoviePosterArtwork", () => {
+  it("prefers Hebrew artwork in Hebrew and falls back to the English poster", () => {
+    render(
+      <LocaleProvider
+        initialLanguage="he"
+        initialHebrewTranslator={(text) => text}
+      >
+        <MoviePosterArtwork
+          title="Localized"
+          imageSrc="/english.jpg"
+          hebrewPosterSrc="/hebrew.jpg"
+        />
+        <MoviePosterArtwork title="Fallback" imageSrc="/english.jpg" />
+      </LocaleProvider>,
+    );
+    expect(screen.getByRole("img", { name: "Localized" })).toHaveAttribute(
+      "src",
+      "/hebrew.jpg",
+    );
+    expect(screen.getByRole("img", { name: "Fallback" })).toHaveAttribute(
+      "src",
+      "/english.jpg",
+    );
+  });
+
   it("selects responsive R2 variants for catalog poster URLs", () => {
     render(
       <MoviePosterArtwork

@@ -7,6 +7,7 @@ from urllib.parse import urljoin
 from bs4 import BeautifulSoup
 import requests
 
+from backend.scraping.utils.HebrewPoster import page_poster
 from backend.scraping.utils.InitializeBaseCinema import CHROME_USER_AGENT
 from backend.scraping.utils.ScrapeRequests import configure_scrape_session
 
@@ -39,7 +40,9 @@ def collect_hot_soon(scraper):
             # The existing collector intentionally traverses range(1, count).
             for anchor in anchors[:count - 1]:
                 href = re.sub(r'/movie/(\d+)/.*$', r'/movie/\1/x', urljoin(scraper.URL, anchor['href']))
-                block = page(href).select_one('.movie-page > .d-none.d-md-block .movie-details .left-side')
+                film_page = page(href)
+                scraper.hebrew_poster_link = page_poster(film_page, href)
+                block = film_page.select_one('.movie-page > .d-none.d-md-block .movie-details .left-side')
                 if block is None or block.select_one('h1') is None or block.select_one('h2') is None or block.select_one('.desc2') is None:
                     raise ValueError(f'Hot Cinema coming-soon film details are missing: {href}')
                 scraper._coverage['film_pages_completed'] += 1

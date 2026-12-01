@@ -152,6 +152,7 @@ class AppendToInfo:
         self.gathering_info["hebrew_title"].append(self.hebrew_title)
         self.gathering_info["english_href"].append(self.english_href)
         self.gathering_info["hebrew_href"].append(self.hebrew_href)
+        self.gathering_info.setdefault("hebrew_poster_link", []).append(getattr(self, "hebrew_poster_link", None))
         self.gathering_info["screening_type"].append(self.screening_type)
         self.gathering_info["screening_tech"].append(self.screening_tech)
         self.gathering_info["original_language"].append(self.original_language)

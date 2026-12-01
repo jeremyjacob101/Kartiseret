@@ -8,6 +8,7 @@ from urllib.parse import urljoin
 from bs4 import BeautifulSoup
 import requests
 
+from backend.scraping.utils.HebrewPoster import page_poster
 from backend.scraping.utils.InitializeBaseCinema import CHROME_USER_AGENT
 from backend.scraping.utils.ScrapeRequests import configure_scrape_session
 
@@ -40,7 +41,7 @@ def _business_date(event):
     return business_day
 
 
-def _film_metadata(html, *, expected_title=None):
+def _film_metadata(html, *, detail_url, expected_title=None):
     page = BeautifulSoup(html, 'html.parser')
     block = page.select_one('#change-bg .bg-more-b')
     spans = block.find_all('span', recursive=False) if block else []
@@ -57,7 +58,7 @@ def _film_metadata(html, *, expected_title=None):
     language = _text(spans[15]).split(':', 1)[-1].strip()
     match = re.search(r'\b\d{4}\b', _text(spans[14]))
     year = int(match.group()) if match else None
-    return hebrew, (english, language, year, _text(spans[9]))
+    return hebrew, (english, language, year, _text(spans[9]), page_poster(page, detail_url))
 
 
 def collect_movieland(scraper):
@@ -88,7 +89,7 @@ def collect_movieland(scraper):
         for card in cards:
             href = urljoin(scraper.URL, card['href'])
             detail_url = urljoin(scraper.URL, href)
-            title, film_metadata = _film_metadata(get(detail_url).text)
+            title, film_metadata = _film_metadata(get(detail_url).text, detail_url=detail_url)
             metadata[title] = film_metadata
             scraper._coverage['films_completed'] += 1
 
@@ -157,11 +158,11 @@ def collect_movieland(scraper):
                         scraper._coverage['unlisted_films_skipped'] += 1
                         continue
                     detail_url = urljoin(scraper.URL, f'/movie/{movie_id}')
-                    _, detail_metadata = _film_metadata(get(detail_url).text, expected_title=name)
+                    _, detail_metadata = _film_metadata(get(detail_url).text, detail_url=detail_url, expected_title=name)
                     metadata[name] = detail_metadata
                     scraper._coverage['films_enriched_from_events'] += 1
                 for event in film['Dates']:
-                    scraper.english_title, scraper.original_language, scraper.release_year, scraper.rating = metadata[name]
+                    scraper.english_title, scraper.original_language, scraper.release_year, scraper.rating, scraper.hebrew_poster_link = metadata[name]
                     scraper.hebrew_title = name
                     scraper.dub_language = None
                     if '(מדובב)' in scraper.hebrew_title:

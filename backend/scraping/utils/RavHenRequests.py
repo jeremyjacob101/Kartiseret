@@ -6,6 +6,7 @@ import re
 
 import requests
 
+from backend.scraping.utils.HebrewPoster import record_poster
 from backend.scraping.utils.InitializeBaseCinema import CHROME_USER_AGENT
 from backend.scraping.utils.ScrapeRequests import configure_scrape_session
 
@@ -117,6 +118,7 @@ def collect_rav_hen(scraper):
             year = details.get('releaseYear')
             scraper.english_title = details['name']
             scraper.hebrew_title = details['name']
+            scraper.hebrew_poster_link = record_poster(details, base)
             scraper.release_year = int(year) if year and str(year).isdigit() else None
             scraper.runtime = details.get('length')
             scraper.original_language = ', '.join(languages[language] for language in original)

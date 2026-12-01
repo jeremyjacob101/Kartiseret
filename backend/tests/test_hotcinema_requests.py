@@ -103,7 +103,8 @@ class HotCinemaRequestsTests(TestCase):
 
         self.assertEqual(self.scraper.gathering_info['showtime'], ['18:30', '18:30'])
         self.assertEqual(self.scraper._coverage['films_expected'], 2)
-        self.assertEqual(self.scraper._coverage['films_completed'], 1)
+        self.assertEqual(self.scraper._coverage['films_completed'], 2)
+        self.assertEqual(self.scraper._coverage['arabic_dub_cards_skipped'], 1)
         self.assertEqual(self.scraper._coverage['unlisted_films_skipped'], 0)
 
     def test_double_space_infinity_vision_title_keeps_showtimes_and_atmos(self):

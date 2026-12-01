@@ -102,6 +102,7 @@ export const allShowtimes = pgTable("allShowtimes", {
   cinema: text("cinema"),
   englishHref: text("english_href"),
   screeningType: text("screening_type"),
+  hebrewPosterLink: text("hebrew_poster_link"),
   hebrewTitle: text("hebrew_title"),
   hebrewHref: text("hebrew_href"),
   dubLanguage: text("dub_language"),
@@ -121,6 +122,7 @@ export const allSoons = pgTable("allSoons", {
   createdAt: instant("created_at")
     .notNull()
     .default(sql`(now() AT TIME ZONE 'Asia/Jerusalem'::text)`),
+  hebrewPosterLink: text("hebrew_poster_link"),
   hebrewTitle: text("hebrew_title"),
   englishTitle: text("english_title"),
   releaseDate: calendarDate("release_date"),
@@ -178,6 +180,8 @@ export const finalMovies = pgTable("finalMovies", {
   imdbVotes: text("imdbVotes").default(""),
   rtAudienceRating: text("rtAudienceRating").default(""),
   enPoster: text("en_poster"),
+  hePoster: text("he_poster"),
+  hePosterSource: text("he_poster_source"),
   backdrop: text("backdrop"),
   socialPreviewFingerprint: text("social_preview_fingerprint"),
   imdbId: text("imdb_id"),
@@ -230,6 +234,8 @@ export const finalSoons = pgTable("finalSoons", {
   hebrewTitle: text("hebrew_title").notNull(),
   releaseDate: calendarDate("release_date").notNull(),
   enPoster: text("en_poster"),
+  hePoster: text("he_poster"),
+  hePosterSource: text("he_poster_source"),
   backdrop: text("backdrop"),
   socialPreviewFingerprint: text("social_preview_fingerprint"),
   tmdbId: integer("tmdb_id").notNull(),

@@ -1,10 +1,12 @@
 import { useMovieDisplayPreferences } from "../contexts/MovieDisplayPreferencesContext";
 import { forwardRef, useCallback, useState } from "react";
+import { useLocale } from "../i18n/locale";
 
 type MoviePosterArtworkProps = {
   title: string;
   tmdbId?: string;
   imageSrc?: string;
+  hebrewPosterSrc?: string;
   imageSrcSet?: string;
   imageSizes?: string;
   alt?: string;
@@ -160,6 +162,7 @@ export const MoviePosterArtwork = forwardRef<
     title,
     tmdbId,
     imageSrc,
+    hebrewPosterSrc,
     imageSrcSet,
     imageSizes,
     alt,
@@ -175,6 +178,9 @@ export const MoviePosterArtwork = forwardRef<
   },
   ref,
 ) {
+  const { language } = useLocale();
+  const localizedPoster =
+    language === "he" ? hebrewPosterSrc?.trim() : undefined;
   const displayPreferences = useMovieDisplayPreferences();
   const preference = tmdbId
     ? displayPreferences.preferencesById.get(tmdbId)
@@ -183,10 +189,11 @@ export const MoviePosterArtwork = forwardRef<
   const shouldUseStandardPoster = preference?.treatment === "standard";
   const resolvedImageSrc = shouldUseStandardPoster
     ? undefined
-    : imageSrc?.trim();
+    : localizedPoster || imageSrc?.trim();
   const resolvedAlt = alt ?? title;
   const resolvedImageSrcSet = resolvedImageSrc
-    ? imageSrcSet?.trim() || responsivePosterSrcSet(resolvedImageSrc)
+    ? (!localizedPoster && imageSrcSet?.trim()) ||
+      responsivePosterSrcSet(resolvedImageSrc)
     : undefined;
   const resolvedImageSizes = imageSizes ?? "300px";
   const isDecorative = resolvedAlt.length === 0;

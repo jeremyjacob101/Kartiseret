@@ -8,6 +8,7 @@ from urllib.parse import urljoin
 from bs4 import BeautifulSoup
 import requests
 
+from backend.scraping.utils.HebrewPoster import page_poster
 from backend.scraping.utils.InitializeBaseCinema import CHROME_USER_AGENT
 from backend.scraping.utils.ScrapeRequests import configure_scrape_session
 
@@ -19,6 +20,7 @@ def _text(element):
 def collect_hot_cinema(scraper):
     scraper._coverage = {
         'films_completed': 0,
+        'arabic_dub_cards_skipped': 0,
         'cinemas_completed': 0,
         'dates_completed': 0,
         'date_filter_dates_discovered': 0,
@@ -45,6 +47,8 @@ def collect_hot_cinema(scraper):
         for card in cards:
             title = card.parent.parent.find('h4', recursive=False)
             if scraper.ARABIC_DUB_LABEL in _text(title):
+                scraper._coverage['arabic_dub_cards_skipped'] += 1
+                scraper._coverage['films_completed'] += 1
                 continue
             url = urljoin(scraper.URL, card['href'])
             page = BeautifulSoup(get(url).text, 'html.parser')
@@ -66,7 +70,7 @@ def collect_hot_cinema(scraper):
             if len(rows) > 1:
                 values = rows[1].select('.desc-text')
                 rating = _text(values[1]) if len(values) > 1 else None
-            metadata[he] = (en, year, rating, runtime)
+            metadata[he] = (en, year, rating, runtime, page_poster(page, url))
             scraper._coverage['films_completed'] += 1
 
         cinemas = {}
@@ -132,7 +136,7 @@ def collect_hot_cinema(scraper):
                     if name not in metadata:
                         scraper._coverage['unlisted_films_skipped'] += 1
                         continue
-                    scraper.english_title, scraper.release_year, scraper.rating, scraper.runtime = metadata[name]
+                    scraper.english_title, scraper.release_year, scraper.rating, scraper.runtime, scraper.hebrew_poster_link = metadata[name]
                     scraper.hebrew_title = name
                     if scraper.english_title == 'Comedy Bar' or scraper.hebrew_title == 'קומדי בר' or 'comedy bar' in scraper.english_title or 'Comedy Bar' in scraper.english_title:
                         continue

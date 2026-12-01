@@ -57,6 +57,7 @@ export const movieSchema = z.object({
   releaseDate: isoDateStringSchema.optional(),
   genres: z.array(nonEmptyTrimmedStringSchema),
   imageSrc: z.string(),
+  hebrewPosterSrc: z.string().optional(),
   imageSrcSet: z.string().optional(),
   backdropSrc: z.string().optional(),
   backdropSrcSet: z.string().optional(),

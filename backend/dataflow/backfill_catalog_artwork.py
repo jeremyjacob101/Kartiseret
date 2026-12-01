@@ -202,8 +202,12 @@ def run_rollback(client, *, apply: bool, limit: int | None = None, lease_guard=N
 def referenced_keys(client, *, lease_guard=None):
     keys = set()
     for table, _primary, columns in TABLES:
+        fields = [("en_poster", "poster"), ("backdrop", "backdrop")]
+        if table in ("finalMovies", "finalSoons"):
+            columns += ",he_poster"
+            fields.append(("he_poster", "poster"))
         for row in _catalog_rows(client, table, columns, lease_guard):
-            for field, kind in (("en_poster", "poster"), ("backdrop", "backdrop")):
+            for field, kind in fields:
                 value = row.get(field)
                 if value in (None, ""):
                     continue

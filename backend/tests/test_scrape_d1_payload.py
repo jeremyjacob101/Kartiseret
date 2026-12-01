@@ -17,6 +17,7 @@ class ScrapeD1PayloadTests(TestCase):
         scraper.supabase = Mock()
         scraper.english_title = "Future Film Infinity Vision"
         scraper.hebrew_title = "סרט חדש"
+        scraper.hebrew_poster_link = "https://hotcinema.co.il/images/movie.jpg"
         scraper.release_date = "2026-12-03"
         scraper.appendToGatheringInfo()
         self.assertEqual(scraper.gathering_info["screening_tech"], ["2D Infinity Vision"])
@@ -27,6 +28,7 @@ class ScrapeD1PayloadTests(TestCase):
         self.assertEqual(rows, [{
             "english_title": "Future Film Infinity Vision",
             "hebrew_title": "סרט חדש",
+            "hebrew_poster_link": "https://hotcinema.co.il/images/movie.jpg",
             "release_date": "2026-12-03",
             "cinema": "Hot Cinema",
             "run_id": 681,

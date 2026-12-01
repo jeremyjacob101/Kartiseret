@@ -19,6 +19,7 @@ export type MovieSearchResult = {
   hebrewTitle?: string | null;
   year: number;
   imageSrc: string;
+  hebrewPosterSrc?: string;
   mode: MovieSearchMode;
   sectionLabel: string;
   isCinematheque: boolean;
@@ -145,6 +146,7 @@ export function MovieSearchMenu({
               hebrewTitle: movie.hebrewTitle,
               year: movie.year,
               imageSrc: movie.imageSrc,
+              hebrewPosterSrc: movie.hebrewPosterSrc,
               mode: collection.mode,
               sectionLabel: collection.label,
               isCinematheque,
@@ -240,6 +242,7 @@ export function MovieSearchMenu({
                   <MoviePosterArtwork
                     title={movieTitle(result)}
                     tmdbId={result.tmdbId}
+                    hebrewPosterSrc={result.hebrewPosterSrc}
                     imageSrc={result.imageSrc}
                     alt=""
                     className="movie-search-result-image"

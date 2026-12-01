@@ -364,12 +364,15 @@ function HomePosterRow({
           prioritize &&
           (index < INTRO_TARGET_CARD_COUNT - INTRO_LEADING_CARD_COUNT ||
             index >= movies.length - INTRO_LEADING_CARD_COUNT);
+        const hebrewPoster =
+          language === "he" ? movie.hebrewPosterSrc : undefined;
+        const poster = hebrewPoster || movie.imageSrc;
         const card = (
           <>
-            {movie.imageSrc ? (
+            {poster ? (
               <img
-                src={movie.imageSrc}
-                srcSet={movie.imageSrcSet}
+                src={poster}
+                srcSet={hebrewPoster ? undefined : movie.imageSrcSet}
                 sizes="(max-width: 699px) 160px, 220px"
                 width={220}
                 height={330}

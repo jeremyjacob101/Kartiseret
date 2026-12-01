@@ -28,6 +28,7 @@ SHOWTIME_COLUMNS = [
     "screening_type",
     "english_href",
     "hebrew_href",
+    "hebrew_poster_link",
     "original_language",
     "dub_language",
 ]
@@ -77,6 +78,7 @@ def keeper_key(row: dict) -> tuple:
 
     return (
         1 if row.get("added") is False else 0,
+        bool(row.get("hebrew_poster_link")),
         run_id,
         parse_created_at(row.get("created_at")),
         str(row.get("id") or ""),

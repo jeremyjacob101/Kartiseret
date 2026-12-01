@@ -1,3 +1,4 @@
+from backend.dataflow.utils.CinemaArtwork import resolve_cinema_artwork
 from backend.dataflow.BaseDataflow import BaseDataflow
 from backend.dataflow.utils.ArtworkStorage import resolve_tmdb_artwork
 from backend.utils.supabase.clear_old_entries import clear_old_entries
@@ -278,6 +279,9 @@ class ComingSoonsTmdb(BaseDataflow):
 
             self.non_enriched_updates.append(best)
 
+        previous_posters = {self.clean_int(row.get("tmdb_id")): row for row in self.moving_to_table_rows if row.get("he_poster")}
+        raw_by_id = {row.get("id"): row for row in self.latest_snapshot_rows}
+
         # 6) ENRICH: TITLE + POSTER + IMDB_ID + TRAILER + RELEASE_YEAR + GENRES
         for row in self.non_enriched_updates:
             if not (tmdb_id := row.get("tmdb_id")):
@@ -302,6 +306,11 @@ class ComingSoonsTmdb(BaseDataflow):
             new_row["popularity"] = data["popularity"] if data.get("popularity") is not None else new_row.get("popularity")
             new_row["imdb_id"] = external_ids.get("imdb_id") or new_row.get("imdb_id")
             resolve_tmdb_artwork(self, new_row, data)
+            resolve_cinema_artwork(
+                self, new_row,
+                (raw_by_id.get(candidate.get("old_uuid"), {}) for candidate in grouped[tmdb_id]),
+                previous_posters.get(tmdb_id),
+            )
             new_row["genres"] = genres or new_row.get("genres")
             new_row["en_trailer"] = trailer.get("key") if trailer else new_row.get("en_trailer")
             new_row["release_year"] = data["release_date"][:4] if data.get("release_date") else new_row.get("release_year")

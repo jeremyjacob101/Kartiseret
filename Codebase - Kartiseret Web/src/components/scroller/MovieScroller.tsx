@@ -2433,6 +2433,7 @@ function MovieScrollerContent({
                   <MoviePosterArtwork
                     title={movieTitle(previousAdjacentMovie)}
                     tmdbId={previousAdjacentMovie.tmdbId}
+                    hebrewPosterSrc={previousAdjacentMovie.hebrewPosterSrc}
                     imageSrc={previousAdjacentMovie.imageSrc}
                     imageSrcSet={previousAdjacentMovie.imageSrcSet}
                     alt={movieTitle(previousAdjacentMovie)}
@@ -2475,6 +2476,7 @@ function MovieScrollerContent({
                   <MoviePosterArtwork
                     title={movieTitle(nextAdjacentMovie)}
                     tmdbId={nextAdjacentMovie.tmdbId}
+                    hebrewPosterSrc={nextAdjacentMovie.hebrewPosterSrc}
                     imageSrc={nextAdjacentMovie.imageSrc}
                     imageSrcSet={nextAdjacentMovie.imageSrcSet}
                     alt={movieTitle(nextAdjacentMovie)}

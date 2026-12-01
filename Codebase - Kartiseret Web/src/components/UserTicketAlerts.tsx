@@ -103,6 +103,7 @@ function UserTicketAlertItem({
         <MoviePosterArtwork
           title={title}
           tmdbId={alert.tmdbId}
+          hebrewPosterSrc={movie?.hebrewPosterSrc}
           imageSrc={movie?.imageSrc}
           imageSrcSet={movie?.imageSrcSet}
           imageSizes="(max-width: 640px) 38px, 42px"

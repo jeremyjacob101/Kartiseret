@@ -5,6 +5,7 @@ from urllib.parse import urljoin
 import requests
 from bs4 import BeautifulSoup
 
+from backend.scraping.utils.HebrewPoster import page_poster
 from backend.scraping.BaseCinema import BaseCinema
 from backend.scraping.utils.InitializeBaseCinema import CHROME_USER_AGENT
 from backend.scraping.utils.ScrapeRequests import configure_scrape_session
@@ -53,6 +54,7 @@ class MLsoon(BaseCinema):
 
                 self.runtime, self.release_year, self.original_language = None, None, None
                 self.hebrew_title = text(1)
+                self.hebrew_poster_link = page_poster(page, urljoin(self.URL, card['href']))
                 if "(מדובב)" in self.hebrew_title:
                     continue
                 for marker in ("3D", "HFR", "תלת מימד"):

@@ -19,6 +19,7 @@ class PlanetCinemaShowtimeTests(unittest.TestCase):
         scraper.date_of_showing = "2026-12-08"
         scraper.english_titles = ["Dune 1", "Dune 2"]
         scraper.hebrew_titles = ["חולית 1", "חולית 2"]
+        scraper.hebrew_poster_links = [None, None]
         scraper.original_languages = ["English", "English"]
         scraper.release_years = [2021, 2024]
         scraper.directed_bys = ["Denis Villeneuve"] * 2
