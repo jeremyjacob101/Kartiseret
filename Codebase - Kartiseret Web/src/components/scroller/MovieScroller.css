@@ -31,15 +31,10 @@
   width: 100%;
   margin: 0 auto;
   overflow-x: auto;
-  direction: ltr;
   overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
   -ms-overflow-style: none;
-}
-
-html[dir="rtl"] .movie-scroller-collapsed {
-  transform: scaleX(-1);
 }
 
 .movie-scroller-collapsed::-webkit-scrollbar {
@@ -57,11 +52,17 @@ html[dir="rtl"] .movie-scroller-collapsed {
 }
 
 .movie-scroller-arrow-row .scroll-arrow--left {
-  inset-inline-start: 8px;
+  inset-inline: auto;
+  left: 8px;
 }
 
 .movie-scroller-arrow-row .scroll-arrow--right {
-  inset-inline-end: 8px;
+  inset-inline: auto;
+  right: 8px;
+}
+
+html[dir="rtl"] .movie-scroller-arrow-row .scroll-arrow svg {
+  transform: none;
 }
 
 .movie-scroller-arrow-row .scroll-arrow {
@@ -103,10 +104,6 @@ html[dir="rtl"] .movie-scroller-collapsed {
   display: block;
   width: 100%;
   height: 100%;
-}
-
-html[dir="rtl"] .movie-scroller-card-content {
-  transform: scaleX(-1);
 }
 
 .movie-scroller-collapsed .movie-scroller-card:focus-visible {

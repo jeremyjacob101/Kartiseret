@@ -6,6 +6,7 @@ import { useMovieDisplayPreferences } from "../../contexts/MovieDisplayPreferenc
 import { applyMovieDisplayPreferences } from "../../data/movieDisplayPreferences";
 import { filterMaskFromUnchecked } from "@kartiseret/contracts/showtime-links";
 import { getHorizontalNavigationStep } from "../../i18n/keyboardDirection";
+import { getScrollerOffset, setScrollerOffset } from "./scrollerOffset";
 import { useDeviceStore } from "../../device/useDeviceType";
 import { MoviePosterArtwork } from "../MoviePosterArtwork";
 import { shareLink } from "../../routing/shareLink";
@@ -882,7 +883,7 @@ function MovieScrollerContent({
         collapsedOpenClientWidthRef.current ??
         (typeof window === "undefined" ? 0 : Math.min(window.innerWidth, 1100));
       const scrollLeft =
-        scroller?.scrollLeft ??
+        (scroller ? getScrollerOffset(scroller) : undefined) ??
         collapsedOpenScrollLeftRef.current ??
         getCollapsedScrollLeftForItem(
           itemIndex,
@@ -1120,11 +1121,11 @@ function MovieScrollerContent({
       return;
     }
 
-    collapsedOpenScrollLeftRef.current = scroller.scrollLeft;
+    collapsedOpenScrollLeftRef.current = getScrollerOffset(scroller);
     collapsedOpenClientWidthRef.current = scroller.clientWidth;
     collapsedOpenAnchorItemIndexRef.current =
       getCollapsedAnchorItemIndexFromScrollLeft(
-        scroller.scrollLeft,
+        getScrollerOffset(scroller),
         scroller.clientWidth,
         cardWidth,
         gap,
@@ -1153,8 +1154,11 @@ function MovieScrollerContent({
 
     const scroller = getCollapsedScrollerElement();
 
-    if (scroller && Math.abs(scroller.scrollLeft - savedScrollLeft) > 0.5) {
-      scroller.scrollLeft = savedScrollLeft;
+    if (
+      scroller &&
+      Math.abs(getScrollerOffset(scroller) - savedScrollLeft) > 0.5
+    ) {
+      setScrollerOffset(scroller, savedScrollLeft);
     }
 
     scrollRequestNonceRef.current += 1;
@@ -1298,7 +1302,7 @@ function MovieScrollerContent({
         cardWidth,
         gap,
       );
-      const initialScrollLeft = scroller.scrollLeft;
+      const initialScrollLeft = getScrollerOffset(scroller);
       const targetScrollTop =
         shellRect === null || !shouldAnimatePage
           ? currentScrollTop
@@ -1323,10 +1327,9 @@ function MovieScrollerContent({
           );
           const easedProgress = easeInOutCubic(progress);
 
-          scroller.scrollLeft = lerp(
-            initialScrollLeft,
-            targetScrollLeft,
-            easedProgress,
+          setScrollerOffset(
+            scroller,
+            lerp(initialScrollLeft, targetScrollLeft, easedProgress),
           );
 
           if (shouldAnimatePage) {
@@ -1342,7 +1345,7 @@ function MovieScrollerContent({
             return;
           }
 
-          scroller.scrollLeft = targetScrollLeft;
+          setScrollerOffset(scroller, targetScrollLeft);
 
           if (shouldAnimatePage) {
             window.scrollTo({
@@ -1598,9 +1601,11 @@ function MovieScrollerContent({
 
       wheelLockUntilRef.current = now + DETAIL_WHEEL_LOCK_MS;
       event.preventDefault();
-      handleNavigateDetail(event.deltaX > 0 ? 1 : -1);
+      handleNavigateDetail(
+        (language === "he" ? event.deltaX < 0 : event.deltaX > 0) ? 1 : -1,
+      );
     },
-    [canNavigate, handleNavigateDetail],
+    [canNavigate, handleNavigateDetail, language],
   );
 
   const handleDetailPointerDown = useCallback(
@@ -1650,9 +1655,11 @@ function MovieScrollerContent({
         return;
       }
 
-      handleNavigateDetail(deltaX < 0 ? 1 : -1);
+      handleNavigateDetail(
+        (language === "he" ? deltaX > 0 : deltaX < 0) ? 1 : -1,
+      );
     },
-    [clearSwipeGesture, handleNavigateDetail],
+    [clearSwipeGesture, handleNavigateDetail, language],
   );
 
   useEffect(() => {

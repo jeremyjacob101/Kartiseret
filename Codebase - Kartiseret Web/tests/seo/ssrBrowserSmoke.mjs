@@ -206,7 +206,7 @@ const server = createServer(async (request, response) => {
     const bootstrap = makeBootstrap(logicalPath);
     bootstrap.pathname = pathname;
     if (localizedRoute) bootstrap.language = "he";
-    if (pathname === "/" && url.searchParams.get("five-posters") === "1") {
+    if (logicalPath === "/" && url.searchParams.get("five-posters") === "1") {
       const original = bootstrap.catalogs.nowPlaying.movies[0];
       bootstrap.catalogs.nowPlaying.movies = Array.from({ length: 5 }, (
         _,
@@ -389,6 +389,122 @@ try {
   );
   assert.deepEqual(hebrewPageErrors, []);
   await hebrewPage.close();
+
+  async function readPosterGeometry(path, direction) {
+    const page = await browser.newPage({
+      viewport: { width: 1512, height: 982 },
+      reducedMotion: "reduce",
+    });
+    try {
+      await page.route("https://images.example.test/**", (route) =>
+        route.fulfill({ contentType: "image/svg+xml", body: posterFixture }));
+      await page.goto(`${baseUrl}${path}?five-posters=1`);
+      await expect(page.locator("html")).toHaveAttribute("dir", direction);
+      const track = page.locator(".movie-scroller-collapsed").first();
+      await track.locator('[aria-label*="Opening poster 0"]').first().waitFor();
+      const geometry = await track.evaluate((element, rtl) => {
+        const trackRect = element.getBoundingClientRect();
+        return [...element.querySelectorAll(".movie-scroller-card")]
+          .map((card) => {
+            const rect = card.getBoundingClientRect();
+            const center = rect.left + rect.width / 2;
+            return {
+              offset: rtl ? trackRect.right - center : center - trackRect.left,
+              width: rect.width,
+              opacity: Number(
+                card.getAttribute("data-movie-scroller-positional-opacity"),
+              ),
+            };
+          })
+          .filter(({ offset }) => offset > 0 && offset < trackRect.width)
+          .sort((left, right) => left.offset - right.offset);
+      }, direction === "rtl");
+      const left = page
+        .locator(".movie-scroller-arrow-row")
+        .first()
+        .locator(".scroll-arrow--left");
+      const right = page
+        .locator(".movie-scroller-arrow-row")
+        .first()
+        .locator(".scroll-arrow--right");
+      assert.ok((await left.boundingBox()).x < (await right.boundingBox()).x);
+      const readScrollLeft = () =>
+        track.evaluate((element) => element.scrollLeft);
+      const start = await readScrollLeft();
+      await left.click();
+      await expect.poll(readScrollLeft).toBeLessThan(start - 10);
+      await right.click();
+      await expect.poll(readScrollLeft).toBeCloseTo(start, 0);
+      await track.press("ArrowRight");
+      await expect.poll(readScrollLeft).toBeGreaterThan(start + 10);
+      await track.press("ArrowLeft");
+      await expect.poll(readScrollLeft).toBeCloseTo(start, 0);
+      await track.hover();
+      await page.mouse.wheel(140, 0);
+      await expect.poll(readScrollLeft).toBeGreaterThan(start + 10);
+      await page.mouse.wheel(-140, 0);
+      await expect.poll(readScrollLeft).toBeCloseTo(start, 0);
+      return geometry;
+    } finally {
+      await page.close();
+    }
+  }
+
+  const ltrPosters = await readPosterGeometry("/", "ltr");
+  const rtlPosters = await readPosterGeometry("/he", "rtl");
+  assert.ok(ltrPosters.length >= 3);
+  assert.equal(rtlPosters.length, ltrPosters.length);
+  for (const [index, poster] of ltrPosters.entries()) {
+    const mirrored = rtlPosters[index];
+    assert.ok(
+      Math.abs(poster.offset - mirrored.offset) < 1,
+      "Poster center mirrors",
+    );
+    assert.ok(
+      Math.abs(poster.width - mirrored.width) < 1,
+      "Poster scale mirrors",
+    );
+    assert.ok(
+      Math.abs(poster.opacity - mirrored.opacity) < 0.01,
+      "Poster fade mirrors",
+    );
+  }
+
+  const touchPage = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    reducedMotion: "reduce",
+  });
+  try {
+    await touchPage.route("https://images.example.test/**", (route) =>
+      route.fulfill({ contentType: "image/svg+xml", body: posterFixture }));
+    await touchPage.goto(`${baseUrl}/he?five-posters=1`);
+    const track = touchPage.locator(".movie-scroller-collapsed").first();
+    await track.locator('[aria-label*="Opening poster 0"]').first().waitFor();
+    await track.scrollIntoViewIfNeeded();
+    const { x, y, width, height } = await track.boundingBox();
+    const session = await touchPage.context().newCDPSession(touchPage);
+    const swipe = (distance) =>
+      session.send("Input.synthesizeScrollGesture", {
+        x: Math.round(x + width / 2),
+        y: Math.round(y + height / 2),
+        xDistance: distance,
+        gestureSourceType: "touch",
+        preventFling: true,
+        speed: 450,
+      });
+    const readScrollLeft = () =>
+      track.evaluate((element) => element.scrollLeft);
+    const start = await readScrollLeft();
+    await swipe(120);
+    await expect.poll(readScrollLeft).toBeLessThan(start - 20);
+    const after = await readScrollLeft();
+    await swipe(-120);
+    await expect.poll(readScrollLeft).toBeGreaterThan(after + 20);
+  } finally {
+    await touchPage.close();
+  }
 
   const introPage = await browser.newPage({ reducedMotion: "no-preference" });
   let releaseLastPoster;
