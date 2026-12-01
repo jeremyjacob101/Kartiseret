@@ -226,7 +226,7 @@
 .brand-text--hebrew {
   display: inline-flex;
   align-items: center;
-  gap: 0.05em;
+  gap: 0.13em;
 }
 
 .brand-hebrew-initial {
