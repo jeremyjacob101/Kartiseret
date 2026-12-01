@@ -340,6 +340,16 @@ test("cinematheque showings appear after commercial cinemas in movie showtimes",
       );
     }
 
+    const planetTheaterResult = await database.query(
+      `INSERT INTO public.theaters
+        (location, chain, address, latitude, longitude, theater_name, city_name)
+       VALUES ($1, 'Planet Cinema', '1 Test Cinema Street', 31.78, 35.2, $2, 'Jerusalem')
+       ON CONFLICT (location) DO NOTHING
+       RETURNING location`,
+      [planetCinema.locationKeys[0], planetCinema.displayName],
+    );
+    insertedPlanetTheater = planetTheaterResult.rowCount === 1;
+
     await page.goto("/movies");
     await page.getByRole("button", { name: "Search movies" }).click();
     await page.getByRole("searchbox", { name: "Search movies" }).fill(title);
@@ -628,16 +638,6 @@ test("cinematheque showings appear after commercial cinemas in movie showtimes",
     await movieRow.screenshot({
       path: testInfo.outputPath("hebrew-showtimes-badges.png"),
     });
-
-    const planetTheaterResult = await database.query(
-      `INSERT INTO public.theaters
-        (location, chain, address, latitude, longitude, theater_name, city_name)
-       VALUES ($1, 'Planet Cinema', '1 Test Cinema Street', 31.78, 35.2, $2, 'Jerusalem')
-       ON CONFLICT (location) DO NOTHING
-       RETURNING location`,
-      [planetCinema.locationKeys[0], planetCinema.displayName],
-    );
-    insertedPlanetTheater = planetTheaterResult.rowCount === 1;
 
     await page.goto("/showtimes/jerusalem");
     await page

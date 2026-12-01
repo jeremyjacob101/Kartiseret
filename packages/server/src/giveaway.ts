@@ -1,5 +1,5 @@
 import { isIP } from "node:net";
-import { Router } from "express";
+import { Router, type Request } from "express";
 import { ipKeyGenerator, rateLimit, type Store } from "express-rate-limit";
 import type { Pool } from "pg";
 import { z } from "zod";
@@ -16,44 +16,62 @@ const statusSql = `CASE
   ELSE 'active'
 END`;
 
-export function createGiveawayRouter(pool: Pool, store: Store) {
+function clientKey(request: Request) {
+  const ip = process.env.VERCEL
+    ? request.get("x-real-ip")
+    : request.socket.remoteAddress;
+  return ip && isIP(ip) ? ipKeyGenerator(ip, 64) : "unavailable";
+}
+
+const rateLimitOptions = {
+  windowMs: 60_000,
+  standardHeaders: "draft-6",
+  legacyHeaders: false,
+  validate: { xForwardedForHeader: false },
+} as const;
+
+export function createGiveawayRouter(
+  pool: Pool,
+  stores: { status: Store; entries: Store },
+) {
   const router = Router();
   router.use((_request, response, next) => {
     response.setHeader("Cache-Control", "no-store");
     next();
   });
-  router.get("/", async (_request, response) => {
-    const { rows } = await pool.query(
-      `SELECT ${statusSql} AS status, ends_at AS "endsAt",
+  router.get(
+    "/",
+    rateLimit({
+      ...rateLimitOptions,
+      limit: 120,
+      store: stores.status,
+      keyGenerator: (request) => `giveaway-status:${clientKey(request)}`,
+    }),
+    async (_request, response) => {
+      const { rows } = await pool.query(
+        `SELECT ${statusSql} AS status, ends_at AS "endsAt",
          announcement_enabled AS "announcementEnabled",
          statement_timestamp() AS "serverNow"
        FROM app_auth.giveaways WHERE slug = $1`,
-      [slug],
-    );
-    response.json(
-      rows[0] ?? {
-        status: "upcoming",
-        endsAt: null,
-        announcementEnabled: false,
-        serverNow: new Date().toISOString(),
-      },
-    );
-  });
+        [slug],
+      );
+      response.json(
+        rows[0] ?? {
+          status: "upcoming",
+          endsAt: null,
+          announcementEnabled: false,
+          serverNow: new Date().toISOString(),
+        },
+      );
+    },
+  );
   router.post(
     "/entries",
     rateLimit({
-      windowMs: 60_000,
+      ...rateLimitOptions,
       limit: 10,
-      store,
-      standardHeaders: "draft-6",
-      legacyHeaders: false,
-      validate: { xForwardedForHeader: false },
-      keyGenerator: (request) => {
-        const ip = process.env.VERCEL
-          ? request.get("x-real-ip")
-          : request.socket.remoteAddress;
-        return `giveaway:${ip && isIP(ip) ? ipKeyGenerator(ip, 64) : "unavailable"}`;
-      },
+      store: stores.entries,
+      keyGenerator: (request) => `giveaway:${clientKey(request)}`,
     }),
     async (request, response) => {
       const parsed = signup.safeParse(request.body);

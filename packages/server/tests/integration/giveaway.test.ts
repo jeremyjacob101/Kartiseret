@@ -28,7 +28,13 @@ it("stores concurrent entries once, keeps them private, and enforces the campaig
     VALUES ('launch', now() + interval '1 minute', now() + interval '2 minutes')`);
   try {
     const app = express();
-    app.use(express.json(), createGiveawayRouter(runtime, new MemoryStore()));
+    app.use(
+      express.json(),
+      createGiveawayRouter(runtime, {
+        status: new MemoryStore(),
+        entries: new MemoryStore(),
+      }),
+    );
     const beforeOpening = await request(app)
       .post("/entries")
       .send({ email: "early@example.com" });

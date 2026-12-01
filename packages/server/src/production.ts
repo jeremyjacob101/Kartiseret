@@ -66,15 +66,17 @@ function createProductionRuntime(
     ),
     onDiagnostic: reportRateLimitDiagnostic,
   };
-  const giveawayRouter = createGiveawayRouter(
-    database.pool,
+  const createGiveawayRateLimitStore = () =>
     new PostgresProtectedRateLimitStore(
       database.pool,
       authConfig.secret,
       60_000,
       reportRateLimitDiagnostic,
-    ),
-  );
+    );
+  const giveawayRouter = createGiveawayRouter(database.pool, {
+    status: createGiveawayRateLimitStore(),
+    entries: createGiveawayRateLimitStore(),
+  });
   const publicRoutes = new PostgresPublicRouteRegistry(publicRoutePool);
 
   return {

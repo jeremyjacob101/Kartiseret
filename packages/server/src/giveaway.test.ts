@@ -16,7 +16,10 @@ it("normalizes email, accepts repeats identically, drops bots and rejects late e
   const app = express();
   app.use(
     express.json(),
-    createGiveawayRouter({ query } as unknown as Pool, new MemoryStore()),
+    createGiveawayRouter({ query } as unknown as Pool, {
+      status: new MemoryStore(),
+      entries: new MemoryStore(),
+    }),
   );
 
   for (const email of [" TEST@EXAMPLE.COM ", "test@example.com"]) {
@@ -51,7 +54,10 @@ it("limits repeated submissions before they reach the database", async () => {
   const app = express();
   app.use(
     express.json(),
-    createGiveawayRouter({ query } as unknown as Pool, new MemoryStore()),
+    createGiveawayRouter({ query } as unknown as Pool, {
+      status: new MemoryStore(),
+      entries: new MemoryStore(),
+    }),
   );
   for (let index = 0; index < 10; index++) {
     expect(
@@ -64,4 +70,28 @@ it("limits repeated submissions before they reach the database", async () => {
       .status,
   ).toBe(429);
   expect(query).toHaveBeenCalledTimes(10);
+});
+
+it("limits status reads before the campaign query without using the entry quota", async () => {
+  const query = vi.fn().mockResolvedValue({ rows: [{ status: "active" }] });
+  const app = express();
+  app.use(
+    express.json(),
+    createGiveawayRouter({ query } as unknown as Pool, {
+      status: new MemoryStore(),
+      entries: new MemoryStore(),
+    }),
+  );
+
+  for (let index = 0; index < 120; index++) {
+    expect((await request(app).get("/")).status).toBe(200);
+  }
+  const blocked = await request(app).get("/");
+  expect(blocked.status).toBe(429);
+  expect(blocked.headers["cache-control"]).toBe("no-store");
+  expect(query).toHaveBeenCalledTimes(120);
+  expect(
+    (await request(app).post("/entries").send({ email: "test@example.com" }))
+      .status,
+  ).toBe(200);
 });
