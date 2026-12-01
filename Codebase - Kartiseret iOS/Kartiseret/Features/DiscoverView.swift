@@ -1,4 +1,3 @@
-import SafariServices
 import SwiftUI
 
 struct DiscoverView: View {
@@ -8,8 +7,7 @@ struct DiscoverView: View {
     @Environment(AppStore.self) private var store
     @Environment(AccountStore.self) private var account
     @State private var showingSearch = false
-    @State private var showingGiveaway = false
-    @State private var giveawayDeadline: ContinuousClock.Instant?
+    @State private var giveaway = GiveawayPageState()
 
     private var shouldPollGiveaway: Bool { isActive && scenePhase == .active }
     @State private var homepageFeatured: HomepageFeaturedData?
@@ -65,14 +63,8 @@ struct DiscoverView: View {
                     .navigationDestination(for: MovieRoute.self) { MovieDetailView(route: $0) }
             }
         }
-        .sheet(isPresented: $showingGiveaway) {
-            if let url = GiveawayCampaign.pageURL(in: locale) {
-                GiveawayWebPage(url: url)
-            }
-        }
         .task(id: shouldPollGiveaway) {
-            giveawayDeadline = nil
-            if shouldPollGiveaway { await watchGiveaway() }
+            if shouldPollGiveaway { await giveaway.watch(api: store.api) }
         }
         .task(id: isActive) {
             guard isActive else { return }
@@ -92,10 +84,8 @@ struct DiscoverView: View {
 
     @ViewBuilder
     private var giveawayAnnouncement: some View {
-        if shouldPollGiveaway, let giveawayDeadline, giveawayDeadline > .now {
-            Button {
-                showingGiveaway = true
-            } label: {
+        if shouldPollGiveaway, giveaway.showsAnnouncement {
+            NavigationLink(value: GiveawayRoute(isHebrew: locale.kartiseretIsHebrew)) {
                 Label("Win 2 movie tickets! Enter our launch giveaway", systemImage: "gift")
                     .font(.subheadline.weight(.semibold))
                     .multilineTextAlignment(.leading)
@@ -106,28 +96,6 @@ struct DiscoverView: View {
             .buttonStyle(.plain)
             .padding(.horizontal, 18)
             .accessibilityIdentifier("discover.giveaway")
-        }
-    }
-
-    @MainActor
-    private func watchGiveaway() async {
-        let clock = ContinuousClock()
-        while !Task.isCancelled {
-            let started = clock.now
-            let campaign = try? await store.api.loadGiveawayCampaign()
-            guard !Task.isCancelled else { return }
-            let deadline = campaign?.announcementDuration.map { started.advanced(by: .seconds($0)) }
-            giveawayDeadline = deadline.flatMap { $0 > clock.now ? $0 : nil }
-            let nextPoll = clock.now.advanced(by: .seconds(30))
-            let wake = giveawayDeadline.map { min($0, nextPoll) } ?? nextPoll
-            do {
-                try await clock.sleep(until: wake)
-            } catch {
-                return
-            }
-            if let giveawayDeadline, giveawayDeadline <= .now {
-                self.giveawayDeadline = nil
-            }
         }
     }
 
@@ -249,14 +217,191 @@ struct DiscoverView: View {
     }
 }
 
-private struct GiveawayWebPage: UIViewControllerRepresentable {
-    let url: URL
+struct GiveawayRoute: Hashable, Sendable {
+    let isHebrew: Bool
+}
 
-    func makeUIViewController(context: Context) -> SFSafariViewController {
-        SFSafariViewController(url: url)
+@MainActor
+@Observable
+private final class GiveawayPageState {
+    private(set) var campaign: GiveawayCampaign?
+    private(set) var status: GiveawayCampaign.Status?
+    private(set) var failed = false
+    private(set) var submitting = false
+    private(set) var entryResult: GiveawayEntryResult?
+    private(set) var entryFailed = false
+    private var deadline: ContinuousClock.Instant?
+    private var revision = 0
+
+    var acceptsEntries: Bool { !failed && status == .active && deadline.map { $0 > .now } == true }
+    var showsAnnouncement: Bool { acceptsEntries && campaign?.announcementEnabled == true }
+
+    func watch(api: any KartiseretAPI) async {
+        let clock = ContinuousClock()
+        while !Task.isCancelled {
+            let started = clock.now
+            let requestedRevision = revision
+            do {
+                let loaded = try await api.loadGiveawayCampaign()
+                guard !Task.isCancelled else { return }
+                if requestedRevision == revision, !submitting {
+                    campaign = loaded
+                    status = loaded?.status
+                    failed = loaded == nil
+                    deadline = loaded?.entryDuration.map { started.advanced(by: .seconds($0)) }
+                    closeExpiredCampaign(at: clock.now)
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                if requestedRevision == revision, !submitting { failed = true }
+            }
+
+            let nextPoll = clock.now.advanced(by: .seconds(30))
+            let wake = deadline.map { $0 > clock.now ? min($0, nextPoll) : nextPoll } ?? nextPoll
+            do { try await clock.sleep(until: wake) }
+            catch { return }
+            closeExpiredCampaign(at: clock.now)
+        }
     }
 
-    func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
+    func submit(email: String, api: any KartiseretAPI) async {
+        guard acceptsEntries, !submitting, entryResult != .accepted else { return }
+        submitting = true
+        revision += 1
+        entryResult = nil
+        entryFailed = false
+        defer { submitting = false }
+        do {
+            let result = try await api.enterGiveaway(email: email)
+            entryResult = result
+            if case .unavailable(let remoteStatus) = result {
+                status = remoteStatus
+                deadline = nil
+            }
+        } catch {
+            entryFailed = true
+        }
+    }
+
+    private func closeExpiredCampaign(at instant: ContinuousClock.Instant) {
+        if status == .active, let deadline, deadline <= instant {
+            status = .closed
+            self.deadline = nil
+        }
+    }
+}
+
+struct GiveawayPage: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dismiss) private var dismiss
+    @State private var giveaway = GiveawayPageState()
+    @State private var isHebrew: Bool
+    @State private var email = ""
+    @FocusState private var emailFocused: Bool
+
+    init(route: GiveawayRoute) {
+        _isHebrew = State(initialValue: route.isHebrew)
+    }
+
+    private var locale: Locale { Locale(identifier: isHebrew ? "he-IL" : "en-IL") }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Label("Win two movie tickets", systemImage: "gift")
+                    .font(.title.bold())
+                Text("To celebrate Kartiseret’s launch, one winner will receive two movie tickets.")
+                    .foregroundStyle(.secondary)
+                if let endsAt = giveaway.campaign?.endsAt {
+                    Text("Entries close \(formattedDeadline(endsAt)) (Israel time)")
+                }
+                if giveaway.acceptsEntries, giveaway.entryResult != .accepted {
+                    entryForm
+                }
+                if let message {
+                    Text(message)
+                        .accessibilityIdentifier("giveaway.status")
+                }
+                if giveaway.entryResult == .accepted {
+                    Button("Explore Kartiseret") { dismiss() }
+                }
+                DisclosureGroup("Giveaway terms and privacy") {
+                    Text("The winner will be drawn at random after entries close and contacted by email. We use your email only to administer the giveaway.")
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 8)
+                }
+            }
+            .frame(maxWidth: 560, alignment: .leading)
+            .padding(20)
+            .frame(maxWidth: .infinity)
+        }
+        .background(BrandStyle.background)
+        .navigationTitle("Launch giveaway")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(isHebrew ? "English" : "עברית") { isHebrew.toggle() }
+                    .accessibilityIdentifier("giveaway.language")
+            }
+        }
+        .environment(\.locale, locale)
+        .environment(\.layoutDirection, isHebrew ? .rightToLeft : .leftToRight)
+        .task(id: scenePhase) {
+            if scenePhase == .active { await giveaway.watch(api: store.api) }
+        }
+    }
+
+    private var entryForm: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            TextField("Email address", text: $email)
+                .textContentType(.emailAddress)
+                .keyboardType(.emailAddress)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .textFieldStyle(.roundedBorder)
+                .focused($emailFocused)
+                .accessibilityIdentifier("giveaway.email")
+            Button {
+                emailFocused = false
+                Task {
+                    await giveaway.submit(email: email, api: store.api)
+                    if giveaway.entryResult == .accepted { email = "" }
+                }
+            } label: {
+                if giveaway.submitting { ProgressView() }
+                else { Text("Enter the giveaway") }
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(giveaway.submitting || email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .accessibilityIdentifier("giveaway.submit")
+        }
+    }
+
+    private var message: LocalizedStringKey? {
+        if giveaway.entryResult == .accepted { return "You’re entered. Good luck!" }
+        if giveaway.failed { return "Something went wrong. Please try again." }
+        switch giveaway.status {
+        case .upcoming: return "Entries open soon."
+        case .closed: return "Entries are closed."
+        case .completed: return "The launch giveaway has ended. Thanks for taking part!"
+        case .active:
+            if giveaway.entryFailed { return "Something went wrong. Please try again." }
+            if giveaway.entryResult == .invalid { return "Enter a valid email address." }
+            if giveaway.entryResult == .limited { return "Too many attempts. Try again in a minute." }
+            return nil
+        case nil: return "Loading…"
+        }
+    }
+
+    private func formattedDeadline(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.timeZone = CinemaDay.timeZone
+        formatter.dateStyle = .long
+        formatter.timeStyle = .short
+        return formatter.string(from: date)
+    }
 }
 
 private struct MovieShelf: View {

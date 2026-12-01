@@ -64,6 +64,13 @@ actor FixtureAPIClient: KartiseretAPI {
                                 announcementEnabled: true, serverNow: Self.referenceInstant)
     }
 
+    func enterGiveaway(email: String) async throws -> GiveawayEntryResult {
+        guard ProcessInfo.processInfo.arguments.contains("-FixtureActiveGiveaway") else {
+            throw APIClientError.unsupported
+        }
+        return email == "test@example.com" ? .accepted : .invalid
+    }
+
     func loadCatalog(_ mode: CatalogMode) async throws -> CatalogSnapshot {
         let data = mode == .nowPlaying ? nowPlaying : comingSoon
         return CatalogSnapshot(data: data, publicationRevision: "fixture-1")

@@ -2,7 +2,7 @@ import XCTest
 
 @MainActor
 final class KartiseretUITests: XCTestCase {
-    func testActiveGiveawayShowsLocalizedAnnouncementOnDiscover() {
+    func testActiveGiveawayAcceptsAnEntryFromTheNativeHebrewPage() {
         let app = XCUIApplication()
         app.launchArguments += ["-FixtureMode", "-ResetPreferences", "-FixtureActiveGiveaway", "-kartiseret.guest.language", "he"]
         app.launch()
@@ -10,8 +10,16 @@ final class KartiseretUITests: XCTestCase {
         let announcement = app.buttons["discover.giveaway"]
         XCTAssertTrue(announcement.waitForExistence(timeout: 5))
         XCTAssertTrue(announcement.label.contains("הגרלת ההשקה"))
-        app.tabBars.buttons["הקרנות"].tap()
-        XCTAssertFalse(announcement.exists)
+        announcement.tap()
+        let email = app.textFields["giveaway.email"]
+        XCTAssertTrue(email.waitForExistence(timeout: 5))
+        email.tap()
+        email.typeText("test@example.com")
+        app.buttons["giveaway.submit"].tap()
+        let status = app.staticTexts["giveaway.status"]
+        XCTAssertTrue(status.waitForExistence(timeout: 5))
+        XCTAssertEqual(status.label, "ההרשמה התקבלה. בהצלחה!")
+        XCTAssertFalse(email.exists)
     }
 
     func testNowPlayingDetailCanChangeCityAndDay() {

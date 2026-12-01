@@ -529,6 +529,17 @@
         }
       }
     },
+    "Email address": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כתובת אימייל"
+          }
+        }
+      }
+    },
     "Email me a confirmation link": {
       "extractionState": "manual",
       "localizations": {
@@ -562,6 +573,17 @@
         }
       }
     },
+    "Enter a valid email address.": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יש להזין כתובת אימייל תקינה."
+          }
+        }
+      }
+    },
     "Enter at least two characters to search.": {
       "extractionState": "manual",
       "localizations": {
@@ -569,6 +591,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "הקלידו לפחות שני תווים כדי לחפש."
+          }
+        }
+      }
+    },
+    "Enter the giveaway": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "להרשמה להגרלה"
+          }
+        }
+      }
+    },
+    "Entries are closed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ההרשמה להגרלה הסתיימה."
+          }
+        }
+      }
+    },
+    "Entries close %@ (Israel time)": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מועד סיום ההרשמה %@ (שעון ישראל)"
+          }
+        }
+      }
+    },
+    "Entries open soon.": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ההרשמה תיפתח בקרוב."
           }
         }
       }
@@ -591,6 +657,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "החרגת כולם"
+          }
+        }
+      }
+    },
+    "Explore Kartiseret": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לקטלוג של קרטיסרט"
           }
         }
       }
@@ -701,6 +778,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "גבעתיים"
+          }
+        }
+      }
+    },
+    "Giveaway terms and privacy": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תנאי ההגרלה ופרטיות"
           }
         }
       }
@@ -932,6 +1020,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "שפה"
+          }
+        }
+      }
+    },
+    "Launch giveaway": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הגרלת ההשקה"
           }
         }
       }
@@ -1772,6 +1871,17 @@
         }
       }
     },
+    "Something went wrong. Please try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אירעה תקלה זמנית. אפשר לנסות שוב."
+          }
+        }
+      }
+    },
     "Spilled Popcorn Bucket": {
       "extractionState": "manual",
       "localizations": {
@@ -1849,6 +1959,28 @@
         }
       }
     },
+    "The launch giveaway has ended. Thanks for taking part!": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הגרלת ההשקה הסתיימה. תודה שהשתתפתם!"
+          }
+        }
+      }
+    },
+    "The winner will be drawn at random after entries close and contacted by email. We use your email only to administer the giveaway.": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הזוכה ייבחר באקראי לאחר סגירת ההרשמה ויקבל הודעה באימייל. כתובת האימייל תשמש לניהול ההגרלה בלבד."
+          }
+        }
+      }
+    },
     "This image could not be opened.": {
       "extractionState": "manual",
       "localizations": {
@@ -1882,6 +2014,17 @@
         }
       }
     },
+    "To celebrate Kartiseret’s launch, one winner will receive two movie tickets.": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לכבוד ההשקה של קרטיסרט, אחד המשתתפים יזכה בזוג כרטיסים לקולנוע."
+          }
+        }
+      }
+    },
     "Today": {
       "extractionState": "manual",
       "localizations": {
@@ -1900,6 +2043,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "מחר"
+          }
+        }
+      }
+    },
+    "Too many attempts. Try again in a minute.": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יותר מדי ניסיונות. אפשר לנסות שוב בעוד דקה."
           }
         }
       }
@@ -2003,6 +2157,17 @@
         }
       }
     },
+    "Win two movie tickets": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "זכו בזוג כרטיסים לקולנוע"
+          }
+        }
+      }
+    },
     "Yellow": {
       "extractionState": "manual",
       "localizations": {
@@ -2043,6 +2208,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "כרטיסרט שלי"
+          }
+        }
+      }
+    },
+    "You’re entered. Good luck!": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ההרשמה התקבלה. בהצלחה!"
           }
         }
       }

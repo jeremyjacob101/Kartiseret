@@ -179,20 +179,23 @@ struct GiveawayCampaign: Decodable, Sendable {
     let announcementEnabled: Bool
     let serverNow: Date
 
-    var announcementDuration: TimeInterval? {
-        guard status == .active, announcementEnabled, let endsAt else { return nil }
+    var announcementDuration: TimeInterval? { announcementEnabled ? entryDuration : nil }
+
+    var entryDuration: TimeInterval? {
+        guard status == .active, let endsAt else { return nil }
         let remaining = endsAt.timeIntervalSince(serverNow)
         return remaining > 0 ? remaining : nil
     }
+}
 
-    static func pageURL(in locale: Locale, baseURL: URL = AppConfiguration.apiBaseURL) -> URL? {
-        let path = locale.kartiseretIsHebrew ? "/he/giveaway" : "/giveaway"
-        return URL(string: path, relativeTo: baseURL)?.absoluteURL
-    }
+enum GiveawayEntryResult: Equatable, Sendable {
+    case accepted, invalid, limited
+    case unavailable(GiveawayCampaign.Status)
 }
 
 protocol KartiseretAPI: Sendable {
     func loadGiveawayCampaign() async throws -> GiveawayCampaign?
+    func enterGiveaway(email: String) async throws -> GiveawayEntryResult
     func loadHomepageFeatured() async throws -> HomepageFeaturedData?
     func loadCatalog(_ mode: CatalogMode) async throws -> CatalogSnapshot
     func loadCities() async throws -> [City]
@@ -218,6 +221,7 @@ protocol KartiseretAPI: Sendable {
 
 extension KartiseretAPI {
     func loadGiveawayCampaign() async throws -> GiveawayCampaign? { nil }
+    func enterGiveaway(email: String) async throws -> GiveawayEntryResult { throw APIClientError.unsupported }
 
     func loadTheaterData() async throws -> TheaterData {
         TheaterData(cities: try await loadCities())
@@ -315,6 +319,35 @@ struct URLSessionKartiseretAPI: KartiseretAPI {
             throw APIClientError.invalidResponse
         }
         return try decoder.decode(GiveawayCampaign.self, from: response.body)
+    }
+
+    func enterGiveaway(email: String) async throws -> GiveawayEntryResult {
+        struct Entry: Encodable { let email: String }
+        struct Result: Decodable { let status: String }
+
+        guard let url = URL(string: "/api/v1/giveaway/entries", relativeTo: baseURL)?.absoluteURL else {
+            throw APIClientError.invalidURL
+        }
+        let body = try JSONEncoder().encode(Entry(email: email))
+        let response = try await transport.send(APIHTTPRequest(
+            url: url, headers: ["Content-Type": "application/json"], method: "POST",
+            body: body, timeoutInterval: 15
+        ))
+        if response.statusCode == 429 { return .limited }
+        guard [200, 400, 409].contains(response.statusCode) else {
+            throw APIClientError.http(statusCode: response.statusCode)
+        }
+        let result = try JSONDecoder().decode(Result.self, from: response.body)
+        switch (response.statusCode, result.status) {
+        case (200, "accepted"): return .accepted
+        case (400, "invalid"): return .invalid
+        case (409, let rawStatus):
+            if let status = GiveawayCampaign.Status(rawValue: rawStatus), status != .active {
+                return .unavailable(status)
+            }
+            fallthrough
+        default: throw APIClientError.invalidResponse
+        }
     }
 
     func loadHomepageFeatured() async throws -> HomepageFeaturedData? {

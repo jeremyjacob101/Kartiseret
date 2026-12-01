@@ -446,13 +446,33 @@ final class CoreAndAPITests: XCTestCase {
         XCTAssertNil(GiveawayCampaign(status: .active, endsAt: now, announcementEnabled: true, serverNow: now).announcementDuration)
     }
 
-    func testGiveawayPagesUseTheLocalizedWebsiteAndAreNotOpaqueCodes() throws {
-        let site = try XCTUnwrap(URL(string: "https://seret.site"))
-        for (language, path) in [("en", "/giveaway"), ("he-IL", "/he/giveaway")] {
-            let url = try XCTUnwrap(GiveawayCampaign.pageURL(in: Locale(identifier: language), baseURL: site))
-            XCTAssertEqual(url.path, path)
-            XCTAssertNil(UniversalLinkDestination.parse(url))
+    func testGiveawayLinksOpenNativePageInTheRequestedLanguage() throws {
+        for (path, isHebrew) in [("/giveaway", false), ("/he/giveaway/", true)] {
+            let url = try XCTUnwrap(URL(string: "https://seret.site" + path))
+            XCTAssertEqual(UniversalLinkDestination.parse(url), .giveaway(GiveawayRoute(isHebrew: isHebrew)))
         }
+    }
+
+    func testGiveawayEntryMapsSuccessValidationClosureAndRateLimiting() async throws {
+        let transport = StubTransport(responses: [
+            httpResponse(#"{"status":"accepted"}"#),
+            httpResponse(#"{"status":"invalid"}"#, statusCode: 400),
+            httpResponse(#"{"status":"closed"}"#, statusCode: 409),
+            httpResponse("", statusCode: 429),
+        ])
+        let api = URLSessionKartiseretAPI(baseURL: URL(string: "https://seret.site")!, transport: transport)
+
+        var results: [GiveawayEntryResult] = []
+        for _ in 0..<4 { results.append(try await api.enterGiveaway(email: "test@example.com")) }
+        XCTAssertEqual(results, [.accepted, .invalid, .unavailable(.closed), .limited])
+        let requests = await transport.capturedRequests()
+        let request = try XCTUnwrap(requests.first)
+        XCTAssertEqual(request.url.path, "/api/v1/giveaway/entries")
+        XCTAssertEqual(request.method, "POST")
+        XCTAssertEqual(request.headers["Content-Type"], "application/json")
+        XCTAssertNil(request.headers["Authorization"])
+        let payload = try JSONSerialization.jsonObject(with: XCTUnwrap(request.body)) as? [String: String]
+        XCTAssertEqual(payload, ["email": "test@example.com"])
     }
 
     func testHomepageFeaturedRanksMoviesWithoutWeeklyLineupAndInsertsPromotion() async throws {

@@ -2,6 +2,7 @@ import Foundation
 
 enum UniversalLinkDestination: Equatable, Sendable {
     case discover
+    case giveaway(GiveawayRoute)
     case catalog(CatalogMode)
     case showtimes
     case city(slug: String)
@@ -39,7 +40,8 @@ enum UniversalLinkDestination: Equatable, Sendable {
             return .confirmAccountDeletion(token: token)
         }
         var segments = url.path.split(separator: "/").map(String.init)
-        if segments.first == "he" { segments.removeFirst() }
+        let isHebrew = segments.first == "he"
+        if isHebrew { segments.removeFirst() }
         if segments.isEmpty { return .discover }
         if segments.count == 2,
            segments[0] == "__cinema",
@@ -59,7 +61,7 @@ enum UniversalLinkDestination: Equatable, Sendable {
         }
         guard segments.count == 1, let route = segments.first else { return nil }
         switch route {
-        case "giveaway": return nil
+        case "giveaway": return .giveaway(GiveawayRoute(isHebrew: isHebrew))
         case "movies": return .catalog(.nowPlaying)
         case "soons": return .catalog(.comingSoon)
         case "showtimes": return .showtimes

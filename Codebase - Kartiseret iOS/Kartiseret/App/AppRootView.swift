@@ -37,6 +37,7 @@ struct AppRootView: View {
             TabView(selection: $selectedTab) {
                 NavigationStack(path: $discoverPath) {
                     DiscoverView(isActive: selectedTab == .discover)
+                        .navigationDestination(for: GiveawayRoute.self) { GiveawayPage(route: $0) }
                         .navigationDestination(for: MovieRoute.self) { MovieDetailView(route: $0) }
                         .navigationDestination(for: CinemaRoute.self) { CinemaPageView(cinemaID: $0.cinemaID) }
                         .navigationDestination(for: CatalogMode.self) { mode in
@@ -234,6 +235,10 @@ struct AppRootView: View {
         case .discover:
             selectedTab = .discover
             discoverPath = NavigationPath()
+        case .giveaway(let route):
+            selectedTab = .discover
+            discoverPath = NavigationPath()
+            discoverPath.append(route)
         case .catalog(let mode):
             selectedTab = .discover
             discoverPath = NavigationPath()

@@ -23,10 +23,10 @@
           {"/": "/he/cinemas/*"},
           {"/": "/user", "?": {"tab": "tickets"}},
           {"/": "/he/user", "?": {"tab": "tickets"}},
-          {"/": "/giveaway", "exclude": true},
-          {"/": "/giveaway/", "exclude": true},
-          {"/": "/he/giveaway", "exclude": true},
-          {"/": "/he/giveaway/", "exclude": true},
+          {"/": "/giveaway"},
+          {"/": "/giveaway/"},
+          {"/": "/he/giveaway"},
+          {"/": "/he/giveaway/"},
           {"/": "/????????", "comment": "Open an opaque public page code."}
         ]
       }

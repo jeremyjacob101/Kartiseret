@@ -72,11 +72,11 @@ describe("deployment performance boundaries", () => {
       "/he/giveaway",
       "/he/giveaway/",
     ]) {
-      const exclusion = components.findIndex(
-        (component) => component["/"] === path && component.exclude === true,
+      const giveawayRoute = components.findIndex(
+        (component) => component["/"] === path && component.exclude !== true,
       );
-      expect(exclusion).toBeGreaterThanOrEqual(0);
-      expect(exclusion).toBeLessThan(opaqueRoute);
+      expect(giveawayRoute).toBeGreaterThanOrEqual(0);
+      expect(giveawayRoute).toBeLessThan(opaqueRoute);
     }
     for (const path of ["/user", "/he/user"]) {
       expect(
