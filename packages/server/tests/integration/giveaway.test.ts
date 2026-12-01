@@ -24,9 +24,23 @@ afterAll(async () => {
 });
 
 it("stores concurrent entries once, keeps them private, and enforces the campaign lifecycle", async () => {
-  await owner.query(`INSERT INTO app_auth.giveaways (slug, starts_at, ends_at)
-    VALUES ('launch', now() + interval '1 minute', now() + interval '2 minutes')`);
+  const {
+    rows: [schedule],
+  } = await owner.query<{
+    starts_at: Date;
+    ends_at: Date;
+    announcement_enabled: boolean;
+  }>(
+    "SELECT starts_at, ends_at, announcement_enabled FROM app_auth.giveaways WHERE slug = 'launch'",
+  );
+  expect(schedule).toEqual({
+    starts_at: new Date("2026-12-13T22:00:00.000Z"),
+    ends_at: new Date("2026-12-20T22:00:00.000Z"),
+    announcement_enabled: true,
+  });
   try {
+    await owner.query(`UPDATE app_auth.giveaways SET starts_at = now() + interval '1 minute',
+      ends_at = now() + interval '2 minutes', announcement_enabled = false WHERE slug = 'launch'`);
     const app = express();
     app.use(
       express.json(),
@@ -102,6 +116,9 @@ it("stores concurrent entries once, keeps them private, and enforces the campaig
     await owner.query(
       "DELETE FROM app_auth.giveaway_entries WHERE giveaway_slug = 'launch'",
     );
-    await owner.query("DELETE FROM app_auth.giveaways WHERE slug = 'launch'");
+    await owner.query(
+      "UPDATE app_auth.giveaways SET starts_at = $1, ends_at = $2, announcement_enabled = $3, closed = false, completed = false WHERE slug = 'launch'",
+      [schedule?.starts_at, schedule?.ends_at, schedule?.announcement_enabled],
+    );
   }
 });

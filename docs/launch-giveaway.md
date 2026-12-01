@@ -2,11 +2,19 @@
 
 The English and Hebrew pages are at `/giveaway` and `/he/giveaway`. Both use the `launch` campaign. No environment variables are needed beyond the existing database and server configuration.
 
-After approval, apply the giveaway migration through the normal production migration workflow. Add a campaign row using approved dates with an explicit timezone offset. The page displays deadlines in Israel time. With no row, submissions stay closed to entry and the homepage announcement stays hidden.
+After approval, apply the giveaway migrations through the normal production migration workflow. They create the launch campaign with this schedule in Israel time:
+
+- Opens Monday, December 14, 2026 at 00:00.
+- Accepts entries through Sunday, December 20. Closes Monday, December 21 at 00:00.
+
+The homepage announcement appears only during the entry window. The schedule migration preserves any existing campaign configuration. Confirm the launch row after applying the migrations.
 
 ```sql
-INSERT INTO app_auth.giveaways (slug, starts_at, ends_at, announcement_enabled)
-VALUES ('launch', '<approved opening with timezone>', '<approved deadline with timezone>', true);
+SELECT starts_at AT TIME ZONE 'Asia/Jerusalem' AS opens_local,
+       ends_at AT TIME ZONE 'Asia/Jerusalem' AS closes_local,
+       announcement_enabled
+FROM app_auth.giveaways
+WHERE slug = 'launch';
 ```
 
 Disable the announcement independently or close entries early using privileged database access.
@@ -34,4 +42,4 @@ UPDATE app_auth.giveaways SET closed = true, completed = true WHERE slug = 'laun
 DELETE FROM app_auth.giveaway_entries WHERE giveaway_slug = 'launch';
 ```
 
-Before opening entries, review the dates, final terms, eligibility, privacy notice, retention and prize conditions. Replace placeholder copy in `GiveawayPage.tsx` and preview metadata in `src/routing/giveawayMetadata.ts`. The preview currently uses the existing homepage image at `/og/home.jpg`.
+Before opening entries, review the final terms, eligibility, privacy notice, retention and prize conditions. Replace placeholder copy in `GiveawayPage.tsx` and preview metadata in `src/routing/giveawayMetadata.ts`. The preview currently uses the existing homepage image at `/og/home.jpg`.
