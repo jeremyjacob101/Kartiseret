@@ -7,6 +7,7 @@ from urllib.parse import urljoin
 from bs4 import BeautifulSoup
 import requests
 
+from backend.scraping.utils.HebrewPoster import page_poster
 from backend.scraping.utils.InitializeBaseCinema import CHROME_USER_AGENT
 from backend.scraping.utils.ScrapeRequests import configure_scrape_session
 
@@ -31,6 +32,7 @@ def _details(scraper, session, href):
     if not he_title or not en_title or len(fields) < 3 or rating is None:
         raise ValueError(f'Lev film page missing required structure: {href}')
     scraper.hebrew_title = _text(he_title)
+    scraper.hebrew_poster_link = page_poster(he, he_url)
     scraper.english_title = _text(en_title) or scraper.hebrew_title
     match = re.search(r'\b(19|20)\d{2}\b', _text(fields[0]))
     scraper.release_year = int(match.group()) if match else None

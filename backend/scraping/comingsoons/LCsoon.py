@@ -31,6 +31,7 @@ class LCsoon(BaseCinema):
             self.waitForElement("#content .movie_title h1")
 
             self.hebrew_title = self.element("#content .movie_title h1").text.strip()
+            self.hebrew_poster_link = browser_poster(self.driver)
             if self.hebrew_title.endswith("אנגלית"):
                 self.hebrew_title = self.hebrew_title[: -len("אנגלית")].rstrip()
 
@@ -56,3 +57,4 @@ class LCsoon(BaseCinema):
             self.runtime = runtime if runtime and runtime.isdigit() else None
 
             self.appendToGatheringInfo()
+from backend.scraping.utils.HebrewPoster import browser_poster

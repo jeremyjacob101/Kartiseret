@@ -39,10 +39,15 @@ class ComingSoonsClean(BaseDataflow):
                 continue
             winner = self.choosePreferredComingSoonRow(rows)
             winner_id = winner[self.PRIMARY_KEY]
+            if not winner.get("hebrew_poster_link"):
+                poster_link = next((row["hebrew_poster_link"] for row in rows if row.get("hebrew_poster_link")), None)
+                if poster_link:
+                    self.updates.append({self.PRIMARY_KEY: winner_id, "hebrew_poster_link": poster_link})
 
             for r in rows:
                 if r[self.PRIMARY_KEY] != winner_id:
                     self.delete_these.append(r[self.PRIMARY_KEY])
 
+        self.upsertUpdates(self.MAIN_TABLE_NAME, refresh=False, addRunIdCol=False)
         self.deleteTheseRows(self.MAIN_TABLE_NAME, refresh=False)
         self.dedupeAllSoons(self.MAIN_TABLE_NAME, refresh=False)

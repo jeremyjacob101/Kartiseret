@@ -24,6 +24,7 @@ class LevCinema(BaseCinema):
                 hebrew_title_href = re.sub(r"(/)en(/)", r"\1", href)
                 self.driver.get(hebrew_title_href)
                 self.hebrew_title = str(self.waitForElement("#content .movie_title h1").text)
+                self.hebrew_poster_link = browser_poster(self.driver)
 
                 self.driver.get(href)
 
@@ -78,3 +79,4 @@ class LevCinema(BaseCinema):
                             self.appendToGatheringInfo()
 
             self.driver.get(self.URL)
+from backend.scraping.utils.HebrewPoster import browser_poster

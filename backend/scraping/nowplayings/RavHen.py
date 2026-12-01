@@ -1,4 +1,5 @@
 from backend.scraping.BaseCinema import BaseCinema
+from backend.scraping.utils.HebrewPoster import browser_poster
 from backend.scraping.utils.QuickbookHelpers import QuickbookHelpers, _is_non_screening_card
 from selenium.webdriver.common.by import By
 
@@ -42,6 +43,7 @@ class RavHen(QuickbookHelpers, BaseCinema):
 
             self.english_titles.append(str(self.element("/html/body/div[5]/section[1]/div/div[2]/div[1]/div/ul/li/h1").get_attribute("textContent").strip()))
             self.hebrew_titles.append(str(self.element("#more-info > div > div:nth-child(2) > div.col-md-8.col-sm-6.col-xs-12 > dl > div:nth-child(1) > dd").get_attribute("textContent").strip()))
+            self.hebrew_poster_links.append(browser_poster(self.driver))
             release_year = self.element("#more-info > div > div:nth-child(2) > div.col-md-8.col-sm-6.col-xs-12 > dl > div:nth-child(5) > dd").get_attribute("textContent").strip()
             if re.search(r"\b\d{4}\b", release_year):
                 self.release_years.append(int(re.search(r"\b\d{4}\b", release_year).group(0)))
@@ -143,5 +145,6 @@ class RavHen(QuickbookHelpers, BaseCinema):
 
                                     self.english_title = self.english_titles[checking_film]
                                     self.hebrew_title = self.hebrew_titles[checking_film]
+                                    self.hebrew_poster_link = self.hebrew_poster_links[checking_film]
 
                                     self.appendToGatheringInfo()

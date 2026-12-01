@@ -65,6 +65,7 @@ class HotCinemaCalendarTests(unittest.TestCase):
         scraper.driver = Mock()
         scraper.hebrew_hrefs = []
         scraper.hebrew_titles = []
+        scraper.hebrew_poster_links = []
         scraper.english_titles = []
         scraper.release_years = []
         scraper.ratings = []
@@ -98,6 +99,7 @@ class HotCinemaCalendarTests(unittest.TestCase):
         scraper.current_month = "10"
         scraper.hebrew_hrefs = []
         scraper.hebrew_titles = []
+        scraper.hebrew_poster_links = []
         scraper.waitForVisible = Mock()
         scraper.waitForElement = Mock()
         scraper.waitForStale = Mock()

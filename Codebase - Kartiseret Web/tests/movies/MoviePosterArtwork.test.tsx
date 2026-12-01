@@ -1,8 +1,64 @@
 import { MoviePosterArtwork } from "../../src/components/MoviePosterArtwork";
 import { fireEvent, render, screen } from "@testing-library/react";
+import { LocaleProvider } from "../../src/i18n/locale";
 import { describe, expect, it } from "vitest";
 
 describe("MoviePosterArtwork", () => {
+  it("prefers Hebrew artwork in Hebrew and falls back to the English poster", () => {
+    render(
+      <LocaleProvider
+        initialLanguage="he"
+        initialHebrewTranslator={(text) => text}
+      >
+        <MoviePosterArtwork
+          title="Localized"
+          imageSrc="/english.jpg"
+          hebrewPosterSrc="/hebrew.jpg"
+        />
+        <MoviePosterArtwork title="Fallback" imageSrc="/english.jpg" />
+      </LocaleProvider>,
+    );
+    expect(screen.getByRole("img", { name: "Localized" })).toHaveAttribute(
+      "src",
+      "/hebrew.jpg",
+    );
+    expect(screen.getByRole("img", { name: "Fallback" })).toHaveAttribute(
+      "src",
+      "/english.jpg",
+    );
+  });
+
+  it.each([false, true])(
+    "uses the English source after a Hebrew image error (loading fallback %s)",
+    (showFallbackWhileLoading) => {
+      const hebrewSrcSet =
+        "https://img.seret.site/artwork/hebrew-185.webp 185w";
+      const englishSrcSet = "/english-185.webp 185w";
+      render(
+        <LocaleProvider
+          initialLanguage="he"
+          initialHebrewTranslator={(text) => text}
+        >
+          <MoviePosterArtwork
+            title="Localized"
+            imageSrc="/english.jpg"
+            imageSrcSet={englishSrcSet}
+            hebrewPosterSrc="/hebrew.jpg"
+            hebrewPosterSrcSet={hebrewSrcSet}
+            showFallbackWhileLoading={showFallbackWhileLoading}
+          />
+        </LocaleProvider>,
+      );
+
+      const image = screen.getByRole("img", { name: "Localized" });
+      expect(image).toHaveAttribute("srcSet", hebrewSrcSet);
+      fireEvent.error(image);
+      const fallback = screen.getByRole("img", { name: "Localized" });
+      expect(fallback).toHaveAttribute("src", "/english.jpg");
+      expect(fallback).toHaveAttribute("srcSet", englishSrcSet);
+    },
+  );
+
   it("selects responsive R2 variants for catalog poster URLs", () => {
     render(
       <MoviePosterArtwork

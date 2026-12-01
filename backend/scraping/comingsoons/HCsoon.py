@@ -34,6 +34,7 @@ class HCsoon(BaseCinema):
 
             self.english_title = self.element("/html/body/div[2]/div[4]/div[2]/div[1]/div[1]/div[2]/div[2]/div[1]/div[2]/h2").text.strip()
             self.hebrew_title = self.element("/html/body/div[2]/div[4]/div[2]/div[1]/div[1]/div[2]/div[2]/div[1]/div[1]/h1").text.strip()
+            self.hebrew_poster_link = browser_poster(self.driver)
 
             if "סטנדאפ" in self.english_title or "סטנדאפ" in self.hebrew_title or "מדובב לרוסית" in self.hebrew_title or "מדובב לעברית" in self.hebrew_title or "מדובב לצרפתית" in self.hebrew_title or "מדובב לערבית" in self.hebrew_title or "סינימה אישי" in self.hebrew_title or "קומדי בר" in self.hebrew_title or "HFR" in self.hebrew_title or "תלת-ממד" in self.hebrew_title:
                 continue
@@ -53,3 +54,4 @@ class HCsoon(BaseCinema):
             self.release_date = datetime.strptime(release_date, "%d/%m/%Y").date().isoformat()
 
             self.appendToGatheringInfo()
+from backend.scraping.utils.HebrewPoster import browser_poster
