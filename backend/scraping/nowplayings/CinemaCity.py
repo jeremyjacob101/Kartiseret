@@ -1,6 +1,7 @@
 from backend.scraping.BaseCinema import BaseCinema
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
+from backend.scraping.utils.HebrewPoster import browser_poster
 from backend.scraping.utils.CinemaCityListing import SHOWTIME_CARD_SELECTOR, load_movie_listing
 
 from datetime import datetime
@@ -40,6 +41,7 @@ class CinemaCity(BaseCinema):
             self.zoomOut(50, 0)
 
             self.hebrew_title = self.waitForElement("main h1").get_attribute("textContent").strip()
+            self.hebrew_poster_link = browser_poster(self.driver)
             self.english_title = self.waitForElement("#comp-mkb98jrw").get_attribute("textContent").replace("\u200b", "").strip() or self.hebrew_title
             self.runtime = self.tryExceptNone(lambda: int(re.sub(r"\D", "", self.waitForElement("#comp-mkbdaczu").get_attribute("textContent"))))
             self.rating = self.waitForElement("#comp-mkbdcdtv").get_attribute("textContent").split(":", 1)[-1].strip()

@@ -2,7 +2,7 @@ from contextlib import ExitStack
 from datetime import date, timedelta
 from importlib import import_module
 from unittest import TestCase, main
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import uuid
 
 from dataflow_database import DB
@@ -424,6 +424,38 @@ class PublicationTests(TestCase):
                 for row in payload
             )
         )
+
+    def test_coming_soon_poster_survives_when_existing_catalog_row_wins_dedupe(self):
+        url = "https://www.planetcinema.co.il/poster.jpg"
+        stored = "https://images.example/planet.webp"
+        raw = {**raw_row("new", "Alpha"), "cinema": "Planet Cinema", "hebrew_poster_link": url}
+        flow = self.build_flow(FLOWS[0], [raw])
+        flow.supabase.tables[flow.MOVING_TO_TABLE_NAME] = [{
+            "id": "existing",
+            "tmdb_id": 101,
+            "english_title": "Alpha",
+            "hebrew_title": "אלפא",
+            "release_date": raw["release_date"],
+            "added": True,
+            "he_poster": "https://images.example/lev.webp",
+            "he_poster_source": "lev cinema",
+        }]
+        flow.refreshAllTables()
+        storage = Mock()
+        storage.store_cinema_poster.return_value.url = stored
+
+        with patch("backend.dataflow.comingsoons.ComingSoonsTmdb.resolve_tmdb_artwork"), patch(
+            "backend.dataflow.utils.ArtworkStorage.ArtworkStorage.for_flow", return_value=storage
+        ):
+            flow.logic()
+
+        storage.store_cinema_poster.assert_called_once_with("planet cinema", url)
+        self.assertEqual(flow.supabase.tables[flow.MOVING_TO_TABLE_NAME][0]["he_poster"], stored)
+        self.assertTrue(any(
+            action["op"] == "update" and action["table"] == flow.MOVING_TO_TABLE_NAME
+            and action["ids"] == ["existing"] and action["payload"].get("he_poster") == stored
+            for action in flow.supabase.actions
+        ))
 
     def test_all_undated_soons_stay_pending_without_inventing_a_tmdb_release_date(self):
         flow = self.build_flow(FLOWS[0], [{**raw_row("1", "Alpha"), "release_date": None}])

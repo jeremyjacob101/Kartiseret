@@ -4,6 +4,7 @@ from datetime import datetime
 
 import requests
 
+from backend.scraping.utils.HebrewPoster import record_poster
 from backend.scraping.utils.InitializeBaseCinema import CHROME_USER_AGENT
 from backend.scraping.utils.ScrapeRequests import configure_scrape_session
 
@@ -56,6 +57,7 @@ def collect_planet_cinema_soon(scraper):
             scraper.release_date = datetime.fromisoformat(release).date().isoformat()
             scraper.english_title = en['name']
             scraper.hebrew_title = he['name']
+            scraper.hebrew_poster_link = record_poster(he, base)
             year = en.get('releaseYear')
             scraper.release_year = int(year) if year and str(year).isdigit() else None
             scraper.directed_by = en.get('directors') or None

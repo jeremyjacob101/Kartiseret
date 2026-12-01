@@ -856,6 +856,8 @@ export function MovieScrollerBase({
             <MoviePosterArtwork
               title={movieTitle(movie)}
               tmdbId={movie.tmdbId}
+              hebrewPosterSrc={movie.hebrewPosterSrc}
+              hebrewPosterSrcSet={movie.hebrewPosterSrcSet}
               imageSrc={movie.imageSrc}
               imageSrcSet={movie.imageSrcSet}
               imageSizes={`${cardWidth}px`}

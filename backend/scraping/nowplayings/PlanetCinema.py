@@ -1,4 +1,5 @@
 from backend.scraping.BaseCinema import BaseCinema
+from backend.scraping.utils.HebrewPoster import planet_browser_poster
 from backend.scraping.utils.QuickbookHelpers import QuickbookHelpers
 from selenium.webdriver.common.by import By
 
@@ -51,6 +52,7 @@ class PlanetCinema(QuickbookHelpers, BaseCinema):
             self.waitForResponse("/films/byDistributorCode/" + self.driver.execute_script("return window.filmDetails.id"))
 
             self.hebrew_titles.append(str(self.element("#more-info > div > div:nth-child(2) > div.col-md-8.col-sm-6.col-xs-12 > dl > div:nth-child(1) > dd").get_attribute("textContent").strip()))
+            self.hebrew_poster_links.append(planet_browser_poster(self.driver))
             release_year = self.element("#more-info > div > div:nth-child(2) > div.col-md-8.col-sm-6.col-xs-12 > dl > div:nth-child(5) > dd").get_attribute("textContent").strip()
             if re.search(r"\b\d{4}\b", release_year):
                 self.release_years.append(int(re.search(r"\b\d{4}\b", release_year).group(0)))
@@ -159,4 +161,5 @@ class PlanetCinema(QuickbookHelpers, BaseCinema):
             self.runtime = self.runtimes[checking_film]
             self.english_title = self.english_titles[checking_film]
             self.hebrew_title = self.hebrew_titles[checking_film]
+            self.hebrew_poster_link = self.hebrew_poster_links[checking_film]
             self.appendToGatheringInfo()

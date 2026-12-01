@@ -96,6 +96,17 @@ class ArtworkStorage:
     def store(self, kind: str, source_path: str) -> ArtworkResult:
         if kind not in VARIANTS or not isinstance(source_path, str) or not _PATH.fullmatch(source_path):
             raise ValueError("Invalid TMDB artwork source")
+        download_url = "https://image.tmdb.org/t/p/" + ("w780" if kind == "poster" else "w1280") + quote(source_path, safe="/")
+        return self._store_image(kind, source_path, download_url)
+
+    def store_cinema_poster(self, source, url):
+        from backend.dataflow.utils.CinemaArtwork import valid_cinema_url
+
+        if not valid_cinema_url(source, url):
+            raise ValueError("Invalid cinema artwork source")
+        return self._store_image("poster", url, url, require_portrait=True)
+
+    def _store_image(self, kind, source_path, download_url, *, require_portrait=False):
         digest = sha256(source_path.encode("utf-8")).hexdigest()
         prefix = f"artwork/{PROCESSING_VERSION}/{kind}/{digest}"
         widths = VARIANTS[kind]
@@ -113,7 +124,7 @@ class ArtworkStorage:
                 raise
 
         response = self.session.get(
-            "https://image.tmdb.org/t/p/" + ("w780" if kind == "poster" else "w1280") + quote(source_path, safe="/"),
+            download_url,
             timeout=(5, 30), stream=True, allow_redirects=False,
         )
         try:
@@ -137,6 +148,8 @@ class ArtworkStorage:
                 raise ValueError("TMDB artwork exceeds pixel limit")
             source.load()
             oriented = ImageOps.exif_transpose(source)
+            if require_portrait and (oriented.height <= oriented.width or oriented.width < 100):
+                raise ValueError("Expected portrait cinema artwork")
             image = oriented.convert("RGBA" if "A" in oriented.getbands() else "RGB")
             for width in widths:
                 variant = image.copy()

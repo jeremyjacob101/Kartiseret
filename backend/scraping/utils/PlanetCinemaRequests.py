@@ -6,6 +6,7 @@ import re
 
 import requests
 
+from backend.scraping.utils.HebrewPoster import record_poster
 from backend.scraping.utils.InitializeBaseCinema import CHROME_USER_AGENT
 from backend.scraping.utils.ScrapeRequests import configure_scrape_session
 
@@ -124,6 +125,7 @@ def collect_planet_cinema(scraper):
                     year = en.get('releaseYear')
                     scraper.english_title = title
                     scraper.hebrew_title = he['name']
+                    scraper.hebrew_poster_link = record_poster(he, base)
                     scraper.release_year = int(year) if year and str(year).isdigit() else None
                     scraper.directed_by = en.get('directors') or ''
                     scraper.original_language = 'Hebrew' if original_languages == ['Hebrew'] else ', '.join(original_languages)

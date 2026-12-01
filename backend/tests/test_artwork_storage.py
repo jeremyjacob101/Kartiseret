@@ -59,6 +59,28 @@ class ArtworkStorageTests(unittest.TestCase):
                 self.assertEqual(variant.format, "WEBP")
         response.close.assert_called_once()
 
+    def test_cinema_download_requires_portrait_and_never_follows_redirects(self):
+        from PIL import Image
+
+        self.client.head_object.side_effect = Missing()
+        response = self.session.get.return_value
+        response.status_code = 200
+        url = "https://www.lev.co.il/uploads/film.jpg"
+        image = BytesIO()
+        Image.new("RGB", (300, 150)).save(image, format="JPEG")
+        response.iter_content.return_value = [image.getvalue()]
+        with self.assertRaisesRegex(ValueError, "portrait"):
+            self.storage.store_cinema_poster("lev cinema", url)
+        self.client.put_object.assert_not_called()
+        self.session.get.assert_called_with(url, timeout=(5, 30), stream=True, allow_redirects=False)
+
+        image = BytesIO()
+        Image.new("RGB", (300, 450)).save(image, format="JPEG")
+        response.iter_content.return_value = [image.getvalue()]
+        result = self.storage.store_cinema_poster("lev cinema", url)
+        self.assertEqual(result.source_path, url)
+        self.assertTrue(result.url.endswith("/342.webp"))
+
     def test_failed_variant_upload_does_not_publish_manifest(self):
         from PIL import Image
         image = BytesIO()

@@ -78,6 +78,26 @@ class HotCinemaRequestsTests(TestCase):
         self.assertEqual(self.scraper._coverage['dates_completed'], 32)
         self.assertEqual(self.scraper._coverage['explicit_empty_dates'], 31)
 
+    def test_poster_uses_event_movie_id_instead_of_reused_title(self):
+        self.events_by_date['01/01/2027'][0]['MovieId'] = 1
+        unknown = {**self.event, 'EventId': '8'}
+        self.events_by_date['01/01/2027'].append({
+            'MovieId': 2, 'MovieName': 'סרט', 'Dates': [unknown],
+        })
+        original = self.response
+
+        def respond(url, **kwargs):
+            response = original(url, **kwargs)
+            if '/movie/1' in url:
+                response.text = '<meta property="og:image" content="/poster.jpg">' + FILM
+            return response
+
+        self.response = respond
+        self.run_collector()
+        self.assertEqual(self.scraper.gathering_info['hebrew_poster_link'], [
+            'https://hotcinema.co.il/poster.jpg', 'https://hotcinema.co.il/poster.jpg', None,
+        ])
+
     def test_arabic_dubbed_card_is_skipped_before_requesting_details(self):
         original = self.response
 
@@ -103,7 +123,8 @@ class HotCinemaRequestsTests(TestCase):
 
         self.assertEqual(self.scraper.gathering_info['showtime'], ['18:30', '18:30'])
         self.assertEqual(self.scraper._coverage['films_expected'], 2)
-        self.assertEqual(self.scraper._coverage['films_completed'], 1)
+        self.assertEqual(self.scraper._coverage['films_completed'], 2)
+        self.assertEqual(self.scraper._coverage['arabic_dub_cards_skipped'], 1)
         self.assertEqual(self.scraper._coverage['unlisted_films_skipped'], 0)
 
     def test_double_space_infinity_vision_title_keeps_showtimes_and_atmos(self):

@@ -82,6 +82,19 @@ describe("toNowPlayingMovie", () => {
     expect(movie.genres).toEqual(["Drama", 'Sci"Fi', '"Comedy"']);
   });
 
+  it("keeps the Hebrew and English poster URLs available independently", () => {
+    const movie = toNowPlayingMovie({
+      ...record,
+      enPoster: "/english.jpg",
+      hePoster: posterPath,
+    });
+
+    expect(movie.imageSrc).toBe("/english.jpg");
+    expect(movie.hebrewPosterSrc).toBe(posterPath);
+    expect(movie.hebrewPosterSrcSet).toContain("/185.webp 185w");
+    expect(toNowPlayingMovie(record).hebrewPosterSrc).toBeUndefined();
+  });
+
   it("adds responsive variants only for app artwork URLs", () => {
     const movie = toNowPlayingMovie({
       ...record,

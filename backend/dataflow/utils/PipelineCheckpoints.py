@@ -91,6 +91,7 @@ class PipelineCheckpoints:
                     self.clean_str(row.get("showtime")).strip(),
                     self.clean_str(row.get("english_href")).strip(),
                     self.clean_str(row.get("hebrew_href")).strip(),
+                    self.clean_str(row.get("hebrew_poster_link")).strip(),
                 ] for row in rows),
                 key=lambda item: json.dumps(item, ensure_ascii=False, sort_keys=True),
             ),

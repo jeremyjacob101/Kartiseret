@@ -43,6 +43,7 @@ class HotCinema(BaseCinema):
 
             self.english_titles.append(self.element("/html/body/div[2]/div[4]/div[2]/div[1]/div[1]/div[2]/div[2]/div[1]/div[2]/h2").text.strip())
             self.hebrew_titles.append(self.element("/html/body/div[2]/div[4]/div[2]/div[1]/div[1]/div[2]/div[2]/div[1]/div[1]/h1").text.strip())
+            self.hebrew_poster_links.append(browser_poster(self.driver))
             try:
                 self.ratings.append(self.element("/html/body/div[2]/div[4]/div[2]/div[1]/div[1]/div[2]/div[2]/div[2]/div[1]/div[3]/div[2]/div[2]/span").text.strip())
             except:
@@ -99,6 +100,7 @@ class HotCinema(BaseCinema):
 
                             self.english_title = str(self.english_titles[checking_film])
                             self.hebrew_title = str(self.hebrew_titles[checking_film])
+                            self.hebrew_poster_link = self.hebrew_poster_links[checking_film]
 
                             if self.english_title == "Comedy Bar" or self.hebrew_title == "קומדי בר" or "comedy bar" in self.english_title or "Comedy Bar" in self.english_title:
                                 continue
@@ -199,3 +201,4 @@ class HotCinema(BaseCinema):
                                 self.runtime = self.runtimes[checking_film]
 
                                 self.appendToGatheringInfo()
+from backend.scraping.utils.HebrewPoster import browser_poster
