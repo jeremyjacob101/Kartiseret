@@ -7,7 +7,10 @@ import {
   parseMovieRouteCode,
   resolveCityCode,
 } from "@kartiseret/contracts/showtime-links";
-import { PUBLIC_ROUTE_CODE_LENGTH } from "@kartiseret/contracts/public-routes";
+import {
+  PUBLIC_ROUTE_CODE_LENGTH,
+  publicAccountTabSchema,
+} from "@kartiseret/contracts/public-routes";
 import { getCinemaDayDate } from "@kartiseret/contracts/showtime-day";
 import { getShowtimesCityFromPath } from "@kartiseret/contracts/showtime-routes";
 
@@ -46,13 +49,6 @@ const FIXED_PUBLIC_PATHS = new Set([
   "/attribution",
   "/third-party-licenses.txt",
   "/reset-password",
-]);
-const ACCOUNT_TABS = new Set([
-  "showtimes",
-  "discovery",
-  "appearance",
-  "notifications",
-  "account",
 ]);
 const USER_CALLBACK_KEYS = new Set(["tab", "linked", "linkError", "error"]);
 const HOME_CALLBACK_KEYS = new Set([
@@ -121,7 +117,7 @@ export function resolveLegacyPublicRoute(
         USER_CALLBACK_KEYS.has(key) &&
         searchParams.getAll(key).length === 1 &&
         (key === "tab"
-          ? ACCOUNT_TABS.has(value)
+          ? publicAccountTabSchema.safeParse(value).success
           : key === "error"
             ? /^[A-Za-z0-9_-]{1,64}$/.test(value)
             : value === "1"),

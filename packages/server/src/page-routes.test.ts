@@ -90,6 +90,18 @@ describe("public page route registry", () => {
     });
   });
 
+  it("resolves the My Tickets tab and recovers it from its opaque route", () => {
+    const input = resolveLegacyPublicRoute("/user?tab=tickets");
+    expect(input).toEqual({
+      destinationKey: "page:/user:tab:tickets",
+      kind: "page",
+      destinationId: "/user?tab=tickets",
+    });
+    expect(
+      getPublicRouteRenderPath({ code: "tickets1", ...input!, payload: {} }),
+    ).toBe("/user?tab=tickets");
+  });
+
   it("uses an idempotent destination key and a random eight-character code", async () => {
     const { pool, query } = poolReturning([
       {

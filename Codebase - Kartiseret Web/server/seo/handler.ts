@@ -3,8 +3,8 @@ import { privatePageDisplaySchema, publicPageBootstrapSchema, type PrivatePageDi
 import { PostgresPublicRouteRegistry, attachMoviePublicRouteCodes, moviePublicRouteInput, resolveLegacyPublicRoute } from "@kartiseret/server/page-routes";
 import { createShowtimeInclusionPredicate, getCinemaDayDate, shouldIncludeShowtime, SHOWTIME_TIME_ZONE } from "@kartiseret/contracts/showtime-day";
 import { injectRenderedApplication, injectSeoPage, SITE_ORIGIN, buildSitemapXml, safeHttpUrl, getRequestOrigin } from "./renderHtml.js";
+import { getPublicRouteRenderPath, isSecureEmailActionPath, publicAccountTabSchema } from "@kartiseret/contracts/public-routes";
 import { cinemaIdForLocation, findCinemaIdentityForScreening, getCinemaIdentityById } from "./identities.js";
-import { getPublicRouteRenderPath, isSecureEmailActionPath } from "@kartiseret/contracts/public-routes";
 import { getShowtimesCityFromPath, getShowtimesCityPath } from "@kartiseret/contracts/showtime-routes";
 import { parseExcludedCinemaIds, parseMovieRouteCode } from "@kartiseret/contracts/showtime-links";
 import { timeCatalogStage, timeCatalogStageSync } from "@kartiseret/server/catalog-timing";
@@ -64,11 +64,6 @@ const PUBLIC_PAGE_DEADLINE_MS = 25_000;
 const SSR_RENDER_BUDGET_MS = 12_000;
 const CLIENT_ONLY_PUBLIC_PATHS = new Set([
   "/user",
-  ...["showtimes", "discovery", "appearance", "notifications", "account"].map(
-    (tab) => `/user?tab=${tab}`,
-  ),
-  "/user?linked=1",
-  "/user?linkError=1",
   "/support",
   "/accessibility",
   "/privacy",
@@ -84,9 +79,7 @@ const PUBLIC_PAGE_LINK_PATHS = [
   "/showtimes",
   "/cinematheques",
   "/user",
-  ...["showtimes", "discovery", "appearance", "notifications", "account"].map(
-    (tab) => `/user?tab=${tab}`,
-  ),
+  ...publicAccountTabSchema.options.map((tab) => `/user?tab=${tab}`),
   "/user?linked=1",
   "/user?linkError=1",
   "/support",

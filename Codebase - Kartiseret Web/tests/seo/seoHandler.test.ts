@@ -297,6 +297,27 @@ describe("SEO request handler", () => {
     ).toBe(true);
   });
 
+  it("serves the private My Tickets page from its opaque URL", async () => {
+    const response = createResponse();
+
+    await seoHandler(
+      createRequest("/api/private-page?path=%2Fuser&tab=tickets", {
+        path: "/user",
+        tab: "tickets",
+      }),
+      response,
+    );
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(
+      mocks.publicRouteRecords.get("page:/user:tab:tickets"),
+    ).toMatchObject({
+      destinationId: "/user?tab=tickets",
+    });
+  });
+
   it("renders opaque home callback routes against the home page while preserving callback state", async () => {
     const route = {
       code: "autherr0",

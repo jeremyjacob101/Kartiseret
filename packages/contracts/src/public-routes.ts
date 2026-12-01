@@ -30,10 +30,11 @@ const fixedPublicPaths = new Set([
   "/third-party-licenses.txt",
   "/reset-password",
 ]);
-const publicAccountTabs = new Set([
+export const publicAccountTabSchema = z.enum([
   "showtimes",
   "discovery",
   "appearance",
+  "tickets",
   "notifications",
   "account",
 ]);
@@ -59,7 +60,7 @@ function isSafePageDestination(value: string): boolean {
     if (!allowedKeys.has(key) || url.searchParams.getAll(key).length !== 1) {
       return false;
     }
-    if (key === "tab") return publicAccountTabs.has(item);
+    if (key === "tab") return publicAccountTabSchema.safeParse(item).success;
     return key === "error" ? /^[A-Za-z0-9_-]{1,64}$/.test(item) : item === "1";
   });
 }

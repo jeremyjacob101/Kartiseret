@@ -44,6 +44,27 @@ test.beforeEach(async ({ page, context }, testInfo) => {
     });
   });
 });
+test("My Tickets opens and stays selected after refreshing its opaque URL", async ({
+  page,
+}) => {
+  await login(page);
+  const tickets = page.getByRole("button", { name: "My Tickets", exact: true });
+  const importHeading = page.getByRole("heading", {
+    name: "Import a ticket screenshot",
+    exact: true,
+  });
+  await expect(tickets).toHaveAttribute("aria-pressed", "false");
+  const preferencesUrl = page.url();
+  await tickets.click();
+  await expect(tickets).toHaveAttribute("aria-pressed", "true");
+  await expect(importHeading).toBeVisible();
+  await expect(page).toHaveURL(/\/[a-z0-9]{8}$/);
+  expect(page.url()).not.toBe(preferencesUrl);
+  await page.reload();
+  await expect(tickets).toHaveAttribute("aria-pressed", "true");
+  await expect(importHeading).toBeVisible();
+});
+
 test("account settings, failed save rollback, alerts, refresh and logout use protected APIs", async ({
   page,
 }) => {
