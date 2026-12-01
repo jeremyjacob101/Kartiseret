@@ -1,54 +1,80 @@
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { getRouteLanguage, localizePathname } from "./i18n/localeRouting";
-import { useEffect, useState, type FormEvent } from "react";
+import { giveawayMetadata } from "./routing/giveawayMetadata";
+import { setSeoMetadata } from "./routing/seoMetadata";
 import { useHref } from "react-router";
+import { z } from "zod";
 import "./giveaway.css";
 
 const endpoint = "/api/v1/giveaway";
-type Campaign = {
-  status: "upcoming" | "active" | "closed";
-  endsAt: string | null;
-  announcementEnabled: boolean;
-};
+const campaignStatus = z.enum(["upcoming", "active", "closed", "completed"]);
+const campaignSchema = z.object({
+  status: campaignStatus,
+  endsAt: z.iso.datetime().nullable(),
+  announcementEnabled: z.boolean(),
+  serverNow: z.iso.datetime(),
+});
+type Campaign = z.infer<typeof campaignSchema>;
 
 function useCampaign() {
+  const revision = useRef(0);
   const [campaign, setCampaign] = useState<Campaign>();
   const [failed, setFailed] = useState(false);
+  const [observed, setObserved] = useState<{
+    campaign: Campaign;
+    status: Campaign["status"];
+  }>();
   useEffect(() => {
     const controller = new AbortController();
+    let timer: number | undefined;
     async function refresh() {
+      const requestedRevision = revision.current;
       try {
         const response = await fetch(endpoint, { signal: controller.signal });
         if (!response.ok) throw new Error("Giveaway unavailable");
-        const data = (await response.json()) as Campaign;
-        if (!controller.signal.aborted) {
+        const data = campaignSchema.parse(await response.json());
+        if (
+          !controller.signal.aborted &&
+          requestedRevision === revision.current
+        ) {
           setCampaign(data);
           setFailed(false);
         }
       } catch {
-        if (!controller.signal.aborted) setFailed(true);
+        if (
+          !controller.signal.aborted &&
+          requestedRevision === revision.current
+        )
+          setFailed(true);
+      } finally {
+        if (!controller.signal.aborted)
+          timer = window.setTimeout(() => void refresh(), 30_000);
       }
     }
     void refresh();
-    const interval = window.setInterval(() => void refresh(), 30_000);
     return () => {
       controller.abort();
-      window.clearInterval(interval);
+      window.clearTimeout(timer);
     };
   }, []);
-  const deadline = campaign?.endsAt;
-  const [expired, setExpired] = useState<string>();
   useEffect(() => {
-    if (!deadline) return;
-    const remaining = new Date(deadline).getTime() - Date.now();
+    if (campaign?.status !== "active" || !campaign.endsAt) return;
+    const remaining =
+      Date.parse(campaign.endsAt) - Date.parse(campaign.serverNow);
     if (remaining > 2_147_483_647) return;
     const timer = window.setTimeout(
-      () => setExpired(deadline),
+      () => setObserved({ campaign, status: "closed" }),
       Math.max(0, remaining),
     );
     return () => window.clearTimeout(timer);
-  }, [deadline, campaign]);
-  const status = deadline && expired === deadline ? "closed" : campaign?.status;
-  return { campaign, status, failed };
+  }, [campaign]);
+  const status =
+    observed?.campaign === campaign ? observed?.status : campaign?.status;
+  function reportStatus(status: Campaign["status"]) {
+    revision.current += 1;
+    setCampaign((current) => (current ? { ...current, status } : current));
+  }
+  return { campaign, status, failed, reportStatus };
 }
 
 export function GiveawayAnnouncement() {
@@ -59,6 +85,8 @@ export function GiveawayAnnouncement() {
   return (
     <a
       className="giveaway-announcement"
+      lang={language}
+      dir={language === "he" ? "rtl" : "ltr"}
       href={localizePathname("/giveaway", language)}
     >
       {language === "he"
@@ -71,7 +99,13 @@ export function GiveawayAnnouncement() {
 export function GiveawayPage() {
   const language = getRouteLanguage(useHref("/"));
   const he = language === "he";
-  const { campaign, status, failed } = useCampaign();
+  useLayoutEffect(() => {
+    setSeoMetadata({
+      ...giveawayMetadata(language),
+      robots: "noindex, nofollow",
+    });
+  }, [language]);
+  const { campaign, status, failed, reportStatus } = useCampaign();
   const [entry, setEntry] = useState("");
   const [submitting, setSubmitting] = useState(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -89,13 +123,21 @@ export function GiveawayPage() {
           website: fields.get("website"),
         }),
       });
-      setEntry(
-        response.status === 429
-          ? "limited"
-          : response.status >= 500
-            ? "error"
-            : (await response.json()).status,
-      );
+      if (response.status === 429) {
+        setEntry("limited");
+      } else {
+        const result = (await response.json()) as { status?: unknown };
+        const lifecycle = campaignStatus.safeParse(result.status);
+        if (response.status === 409 && lifecycle.success) {
+          reportStatus(lifecycle.data);
+        } else if (response.ok && result.status === "accepted") {
+          setEntry("accepted");
+        } else if (response.status === 400 && result.status === "invalid") {
+          setEntry("invalid");
+        } else {
+          setEntry("error");
+        }
+      }
     } catch {
       setEntry("error");
     } finally {
@@ -106,6 +148,9 @@ export function GiveawayPage() {
   const messages: Record<string, string> = {
     upcoming: he ? "ההרשמה תיפתח בקרוב." : "Entries open soon.",
     closed: he ? "ההרשמה להגרלה הסתיימה." : "Entries are closed.",
+    completed: he
+      ? "הגרלת ההשקה הסתיימה. תודה שהשתתפתם!"
+      : "The launch giveaway has ended. Thanks for taking part!",
     invalid: he
       ? "יש להזין כתובת אימייל תקינה."
       : "Enter a valid email address.",
@@ -117,7 +162,14 @@ export function GiveawayPage() {
       : "Too many attempts. Try again in a minute.",
     accepted: he ? "ההרשמה התקבלה. בהצלחה!" : "You’re entered. Good luck!",
   };
-  const message = entry || (failed ? "error" : (status ?? ""));
+  const message =
+    entry === "accepted"
+      ? entry
+      : failed
+        ? "error"
+        : status === "active"
+          ? entry
+          : (status ?? "");
   return (
     <section
       className="giveaway-page"
@@ -152,37 +204,36 @@ export function GiveawayPage() {
           {he ? "(שעון ישראל)" : "(Israel time)"}
         </p>
       )}
-      {status === "active" &&
-        !["accepted", "closed", "upcoming"].includes(entry) && (
-          <form onSubmit={submit}>
-            <label htmlFor="giveaway-email">
-              {he ? "כתובת אימייל" : "Email address"}
+      {status === "active" && !failed && entry !== "accepted" && (
+        <form onSubmit={submit} noValidate>
+          <label htmlFor="giveaway-email">
+            {he ? "כתובת אימייל" : "Email address"}
+          </label>
+          <input
+            id="giveaway-email"
+            name="email"
+            type="email"
+            maxLength={254}
+            autoComplete="email"
+            required
+          />
+          <div hidden>
+            <label>
+              Website
+              <input name="website" autoComplete="off" tabIndex={-1} />
             </label>
-            <input
-              id="giveaway-email"
-              name="email"
-              type="email"
-              maxLength={254}
-              autoComplete="email"
-              required
-            />
-            <div hidden>
-              <label>
-                Website
-                <input name="website" autoComplete="off" tabIndex={-1} />
-              </label>
-            </div>
-            <button type="submit" disabled={submitting}>
-              {submitting
-                ? he
-                  ? "שולח…"
-                  : "Entering…"
-                : he
-                  ? "להרשמה להגרלה"
-                  : "Enter the giveaway"}
-            </button>
-          </form>
-        )}
+          </div>
+          <button type="submit" disabled={submitting}>
+            {submitting
+              ? he
+                ? "שולח…"
+                : "Entering…"
+              : he
+                ? "להרשמה להגרלה"
+                : "Enter the giveaway"}
+          </button>
+        </form>
+      )}
       <p role="status">
         {messages[message] ?? (!status ? (he ? "טוען…" : "Loading…") : "")}
       </p>
@@ -191,6 +242,11 @@ export function GiveawayPage() {
           {he ? "לקטלוג של קרטיסרט" : "Explore Kartiseret"}
         </a>
       )}
+      <p>
+        {he
+          ? "מוזמנים לשתף את קרטיסרט עם חברים."
+          : "Feel free to share Kartiseret with friends."}
+      </p>
       <details>
         <summary>
           {he ? "תנאי ההגרלה ופרטיות" : "Giveaway terms and privacy"}

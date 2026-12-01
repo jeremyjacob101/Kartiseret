@@ -10,6 +10,7 @@ type SeoMetadata = {
   canonicalPath: string;
   openGraphPath?: string;
   imageUrl?: string;
+  openGraphLocale?: string;
   robots?: string;
   jsonLd?: unknown;
 };
@@ -140,6 +141,17 @@ export function setSeoMetadata(metadata: SeoMetadata): void {
     metadata.title,
   );
   setMeta('meta[property="og:url"]', "property", "og:url", openGraphUrl);
+  if (metadata.openGraphLocale) {
+    setMeta(
+      'meta[property="og:locale"]',
+      "property",
+      "og:locale",
+      metadata.openGraphLocale,
+    );
+  } else {
+    document.head.querySelector('meta[property="og:locale"]')?.remove();
+  }
+
   setMeta(
     'meta[name="twitter:card"]',
     "name",

@@ -27,10 +27,11 @@ WHERE giveaway_slug = 'launch'
 ORDER BY created_at, email;
 ```
 
-Delete entrants when the applicable retention period ends. Keep the campaign row so the pages continue to show that entries are closed.
+After you finish the draw, mark the giveaway complete when you want the public pages to show that it has ended. Delete entrants when the applicable retention period ends. Keep the campaign row so the public status remains available.
 
 ```sql
+UPDATE app_auth.giveaways SET closed = true, completed = true WHERE slug = 'launch';
 DELETE FROM app_auth.giveaway_entries WHERE giveaway_slug = 'launch';
 ```
 
-Before opening entries, review the dates, final terms, eligibility, privacy notice, retention and prize conditions. Replace placeholder copy in `GiveawayPage.tsx` and preview metadata in `server/seo/handler.ts`. The preview currently uses the existing homepage image at `/og/home.jpg`.
+Before opening entries, review the dates, final terms, eligibility, privacy notice, retention and prize conditions. Replace placeholder copy in `GiveawayPage.tsx` and preview metadata in `src/routing/giveawayMetadata.ts`. The preview currently uses the existing homepage image at `/og/home.jpg`.

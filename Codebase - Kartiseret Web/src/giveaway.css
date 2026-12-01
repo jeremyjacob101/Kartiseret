@@ -18,9 +18,10 @@
 }
 
 .giveaway-page input {
-  background: Canvas;
-  color: CanvasText;
-  border: 1px solid GrayText;
+  min-inline-size: 0;
+  background: var(--surface-strong);
+  color: var(--text-main);
+  border: 1px solid var(--border);
 }
 
 .giveaway-page button {
@@ -36,6 +37,6 @@
   padding: 0.75rem 1rem;
   text-align: center;
   color: inherit;
-  border: 1px solid #8056bd;
+  border: 1px solid var(--border);
   border-radius: 0.75rem;
 }

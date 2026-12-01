@@ -23,12 +23,30 @@ afterAll(async () => {
   await Promise.all([owner.end(), runtime.end()]);
 });
 
-it("stores concurrent normalized entries once, keeps them private, and honors manual close", async () => {
+it("stores concurrent entries once, keeps them private, and enforces the campaign lifecycle", async () => {
   await owner.query(`INSERT INTO app_auth.giveaways (slug, starts_at, ends_at)
-    VALUES ('launch', now() - interval '1 minute', now() + interval '1 minute')`);
+    VALUES ('launch', now() + interval '1 minute', now() + interval '2 minutes')`);
   try {
     const app = express();
     app.use(express.json(), createGiveawayRouter(runtime, new MemoryStore()));
+    const beforeOpening = await request(app)
+      .post("/entries")
+      .send({ email: "early@example.com" });
+    expect(beforeOpening.status).toBe(409);
+    expect(beforeOpening.body).toEqual({ status: "upcoming" });
+    await owner.query(
+      "UPDATE app_auth.giveaways SET starts_at = now() - interval '2 minutes' WHERE slug = 'launch'",
+    );
+    const current = await request(app).get("/");
+    expect(current.headers["cache-control"]).toBe("no-store");
+    expect(current.body).toMatchObject({
+      status: "active",
+      announcementEnabled: false,
+    });
+    expect(Date.parse(current.body.serverNow)).toBeLessThan(
+      Date.parse(current.body.endsAt),
+    );
+
     const submissions = await Promise.all(
       [" One@example.com ", "one@example.com"].map((email) =>
         request(app).post("/entries").send({ email }),
@@ -49,12 +67,31 @@ it("stores concurrent normalized entries once, keeps them private, and honors ma
       runtime.query("SELECT email FROM app_auth.giveaway_entries"),
     ).rejects.toMatchObject({ code: "42501" });
     await owner.query(
+      "UPDATE app_auth.giveaways SET ends_at = now() - interval '1 minute' WHERE slug = 'launch'",
+    );
+    const pastDeadline = await request(app)
+      .post("/entries")
+      .send({ email: "late@example.com" });
+    expect(pastDeadline.status).toBe(409);
+    expect(pastDeadline.body).toEqual({ status: "closed" });
+    await owner.query(
+      "UPDATE app_auth.giveaways SET ends_at = now() + interval '1 minute' WHERE slug = 'launch'",
+    );
+    await owner.query(
       "UPDATE app_auth.giveaways SET closed = true WHERE slug = 'launch'",
     );
     expect(
       (await request(app).post("/entries").send({ email: "late@example.com" }))
         .status,
     ).toBe(409);
+    await owner.query(
+      "UPDATE app_auth.giveaways SET completed = true WHERE slug = 'launch'",
+    );
+    expect((await request(app).get("/")).body.status).toBe("completed");
+    expect(
+      (await request(app).post("/entries").send({ email: "late@example.com" }))
+        .body,
+    ).toEqual({ status: "completed" });
   } finally {
     await owner.query(
       "DELETE FROM app_auth.giveaway_entries WHERE giveaway_slug = 'launch'",

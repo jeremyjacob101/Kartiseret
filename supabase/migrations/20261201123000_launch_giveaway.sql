@@ -3,6 +3,7 @@ CREATE TABLE app_auth.giveaways (
   starts_at timestamptz NOT NULL,
   ends_at timestamptz NOT NULL CHECK (ends_at > starts_at),
   closed boolean NOT NULL DEFAULT false,
+  completed boolean NOT NULL DEFAULT false CHECK (NOT completed OR closed),
   announcement_enabled boolean NOT NULL DEFAULT false
 );
 

@@ -10,6 +10,7 @@ const signup = z.object({
 });
 const slug = "launch";
 const statusSql = `CASE
+  WHEN completed THEN 'completed'
   WHEN closed OR clock_timestamp() >= ends_at THEN 'closed'
   WHEN clock_timestamp() < starts_at THEN 'upcoming'
   ELSE 'active'
@@ -24,7 +25,8 @@ export function createGiveawayRouter(pool: Pool, store: Store) {
   router.get("/", async (_request, response) => {
     const { rows } = await pool.query(
       `SELECT ${statusSql} AS status, ends_at AS "endsAt",
-         announcement_enabled AS "announcementEnabled"
+         announcement_enabled AS "announcementEnabled",
+         statement_timestamp() AS "serverNow"
        FROM app_auth.giveaways WHERE slug = $1`,
       [slug],
     );
@@ -33,6 +35,7 @@ export function createGiveawayRouter(pool: Pool, store: Store) {
         status: "upcoming",
         endsAt: null,
         announcementEnabled: false,
+        serverNow: new Date().toISOString(),
       },
     );
   });

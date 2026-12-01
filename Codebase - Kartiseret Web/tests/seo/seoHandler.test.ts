@@ -213,7 +213,11 @@ describe("SEO request handler", () => {
     ["/api/page", "/giveaway", "en_IL"],
     ["/api/localized-page", "/he/giveaway", "he_IL"],
     ["/api/private-localized-page", "/he/giveaway", "he_IL"],
-  ])("serves %s %s directly with localized previews", async (route, path, locale) => {
+  ])("serves %s %s directly with localized previews", async (
+    route,
+    path,
+    locale,
+  ) => {
     const response = createResponse();
     await seoHandler(createRequest(route, { path }), response);
 
