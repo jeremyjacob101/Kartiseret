@@ -589,14 +589,11 @@ function MovieScrollerContent({
   gap = 16,
   maxWidth = "100%",
   showScrollArrows,
-  focusOffsetItemSpans: requestedFocusOffset,
+  focusOffsetItemSpans = 1,
   className,
 }: MovieScrollerContentProps) {
   const { language, movieTitle, t } = useLocale();
   const isMobile = useDeviceStore((state) => state.isMobile);
-  // On desktop the Hebrew row has more breathing room at its leading edge.
-  const focusOffsetItemSpans =
-    requestedFocusOffset ?? (language === "he" && !isMobile ? 0.5 : 1);
   const movieCount = movieItems.length;
   const collapsedRepeatSets = getRepeatSetCount(cardWidth + gap, movieCount);
   const collapsedMiddleStartIndex = getCollapsedMiddleStartIndex(

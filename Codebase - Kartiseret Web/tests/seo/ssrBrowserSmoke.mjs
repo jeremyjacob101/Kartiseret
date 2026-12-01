@@ -420,16 +420,24 @@ try {
         const posters = [...element.querySelectorAll(".movie-scroller-card")]
           .map((card) => {
             const rect = card.getBoundingClientRect();
-            const center = rect.left + rect.width / 2;
             return {
-              offset: rtl ? trackRect.right - center : center - trackRect.left,
+              index: Number(
+                card.getAttribute("data-movie-scroller-item-index"),
+              ),
+              offset: rtl
+                ? trackRect.right - rect.right
+                : rect.left - trackRect.left,
               width: rect.width,
+              height: rect.height,
               opacity: Number(
                 card.getAttribute("data-movie-scroller-positional-opacity"),
               ),
             };
           })
-          .filter(({ offset }) => offset > 0 && offset < trackRect.width)
+          .filter(
+            ({ offset, width }) =>
+              offset + width > 0 && offset < trackRect.width,
+          )
           .sort((left, right) => left.offset - right.offset);
         return { posters, trackWidth: trackRect.width };
       }, direction === "rtl");
@@ -471,21 +479,30 @@ try {
 
   const ltr = await readPosterGeometry("/", "ltr");
   const rtl = await readPosterGeometry("/he", "rtl");
-  const getFocus = ({ posters }) =>
-    posters.reduce((best, poster) =>
-      poster.width > best.width ? poster : best);
-  const ltrFocus = getFocus(ltr);
-  const rtlFocus = getFocus(rtl);
-  const posterSpan = ltr.posters[1].offset - ltr.posters[0].offset;
   assert.equal(ltr.trackWidth, rtl.trackWidth);
-  assert.ok(Math.abs(ltr.trackWidth / 2 - ltrFocus.offset - posterSpan) < 1);
+  assert.ok(ltr.posters.length >= 3);
   assert.ok(
-    Math.abs(rtl.trackWidth / 2 - rtlFocus.offset - posterSpan / 2) < 1,
+    ltr.posters.some(({ offset }) => offset < 0),
+    "Includes a clipped edge poster",
   );
-  assert.ok(Math.abs(ltrFocus.width - rtlFocus.width) < 1);
-  console.log(
-    `Desktop poster focus from center: English ${(ltr.trackWidth / 2 - ltrFocus.offset).toFixed(1)}px left, Hebrew ${(rtl.trackWidth / 2 - rtlFocus.offset).toFixed(1)}px right.`,
+  assert.deepEqual(
+    rtl.posters.map(({ index }) => index),
+    ltr.posters.map(({ index }) => index),
+    "The same cards are visible in mirrored order",
   );
+  for (const [index, poster] of ltr.posters.entries()) {
+    const mirror = rtl.posters[index];
+    for (const property of ["offset", "width", "height"]) {
+      assert.ok(
+        Math.abs(poster[property] - mirror[property]) < 1,
+        `Poster ${poster.index} mirrors its ${property}`,
+      );
+    }
+    assert.ok(
+      Math.abs(poster.opacity - mirror.opacity) < 0.01,
+      `Poster ${poster.index} mirrors its fade`,
+    );
+  }
 
   const touchPage = await browser.newPage({
     viewport: { width: 390, height: 844 },
