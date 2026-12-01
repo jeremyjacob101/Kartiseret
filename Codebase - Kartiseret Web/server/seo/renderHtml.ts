@@ -42,6 +42,7 @@ export type SeoPage = {
   openGraphPath?: string;
   imageUrl?: string;
   imageAlt?: string;
+  openGraphLocale?: string;
   jsonLd?: unknown;
   noindex?: boolean;
 };
@@ -88,6 +89,7 @@ export function injectSeoPage(html: string, page: SeoPage): string {
 <meta property="og:image:secure_url" content="${escapeHtml(imageUrl)}" />
 <meta property="og:image:alt" content="${escapeHtml(page.imageAlt ?? page.title)}" />
 <meta property="og:url" content="${escapeHtml(openGraphUrl)}" />
+${page.openGraphLocale ? `<meta property="og:locale" content="${escapeHtml(page.openGraphLocale)}" />` : ""}
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Kartiseret" />
 <meta name="twitter:card" content="summary_large_image" />

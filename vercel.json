@@ -301,6 +301,10 @@
       "destination": "/api/dispatch?__vercel_route=page&path=/attribution"
     },
     {
+      "source": "/giveaway",
+      "destination": "/api/dispatch?__vercel_route=page&path=/giveaway"
+    },
+    {
       "source": "/support",
       "destination": "/api/dispatch?__vercel_route=page&path=/support"
     },

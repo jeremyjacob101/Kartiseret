@@ -5,6 +5,7 @@ import { siteInformationPages } from "./siteInformation.js";
 import { PASSWORD_RESET_PATH } from "../lib/authRoutes.js";
 
 const FIXED_APP_PATHS = new Set([
+  "/giveaway",
   "/",
   "/movies",
   "/showtimes",
