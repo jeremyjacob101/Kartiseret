@@ -226,11 +226,7 @@
 .brand-text--hebrew {
   display: inline-flex;
   align-items: center;
-  gap: 0.035em;
-  font-family: "Arial Hebrew", Arial, sans-serif;
-  font-weight: 800;
-  letter-spacing: 0.015em;
-  line-height: 1;
+  gap: 0.05em;
 }
 
 .brand-hebrew-initial {
@@ -238,14 +234,21 @@
   display: block;
   flex: none;
   block-size: 0.82em;
-  aspect-ratio: 900 / 755;
+  aspect-ratio: 920 / 755;
   background-color: currentColor;
   -webkit-mask: url("/logos/kartiseret-hebrew-initial.svg") center / contain no-repeat;
   mask: url("/logos/kartiseret-hebrew-initial.svg") center / contain no-repeat;
 }
 
-.brand-text--hebrew .brand-hebrew-initial {
-  transform: translateY(-0.12em);
+.brand-hebrew-lettering {
+  position: relative;
+  display: block;
+  flex: none;
+  block-size: 0.67em;
+  aspect-ratio: 364 / 64;
+  background-color: currentColor;
+  -webkit-mask: url("/logos/kartiseret-hebrew-lettering.svg") center / contain no-repeat;
+  mask: url("/logos/kartiseret-hebrew-lettering.svg") center / contain no-repeat;
 }
 
 .brand-hebrew-initial--intro {

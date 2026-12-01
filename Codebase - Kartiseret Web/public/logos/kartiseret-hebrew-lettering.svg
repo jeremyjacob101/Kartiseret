@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 364 64">
+  <defs>
+    <path id="tet" d="M0 0h16v34c0 10 4 15 12 15s12-5 12-15V23c0-6-2-9-5-9l-8 7-8-12 7-6c3-2 7-3 12-3 12 0 18 9 18 23v11c0 20-10 30-28 30S0 54 0 34Z"/>
+    <path id="resh" d="M0 0h25c16 0 23 9 23 23v41H32V24c0-7-3-10-10-10H0Z"/>
+  </defs>
+  <use href="#tet"/>
+  <use href="#resh" x="72"/>
+  <path fill-rule="evenodd" d="M136 0h33c15 0 25 11 25 28v6c0 19-12 30-29 30s-29-11-29-30Zm16 14v20c0 10 5 15 13 15s13-5 13-15v-6c0-10-4-14-11-14Z"/>
+  <path d="M210 0h16v35h-16Z"/>
+  <use href="#tet" x="244"/>
+  <use href="#resh" x="316"/>
+</svg>

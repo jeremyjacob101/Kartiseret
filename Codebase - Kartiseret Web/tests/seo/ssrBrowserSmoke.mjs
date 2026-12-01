@@ -349,6 +349,12 @@ try {
     await initial.evaluate((element) => getComputedStyle(element).maskImage),
     /kartiseret-hebrew-initial\.svg/,
   );
+  assert.match(
+    await hebrewBrand
+      .locator(".brand-hebrew-lettering")
+      .evaluate((element) => getComputedStyle(element).maskImage),
+    /kartiseret-hebrew-lettering\.svg/,
+  );
   if (screenshotDir) {
     await hebrewPage.locator(".brand-button").screenshot({
       path: join(screenshotDir, "hebrew-navbar-logo.png"),

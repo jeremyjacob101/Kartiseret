@@ -181,7 +181,9 @@ export function Navbar({
                 <span className="brand-hebrew-initial">
                   <span className="visually-hidden">כ</span>
                 </span>
-                <span>רטיסרט</span>
+                <span className="brand-hebrew-lettering">
+                  <span className="visually-hidden">רטיסרט</span>
+                </span>
               </span>
             ) : (
               <>
