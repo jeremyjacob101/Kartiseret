@@ -1,0 +1,105 @@
+import { expect, test } from "@playwright/test";
+
+const campaign = {
+  status: "active",
+  announcementEnabled: true,
+  serverNow: "2026-12-01T12:00:00.000Z",
+  endsAt: "2026-12-01T13:00:00.000Z",
+};
+
+test("shows localized announcements and collects an entry on the Hebrew page", async ({
+  page,
+}) => {
+  const submitted: unknown[] = [];
+  const publicLookups: string[] = [];
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("request", (request) => {
+    if (/public-routes\/giveaway(?:\?|$)/.test(request.url()))
+      publicLookups.push(request.url());
+  });
+  await page.route("**/api/v1/giveaway", (route) =>
+    route.fulfill({ json: campaign }));
+  await page.route("**/api/v1/giveaway/entries", async (route) => {
+    submitted.push(route.request().postDataJSON());
+    await route.fulfill(
+      submitted.length === 1
+        ? { status: 400, json: { status: "invalid" } }
+        : { json: { status: "accepted" } },
+    );
+  });
+
+  await page.goto("/");
+  await expect(page.locator(".giveaway-announcement")).toHaveAttribute(
+    "href",
+    "/giveaway",
+  );
+  await page.goto("/movies");
+  await expect(page.locator(".giveaway-announcement")).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/he");
+  await page.locator(".giveaway-announcement").click();
+  await expect(page).toHaveURL("/he/giveaway");
+  await expect(page).toHaveTitle("הגרלת ההשקה של קרטיסרט");
+  const form = page.getByRole("region", { name: "זכו בזוג כרטיסים לקולנוע" });
+  await expect(form).toHaveAttribute("dir", "rtl");
+  const email = form.getByRole("textbox", { name: "כתובת אימייל" });
+  await email.fill("invalid");
+  await form.getByRole("button", { name: "להרשמה להגרלה" }).click();
+  await expect(form.getByRole("status")).toHaveText(
+    "יש להזין כתובת אימייל תקינה.",
+  );
+  await email.fill("browser@example.test");
+  await form.getByRole("button", { name: "להרשמה להגרלה" }).click();
+  await expect(form.getByRole("status")).toHaveText("ההרשמה התקבלה. בהצלחה!");
+  await expect(
+    form.getByRole("link", { name: "לקטלוג של קרטיסרט" }),
+  ).toHaveAttribute("href", "/he");
+  await expect(form.getByRole("textbox")).toHaveCount(0);
+  expect(submitted[1]).toEqual({ email: "browser@example.test", website: "" });
+  expect(
+    await form.evaluate(
+      (element) => element.scrollWidth <= element.clientWidth,
+    ),
+  ).toBe(true);
+  await form.getByRole("link", { name: "English" }).click();
+  await expect(page).toHaveURL("/giveaway");
+  await expect(
+    page.getByRole("heading", { name: "Win two movie tickets" }),
+  ).toBeVisible();
+  await expect(page).toHaveTitle("Kartiseret launch giveaway");
+  expect(publicLookups).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("uses the server clock and recovers if a manual close is reversed", async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date("2035-01-01T00:00:00.000Z") });
+  const active = { ...campaign, endsAt: "2026-12-01T12:00:40.000Z" };
+  let lifecycle = active;
+  await page.route("**/api/v1/giveaway", (route) =>
+    route.fulfill({ json: lifecycle }));
+  await page.route("**/api/v1/giveaway/entries", (route) =>
+    route.fulfill({
+      status: 409,
+      json: { status: "closed" },
+    }));
+  await page.goto("/giveaway");
+  const email = page.getByRole("textbox", { name: "Email address" });
+  await expect(email).toBeVisible();
+  await email.fill("browser@example.test");
+  await page.getByRole("button", { name: "Enter the giveaway" }).click();
+  await expect(page.getByRole("status")).toHaveText("Entries are closed.");
+  await expect(email).toHaveCount(0);
+  lifecycle = { ...active, serverNow: "2026-12-01T12:00:30.000Z" };
+  await page.clock.fastForward(30_000);
+  await expect(email).toBeVisible();
+  await page.clock.fastForward(10_000);
+  await expect(page.getByRole("status")).toHaveText("Entries are closed.");
+  lifecycle = { ...active, status: "completed" };
+  await page.reload();
+  await expect(page.getByRole("status")).toHaveText(
+    "The launch giveaway has ended. Thanks for taking part!",
+  );
+});

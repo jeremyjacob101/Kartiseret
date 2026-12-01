@@ -29,6 +29,7 @@ const indexableListingPaths = new Set([
 
 const fixedPublicPaths = new Set([
   ...indexableListingPaths,
+  "/giveaway",
   "/support",
   "/accessibility",
   "/privacy",
