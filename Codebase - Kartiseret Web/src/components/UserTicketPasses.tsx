@@ -1,9 +1,11 @@
 import { createWalletTicketMutationOptions, deleteWalletTicketMutationOptions, updateWalletTicketMutationOptions, walletRecentScreeningQueryOptions, walletTicketDetailQueryOptions, walletTicketsQueryOptions } from "../data/walletTickets";
 import { MAX_WALLET_TICKET_QR_CODES, walletListedScreeningsResponseSchema, walletTicketDetailResponseSchema } from "@kartiseret/contracts/private-data";
 import { privateApiBlob, privateApiResponse } from "../data/privateApi";
+import type { AppLanguage } from "@kartiseret/contracts/preferences";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { decodeQrCodes } from "../lib/walletQrScanner";
 import { ApiRequestError } from "../data/apiClient";
+import { useLocale } from "../i18n/locale";
 import { useRef, useState } from "react";
 import { Link } from "react-router";
 import "./UserTicketPasses.css";
@@ -63,17 +65,18 @@ async function readQrFromImage(file: File): Promise<string[]> {
   }
 }
 
-function dateLabel(value: string): string {
+function dateLabel(value: string, language: AppLanguage): string {
   const date = new Date(`${value}T00:00:00Z`);
   return Number.isNaN(date.getTime())
     ? value
-    : new Intl.DateTimeFormat(undefined, {
+    : new Intl.DateTimeFormat(language === "he" ? "he-IL" : undefined, {
         dateStyle: "medium",
         timeZone: "UTC",
       }).format(date);
 }
 
 export function UserTicketPasses({ userId }: { userId: string | null }) {
+  const { t, language, cityName } = useLocale();
   const ticketsQuery = useQuery(walletTicketsQueryOptions(userId));
   const recentQuery = useQuery(walletRecentScreeningQueryOptions(userId));
   const [activeTicketId, setActiveTicketId] = useState<string | null>(null);
@@ -170,7 +173,14 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
           messages.add(message);
       } catch (error) {
         failures.push(
-          `${file.name || "Screenshot"}: ${error instanceof Error ? error.message : "QR code could not be read."}`,
+          t("{file}: {error}", {
+            file: file.name || t("Screenshot"),
+            error: t(
+              error instanceof Error
+                ? error.message
+                : "QR code could not be read.",
+            ),
+          }),
         );
       }
     }
@@ -195,16 +205,26 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
       const notices = [...result.failures];
       if (newMessages.length > accepted.length) {
         notices.push(
-          `A booking can contain up to ${MAX_WALLET_TICKET_QR_CODES} ticket QR codes. Extra codes were left out.`,
+          t(
+            "A booking can contain up to {count} ticket QR codes. Extra codes were left out.",
+            { count: MAX_WALLET_TICKET_QR_CODES },
+          ),
         );
       }
       if (accepted.length > 0) {
         setFeedback(
-          `${accepted.length} new ticket QR code${accepted.length === 1 ? "" : "s"} read on this device. Screenshots were not uploaded or saved.`,
+          t(
+            accepted.length === 1
+              ? "{count} new ticket QR code read on this device. Screenshots were not uploaded or saved."
+              : "{count} new ticket QR codes read on this device. Screenshots were not uploaded or saved.",
+            { count: accepted.length },
+          ),
         );
       } else if (result.messages.length === 0 && notices.length === 0) {
         notices.push(
-          "No new ticket QR code was found. Retry with a clearer screenshot or use the original ticket.",
+          t(
+            "No new ticket QR code was found. Retry with a clearer screenshot or use the original ticket.",
+          ),
         );
       } else if (result.messages.length > 0 && newMessages.length === 0) {
         setFeedback("Those QR codes are already in this booking.");
@@ -246,7 +266,9 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
           ticketsQuery.refetch(),
         ]);
         setFeedback(
-          `${response.data.ticket.qrCodes.length} ticket QR codes are now saved in this booking.`,
+          t("{count} ticket QR codes are now saved in this booking.", {
+            count: response.data.ticket.qrCodes.length,
+          }),
         );
       } else if (newMessages.length === 0 && result.messages.length > 0) {
         setFeedback("Those QR codes are already in this booking.");
@@ -254,7 +276,10 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
       const notices = [...result.failures];
       if (newMessages.length > accepted.length) {
         notices.push(
-          `A booking can contain up to ${MAX_WALLET_TICKET_QR_CODES} ticket QR codes. Extra codes were left out.`,
+          t(
+            "A booking can contain up to {count} ticket QR codes. Extra codes were left out.",
+            { count: MAX_WALLET_TICKET_QR_CODES },
+          ),
         );
       }
       if (notices.length > 0) setQrError(notices.join(" "));
@@ -376,7 +401,7 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
       const isBundle = (selectedTicket?.qrCodes.length ?? 0) > 1;
       const extension = isBundle ? "pkpasses" : "pkpass";
       const pass = await privateApiBlob(
-        `/api/v1/ticket-passes/${ticketId}/${isBundle ? "passes.pkpasses" : "pass.pkpass"}`,
+        `/api/v1/ticket-passes/${ticketId}/${t(isBundle ? "passes.pkpasses" : "pass.pkpass")}`,
         { userId },
       );
       const url = URL.createObjectURL(pass);
@@ -421,13 +446,14 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
   if (!userId) {
     return (
       <section className="wallet-ticket-panel">
-        <h3>Sign in to save tickets</h3>
+        <h3>{t("Sign in to save tickets")}</h3>
         <p>
-          Imported tickets are kept in your Kartiseret account so they appear in
-          the iPhone app too.
+          {t(
+            "Imported tickets are kept in your Kartiseret account so they appear in the iPhone app too.",
+          )}
         </p>
         <Link to="/user?tab=account" className="wallet-ticket-button">
-          Go to sign in
+          {t("Go to sign in")}
         </Link>
       </section>
     );
@@ -441,11 +467,13 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
       >
         <div className="wallet-ticket-panel-heading">
           <div>
-            <p className="prefs-setting-label">Kartiseret tickets</p>
+            <p className="prefs-setting-label">{t("Kartiseret tickets")}</p>
             <h3 id="wallet-ticket-import-heading">
-              {editingTicketId
-                ? "Update ticket details"
-                : "Import a ticket screenshot"}
+              {t(
+                editingTicketId
+                  ? t("Update ticket details")
+                  : t("Import a ticket screenshot"),
+              )}
             </h3>
           </div>
           {editingTicketId ? (
@@ -454,24 +482,24 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
               type="button"
               onClick={cancelEditing}
             >
-              Cancel edit
+              {t("Cancel edit")}
             </button>
           ) : null}
         </div>
         {!editingTicketId ? (
           <>
             <p className="wallet-ticket-help">
-              Choose one or more screenshots. Kartiseret reads every QR code on
-              this device and does not upload or keep the images. Check the
-              screening details before saving.
+              {t(
+                "Choose one or more screenshots. Kartiseret reads every QR code on this device and does not upload or keep the images. Check the screening details before saving.",
+              )}
             </p>
             <label className="wallet-ticket-upload">
               <span>
                 {isReadingQr
-                  ? "Reading ticket QR codes…"
+                  ? t("Reading ticket QR codes…")
                   : qrMessages.length
-                    ? "Add or choose more screenshots"
-                    : "Choose ticket screenshots"}
+                    ? t("Add or choose more screenshots")
+                    : t("Choose ticket screenshots")}
               </span>
               <input
                 ref={fileInput}
@@ -487,16 +515,23 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
             {qrMessages.length > 0 ? (
               <div className="wallet-ticket-qr-ready" role="status">
                 <p>
-                  {qrMessages.length} of {MAX_WALLET_TICKET_QR_CODES} ticket QR
-                  codes ready. QR contents stay private with this booking.
+                  {t(
+                    "{count} of {total} ticket QR codes ready. QR contents stay private with this booking.",
+                    {
+                      count: qrMessages.length,
+                      total: MAX_WALLET_TICKET_QR_CODES,
+                    },
+                  )}
                 </p>
-                <ol aria-label="Ticket QR codes to save">
+                <ol aria-label={t("Ticket QR codes to save")}>
                   {qrMessages.map((_, index) => (
                     <li key={index}>
-                      Ticket {index + 1}
+                      {t("Ticket {number}", { number: index + 1 })}
                       <button
                         type="button"
-                        aria-label={`Remove ticket QR ${index + 1}`}
+                        aria-label={t("Remove ticket QR {number}", {
+                          number: index + 1,
+                        })}
                         disabled={isSaving || isReadingQr}
                         onClick={() =>
                           setQrMessages((current) =>
@@ -505,7 +540,7 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
                             ))
                         }
                       >
-                        Remove
+                        {t("Remove")}
                       </button>
                     </li>
                   ))}
@@ -516,33 +551,33 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
         ) : null}
         {qrError ? (
           <p className="wallet-ticket-error" role="alert">
-            {qrError}
+            {t(qrError)}
           </p>
         ) : null}
 
         <div className="wallet-ticket-form-grid">
           <label>
-            <span>Movie or show</span>
+            <span>{t("Movie or show")}</span>
             <input
               required
               maxLength={200}
               value={visibleScreening.title}
               onChange={(event) => setField("title", event.currentTarget.value)}
-              placeholder="Movie title"
+              placeholder={t("Movie title")}
             />
           </label>
           <label>
-            <span>City</span>
+            <span>{t("City")}</span>
             <input
               required
               maxLength={200}
               value={visibleScreening.city}
               onChange={(event) => setField("city", event.currentTarget.value)}
-              placeholder="City"
+              placeholder={t("City")}
             />
           </label>
           <label>
-            <span>Cinema</span>
+            <span>{t("Cinema")}</span>
             <input
               required
               maxLength={200}
@@ -550,11 +585,11 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
               onChange={(event) =>
                 setField("cinema", event.currentTarget.value)
               }
-              placeholder="Cinema name"
+              placeholder={t("Cinema name")}
             />
           </label>
           <label>
-            <span>Show date (Israel time)</span>
+            <span>{t("Show date (Israel time)")}</span>
             <input
               required
               type="date"
@@ -565,7 +600,7 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
             />
           </label>
           <label>
-            <span>Showtime (Israel time)</span>
+            <span>{t("Showtime (Israel time)")}</span>
             <input
               required
               type="time"
@@ -595,26 +630,30 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
                 });
             }}
           >
-            Find listed screenings
+            {t("Find listed screenings")}
           </button>
           <span className="wallet-ticket-privacy-note">
-            Enter a city and date to look up a screening.
+            {t("Enter a city and date to look up a screening.")}
           </span>
         </div>
         {matchingList && listedScreenings.isFetching && (
-          <p role="status">Loading screenings…</p>
+          <p role="status">{t("Loading screenings…")}</p>
         )}
         {matchingList && listedScreenings.isError && (
           <p role="status">
-            Listings are unavailable. Enter the details manually or retry.
+            {t(
+              "Listings are unavailable. Enter the details manually or retry.",
+            )}
           </p>
         )}
         {matchingList && listedScreenings.data?.length === 0 && (
-          <p role="status">No screenings found. Enter the details manually.</p>
+          <p role="status">
+            {t("No screenings found. Enter the details manually.")}
+          </p>
         )}
         {matchingList && Boolean(listedScreenings.data?.length) && (
           <label>
-            <span>Listed screening</span>
+            <span>{t("Listed screening")}</span>
             <select
               value=""
               onChange={(event) => {
@@ -630,10 +669,10 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
                 setFeedback("Review the selected screening before saving.");
               }}
             >
-              <option value="">Choose a screening</option>
+              <option value="">{t("Choose a screening")}</option>
               {listedScreenings.data?.map((item, index) => (
                 <option key={index} value={index}>
-                  {item.screeningTime} · {item.title} · {item.cinema}
+                  {`${item.screeningTime} · ${item.title} · ${t(item.cinema)}`}
                 </option>
               ))}
             </select>
@@ -644,28 +683,31 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
         (suggestionWasApplied || (!suggestionApplied && !hasInteracted)) &&
         !editingTicketId ? (
           <p className="wallet-ticket-suggestion" role="status">
-            Prefilled from your latest Kartiseret showtime click. Review the
-            details and correct anything that changed.
+            {t(
+              "Prefilled from your latest Kartiseret showtime click. Review the details and correct anything that changed.",
+            )}
           </p>
         ) : recentQuery.data === null && !recentQuery.isPending ? (
           <p className="wallet-ticket-help">
-            No recent showtime suggestion is available. Enter the screening
-            details above.
+            {t(
+              "No recent showtime suggestion is available. Enter the screening details above.",
+            )}
           </p>
         ) : recentQuery.isError ? (
           <p className="wallet-ticket-help">
-            No recent showtime suggestion is available. Enter the screening
-            details above.
+            {t(
+              "No recent showtime suggestion is available. Enter the screening details above.",
+            )}
           </p>
         ) : null}
         {pageError ? (
           <p className="wallet-ticket-error" role="alert">
-            {pageError}
+            {t(pageError)}
           </p>
         ) : null}
         {feedback ? (
           <p className="wallet-ticket-success" role="status">
-            {feedback}
+            {t(feedback)}
           </p>
         ) : null}
 
@@ -677,14 +719,14 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
             onClick={() => void saveTicket()}
           >
             {isSaving
-              ? "Saving…"
+              ? t("Saving…")
               : editingTicketId
-                ? "Save ticket changes"
-                : "Save to My Tickets"}
+                ? t("Save ticket changes")
+                : t("Save to My Tickets")}
           </button>
           {qrMessages.length > 0 ? (
             <span className="wallet-ticket-privacy-note">
-              Screenshot not uploaded
+              {t("Screenshot not uploaded")}
             </span>
           ) : null}
         </div>
@@ -696,8 +738,8 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
       >
         <div className="wallet-ticket-panel-heading">
           <div>
-            <p className="prefs-setting-label">Your account</p>
-            <h3 id="wallet-ticket-list-heading">My Tickets</h3>
+            <p className="prefs-setting-label">{t("Your account")}</p>
+            <h3 id="wallet-ticket-list-heading">{t("My Tickets")}</h3>
           </div>
           <span className="wallet-ticket-count">
             {ticketsQuery.data?.length ?? 0}
@@ -705,15 +747,15 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
         </div>
         {ticketsQuery.isPending ? (
           <p className="prefs-alerts-empty" role="status">
-            Loading your tickets…
+            {t("Loading your tickets…")}
           </p>
         ) : ticketsQuery.isError ? (
           <p className="wallet-ticket-error" role="alert">
-            {ticketsQuery.error.message}
+            {t(ticketsQuery.error.message)}
           </p>
         ) : !ticketsQuery.data?.length ? (
           <p className="prefs-alerts-empty">
-            No tickets saved yet. Import a screenshot to get started.
+            {t("No tickets saved yet. Import a screenshot to get started.")}
           </p>
         ) : (
           <ul className="wallet-ticket-list">
@@ -736,10 +778,12 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
                     {ticket.title}
                   </span>
                   <span>
-                    {ticket.cinema} · {ticket.city}
+                    <bdi>{t(ticket.cinema)}</bdi> ·{" "}
+                    <bdi>{cityName(ticket.city)}</bdi>
                   </span>
                   <span>
-                    {dateLabel(ticket.screeningDate)} · {ticket.screeningTime}
+                    {dateLabel(ticket.screeningDate, language)} ·{" "}
+                    <bdi>{ticket.screeningTime}</bdi>
                   </span>
                 </button>
               </li>
@@ -749,12 +793,12 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
 
         {activeTicketId && activeTicketQuery.isPending ? (
           <p className="prefs-alerts-empty" role="status">
-            Opening ticket…
+            {t("Opening ticket…")}
           </p>
         ) : null}
         {activeTicketId && activeTicketQuery.isError ? (
           <p className="wallet-ticket-error" role="alert">
-            {activeTicketQuery.error.message}
+            {t(activeTicketQuery.error.message)}
           </p>
         ) : null}
         {selectedTicket ? (
@@ -764,13 +808,19 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
                 <div className="wallet-ticket-detail-qr" key={code.id}>
                   {selectedTicket.qrCodes.length > 1 ? (
                     <h4>
-                      Ticket {index + 1} of {selectedTicket.qrCodes.length}
+                      {t("Ticket {number} of {total}", {
+                        number: index + 1,
+                        total: selectedTicket.qrCodes.length,
+                      })}
                     </h4>
                   ) : null}
                   <img
                     key={`${code.id}-${selectedTicket.updatedAt}`}
                     src={`/api/v1/ticket-passes/${selectedTicket.id}/codes/${code.id}/qr.svg`}
-                    alt={`Ticket QR code ${index + 1} for ${selectedTicket.title}`}
+                    alt={t("Ticket QR code {number} for {title}", {
+                      number: index + 1,
+                      title: selectedTicket.title,
+                    })}
                     width={240}
                     height={240}
                   />
@@ -779,14 +829,19 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
             </div>
             <p className="wallet-ticket-help">
               {selectedTicket.qrCodes.length === 1
-                ? "This booking has one ticket QR code."
-                : `This booking has ${selectedTicket.qrCodes.length} ticket QR codes. Show the matching code for each person at the cinema.`}
+                ? t("This booking has one ticket QR code.")
+                : t(
+                    "This booking has {count} ticket QR codes. Show the matching code for each person at the cinema.",
+                    { count: selectedTicket.qrCodes.length },
+                  )}
             </p>
             <label className="wallet-ticket-upload">
               <span>
-                {isAppendingQr
-                  ? "Adding ticket QR codes…"
-                  : "Add more ticket screenshots"}
+                {t(
+                  isAppendingQr
+                    ? "Adding ticket QR codes…"
+                    : "Add more ticket screenshots",
+                )}
               </span>
               <input
                 ref={addMoreFileInput}
@@ -803,9 +858,9 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
               />
             </label>
             <p className="wallet-ticket-help">
-              Use these QR codes from the Kartiseret app or website if Apple
-              Wallet is unavailable. For the original ticket, use the cinema’s
-              ticket page or email.
+              {t(
+                "Use these QR codes from the Kartiseret app or website if Apple Wallet is unavailable. For the original ticket, use the cinema’s ticket page or email.",
+              )}
             </p>
             <div className="wallet-ticket-detail-actions">
               <button
@@ -815,37 +870,39 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
                 onClick={() => void downloadPass(selectedTicket.id)}
               >
                 {downloadingTicketId === selectedTicket.id
-                  ? "Preparing pass…"
+                  ? t("Preparing pass…")
                   : selectedTicket.qrCodes.length > 1
-                    ? "Add all tickets to Apple Wallet"
-                    : "Add or Update in Apple Wallet"}
+                    ? t("Add all tickets to Apple Wallet")
+                    : t("Add or Update in Apple Wallet")}
               </button>
               <button
                 className="wallet-ticket-button wallet-ticket-button--quiet"
                 type="button"
                 onClick={startEditing}
               >
-                Edit ticket
+                {t("Edit ticket")}
               </button>
               {confirmDeleteId === selectedTicket.id ? (
                 <div
                   className="wallet-ticket-delete-confirm"
                   role="group"
-                  aria-label="Confirm ticket deletion"
+                  aria-label={t("Confirm ticket deletion")}
                 >
-                  <span>Delete this ticket?</span>
+                  <span>{t("Delete this ticket?")}</span>
                   <button
                     type="button"
                     disabled={deleteMutation.isPending}
                     onClick={() => void removeTicket(selectedTicket.id)}
                   >
-                    {deleteMutation.isPending ? "Deleting…" : "Confirm delete"}
+                    {t(
+                      deleteMutation.isPending ? "Deleting…" : "Confirm delete",
+                    )}
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmDeleteId(null)}
                   >
-                    Cancel
+                    {t("Cancel")}
                   </button>
                 </div>
               ) : (
@@ -854,14 +911,15 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
                   type="button"
                   onClick={() => setConfirmDeleteId(selectedTicket.id)}
                 >
-                  Delete ticket
+                  {t("Delete ticket")}
                 </button>
               )}
             </div>
             {selectedTicket.reminderEnabled ? (
               <p className="wallet-ticket-suggestion">
-                A 15 minute reminder is enabled. Open Kartiseret on your iPhone
-                after changing or deleting a ticket to sync its reminder.
+                {t(
+                  "A 15 minute reminder is enabled. Open Kartiseret on your iPhone after changing or deleting a ticket to sync its reminder.",
+                )}
               </p>
             ) : null}
           </article>

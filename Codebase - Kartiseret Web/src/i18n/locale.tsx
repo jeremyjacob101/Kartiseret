@@ -18,10 +18,21 @@ export function getLocalizedMovieTitle(
 
 type HebrewTranslator = typeof translateHebrewText;
 
+type TranslationValues = Readonly<Record<string, string | number>>;
+
+function interpolate(text: string, values?: TranslationValues): string {
+  return values
+    ? text.replace(/\{(\w+)\}/g, (token, key: string) =>
+        Object.hasOwn(values, key) ? String(values[key]) : token)
+    : text;
+}
+
+export type Translate = (text: string, values?: TranslationValues) => string;
+
 type LocaleContextValue = {
   language: AppLanguage;
   direction: "ltr" | "rtl";
-  t: (text: string) => string;
+  t: Translate;
   movieTitle: (movie: { title: string; hebrewTitle?: string | null }) => string;
   cityName: (city: string, hebrewName?: string | null) => string;
   setLanguage: (language: AppLanguage) => Promise<void>;
@@ -31,7 +42,7 @@ const LocaleContext = createContext<LocaleContextValue | null>(null);
 const DEFAULT_LOCALE_CONTEXT: LocaleContextValue = {
   language: "en",
   direction: "ltr",
-  t: (text) => text,
+  t: interpolate,
   movieTitle: (movie) => movie.title,
   cityName: (city) => city,
   setLanguage: async () => undefined,
@@ -91,8 +102,11 @@ export function LocaleProvider({
     () => ({
       language,
       direction,
-      t: (text) =>
-        language === "he" ? (hebrewTranslator?.(text) ?? text) : text,
+      t: (text, values) =>
+        interpolate(
+          language === "he" ? (hebrewTranslator?.(text) ?? text) : text,
+          values,
+        ),
       movieTitle: (movie) => getLocalizedMovieTitle(movie, language),
       cityName: (city, hebrewName) =>
         language === "he"

@@ -26,7 +26,7 @@ export function ShowtimesMovieRow({
   const infoParts = getMovieInfoParts(movie);
   const metaParts =
     movie.genres.length > 0
-      ? [...infoParts, movie.genres.map(t).join(", ")]
+      ? [...infoParts, movie.genres.map((genre) => t(genre)).join(", ")]
       : infoParts;
   const metrics = getMetricDisplays(movie, sources);
   const trailerEmbedUrl = getTrailerEmbedUrl(movie.trailerKey);

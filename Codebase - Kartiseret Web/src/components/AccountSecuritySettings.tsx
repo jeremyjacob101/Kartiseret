@@ -4,6 +4,7 @@ import { PasswordSecurityForm } from "./PasswordSecurityForm";
 import { getAuthClient } from "../lib/authClient";
 import { Link2, Unlink } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useLocale } from "../i18n/locale";
 import "./AccountSecuritySettings.css";
 
 type AccountSecuritySettingsProps = { email: string | null };
@@ -20,6 +21,7 @@ const freshSignInMessage =
 export function AccountSecuritySettings({
   email,
 }: AccountSecuritySettingsProps) {
+  const { t } = useLocale();
   const location = usePublicRouteLocation();
   const [providers, setProviders] = useState<SocialProvider[]>([]);
   const [accounts, setAccounts] = useState<LinkedAccount[] | null>(null);
@@ -106,7 +108,11 @@ export function AccountSecuritySettings({
         (current) => current?.filter((item) => item.id !== account.id) ?? [],
       );
       setMessage(
-        `${socialProviderLabels[account.providerId as SocialProvider] ?? "Sign-in method"} disconnected.`,
+        t("{provider} disconnected.", {
+          provider:
+            socialProviderLabels[account.providerId as SocialProvider] ??
+            t("Sign-in method"),
+        }),
       );
     } catch {
       setError("This sign-in method could not be disconnected. Try again.");
@@ -127,13 +133,15 @@ export function AccountSecuritySettings({
     <>
       <section
         className="account-security-section"
-        aria-label="Sign-in methods"
+        aria-label={t("Sign-in methods")}
       >
         <div className="account-security-header">
           <div>
-            <h2 className="account-security-title">Sign-in methods</h2>
+            <h2 className="account-security-title">{t("Sign-in methods")}</h2>
             <p className="account-security-description">
-              Connect another way to sign in, or remove one you no longer use.
+              {t(
+                "Connect another way to sign in, or remove one you no longer use.",
+              )}
             </p>
           </div>
         </div>
@@ -144,16 +152,18 @@ export function AccountSecuritySettings({
               className="account-security-note"
               role={error ? "alert" : "status"}
             >
-              {error ?? "Loading sign-in methods…"}
+              {t(error ?? "Loading sign-in methods…")}
             </p>
           ) : (
             <>
               {hasPassword ? (
                 <div className="account-security-row">
                   <span className="account-security-method">
-                    Email and password
+                    {t("Email and password")}
                   </span>
-                  <span className="account-security-status">Connected</span>
+                  <span className="account-security-status">
+                    {t("Connected")}
+                  </span>
                 </div>
               ) : null}
               {providers.map((provider) => {
@@ -168,7 +178,7 @@ export function AccountSecuritySettings({
                     {account ? (
                       <div className="account-security-actions">
                         <span className="account-security-status">
-                          Connected
+                          {t("Connected")}
                         </span>
                         <button
                           type="button"
@@ -177,7 +187,7 @@ export function AccountSecuritySettings({
                           onClick={() => void disconnectProvider(account)}
                         >
                           <Unlink size={15} aria-hidden="true" />
-                          Disconnect
+                          {t("Disconnect")}
                         </button>
                       </div>
                     ) : (
@@ -189,8 +199,10 @@ export function AccountSecuritySettings({
                       >
                         <Link2 size={15} aria-hidden="true" />
                         {pendingProvider === provider
-                          ? "Connecting…"
-                          : `Connect ${socialProviderLabels[provider]}`}
+                          ? t("Connecting…")
+                          : t("Connect {provider}", {
+                              provider: socialProviderLabels[provider],
+                            })}
                       </button>
                     )}
                   </div>
@@ -198,8 +210,9 @@ export function AccountSecuritySettings({
               })}
               {providers.length === 0 ? (
                 <p className="account-security-note">
-                  Google and Apple sign-in are not configured for this
-                  environment.
+                  {t(
+                    "Google and Apple sign-in are not configured for this environment.",
+                  )}
                 </p>
               ) : null}
             </>
@@ -208,7 +221,7 @@ export function AccountSecuritySettings({
 
         {linked ? (
           <p className="account-security-feedback" role="status">
-            Sign-in method connected.
+            {t("Sign-in method connected.")}
           </p>
         ) : null}
         {linkError ? (
@@ -216,11 +229,13 @@ export function AccountSecuritySettings({
             className="account-security-feedback account-security-feedback--error"
             role="alert"
           >
-            {linkErrorCode === "account_already_linked_to_different_user"
-              ? "This sign-in method is already connected to another Kartiseret account."
-              : linkErrorCode === "link_session_changed"
-                ? "Sign in again and restart the connection from User Preferences."
-                : "The connection failed. Try again while signed in."}
+            {t(
+              linkErrorCode === "account_already_linked_to_different_user"
+                ? "This sign-in method is already connected to another Kartiseret account."
+                : linkErrorCode === "link_session_changed"
+                  ? "Sign in again and restart the connection from User Preferences."
+                  : "The connection failed. Try again while signed in.",
+            )}
           </p>
         ) : null}
         {message ? (
@@ -233,7 +248,7 @@ export function AccountSecuritySettings({
             className="account-security-feedback account-security-feedback--error"
             role="alert"
           >
-            {error}
+            {t(error)}
           </p>
         ) : null}
       </section>
@@ -254,7 +269,7 @@ export function AccountSecuritySettings({
         />
       ) : (
         <p className="account-security-note">
-          Add a verified email address before setting up a password.
+          {t("Add a verified email address before setting up a password.")}
         </p>
       )}
     </>

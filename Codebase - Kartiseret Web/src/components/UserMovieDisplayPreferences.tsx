@@ -1,6 +1,7 @@
 import { addMovieDisplayPreferenceMutationOptions, movieDisplayPreferencesQueryOptions, removeMovieDisplayPreferenceMutationOptions, updateMovieDisplayPreferenceMutationOptions, type MovieDisplayPreference } from "../data/movieDisplayPreferences";
 import { tmdbTitleSearchQueryOptions } from "../data/comingSoonDateWatches";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { useLocale } from "../i18n/locale";
 import { ChevronDown } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -17,6 +18,7 @@ function treatmentLabel(
 }
 
 export function UserMovieDisplayPreferences({ userId }: { userId: string }) {
+  const { t } = useLocale();
   const [query, setQuery] = useState("");
   const normalizedQuery = query.trim();
   const searchQuery = useQuery(tmdbTitleSearchQueryOptions(normalizedQuery));
@@ -61,10 +63,15 @@ export function UserMovieDisplayPreferences({ userId }: { userId: string }) {
     <details className="prefs-disclosure prefs-movie-display-setting">
       <summary className="prefs-disclosure-summary">
         <span className="prefs-disclosure-copy">
-          <strong>Movie display</strong>
+          <strong>{t("Movie display")}</strong>
           <span>
-            {preferences.length} title rule{preferences.length === 1 ? "" : "s"}
-            {" · "}Search or edit movie display choices
+            {t(
+              preferences.length === 1
+                ? "{count} title rule"
+                : "{count} title rules",
+              { count: preferences.length },
+            )}{" "}
+            · {t("Search or edit movie display choices")}
           </span>
         </span>
         <ChevronDown
@@ -78,7 +85,7 @@ export function UserMovieDisplayPreferences({ userId }: { userId: string }) {
           className="movie-display-search-label"
           htmlFor="movie-display-search"
         >
-          Search movie titles
+          {t("Search movie titles")}
         </label>
         <input
           id="movie-display-search"
@@ -87,29 +94,29 @@ export function UserMovieDisplayPreferences({ userId }: { userId: string }) {
           autoComplete="off"
           value={query}
           onChange={(event) => setQuery(event.currentTarget.value)}
-          placeholder="Search TMDb"
+          placeholder={t("Search TMDb")}
         />
 
         {normalizedQuery.length < 2 ? (
           <p className="prefs-alerts-empty">
-            Enter at least two characters to search.
+            {t("Enter at least two characters to search.")}
           </p>
         ) : searchQuery.isFetching ? (
           <p className="prefs-alerts-empty" role="status">
-            Searching TMDb…
+            {t("Searching TMDb…")}
           </p>
         ) : searchQuery.isError ? (
           <p className="prefs-alerts-error" role="alert">
-            {searchQuery.error.message}
+            {t(searchQuery.error.message)}
           </p>
         ) : results.length === 0 ? (
           <p className="prefs-alerts-empty">
-            No TMDb titles matched that search.
+            {t("No TMDb titles matched that search.")}
           </p>
         ) : (
           <ul
             className="movie-display-results"
-            aria-label="TMDb search results"
+            aria-label={t("TMDb search results")}
           >
             {results.map((result) => {
               const existing = preferencesById.get(result.tmdbId);
@@ -119,7 +126,7 @@ export function UserMovieDisplayPreferences({ userId }: { userId: string }) {
                   <span className="movie-display-result-title">{label}</span>
                   {existing ? (
                     <span className="movie-display-existing">
-                      {treatmentLabel(existing.treatment)}
+                      {t(treatmentLabel(existing.treatment))}
                     </span>
                   ) : (
                     <div className="movie-display-actions">
@@ -129,7 +136,7 @@ export function UserMovieDisplayPreferences({ userId }: { userId: string }) {
                         disabled={saving}
                         onClick={() => addPreference(result, "standard")}
                       >
-                        Use Kartiseret poster
+                        {t("Use Kartiseret poster")}
                       </button>
                       <button
                         className="movie-display-action movie-display-action--remove"
@@ -137,7 +144,7 @@ export function UserMovieDisplayPreferences({ userId }: { userId: string }) {
                         disabled={saving}
                         onClick={() => addPreference(result, "remove")}
                       >
-                        Hide movie
+                        {t("Hide movie")}
                       </button>
                     </div>
                   )}
@@ -149,29 +156,31 @@ export function UserMovieDisplayPreferences({ userId }: { userId: string }) {
 
         {addMutation.error ? (
           <p className="prefs-alerts-error" role="alert">
-            {addMutation.error.message}
+            {t(addMutation.error.message)}
           </p>
         ) : null}
 
         <div className="movie-display-list-heading">
           <span className="prefs-setting-label">
-            Your movie display choices
+            {t("Your movie display choices")}
           </span>
           <span className="prefs-setting-summary">
-            {preferences.length} title{preferences.length === 1 ? "" : "s"}
+            {t(preferences.length === 1 ? "{count} title" : "{count} titles", {
+              count: preferences.length,
+            })}
           </span>
         </div>
         {preferencesQuery.isPending ? (
           <p className="prefs-alerts-empty" role="status">
-            Loading your movie preferences…
+            {t("Loading your movie preferences…")}
           </p>
         ) : preferencesQuery.isError ? (
           <p className="prefs-alerts-error" role="alert">
-            {preferencesQuery.error.message}
+            {t(preferencesQuery.error.message)}
           </p>
         ) : preferences.length === 0 ? (
           <p className="prefs-alerts-empty">
-            You have not set any movie display choices.
+            {t("You have not set any movie display choices.")}
           </p>
         ) : (
           <ul className="movie-display-preference-list">
@@ -184,7 +193,9 @@ export function UserMovieDisplayPreferences({ userId }: { userId: string }) {
                   <div
                     className="movie-display-treatment-controls"
                     role="group"
-                    aria-label={`Display treatment for ${preference.title}`}
+                    aria-label={t("Display treatment for {title}", {
+                      title: preference.title,
+                    })}
                   >
                     <button
                       className="movie-display-action"
@@ -198,7 +209,7 @@ export function UserMovieDisplayPreferences({ userId }: { userId: string }) {
                         })
                       }
                     >
-                      Kartiseret poster
+                      {t("Kartiseret poster")}
                     </button>
                     <button
                       className="movie-display-action movie-display-action--remove"
@@ -212,7 +223,7 @@ export function UserMovieDisplayPreferences({ userId }: { userId: string }) {
                         })
                       }
                     >
-                      Hide movie
+                      {t("Hide movie")}
                     </button>
                   </div>
                   <label className="movie-display-backdrop-toggle">
@@ -227,17 +238,23 @@ export function UserMovieDisplayPreferences({ userId }: { userId: string }) {
                         })
                       }
                     />
-                    <span>Hide backdrop on movie details</span>
+                    <span>{t("Hide backdrop on movie details")}</span>
                   </label>
                 </div>
                 <button
                   className="prefs-alert-remove movie-display-unset"
                   type="button"
-                  aria-label={`Remove display preference for ${preference.title}`}
+                  aria-label={t("Remove display preference for {title}", {
+                    title: preference.title,
+                  })}
                   disabled={saving}
                   onClick={() => removeMutation.mutate(preference.tmdbId)}
                 >
-                  {removeMutation.isPending ? "Removing…" : "Remove preference"}
+                  {t(
+                    removeMutation.isPending
+                      ? "Removing…"
+                      : "Remove preference",
+                  )}
                 </button>
               </li>
             ))}
@@ -245,7 +262,10 @@ export function UserMovieDisplayPreferences({ userId }: { userId: string }) {
         )}
         {updateMutation.error || removeMutation.error ? (
           <p className="prefs-alerts-error" role="alert">
-            {(updateMutation.error ?? removeMutation.error)?.message}
+            {t(
+              (updateMutation.error ?? removeMutation.error)?.message ??
+                "Could not save movie display choices.",
+            )}
           </p>
         ) : null}
       </div>

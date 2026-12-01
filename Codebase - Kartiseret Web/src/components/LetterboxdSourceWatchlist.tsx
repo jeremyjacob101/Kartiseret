@@ -1,26 +1,48 @@
 import { addLetterboxdSourceMutationOptions, letterboxdSourcesQueryOptions, removeLetterboxdSourceMutationOptions, type LetterboxdSource } from "../data/letterboxdSources";
+import type { AppLanguage } from "@kartiseret/contracts/preferences";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { useLocale, type Translate } from "../i18n/locale";
 import { useState, type FormEvent } from "react";
 import { ChevronDown } from "lucide-react";
 
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-});
+const dateFormatter = {
+  en: new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }),
+  he: new Intl.DateTimeFormat("he-IL", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }),
+};
 
-function formatDate(value: string | null): string | null {
+function formatDate(
+  value: string | null,
+  language: AppLanguage,
+): string | null {
   if (!value) return null;
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : dateFormatter.format(date);
+  return Number.isNaN(date.getTime())
+    ? null
+    : dateFormatter[language].format(date);
 }
 
-function sourceStatus(source: LetterboxdSource): string {
-  if (source.lastSyncError) return `Last sync failed: ${source.lastSyncError}`;
-  const success = formatDate(source.lastSuccessfulSyncAt);
+function sourceStatus(
+  source: LetterboxdSource,
+  language: AppLanguage,
+  t: Translate,
+): string {
+  if (source.lastSyncError)
+    return t("Last sync failed: {error}", { error: t(source.lastSyncError) });
+  const success = formatDate(source.lastSuccessfulSyncAt, language);
   if (!success)
-    return "First sync pending · current films will be added silently";
-  return `Synced ${success} · ${source.matchedFilmCount} films match cinema data`;
+    return t("First sync pending · current films will be added silently");
+  return t("Synced {date} · {count} films match cinema data", {
+    date: success,
+    count: source.matchedFilmCount,
+  });
 }
 
 export function LetterboxdSourceWatchlist({
@@ -28,6 +50,7 @@ export function LetterboxdSourceWatchlist({
 }: {
   userId: string | null;
 }) {
+  const { t, language } = useLocale();
   const [sourceUrl, setSourceUrl] = useState("");
   const sourcesQuery = useQuery(letterboxdSourcesQueryOptions(userId));
   const addMutation = useMutation(addLetterboxdSourceMutationOptions(userId));
@@ -52,10 +75,15 @@ export function LetterboxdSourceWatchlist({
     <details className="prefs-disclosure prefs-letterboxd-source-setting">
       <summary className="prefs-disclosure-summary">
         <span className="prefs-disclosure-copy">
-          <strong>Letterboxd sources</strong>
+          <strong>{t("Letterboxd sources")}</strong>
           <span>
-            {sources.length} tracked source{sources.length === 1 ? "" : "s"}
-            {" · "}Add public watchlists and lists
+            {t(
+              sources.length === 1
+                ? "{count} tracked source"
+                : "{count} tracked sources",
+              { count: sources.length },
+            )}{" "}
+            · {t("Add public watchlists and lists")}
           </span>
         </span>
         <ChevronDown
@@ -66,16 +94,16 @@ export function LetterboxdSourceWatchlist({
       </summary>
       <div className="prefs-disclosure-content">
         <p className="prefs-alerts-empty letterboxd-source-note">
-          Add a public watchlist or list URL, or a share link for a list visible
-          to anyone with the link. Sources that require Letterboxd sign-in are
-          not supported. Sources sync daily; their first sync is silent. Your
-          movie notification cities, filters, and mode apply to these films.
+          {t(
+            "Add a public watchlist or list URL, or a share link for a list visible to anyone with the link. Sources that require Letterboxd sign-in are not supported. Sources sync daily; their first sync is silent. Your movie notification cities, filters, and mode apply to these films.",
+          )}
         </p>
         <form className="letterboxd-source-form" onSubmit={submit}>
-          <label htmlFor="letterboxd-source-url">Letterboxd URL</label>
+          <label htmlFor="letterboxd-source-url">{t("Letterboxd URL")}</label>
           <div className="letterboxd-source-form-row">
             <input
               id="letterboxd-source-url"
+              dir="ltr"
               type="url"
               inputMode="url"
               autoComplete="url"
@@ -89,40 +117,42 @@ export function LetterboxdSourceWatchlist({
               type="submit"
               disabled={!sourceUrl.trim() || addMutation.isPending}
             >
-              {addMutation.isPending ? "Adding…" : "Track source"}
+              {t(addMutation.isPending ? "Adding…" : "Track source")}
             </button>
           </div>
         </form>
         {addMutation.error ? (
           <p className="prefs-alerts-error" role="alert">
-            {addMutation.error.message}
+            {t(addMutation.error.message)}
           </p>
         ) : null}
 
         <div className="coming-soon-watch-list-heading">
-          <span className="prefs-setting-label">Tracked sources</span>
+          <span className="prefs-setting-label">{t("Tracked sources")}</span>
           <span className="prefs-setting-summary">
-            {sources.length} source{sources.length === 1 ? "" : "s"}
+            {t(sources.length === 1 ? "{count} source" : "{count} sources", {
+              count: sources.length,
+            })}
           </span>
         </div>
         {sourcesQuery.isPending ? (
           <p className="prefs-alerts-empty" role="status">
-            Loading your Letterboxd sources…
+            {t("Loading your Letterboxd sources…")}
           </p>
         ) : sourcesQuery.isError ? (
           <div className="prefs-alerts-error" role="alert">
-            <p>{sourcesQuery.error.message}</p>
+            <p>{t(sourcesQuery.error.message)}</p>
             <button
               className="prefs-alert-remove"
               type="button"
               onClick={() => void sourcesQuery.refetch()}
             >
-              Try again
+              {t("Try again")}
             </button>
           </div>
         ) : sources.length === 0 ? (
           <p className="prefs-alerts-empty">
-            You are not tracking any sources yet.
+            {t("You are not tracking any sources yet.")}
           </p>
         ) : (
           <ul className="prefs-alerts-list">
@@ -138,25 +168,36 @@ export function LetterboxdSourceWatchlist({
                     target="_blank"
                     rel="noreferrer"
                   >
-                    {source.sourceType === "watchlist" ? "Watchlist" : "List"} ·{" "}
-                    {source.sourceUrl.replace("https://letterboxd.com/", "")}
+                    {t(
+                      source.sourceType === "watchlist" ? "Watchlist" : "List",
+                    )}{" "}
+                    ·{" "}
+                    <bdi>
+                      {source.sourceUrl.replace("https://letterboxd.com/", "")}
+                    </bdi>
                   </a>
                   <span className="prefs-alert-date">
-                    {sourceStatus(source)}
+                    {sourceStatus(source, language, t)}
                   </span>
                   <span className="prefs-alert-date">
-                    {source.filmCount} film{source.filmCount === 1 ? "" : "s"}{" "}
-                    in source
+                    {t(
+                      source.filmCount === 1
+                        ? "{count} film in source"
+                        : "{count} films in source",
+                      { count: source.filmCount },
+                    )}
                   </span>
                 </div>
                 <button
                   className="prefs-alert-remove"
                   type="button"
-                  aria-label={`Remove Letterboxd source ${source.sourceUrl}`}
+                  aria-label={t("Remove Letterboxd source {url}", {
+                    url: source.sourceUrl,
+                  })}
                   disabled={removeMutation.isPending}
                   onClick={() => removeMutation.mutate(source.id)}
                 >
-                  {removeMutation.isPending ? "Removing…" : "Remove"}
+                  {t(removeMutation.isPending ? "Removing…" : "Remove")}
                 </button>
               </li>
             ))}
@@ -164,7 +205,7 @@ export function LetterboxdSourceWatchlist({
         )}
         {removeMutation.error ? (
           <p className="prefs-alerts-error" role="alert">
-            {removeMutation.error.message}
+            {t(removeMutation.error.message)}
           </p>
         ) : null}
       </div>

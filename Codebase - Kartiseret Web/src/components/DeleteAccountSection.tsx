@@ -1,10 +1,12 @@
 import { getAuthClient } from "../lib/authClient";
 import { useState, type FormEvent } from "react";
+import { useLocale } from "../i18n/locale";
 import "./DeleteAccountSection.css";
 
 const authClient = getAuthClient();
 
 export function DeleteAccountSection() {
+  const { t } = useLocale();
   const [isOpen, setIsOpen] = useState(false);
   const [confirmation, setConfirmation] = useState("");
   const [pending, setPending] = useState(false);
@@ -44,13 +46,16 @@ export function DeleteAccountSection() {
   }
 
   return (
-    <section className="delete-account-section" aria-label="Delete account">
+    <section
+      className="delete-account-section"
+      aria-label={t("Delete account")}
+    >
       <div className="delete-account-header">
-        <h2 className="delete-account-title">Delete account</h2>
+        <h2 className="delete-account-title">{t("Delete account")}</h2>
         <p className="delete-account-description">
-          Permanently delete your account and account-linked data stored by
-          Kartiseret. This cannot be undone. Backup copies may remain until
-          those backups expire.
+          {t(
+            "Permanently delete your account and account-linked data stored by Kartiseret. This cannot be undone. Backup copies may remain until those backups expire.",
+          )}
         </p>
       </div>
 
@@ -65,18 +70,18 @@ export function DeleteAccountSection() {
               setIsOpen(true);
             }}
           >
-            Delete account
+            {t("Delete account")}
           </button>
           {message ? (
             <p className="delete-account-feedback" role="status">
-              {message}
+              {t(message)}
             </p>
           ) : null}
         </>
       ) : (
         <form className="delete-account-form" onSubmit={handleSubmit}>
           <label className="delete-account-field">
-            <span>Type DELETE to confirm</span>
+            <span>{t("Type DELETE to confirm")}</span>
             <input
               type="text"
               autoComplete="off"
@@ -98,14 +103,14 @@ export function DeleteAccountSection() {
                 setError(null);
               }}
             >
-              Cancel
+              {t("Cancel")}
             </button>
             <button
               type="submit"
               className="delete-account-submit"
               disabled={pending || confirmation !== "DELETE"}
             >
-              {pending ? "Sending email…" : "Email me a confirmation link"}
+              {t(pending ? "Sending email…" : "Email me a confirmation link")}
             </button>
           </div>
         </form>
@@ -113,7 +118,7 @@ export function DeleteAccountSection() {
 
       {error ? (
         <p className="delete-account-feedback" role="alert">
-          {error}
+          {t(error)}
         </p>
       ) : null}
     </section>

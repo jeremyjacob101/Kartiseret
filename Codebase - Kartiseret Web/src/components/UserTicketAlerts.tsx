@@ -9,7 +9,9 @@ import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
 import { useUserPreferencesStore } from "../stores/userPreferencesStore";
 import { TicketAlertCriteriaEditor } from "./TicketAlertCriteriaEditor";
 import { LetterboxdSourceWatchlist } from "./LetterboxdSourceWatchlist";
+import type { AppLanguage } from "@kartiseret/contracts/preferences";
 import { ComingSoonDateWatchlist } from "./ComingSoonDateWatchlist";
+import { useLocale, type Translate } from "../i18n/locale";
 import { MoviePosterArtwork } from "./MoviePosterArtwork";
 import { ChevronDown } from "lucide-react";
 import { Link } from "react-router";
@@ -17,21 +19,32 @@ import { useMemo } from "react";
 
 const EMPTY_MOVIES: Movie[] = [];
 const EMPTY_ALERTS: UserTicketAlertSubscription[] = [];
-const alertDateFormatter = new Intl.DateTimeFormat(undefined, {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-});
+const alertDateFormatter = {
+  en: new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }),
+  he: new Intl.DateTimeFormat("he-IL", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }),
+};
 
-function formatAlertDate(value: string | null | undefined): string {
+function formatAlertDate(
+  value: string | null | undefined,
+  language: AppLanguage,
+  t: Translate,
+): string {
   if (!value) {
-    return "Release date pending";
+    return t("Release date pending");
   }
 
   const parsed = new Date(`${value.slice(0, 10)}T12:00:00`);
   return Number.isNaN(parsed.getTime())
     ? value
-    : alertDateFormatter.format(parsed);
+    : alertDateFormatter[language].format(parsed);
 }
 
 function UserTicketAlertItem({
@@ -45,6 +58,7 @@ function UserTicketAlertItem({
   movie?: Movie;
   defaults: TicketAlertCriteria;
 }) {
+  const { t, language, cityName, movieTitle } = useLocale();
   const mutation = useMutation(
     ticketAlertMutationOptions(userId, alert.tmdbId),
   );
@@ -71,12 +85,16 @@ function UserTicketAlertItem({
   const watchStatus =
     criteria.notificationMode === "first_per_city"
       ? remaining.length
-        ? `Watching ${remaining.join(", ")}`
-        : "Selected cities covered"
+        ? t("Watching {cities}", {
+            cities: remaining.map((city) => cityName(city)).join(", "),
+          })
+        : t("Selected cities covered")
       : completed.length || alert.notifiedAt
-        ? "Alert completed"
-        : "Watching";
-  const title = movie?.title ?? alert.deliveryTitle ?? "Coming soon movie";
+        ? t("Alert completed")
+        : t("Watching");
+  const title = movie
+    ? movieTitle(movie)
+    : (alert.deliveryTitle ?? t("Coming soon movie"));
   const releaseDate = movie?.releaseDate ?? alert.deliveryDate ?? null;
 
   return (
@@ -99,7 +117,7 @@ function UserTicketAlertItem({
           <Link
             className="prefs-alert-title"
             to={`/${movie.publicRouteCode}`}
-            aria-label={`Edit alert for ${title}`}
+            aria-label={t("Edit alert for {title}", { title })}
           >
             {title}
           </Link>
@@ -107,11 +125,11 @@ function UserTicketAlertItem({
           <span className="prefs-alert-title">{title}</span>
         )}
         <span className="prefs-alert-date">
-          {formatAlertDate(releaseDate)}
+          {formatAlertDate(releaseDate, language, t)}
           {` · ${watchStatus}`}
         </span>
         <details className="ticket-alert-criteria-details">
-          <summary>Edit notification criteria</summary>
+          <summary>{t("Edit notification criteria")}</summary>
           <TicketAlertCriteriaEditor
             key={`${alert.tmdbId}-${JSON.stringify(defaults)}-${JSON.stringify(alert.criteriaOverrides)}`}
             mode="title"
@@ -125,29 +143,30 @@ function UserTicketAlertItem({
         </details>
         {criteriaMutation.error ? (
           <p className="prefs-alerts-error" role="alert">
-            {criteriaMutation.error.message}
+            {t(criteriaMutation.error.message)}
           </p>
         ) : null}
         {mutation.error ? (
           <p className="prefs-alerts-error" role="alert">
-            {mutation.error.message}
+            {t(mutation.error.message)}
           </p>
         ) : null}
       </div>
       <button
         className="prefs-alert-remove"
         type="button"
-        aria-label={`Cancel ticket alert for ${title}`}
+        aria-label={t("Cancel ticket alert for {movie}", { movie: title })}
         disabled={pending}
         onClick={() => mutation.mutate({ action: "cancel" })}
       >
-        {pending ? "Removing…" : "Undo"}
+        {t(pending ? "Removing…" : "Undo")}
       </button>
     </li>
   );
 }
 
 export function UserTicketAlerts({ userId }: { userId: string | null }) {
+  const { t } = useLocale();
   const displayPreferences = useMovieDisplayPreferences();
   const alertsQuery = useQuery(
     userTicketAlertSubscriptionsQueryOptions(userId),
@@ -197,7 +216,7 @@ export function UserTicketAlerts({ userId }: { userId: string | null }) {
     return (
       <section className="prefs-setting prefs-alerts-setting">
         <p className="prefs-alerts-empty" role="status">
-          Loading your movie display preferences…
+          {t("Loading your movie display preferences…")}
         </p>
       </section>
     );
@@ -207,16 +226,16 @@ export function UserTicketAlerts({ userId }: { userId: string | null }) {
     <>
       <section
         className="prefs-alerts-setting"
-        aria-label="Movie notifications"
+        aria-label={t("Movie notifications")}
       >
         <div className="prefs-alerts-content">
           <section className="prefs-notification-delivery">
             <div>
-              <h3>Send movie alerts to</h3>
-              <p>Email, your iPhone, both, or neither.</p>
+              <h3>{t("Send movie alerts to")}</h3>
+              <p>{t("Email, your iPhone, both, or neither.")}</p>
             </div>
             <select
-              aria-label="Send movie alerts to"
+              aria-label={t("Send movie alerts to")}
               value={deliveryQuery.data ?? "email"}
               disabled={deliveryMutation.isPending || deliveryQuery.isPending}
               onChange={(event) =>
@@ -225,57 +244,63 @@ export function UserTicketAlerts({ userId }: { userId: string | null }) {
                 )
               }
             >
-              <option value="email">Email</option>
-              <option value="iphone">iPhone</option>
-              <option value="both">Both</option>
-              <option value="neither">Neither</option>
+              <option value="email">{t("Email")}</option>
+              <option value="iphone">{t("iPhone")}</option>
+              <option value="both">{t("Both")}</option>
+              <option value="neither">{t("Neither")}</option>
             </select>
             {deliveryQuery.data &&
             ["iphone", "both"].includes(deliveryQuery.data) &&
             pushDeviceQuery.data !== true ? (
               <p className="prefs-alerts-device-status" role="status">
-                Open Kartiseret on an iPhone or iPad and enable notifications
-                there to finish setup.
+                {t(
+                  "Open Kartiseret on an iPhone or iPad and enable notifications there to finish setup.",
+                )}
               </p>
             ) : null}
             {deliveryMutation.error ? (
               <p className="prefs-alerts-error" role="alert">
-                {deliveryMutation.error.message}
+                {t(deliveryMutation.error.message)}
               </p>
             ) : null}
             {deliveryQuery.isError ? (
               <p className="prefs-alerts-error" role="alert">
-                {deliveryQuery.error.message}
+                {t(deliveryQuery.error.message)}
               </p>
             ) : null}
             {pushDeviceQuery.isError ? (
               <p className="prefs-alerts-error" role="alert">
-                {pushDeviceQuery.error.message}
+                {t(pushDeviceQuery.error.message)}
               </p>
             ) : null}
           </section>
           <div className="prefs-alerts-header">
             <div className="prefs-setting-copy">
-              <h3>Movie notifications</h3>
+              <h3>{t("Movie notifications")}</h3>
               <span className="prefs-setting-summary">
                 {visibleAlerts.length === 0
-                  ? "No active movie alerts"
-                  : `${visibleAlerts.length} movie${visibleAlerts.length === 1 ? "" : "s"} being watched`}
+                  ? t("No active movie alerts")
+                  : t(
+                      visibleAlerts.length === 1
+                        ? "{count} movie being watched"
+                        : "{count} movies being watched",
+                      { count: visibleAlerts.length },
+                    )}
               </span>
             </div>
           </div>
           <details className="ticket-alert-defaults-details">
             <summary>
-              Default cities, notification mode, and showtime filters
+              {t("Default cities, notification mode, and showtime filters")}
             </summary>
             <p>
-              These defaults apply to manually watched films and Letterboxd
-              sources. Additional sessions and dates do not repeat an
-              availability alert.
+              {t(
+                "These defaults apply to manually watched films and Letterboxd sources. Additional sessions and dates do not repeat an availability alert.",
+              )}
             </p>
             {preferencesQuery.isError ? (
               <p className="prefs-alerts-error" role="alert">
-                {preferencesQuery.error.message}
+                {t(preferencesQuery.error.message)}
               </p>
             ) : null}
             <TicketAlertCriteriaEditor
@@ -292,17 +317,21 @@ export function UserTicketAlerts({ userId }: { userId: string | null }) {
             />
             {preferencesMutation.error ? (
               <p className="prefs-alerts-error" role="alert">
-                {preferencesMutation.error.message}
+                {t(preferencesMutation.error.message)}
               </p>
             ) : null}
           </details>
           <details className="prefs-disclosure prefs-alert-list-details">
             <summary className="prefs-disclosure-summary">
               <span className="prefs-disclosure-copy">
-                <strong>Watched movies</strong>
+                <strong>{t("Watched movies")}</strong>
                 <span>
-                  {visibleAlerts.length} active alert
-                  {visibleAlerts.length === 1 ? "" : "s"}
+                  {t(
+                    visibleAlerts.length === 1
+                      ? "{count} active alert"
+                      : "{count} active alerts",
+                    { count: visibleAlerts.length },
+                  )}
                 </span>
               </span>
               <ChevronDown
@@ -314,12 +343,12 @@ export function UserTicketAlerts({ userId }: { userId: string | null }) {
             <div className="prefs-disclosure-content">
               {alertsQuery.isPending ? (
                 <p className="prefs-alerts-empty" role="status">
-                  Loading your alerts…
+                  {t("Loading your alerts…")}
                 </p>
               ) : alertsQuery.isError &&
                 !alertsQuery.data ? null : visibleAlerts.length === 0 ? (
                 <p className="prefs-alerts-empty">
-                  Click Notify me on a coming soon movie to see it here.
+                  {t("Click Notify me on a coming soon movie to see it here.")}
                 </p>
               ) : (
                 <ul className="prefs-alerts-list">
@@ -336,13 +365,13 @@ export function UserTicketAlerts({ userId }: { userId: string | null }) {
               )}
               {alertsQuery.error ? (
                 <div className="prefs-alerts-error" role="alert">
-                  <p>{alertsQuery.error.message}</p>
+                  <p>{t(alertsQuery.error.message)}</p>
                   <button
                     className="prefs-alert-remove"
                     type="button"
                     onClick={() => void alertsQuery.refetch()}
                   >
-                    Try again
+                    {t("Try again")}
                   </button>
                 </div>
               ) : null}

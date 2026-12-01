@@ -395,3 +395,95 @@ test("saved showtime defaults survive reload while temporary filters reset on le
   ).toBeVisible();
   expect(preferenceWrites).toBe(0);
 });
+
+test("Hebrew account settings translate each tab and its expanded controls", async ({
+  page,
+}) => {
+  await login(page);
+  await page.getByRole("button", { name: "Appearance", exact: true }).click();
+  await page
+    .getByRole("combobox", { name: "Site language" })
+    .selectOption("he");
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await expect(page).toHaveURL(/\/he\//);
+  await expect(
+    page.getByRole("button", { name: "בחירת צבע האתר: כחול" }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "הקרנות", exact: true }).click();
+  await page.getByText("בתי הקולנוע שלי", { exact: true }).click();
+  const city = page.getByRole("combobox", { name: "עיר", exact: true });
+  await expect(city).toHaveValue("Jerusalem");
+  await expect(city.locator("option:checked")).toHaveText("ירושלים");
+  await expect(
+    page.getByRole("checkbox", { name: "סינמה סיטי ירושלים" }),
+  ).toBeVisible();
+  await page.getByText("מסנני ההקרנה שלי", { exact: true }).click();
+  await page.getByText("דיבוב", { exact: true }).click();
+  await expect(
+    page.getByRole("checkbox", { name: "צרפתית", exact: true }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "גילוי סרטים", exact: true }).click();
+  await expect(
+    page.getByRole("switch", { name: /הסתרת סרטים שהופצו מחדש/ }),
+  ).toBeVisible();
+  await page.getByText("תצוגת סרטים", { exact: true }).click();
+  await expect(
+    page.getByRole("searchbox", { name: "חיפוש לפי שם סרט" }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "התראות", exact: true }).click();
+  const delivery = page.getByRole("combobox", {
+    name: "קבלת התראות על סרטים דרך",
+  });
+  await expect(
+    delivery.getByRole("option", { name: "דוא״ל ו־iPhone" }),
+  ).toHaveAttribute("value", "both");
+  await page
+    .getByText("ערים, מצב התראות ומסנני הקרנה כברירת מחדל", { exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "שמירת תנאי ההתראה" }),
+  ).toBeVisible();
+  await page.getByText("מעקב אחר תאריכי יציאה", { exact: true }).click();
+  await expect(
+    page.getByRole("searchbox", { name: "חיפוש לפי שם סרט" }),
+  ).toBeVisible();
+  await page.getByText("מקורות מ־Letterboxd", { exact: true }).click();
+  await expect(page.getByLabel("כתובת ב־Letterboxd")).toBeVisible();
+
+  await page.getByRole("button", { name: "הכרטיסים שלי", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "ייבוא צילום מסך של כרטיס" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "שמירה ב״הכרטיסים שלי״" }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "חשבון", exact: true }).click();
+  await page.getByText("התחברות ואבטחה", { exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "אמצעי התחברות" }),
+  ).toBeVisible();
+  await expect(page.getByText("דוא״ל וסיסמה", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("עדכנו את הסיסמה המשמשת להתחברות לכרטיסרט."),
+  ).toBeVisible();
+  await page
+    .getByText("מחיקת חשבון", { exact: true })
+    .filter({ visible: true })
+    .click();
+  await page.getByRole("button", { name: "מחיקת חשבון", exact: true }).click();
+  const confirmation = page.getByRole("button", {
+    name: "שלחו לי קישור לאישור בדוא״ל",
+  });
+  await expect(confirmation).toBeDisabled();
+  await page.getByLabel("הקלידו DELETE לאישור").fill("DELETE");
+  await expect(confirmation).toBeEnabled();
+
+  await page.getByRole("button", { name: "מראה האתר", exact: true }).click();
+  await page.getByRole("combobox", { name: "שפת האתר" }).selectOption("en");
+  await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
+  await expect(page.getByRole("heading", { name: "Site color" })).toBeVisible();
+});

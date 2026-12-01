@@ -237,7 +237,7 @@ const HEBREW_TEXT: Readonly<Record<string, string>> = {
     "בחירת אופן הצגת הדירוגים והכותרות בזמן הגלישה.",
   "Make the site feel more like yours.": "התאמת האתר להעדפות שלך.",
   "Keep movie tickets in Kartiseret and add them to Apple Wallet.":
-    "שמירת כרטיסי הקולנוע באתר והוספתם ל־Apple Wallet.",
+    "שמרו כרטיסים לסרטים בכרטיסרט והוסיפו אותם ל־Apple Wallet.",
   "Manage the films and lists you want to keep an eye on.":
     "ניהול הסרטים והרשימות שברצונך לעקוב אחריהם.",
   "Manage how you sign in and your account details.":
@@ -253,7 +253,7 @@ const HEBREW_TEXT: Readonly<Record<string, string>> = {
   "Manage your sign-in methods": "ניהול אפשרויות ההתחברות",
   "Delete account": "מחיקת חשבון",
   "Permanently remove your Kartiseret account":
-    "מחיקה לצמיתות של חשבון Kartiseret שלך",
+    "מחיקה לצמיתות של חשבון כרטיסרט שלכם",
   Support: "תמיכה",
   Accessibility: "נגישות",
   Privacy: "פרטיות",
@@ -616,6 +616,401 @@ const HEBREW_TEXT: Readonly<Record<string, string>> = {
     "נשלח התראה כשכרטיסים יהיו זמינים לראשונה באחת מהערים שבחרתם. לחצו לביטול.",
   "Get one alert when tickets first appear in your selected cities.":
     "קבלו התראה אחת כשכרטיסים יהיו זמינים לראשונה באחת מהערים שבחרתם.",
+  // User preferences and account settings
+  "A 15 minute reminder is enabled. Open Kartiseret on your iPhone after changing or deleting a ticket to sync its reminder.":
+    "מופעלת תזכורת 15 דקות מראש. לאחר שינוי או מחיקה של כרטיס, פתחו את כרטיסרט ב־iPhone כדי לסנכרן את התזכורת.",
+  "A booking can contain up to {count} ticket QR codes. Extra codes were left out.":
+    "אפשר לשמור עד {count} קודי QR לכרטיסים בהזמנה אחת. הקודים הנוספים לא נכללו.",
+  "Account deletion failed.": "לא הצלחנו למחוק את החשבון.",
+  "Add a password": "הוספת סיסמה",
+  "Add a public watchlist or list URL, or a share link for a list visible to anyone with the link. Sources that require Letterboxd sign-in are not supported. Sources sync daily; their first sync is silent. Your movie notification cities, filters, and mode apply to these films.":
+    "הוסיפו כתובת של רשימת צפייה או רשימה ציבורית, או קישור שיתוף לרשימה הפתוחה לכל מי שמחזיק בקישור. אין תמיכה במקורות שמחייבים התחברות ל־Letterboxd. המקורות מסתנכרנים מדי יום, והסנכרון הראשון מתבצע ללא התראות. הערים, המסננים ומצב ההתראות שבחרתם חלים גם על הסרטים האלה.",
+  "Add a verified email address before setting up a password.":
+    "יש להוסיף כתובת דוא״ל מאומתת לפני הגדרת סיסמה.",
+  "Add all tickets to Apple Wallet": "הוספת כל הכרטיסים ל־Apple Wallet",
+  "Add email and password as a backup sign-in method. We’ll email you a secure link to create it.":
+    "הוסיפו דוא״ל וסיסמה כאמצעי התחברות נוסף. נשלח אליכם קישור מאובטח להגדרת הסיסמה.",
+  "Add more ticket screenshots": "הוספת צילומי מסך של כרטיסים",
+  "Add or Update in Apple Wallet": "הוספה או עדכון ב־Apple Wallet",
+  "Add or choose more screenshots": "הוספה או בחירה של צילומי מסך נוספים",
+  "Add public watchlists and lists": "הוספת רשימות ורשימות צפייה ציבוריות",
+  "Adding ticket QR codes…": "מוסיף קודי QR של כרטיסים…",
+  "Adding…": "מוסיף…",
+  "Alert completed": "ההתראה הושלמה",
+  "Alert pending": "ההתראה ממתינה",
+  "All language options": "כל אפשרויות הדיבוב",
+  "All screen format options": "כל פורמטי ההקרנה",
+  "All screening options shown": "כל אפשרויות ההקרנה מוצגות",
+  "All show type options": "כל סוגי ההקרנות",
+  "All shown": "הכול מוצג",
+  "All screening technology options": "כל טכנולוגיות ההקרנה",
+  "Apple Wallet pass could not be created. Your ticket is still saved below.":
+    "לא הצלחנו ליצור כרטיס ל־Apple Wallet. הכרטיס עדיין שמור למטה.",
+  Both: "דוא״ל ו־iPhone",
+  "Cancel edit": "ביטול עריכה",
+  "Check your email for a link to review and confirm deletion.":
+    "בדקו את תיבת הדוא״ל שלכם לקבלת קישור לבדיקה ולאישור המחיקה.",
+  "Choose a city and date.": "יש לבחור עיר ותאריך.",
+  "Choose a screening": "בחירת הקרנה",
+  "Choose a screenshot smaller than 12 MB.":
+    "בחרו צילום מסך שגודלו פחות מ־12 MB.",
+  "Choose a ticket screenshot and read its QR code first.":
+    "תחילה בחרו צילום מסך של כרטיס וסרקו את קוד ה־QR שלו.",
+  "Choose cities": "בחירת ערים",
+  "Choose one or more screenshots. Kartiseret reads every QR code on this device and does not upload or keep the images. Check the screening details before saving.":
+    "בחרו צילום מסך אחד או יותר. כרטיסרט סורק את קודי ה־QR במכשיר הזה בלי להעלות או לשמור את התמונות. בדקו את פרטי ההקרנה לפני השמירה.",
+  "Choose the cinemas included in your showtimes.":
+    "בחרו את בתי הקולנוע שיופיעו ברשימת ההקרנות שלכם.",
+  "Choose the formats and languages you prefer to see.":
+    "בחרו את הפורמטים והשפות שתרצו לראות.",
+  "Choose ticket screenshots": "בחירת צילומי מסך של כרטיסים",
+  "Cinema name": "שם בית הקולנוע",
+  Cities: "ערים",
+  City: "עיר",
+  "Click Notify me on a coming soon movie to see it here.":
+    "לחצו על ״עדכנו אותי״ בסרט שיוצא בקרוב כדי שיופיע כאן.",
+  "Coming Soon date watches": "מעקב אחר תאריכי יציאה",
+  "Coming soon movie": "סרט שיוצא בקרוב",
+  "Complete the movie, city, cinema, show date, and showtime before saving.":
+    "יש למלא את שם הסרט, העיר, בית הקולנוע, תאריך ההקרנה והשעה לפני השמירה.",
+  "Confirm delete": "אישור מחיקה",
+  "Confirm ticket deletion": "אישור מחיקת הכרטיס",
+  "Connect another sign-in method before disconnecting this one.":
+    "יש לחבר אמצעי התחברות נוסף לפני ניתוק האמצעי הזה.",
+  "Connect another way to sign in, or remove one you no longer use.":
+    "אפשר לחבר אמצעי התחברות נוסף או להסיר אמצעי שכבר אינו בשימוש.",
+  "Connect {provider}": "חיבור ל־{provider}",
+  Connected: "מחובר",
+  "Connecting…": "מתחבר…",
+  "Could not save movie display choices.":
+    "לא הצלחנו לשמור את העדפות תצוגת הסרטים.",
+  "Could not sign out. Please try again.": "לא הצלחנו להתנתק. נסו שוב.",
+  "Date available": "התאריך זמין",
+  "Default cinemas": "בתי קולנוע כברירת מחדל",
+  "Default cities, notification mode, and showtime filters":
+    "ערים, מצב התראות ומסנני הקרנה כברירת מחדל",
+  "Default screening filters": "מסנני הקרנה כברירת מחדל",
+  "Delete this ticket?": "למחוק את הכרטיס הזה?",
+  "Delete ticket": "מחיקת כרטיס",
+  "Deleting…": "מוחק…",
+  Disconnect: "ניתוק",
+  "Display treatment for {title}": "תצוגה של {title}",
+  Dubbing: "דיבוב",
+  "Edit alert for {title}": "עריכת ההתראה עבור {title}",
+  "Edit notification criteria": "עריכת תנאי ההתראה",
+  "Edit ticket": "עריכת כרטיס",
+  Email: "דוא״ל",
+  "Email and password": "דוא״ל וסיסמה",
+  "Email me a confirmation link": "שלחו לי קישור לאישור בדוא״ל",
+  "Email me a setup link": "שלחו לי קישור להגדרת סיסמה",
+  "Email, your iPhone, both, or neither.":
+    "אפשר לקבל התראות בדוא״ל, ב־iPhone, בשניהם או באף אחד מהם.",
+  "Enter a city and date to look up a screening.":
+    "הזינו עיר ותאריך כדי לחפש הקרנה.",
+  "Enter at least two characters to search.":
+    "הקלידו לפחות שני תווים כדי לחפש.",
+  "Exclude all here": "הסרת כל בתי הקולנוע בעיר",
+  "Find listed screenings": "חיפוש הקרנות זמינות",
+  "First in any selected city — one alert per film":
+    "זמינות ראשונה באחת מהערים שנבחרו — התראה אחת לסרט",
+  "First in each selected city — one alert per film per city":
+    "זמינות ראשונה בכל עיר שנבחרה — התראה אחת לסרט בכל עיר",
+  "First sync pending · current films will be added silently":
+    "ממתין לסנכרון ראשון · הסרטים הנוכחיים יתווספו ללא התראה",
+  "Follow a film's local release date": "מעקב אחר תאריך יציאת הסרט בישראל",
+  "For security, sign out and sign back in with your usual method, then request deletion again. Google and Apple work here; you do not need a Kartiseret password.":
+    "מטעמי אבטחה, התנתקו והתחברו שוב בדרך הרגילה שלכם, ואז בקשו שוב למחוק את החשבון. אפשר להתחבר עם Google או Apple גם בלי סיסמה של כרטיסרט.",
+  "Go to sign in": "מעבר להתחברות",
+  "Google and Apple sign-in are not configured for this environment.":
+    "התחברות דרך Google ו־Apple אינה זמינה בסביבה הזו.",
+  "Hide Re-Releases": "הסתרת סרטים שהופצו מחדש",
+  "Hide all": "הסתרת הכול",
+  "Hide backdrop on movie details": "הסתרת תמונת הרקע בעמוד הסרט",
+  "Hide movie": "הסתרת הסרט",
+  "Import a ticket screenshot": "ייבוא צילום מסך של כרטיס",
+  "Imported tickets are kept in your Kartiseret account so they appear in the iPhone app too.":
+    "כרטיסים מיובאים נשמרים בחשבון כרטיסרט שלכם כדי שיופיעו גם באפליקציה ל־iPhone.",
+  "Include all here": "הכללת כל בתי הקולנוע בעיר",
+  "Kartiseret poster": "כרזת כרטיסרט",
+  "Kartiseret tickets": "כרטיסים בכרטיסרט",
+  "Last sync failed: {error}": "הסנכרון האחרון נכשל: {error}",
+  "Letterboxd URL": "כתובת ב־Letterboxd",
+  "Letterboxd sources": "מקורות מ־Letterboxd",
+  List: "רשימה",
+  "Listed screening": "הקרנה מרשימת ההקרנות",
+  "Listings are unavailable. Enter the details manually or retry.":
+    "רשימת ההקרנות אינה זמינה. הזינו את הפרטים ידנית או נסו שוב.",
+  "Loading screenings…": "טוען הקרנות…",
+  "Loading sign-in methods…": "טוען אמצעי התחברות…",
+  "Loading your Letterboxd sources…": "טוען את המקורות שלכם מ־Letterboxd…",
+  "Loading your alerts…": "טוען את ההתראות שלכם…",
+  "Loading your movie display preferences…":
+    "טוען את העדפות תצוגת הסרטים שלכם…",
+  "Loading your movie preferences…": "טוען את העדפות הסרטים שלכם…",
+  "Loading your tickets…": "טוען את הכרטיסים שלכם…",
+  "Loading your title watches…": "טוען את מעקבי תאריכי היציאה שלכם…",
+  "Local Coming Soon date: {date}": "תאריך יציאה בישראל: {date}",
+  "Movie display": "תצוגת סרטים",
+  "Movie notifications": "התראות על סרטים",
+  "Movie or show": "סרט או מופע",
+  "Movie title": "שם הסרט",
+  "My cinemas": "בתי הקולנוע שלי",
+  "My screening filters": "מסנני ההקרנה שלי",
+  Neither: "ללא התראות",
+  "No TMDb titles matched that search.": "לא נמצאו סרטים תואמים ב־TMDb.",
+  "No active movie alerts": "אין התראות פעילות על סרטים",
+  "No local Coming Soon date yet": "אין עדיין תאריך יציאה בישראל",
+  "No new ticket QR code was found. Retry with a clearer screenshot or use the original ticket.":
+    "לא נמצא קוד QR חדש. נסו צילום מסך ברור יותר או השתמשו בכרטיס המקורי.",
+  "No recent showtime suggestion is available. Enter the screening details above.":
+    "אין הצעה מההקרנות האחרונות. הזינו את פרטי ההקרנה למעלה.",
+  "No screenings found. Enter the details manually.":
+    "לא נמצאו הקרנות. הזינו את הפרטים ידנית.",
+  "No tickets saved yet. Import a screenshot to get started.":
+    "אין עדיין כרטיסים שמורים. ייבאו צילום מסך כדי להתחיל.",
+  "Open Kartiseret on an iPhone or iPad and enable notifications there to finish setup.":
+    "פתחו את כרטיסרט ב־iPhone או ב־iPad והפעילו שם התראות כדי להשלים את ההגדרה.",
+  "Opening ticket…": "פותח כרטיס…",
+  "Pass downloaded. Open it on your iPhone to add or update it in Apple Wallet.":
+    "הכרטיס הורד. פתחו אותו ב־iPhone כדי להוסיף או לעדכן אותו ב־Apple Wallet.",
+  "Permanently delete your account and account-linked data stored by Kartiseret. This cannot be undone. Backup copies may remain until those backups expire.":
+    "החשבון והנתונים שכרטיסרט שומר ומשייך אליו יימחקו לצמיתות. אי אפשר לבטל את הפעולה. עותקי גיבוי עשויים להישאר עד שתוקפם יפוג.",
+  "Preferred city ({city})": "העיר המועדפת ({city})",
+  "Prefilled from your latest Kartiseret showtime click. Review the details and correct anything that changed.":
+    "הפרטים מולאו לפי ההקרנה האחרונה שבחרתם בכרטיסרט. בדקו את הפרטים ותקנו שינויים.",
+  "Preparing pass…": "מכין כרטיס…",
+  "QR code could not be read.": "לא הצלחנו לקרוא את קוד ה־QR.",
+  "QR reading is unavailable in this browser.":
+    "סריקת קודי QR אינה זמינה בדפדפן הזה.",
+  "Reading ticket QR codes…": "סורק קודי QR של כרטיסים…",
+  "Release categories": "קטגוריות הפצה",
+  "Release date pending": "תאריך היציאה טרם נקבע",
+  Remove: "הסרה",
+  "Remove Letterboxd source {url}": "הסרת המקור מ־Letterboxd: {url}",
+  "Remove Re-Releases from Now Playing, Coming Soon and All Showtimes.":
+    "הסתרת סרטים שהופצו מחדש מהעמודים ״מוצגים כעת״, ״בקרוב״ ו״כל ההקרנות״.",
+  "Remove display preference for {title}": "הסרת העדפת התצוגה עבור {title}",
+  "Remove preference": "הסרת העדפה",
+  "Remove ticket QR {number}": "הסרת קוד ה־QR של כרטיס {number}",
+  "Removed from site": "מוסתר באתר",
+  "Removing…": "מסיר…",
+  "Reset defaults": "איפוס לברירת המחדל",
+  "Review the selected screening before saving.":
+    "בדקו את ההקרנה שבחרתם לפני השמירה.",
+  "Save criteria": "שמירת תנאי ההתראה",
+  "Save ticket changes": "שמירת השינויים בכרטיס",
+  "Save to My Tickets": "שמירה ב״הכרטיסים שלי״",
+  "Saving changes…": "שומר שינויים…",
+  "Screen format": "פורמט הקרנה",
+  Screenshot: "צילום מסך",
+  "Screenshot not uploaded": "צילום המסך לא הועלה",
+  "Search TMDb": "חיפוש ב־TMDb",
+  "Search movie titles": "חיפוש לפי שם סרט",
+  "Search or edit movie display choices":
+    "חיפוש או עריכה של העדפות תצוגת סרטים",
+  "Searching TMDb…": "מחפש ב־TMDb…",
+  "Selected cities covered": "ההתראות לכל הערים שנבחרו הושלמו",
+  "Send movie alerts to": "קבלת התראות על סרטים דרך",
+  "Sending email…": "שולח דוא״ל…",
+  "Show all": "הצגת הכול",
+  "Show date (Israel time)": "תאריך ההקרנה (שעון ישראל)",
+  "Show type": "סוג הקרנה",
+  "Showtime (Israel time)": "שעת ההקרנה (שעון ישראל)",
+  "Showtime defaults": "העדפות ברירת מחדל להקרנות",
+  "Sign in again and restart the connection from User Preferences.":
+    "התחברו שוב והתחילו את החיבור מחדש מהעדפות המשתמש.",
+  "Sign in to save cinema and screening defaults. You can still adjust filters temporarily while browsing.":
+    "התחברו כדי לשמור בתי קולנוע ומסנני הקרנה כברירת מחדל. אפשר לשנות מסננים באופן זמני בזמן הגלישה.",
+  "Sign in to save tickets": "התחברות לשמירת כרטיסים",
+  "Sign out and sign back in before changing your sign-in methods.":
+    "התנתקו והתחברו מחדש לפני שינוי אמצעי ההתחברות.",
+  "Sign-in method": "אמצעי התחברות",
+  "Sign-in method connected.": "אמצעי ההתחברות חובר.",
+  "Sign-in methods": "אמצעי התחברות",
+  "Stop watching {title}": "הפסקת המעקב אחר {title}",
+  "Synced {date} · {count} films match cinema data":
+    "סונכרן בתאריך {date} · נמצאה התאמה ל־{count} סרטים בנתוני הקולנוע",
+  "TMDb search results": "תוצאות חיפוש ב־TMDb",
+  Technology: "טכנולוגיית הקרנה",
+  "The confirmation email could not be sent. Please try again.":
+    "לא הצלחנו לשלוח את הודעת האישור. נסו שוב.",
+  "The connection failed. Try again while signed in.":
+    "החיבור נכשל. התחברו ונסו שוב.",
+  "These defaults apply to manually watched films and Letterboxd sources. Additional sessions and dates do not repeat an availability alert.":
+    "העדפות אלו חלות על סרטים שהוספתם למעקב ידנית ועל מקורות מ־Letterboxd. לא תישלח התראת זמינות חוזרת על הקרנות או תאריכים נוספים.",
+  "This booking has one ticket QR code.": "להזמנה הזו יש קוד QR אחד לכרטיס.",
+  "This booking has {count} ticket QR codes. Show the matching code for each person at the cinema.":
+    "להזמנה הזו יש {count} קודי QR לכרטיסים. הציגו בקולנוע את הקוד המתאים לכל אדם.",
+  "This image could not be opened.": "לא הצלחנו לפתוח את התמונה.",
+  "This image is too large to scan safely. Choose a smaller screenshot.":
+    "התמונה גדולה מדי לסריקה בטוחה. בחרו צילום מסך קטן יותר.",
+  "This sign-in method could not be connected.":
+    "לא הצלחנו לחבר את אמצעי ההתחברות הזה.",
+  "This sign-in method could not be connected. Try again.":
+    "לא הצלחנו לחבר את אמצעי ההתחברות הזה. נסו שוב.",
+  "This sign-in method could not be disconnected.":
+    "לא הצלחנו לנתק את אמצעי ההתחברות הזה.",
+  "This sign-in method could not be disconnected. Try again.":
+    "לא הצלחנו לנתק את אמצעי ההתחברות הזה. נסו שוב.",
+  "This sign-in method is already connected to another Kartiseret account.":
+    "אמצעי ההתחברות הזה כבר מחובר לחשבון כרטיסרט אחר.",
+  "Those QR codes are already in this booking.":
+    "קודי ה־QR האלה כבר קיימים בהזמנה.",
+  "Ticket QR code {number} for {title}":
+    "קוד QR של כרטיס {number} עבור {title}",
+  "Ticket QR codes could not be added. Retry or use the original ticket.":
+    "לא הצלחנו להוסיף את קודי ה־QR. נסו שוב או השתמשו בכרטיס המקורי.",
+  "Ticket QR codes to save": "קודי QR של כרטיסים לשמירה",
+  "Ticket bundle downloaded. Open it on your iPhone to review and add the whole family booking to Apple Wallet.":
+    "חבילת הכרטיסים הורדה. פתחו אותה ב־iPhone כדי לבדוק ולהוסיף את כל ההזמנה המשפחתית ל־Apple Wallet.",
+  "Ticket could not be deleted.": "לא הצלחנו למחוק את הכרטיס.",
+  "Ticket could not be saved.": "לא הצלחנו לשמור את הכרטיס.",
+  "Ticket deleted from your Kartiseret account.":
+    "הכרטיס נמחק מחשבון כרטיסרט שלכם.",
+  "Ticket saved to your Kartiseret account.":
+    "הכרטיס נשמר בחשבון כרטיסרט שלכם.",
+  "Ticket updated. Select Update in Apple Wallet to replace the pass.":
+    "הכרטיס עודכן. בחרו בעדכון ב־Apple Wallet כדי להחליף את הכרטיס השמור שם.",
+  "Ticket {number}": "כרטיס {number}",
+  "Ticket {number} of {total}": "כרטיס {number} מתוך {total}",
+  "Titles you are watching": "סרטים במעקב",
+  "Track source": "מעקב אחר מקור",
+  "Tracked sources": "מקורות במעקב",
+  "Try again": "ניסיון חוזר",
+  'Type "DELETE" to confirm account deletion.':
+    "הקלידו DELETE כדי לאשר את מחיקת החשבון.",
+  "Type DELETE to confirm": "הקלידו DELETE לאישור",
+  Undo: "ביטול",
+  Unwatch: "הפסקת מעקב",
+  "Update the password used to sign in to Kartiseret.":
+    "עדכנו את הסיסמה המשמשת להתחברות לכרטיסרט.",
+  "Update ticket details": "עדכון פרטי כרטיס",
+  "Use Kartiseret poster": "שימוש בכרזת כרטיסרט",
+  "Use account default": "שימוש בברירת המחדל של החשבון",
+  "Use account notification mode": "שימוש במצב ההתראות של החשבון",
+  "Use preferred city ({city})": "שימוש בעיר המועדפת ({city})",
+  "Use these QR codes from the Kartiseret app or website if Apple Wallet is unavailable. For the original ticket, use the cinema’s ticket page or email.":
+    "אם Apple Wallet אינו זמין, אפשר להציג את קודי ה־QR באפליקציה או באתר של כרטיסרט. את הכרטיס המקורי אפשר למצוא בעמוד הכרטיסים של הקולנוע או בהודעת הדוא״ל ממנו.",
+  "Use {color} site color": "בחירת צבע האתר: {color}",
+  "Using account defaults": "לפי ברירת המחדל של החשבון",
+  "Waiting for a local Coming Soon date": "ממתין לתאריך יציאה בישראל",
+  "Watch date": "מעקב אחר תאריך היציאה",
+  "Watched movies": "סרטים במעקב",
+  Watching: "במעקב",
+  "Watching {cities}": "במעקב בערים: {cities}",
+  "When to notify": "מתי לשלוח התראה",
+  "You are not tracking any sources yet.": "אין עדיין מקורות במעקב.",
+  "You are not watching any titles yet.": "אין עדיין סרטים במעקב.",
+  "You have not set any movie display choices.":
+    "טרם בחרתם העדפות תצוגה לסרטים.",
+  "Your account": "החשבון שלכם",
+  "Your movie display choices": "העדפות תצוגת הסרטים שלכם",
+  "Your sign-in methods could not be loaded. Refresh and try again.":
+    "לא הצלחנו לטעון את אמצעי ההתחברות שלכם. רעננו את העמוד ונסו שוב.",
+  "{color} accent": "צבע הדגשה: {color}",
+  "{count} active alert": "התראה פעילה אחת",
+  "{count} active alerts": "{count} התראות פעילות",
+  "{count} cities selected": "נבחרו {count} ערים",
+  "{count} film in source": "סרט אחד במקור",
+  "{count} films in source": "{count} סרטים במקור",
+  "{count} movie being watched": "סרט אחד במעקב",
+  "{count} movies being watched": "{count} סרטים במעקב",
+  "{count} new ticket QR code read on this device. Screenshots were not uploaded or saved.":
+    "נסרק קוד QR חדש אחד במכשיר הזה. צילומי המסך לא הועלו ולא נשמרו.",
+  "{count} new ticket QR codes read on this device. Screenshots were not uploaded or saved.":
+    "נסרקו {count} קודי QR חדשים במכשיר הזה. צילומי המסך לא הועלו ולא נשמרו.",
+  "{count} of {total} included": "{count} מתוך {total} נכללים",
+  "{count} of {total} screening options shown":
+    "{count} מתוך {total} אפשרויות הקרנה מוצגות",
+  "{count} of {total} shown": "{count} מתוך {total} מוצגים",
+  "{count} of {total} ticket QR codes ready. QR contents stay private with this booking.":
+    "{count} מתוך {total} קודי QR מוכנים. תוכן הקודים נשאר פרטי ומשויך להזמנה הזו.",
+  "{count} source": "מקור אחד",
+  "{count} sources": "{count} מקורות",
+  "{count} ticket QR codes are now saved in this booking.":
+    "בהזמנה הזו שמורים כעת {count} קודי QR לכרטיסים.",
+  "{count} title": "סרט אחד",
+  "{count} title rule": "העדפה לסרט אחד",
+  "{count} title rules": "העדפות ל־{count} סרטים",
+  "{count} titles": "{count} סרטים",
+  "{count} tracked source": "מקור אחד במעקב",
+  "{count} tracked sources": "{count} מקורות במעקב",
+  "{count} tracked title": "סרט אחד במעקב",
+  "{count} tracked titles": "{count} סרטים במעקב",
+  "{provider} disconnected.": "החיבור ל־{provider} נותק.",
+  "{sources} +{count} more": "{sources} ועוד {count}",
+  "{title} already has a local Coming Soon date: {date}.":
+    "לסרט {title} כבר נקבע תאריך יציאה בישראל: {date}.",
+  Pink: "ורוד",
+  Red: "אדום",
+  Orange: "כתום",
+  Yellow: "צהוב",
+  Green: "ירוק",
+  Teal: "טורקיז",
+  Blue: "כחול",
+  Indigo: "אינדיגו",
+  Purple: "סגול",
+  Regular: "רגילה",
+  Standard: "רגילה",
+  Original: "שפת מקור",
+  "Session expired": "פג תוקף ההתחברות",
+  "Password must be at least 8 characters.":
+    "הסיסמה צריכה להכיל לפחות 8 תווים.",
+  "Password must be at most 128 characters.":
+    "הסיסמה יכולה להכיל עד 128 תווים.",
+  "Invalid password": "סיסמה שגויה",
+  "Invalid current password": "הסיסמה הנוכחית שגויה",
+  "Could not save preferences.": "לא הצלחנו לשמור את ההעדפות.",
+  "Could not load preferences.": "לא הצלחנו לטעון את ההעדפות.",
+  "Please log in again.": "יש להתחבר מחדש.",
+  "Failed to fetch": "לא הצלחנו להתחבר לשרת. נסו שוב.",
+  "Load failed": "הטעינה נכשלה. נסו שוב.",
+  "The request could not be completed.": "לא הצלחנו להשלים את הבקשה.",
+  "The request is invalid.": "הבקשה אינה תקינה. בדקו את הפרטים ונסו שוב.",
+  "The API returned an invalid response.":
+    "השרת החזיר תשובה לא תקינה. נסו שוב.",
+  "The API response did not match the expected data contract.":
+    "השרת החזיר נתונים לא תקינים. נסו שוב.",
+  "Account verification is temporarily unavailable.":
+    "אימות החשבון אינו זמין כרגע.",
+  "Account data is temporarily unavailable.": "נתוני החשבון אינם זמינים כרגע.",
+  "Your account changed. Reload and try again.":
+    "החשבון השתנה. רעננו את העמוד ונסו שוב.",
+  "Please log in to access your account.": "התחברו כדי לגשת לחשבון שלכם.",
+  "Log in to update this setting.": "התחברו כדי לעדכן את ההגדרה הזו.",
+  "Log in to save movie display preferences.":
+    "התחברו כדי לשמור העדפות תצוגת סרטים.",
+  "Create an account or log in to manage ticket alerts.":
+    "צרו חשבון או התחברו כדי לנהל התראות על כרטיסים.",
+  "Log in to update ticket alert preferences.":
+    "התחברו כדי לעדכן את העדפות ההתראות על כרטיסים.",
+  "Log in to update ticket alert criteria.":
+    "התחברו כדי לעדכן את תנאי ההתראות על כרטיסים.",
+  "Log in to watch a Coming Soon date.": "התחברו כדי לעקוב אחר תאריך יציאה.",
+  "Log in to manage Coming Soon date watches.":
+    "התחברו כדי לנהל את מעקבי תאריכי היציאה.",
+  "This title ID is invalid.": "מזהה הסרט אינו תקין.",
+  "Log in to track a Letterboxd source.":
+    "התחברו כדי לעקוב אחר מקור מ־Letterboxd.",
+  "Log in to manage Letterboxd sources.":
+    "התחברו כדי לנהל מקורות מ־Letterboxd.",
+  "Enter a public Letterboxd watchlist or list URL.":
+    "הזינו כתובת של רשימת צפייה או רשימה ציבורית ב־Letterboxd.",
+  "Use a public watchlist or list URL, or a list share link visible to anyone with the link.":
+    "השתמשו בכתובת של רשימת צפייה או רשימה ציבורית, או בקישור שיתוף הפתוח לכל מי שמחזיק בו.",
+  "Create an account or log in to manage your tickets.":
+    "צרו חשבון או התחברו כדי לנהל את הכרטיסים שלכם.",
+  "Create an account or log in to manage your account.":
+    "צרו חשבון או התחברו כדי לנהל את החשבון שלכם.",
+  "Log in to save tickets.": "התחברו כדי לשמור כרטיסים.",
+  "Log in to update tickets.": "התחברו כדי לעדכן כרטיסים.",
+  "Log in to delete tickets.": "התחברו כדי למחוק כרטיסים.",
+  "The ticket pass could not be created.":
+    "לא הצלחנו ליצור כרטיס ל־Apple Wallet.",
+  "The server returned an invalid Apple Wallet pass.":
+    "השרת החזיר כרטיס לא תקין ל־Apple Wallet.",
+  "Ticket QR code not found.": "קוד ה־QR של הכרטיס לא נמצא.",
+  "Current {color}": "הצבע הנוכחי: {color}",
 };
 
 export function translateHebrewText(text: string): string {

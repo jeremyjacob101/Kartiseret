@@ -13,9 +13,9 @@ import { AccountSecuritySettings } from "./AccountSecuritySettings";
 import { UserShowtimePreferences } from "./UserShowtimePreferences";
 import { type AppLocation } from "../prefs/definitions/locations";
 import { DeleteAccountSection } from "./DeleteAccountSection";
+import { useLocale, type Translate } from "../i18n/locale";
 import { UserTicketAlerts } from "./UserTicketAlerts";
 import { UserTicketPasses } from "./UserTicketPasses";
-import { useLocale } from "../i18n/locale";
 
 const CityLocationPicker = lazy(async () => {
   const module = await loadCityLocationPicker();
@@ -51,18 +51,23 @@ const categoryDescriptions: Record<PreferenceCategory, string> = {
   account: "Manage how you sign in and your account details.",
 };
 
-function getSourcesSummary(sources: readonly RatingSource[]): string {
+function getSourcesSummary(
+  sources: readonly RatingSource[],
+  t: Translate,
+): string {
   if (sources.length === 0) {
-    return "No sources selected";
+    return t("No sources selected");
   }
 
-  const labels = sources.map((source) => sourceLabelMap[source]);
-
+  const labels = sources.map((source) => t(sourceLabelMap[source]));
   if (labels.length <= 2) {
     return labels.join(", ");
   }
 
-  return `${labels[0]}, ${labels[1]} +${labels.length - 2} more`;
+  return t("{sources} +{count} more", {
+    sources: labels.slice(0, 2).join(", "),
+    count: labels.length - 2,
+  });
 }
 
 function getVisibleSiteColors(
@@ -75,7 +80,7 @@ function getVisibleSiteColors(
 
   return [
     {
-      label: `Current ${siteColor.toUpperCase()}`,
+      label: siteColor.toUpperCase(),
       value: siteColor,
     },
     ...options,
@@ -83,12 +88,13 @@ function getVisibleSiteColors(
 }
 
 function EmbeddedCityLocationPickerLoading() {
+  const { t } = useLocale();
   return (
     <div
       className="theater-map-panel theater-map-panel--embedded prefs-location-map-loading"
       role="status"
     >
-      Loading city map...
+      {t("Loading city map...")}
     </div>
   );
 }
@@ -317,7 +323,7 @@ export function UserPreferencesPage() {
                   >
                     <span className="prefs-disclosure-copy">
                       <strong>{t("Rating sources")}</strong>
-                      <span>{getSourcesSummary(sources)}</span>
+                      <span>{getSourcesSummary(sources, t)}</span>
                     </span>
                     <DisclosureChevron />
                   </button>
@@ -343,7 +349,7 @@ export function UserPreferencesPage() {
                                   void handleSourceToggle(source);
                                 }}
                               />
-                              <span>{sourceLabelMap[source]}</span>
+                              <span>{t(sourceLabelMap[source])}</span>
                             </label>
                           );
                         })}
@@ -354,14 +360,15 @@ export function UserPreferencesPage() {
 
                 <section
                   className="prefs-release-setting"
-                  aria-label="Release categories"
+                  aria-label={t("Release categories")}
                 >
                   <label className="prefs-switch-row">
                     <span className="prefs-switch-copy">
-                      <strong>Hide Re-Releases</strong>
+                      <strong>{t("Hide Re-Releases")}</strong>
                       <span>
-                        Remove Re-Releases from Now Playing, Coming Soon and All
-                        Showtimes.
+                        {t(
+                          "Remove Re-Releases from Now Playing, Coming Soon and All Showtimes.",
+                        )}
                       </span>
                     </span>
                     <input
@@ -418,9 +425,11 @@ export function UserPreferencesPage() {
                   aria-labelledby="prefs-color-heading"
                 >
                   <div className="prefs-color-copy">
-                    <h3 id="prefs-color-heading">Site color</h3>
+                    <h3 id="prefs-color-heading">{t("Site color")}</h3>
                     <p className="prefs-setting-summary">
-                      {getSiteColorLabel(siteColor)} accent
+                      {t("{color} accent", {
+                        color: t(getSiteColorLabel(siteColor)),
+                      })}
                     </p>
                   </div>
 
@@ -432,6 +441,9 @@ export function UserPreferencesPage() {
                     >
                       {visibleSiteColors.map((colorOption) => {
                         const isSelected = colorOption.value === siteColor;
+                        const colorLabel = colorOption.label.startsWith("#")
+                          ? t("Current {color}", { color: colorOption.label })
+                          : t(colorOption.label);
 
                         return (
                           <button
@@ -439,9 +451,11 @@ export function UserPreferencesPage() {
                             type="button"
                             className={`prefs-color-swatch${isSelected ? " is-selected" : ""}`}
                             style={{ backgroundColor: colorOption.value }}
-                            aria-label={`${t("Use")} ${t(colorOption.label)} ${t("site color")}`}
+                            aria-label={t("Use {color} site color", {
+                              color: colorLabel,
+                            })}
                             aria-pressed={isSelected}
-                            title={colorOption.label}
+                            title={colorLabel}
                             disabled={syncing || !user}
                             onClick={() => {
                               void handleSiteColorChange(colorOption.value);
@@ -495,14 +509,20 @@ export function UserPreferencesPage() {
                       >
                         {signingOut ? t("Signing out…") : t("Sign out")}
                       </button>
-                      {signOutError ? <p role="alert">{signOutError}</p> : null}
+                      {signOutError ? (
+                        <p role="alert">{t(signOutError)}</p>
+                      ) : null}
                     </div>
                     <details className="prefs-disclosure prefs-account-details">
                       <summary className="prefs-disclosure-summary">
                         <span className="prefs-disclosure-copy">
                           <strong>{t("Sign-in & security")}</strong>
                           <span>
-                            {user.email ?? t("Manage your sign-in methods")}
+                            {user.email ? (
+                              <bdi>{user.email}</bdi>
+                            ) : (
+                              t("Manage your sign-in methods")
+                            )}
                           </span>
                         </span>
                         <DisclosureChevron />
@@ -533,7 +553,7 @@ export function UserPreferencesPage() {
 
             {syncing ? (
               <p className="prefs-autosave" role="status" aria-live="polite">
-                Saving changes…
+                {t("Saving changes…")}
               </p>
             ) : null}
           </div>
@@ -545,7 +565,7 @@ export function UserPreferencesPage() {
           className="prefs-page-feedback prefs-page-feedback--error"
           role="alert"
         >
-          {error}
+          {t(error)}
         </p>
       ) : null}
     </section>

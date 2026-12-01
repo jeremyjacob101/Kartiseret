@@ -4,6 +4,7 @@ import { CINEMA_IDENTITIES } from "@kartiseret/contracts/cinema-identities";
 import { formatScreeningTechLabel } from "./showtimes/showtimeTechLabels";
 import { useUserPreferencesStore } from "../stores/userPreferencesStore";
 import { useShallow } from "zustand/react/shallow";
+import { useLocale } from "../i18n/locale";
 import { ChevronDown } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -15,6 +16,7 @@ const FILTER_GROUP_LABELS: Record<ShowtimeFilterGroup, string> = {
 };
 
 export function UserShowtimePreferences() {
+  const { t, cityName } = useLocale();
   const {
     user,
     loading,
@@ -96,8 +98,11 @@ export function UserShowtimePreferences() {
   );
   const filterSummary =
     selectedFilterCount === totalFilterCount
-      ? "All screening options shown"
-      : `${selectedFilterCount} of ${totalFilterCount} screening options shown`;
+      ? t("All screening options shown")
+      : t("{count} of {total} screening options shown", {
+          count: selectedFilterCount,
+          total: totalFilterCount,
+        });
 
   const toggleFilter = (group: ShowtimeFilterGroup, value: string) => {
     const selected = selectedValues(group);
@@ -155,23 +160,30 @@ export function UserShowtimePreferences() {
   };
 
   return (
-    <section className="prefs-showtime-setting" aria-label="Showtime defaults">
+    <section
+      className="prefs-showtime-setting"
+      aria-label={t("Showtime defaults")}
+    >
       <div className="prefs-showtime-content">
         {!user ? (
           <p className="prefs-alerts-empty">
-            Sign in to save cinema and screening defaults. You can still adjust
-            filters temporarily while browsing.
+            {t(
+              "Sign in to save cinema and screening defaults. You can still adjust filters temporarily while browsing.",
+            )}
           </p>
         ) : null}
         <details
           className="prefs-disclosure prefs-showtime-disclosure"
-          aria-label="Default cinemas"
+          aria-label={t("Default cinemas")}
         >
           <summary className="prefs-disclosure-summary">
             <span className="prefs-disclosure-copy">
-              <strong>My cinemas</strong>
+              <strong>{t("My cinemas")}</strong>
               <span>
-                {includedCinemaCount} of {CINEMA_IDENTITIES.length} included
+                {t("{count} of {total} included", {
+                  count: includedCinemaCount,
+                  total: CINEMA_IDENTITIES.length,
+                })}
               </span>
             </span>
             <ChevronDown
@@ -184,7 +196,7 @@ export function UserShowtimePreferences() {
             <div className="prefs-showtime-heading">
               <div>
                 <span className="prefs-setting-summary">
-                  Choose the cinemas included in your showtimes.
+                  {t("Choose the cinemas included in your showtimes.")}
                 </span>
               </div>
               <button
@@ -200,12 +212,12 @@ export function UserShowtimePreferences() {
                   })
                 }
               >
-                Include all
+                {t("Include all")}
               </button>
             </div>
             {selectedCinemaGroup ? (
               <div className="prefs-showtime-cinema-picker">
-                <label htmlFor="prefs-cinema-city">City</label>
+                <label htmlFor="prefs-cinema-city">{t("City")}</label>
                 <select
                   id="prefs-cinema-city"
                   value={selectedCinemaGroup[0]}
@@ -216,14 +228,16 @@ export function UserShowtimePreferences() {
                 >
                   {cinemaGroups.map(([city]) => (
                     <option key={city} value={city}>
-                      {city}
+                      {cityName(city)}
                     </option>
                   ))}
                 </select>
                 <div className="prefs-showtime-city-heading">
                   <span className="prefs-setting-summary">
-                    {selectedCityIncludedCount} of {selectedCinemas.length}{" "}
-                    included
+                    {t("{count} of {total} included", {
+                      count: selectedCityIncludedCount,
+                      total: selectedCinemas.length,
+                    })}
                   </span>
                   <button
                     type="button"
@@ -232,8 +246,8 @@ export function UserShowtimePreferences() {
                     onClick={() => toggleCinemaGroup(selectedCinemaIds)}
                   >
                     {selectedCityAllIncluded
-                      ? "Exclude all here"
-                      : "Include all here"}
+                      ? t("Exclude all here")
+                      : t("Include all here")}
                   </button>
                 </div>
                 <div className="prefs-setting-options">
@@ -250,7 +264,7 @@ export function UserShowtimePreferences() {
                           disabled={saveDisabled}
                           onChange={() => toggleCinema(cinema.id)}
                         />
-                        <span>{cinema.displayName}</span>
+                        <span>{t(cinema.displayName)}</span>
                       </label>
                     );
                   })}
@@ -262,11 +276,11 @@ export function UserShowtimePreferences() {
 
         <details
           className="prefs-disclosure prefs-showtime-disclosure"
-          aria-label="Default screening filters"
+          aria-label={t("Default screening filters")}
         >
           <summary className="prefs-disclosure-summary">
             <span className="prefs-disclosure-copy">
-              <strong>My screening filters</strong>
+              <strong>{t("My screening filters")}</strong>
               <span>{filterSummary}</span>
             </span>
             <ChevronDown
@@ -279,7 +293,7 @@ export function UserShowtimePreferences() {
             <div className="prefs-showtime-heading">
               <div>
                 <span className="prefs-setting-summary">
-                  Choose the formats and languages you prefer to see.
+                  {t("Choose the formats and languages you prefer to see.")}
                 </span>
               </div>
               <button
@@ -288,7 +302,7 @@ export function UserShowtimePreferences() {
                 disabled={saveDisabled}
                 onClick={resetAll}
               >
-                Reset defaults
+                {t("Reset defaults")}
               </button>
             </div>
             <div className="prefs-showtime-filter-groups">
@@ -301,12 +315,15 @@ export function UserShowtimePreferences() {
                   <details className="prefs-showtime-filter-group" key={group}>
                     <summary>
                       <span className="prefs-showtime-filter-name">
-                        {FILTER_GROUP_LABELS[group]}
+                        {t(FILTER_GROUP_LABELS[group])}
                       </span>
                       <span className="prefs-showtime-filter-count">
                         {allSelected
-                          ? "All shown"
-                          : `${selected.size} of ${options.length} shown`}
+                          ? t("All shown")
+                          : t("{count} of {total} shown", {
+                              count: selected.size,
+                              total: options.length,
+                            })}
                       </span>
                       <ChevronDown
                         className="prefs-disclosure-chevron"
@@ -320,7 +337,7 @@ export function UserShowtimePreferences() {
                         disabled={saveDisabled}
                         onClick={() => toggleFilterGroup(group)}
                       >
-                        {allSelected ? "Hide all" : "Show all"}
+                        {t(allSelected ? "Hide all" : "Show all")}
                       </button>
                       <div className="prefs-setting-options">
                         {options.map((option) => {
@@ -337,9 +354,11 @@ export function UserShowtimePreferences() {
                                 onChange={() => toggleFilter(group, option)}
                               />
                               <span>
-                                {group === "screeningTech"
-                                  ? formatScreeningTechLabel(option)
-                                  : option}
+                                {t(
+                                  group === "screeningTech"
+                                    ? formatScreeningTechLabel(option)
+                                    : option,
+                                )}
                               </span>
                             </label>
                           );
