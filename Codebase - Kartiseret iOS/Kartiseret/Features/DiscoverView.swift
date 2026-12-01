@@ -5,6 +5,7 @@ struct DiscoverView: View {
     @Environment(AppStore.self) private var store
     @Environment(AccountStore.self) private var account
     @State private var showingSearch = false
+    @State private var homepageLineup: HomepageLineup?
 
     private var nowPlaying: [Movie] { account.displayedMovies(store.catalogs[.nowPlaying]?.data.movies ?? [], mode: .nowPlaying) }
     private var comingSoon: [Movie] { account.displayedMovies(store.catalogs[.comingSoon]?.data.movies ?? [], mode: .comingSoon) }
@@ -16,6 +17,8 @@ struct DiscoverView: View {
             VStack(alignment: .leading, spacing: 28) {
                 introduction
                 catalogError
+                featuredShelf(ids: homepageLineup?.nowPlayingIds, movies: nowPlaying, mode: .nowPlaying)
+                featuredShelf(ids: homepageLineup?.comingSoonIds, movies: comingSoon, mode: .comingSoon)
                 if !newReleases.isEmpty {
                     MovieShelf(title: "New Releases", subtitle: "Now Playing", movies: newReleases, mode: .nowPlaying)
                 } else if store.catalogLoading.contains(.nowPlaying) {
@@ -56,13 +59,39 @@ struct DiscoverView: View {
         }
         .task(id: isActive) {
             guard isActive else { return }
+            async let featured: () = loadHomepageLineup()
             await store.loadCatalog(.nowPlaying)
             guard !Task.isCancelled else { return }
             await store.loadCatalog(.comingSoon)
+            await featured
         }
         .refreshable {
+            async let featured: () = loadHomepageLineup()
             await store.loadCatalog(.nowPlaying, forceRefresh: true)
             await store.loadCatalog(.comingSoon, forceRefresh: true)
+            await featured
+        }
+    }
+
+    private func loadHomepageLineup() async {
+        do {
+            let lineup = try await store.api.loadHomepageLineup()
+            if !Task.isCancelled { homepageLineup = lineup }
+        } catch {
+            // Catalog shelves remain available when featured content cannot be loaded.
+        }
+    }
+
+    @ViewBuilder
+    private func featuredShelf(ids: [String]?, movies: [Movie], mode: CatalogMode) -> some View {
+        let moviesByID = Dictionary(movies.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var seen = Set<String>()
+        let featured = (ids ?? []).compactMap { id in
+            seen.insert(id).inserted ? moviesByID[id] : nil
+        }
+        if !featured.isEmpty {
+            MovieShelf(title: mode == .nowPlaying ? "Featured Now Playing" : "Featured Coming Soon",
+                       subtitle: "This Week", movies: featured, mode: mode)
         }
     }
 

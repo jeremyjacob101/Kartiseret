@@ -61,7 +61,17 @@ actor URLSessionAPITransport: APITransport {
     }
 }
 
+struct HomepageLineup: Decodable, Sendable {
+    let nowPlayingIds: [String]
+    let comingSoonIds: [String]
+}
+
+private struct HomepageFeaturedData: Decodable {
+    let lineup: HomepageLineup?
+}
+
 protocol KartiseretAPI: Sendable {
+    func loadHomepageLineup() async throws -> HomepageLineup?
     func loadCatalog(_ mode: CatalogMode) async throws -> CatalogSnapshot
     func loadCities() async throws -> [City]
     func loadShowtimes(
@@ -84,6 +94,8 @@ protocol KartiseretAPI: Sendable {
 }
 
 extension KartiseretAPI {
+    func loadHomepageLineup() async throws -> HomepageLineup? { nil }
+
     func hasTicketAvailability(movieID: String, at instant: Date) async throws -> Bool {
         throw APIClientError.unsupported
     }
@@ -151,6 +163,11 @@ struct URLSessionKartiseretAPI: KartiseretAPI {
     init(baseURL: URL, transport: any APITransport = URLSessionAPITransport()) {
         self.baseURL = baseURL
         self.transport = transport
+    }
+
+    func loadHomepageLineup() async throws -> HomepageLineup? {
+        let (data, _) = try await get(HomepageFeaturedData.self, path: "/api/v1/homepage/featured")
+        return data.lineup
     }
 
     func loadCatalog(_ mode: CatalogMode) async throws -> CatalogSnapshot {

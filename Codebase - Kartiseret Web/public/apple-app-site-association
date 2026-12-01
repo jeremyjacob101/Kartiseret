@@ -7,6 +7,20 @@
           {"#": "no_universal_links", "exclude": true, "comment": "Keep explicit website fallbacks in the browser."},
           {"/": "/api", "exclude": true},
           {"/": "/api/*", "exclude": true},
+          {"/": "/movies"},
+          {"/": "/soons"},
+          {"/": "/showtimes"},
+          {"/": "/showtimes/*"},
+          {"/": "/cinematheques"},
+          {"/": "/he"},
+          {"/": "/he/"},
+          {"/": "/he/movies"},
+          {"/": "/he/soons"},
+          {"/": "/he/showtimes"},
+          {"/": "/he/showtimes/*"},
+          {"/": "/he/cinematheques"},
+          {"/": "/user", "?": {"tab": "tickets"}},
+          {"/": "/he/user", "?": {"tab": "tickets"}},
           {"/": "/????????", "comment": "Open an opaque public page code."}
         ]
       }

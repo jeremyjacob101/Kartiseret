@@ -7,6 +7,7 @@ enum UniversalLinkDestination: Equatable, Sendable {
     case city(slug: String)
     case cinematheques
     case account
+    case tickets
     case confirmAccountDeletion(token: String)
     case cinema(id: String)
     case movie(UniversalMovieLink)
@@ -37,7 +38,8 @@ enum UniversalLinkDestination: Equatable, Sendable {
                   !token.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else { return nil }
             return .confirmAccountDeletion(token: token)
         }
-        let segments = url.path.split(separator: "/").map(String.init)
+        var segments = url.path.split(separator: "/").map(String.init)
+        if segments.first == "he" { segments.removeFirst() }
         if segments.isEmpty { return .discover }
         if segments.count == 2,
            segments[0] == "__cinema",
@@ -55,7 +57,10 @@ enum UniversalLinkDestination: Equatable, Sendable {
         case "soons": return .catalog(.comingSoon)
         case "showtimes": return .showtimes
         case "cinematheques": return .cinematheques
-        case "user": return .account
+        case "user":
+            let tabs = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.filter { $0.name == "tab" } ?? []
+            return tabs.count == 1 && tabs.first?.value == "tickets" ? .tickets : .account
         default:
             if allowPublicRouteCode,
                route.utf8.count == 8,

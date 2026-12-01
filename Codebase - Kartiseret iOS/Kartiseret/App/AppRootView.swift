@@ -239,6 +239,10 @@ struct AppRootView: View {
         case .account:
             selectedTab = .you
             accountPath = NavigationPath()
+        case .tickets:
+            selectedTab = .you
+            accountPath = NavigationPath()
+            accountPath.append(TicketPassRoute(ticketID: nil))
         case .cinema(let id):
             selectedTab = .cinematheques
             cinemathequesPath = NavigationPath()

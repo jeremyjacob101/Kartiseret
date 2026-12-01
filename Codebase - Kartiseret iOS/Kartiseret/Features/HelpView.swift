@@ -1,8 +1,8 @@
 import SwiftUI
 
 private enum HelpLinks {
-    static let support = URL(string: "https://seret.site")!
-    static let privacyPolicy = URL(string: "https://gist.github.com/jeremyjacob101/2093d9bd74c8a1fe908f6d2a78a837d6")!
+    static let support = URL(string: "https://seret.site/support")!
+    static let privacyPolicy = URL(string: "https://seret.site/privacy")!
 }
 
 struct HelpView: View {

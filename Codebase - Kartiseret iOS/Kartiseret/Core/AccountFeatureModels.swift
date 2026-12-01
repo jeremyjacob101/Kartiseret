@@ -171,7 +171,7 @@ struct WalletTicketChangePage: Decodable, Sendable { let ticket: WalletTicket }
 struct WalletTicketRecentScreeningPage: Decodable, Sendable { let screening: WalletTicketScreening? }
 
 struct TicketPassRoute: Hashable, Sendable {
-    let ticketID: String
+    let ticketID: String?
 }
 
 struct MovieDisplayRule: Codable, Identifiable, Sendable {

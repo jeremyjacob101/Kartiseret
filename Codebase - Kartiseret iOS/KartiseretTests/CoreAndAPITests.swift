@@ -89,6 +89,15 @@ final class CoreAndAPITests: XCTestCase {
         XCTAssertEqual(UniversalLinkDestination.parse(URL(string: "https://seret.site/reset-password?token=secret")!), nil)
     }
 
+    func testUniversalLinksRouteHebrewPagesAndSavedTickets() {
+        XCTAssertEqual(UniversalLinkDestination.parse(URL(string: "https://seret.site/he")!), .discover)
+        XCTAssertEqual(UniversalLinkDestination.parse(URL(string: "https://seret.site/he/showtimes/haifa")!), .city(slug: "haifa"))
+        XCTAssertEqual(UniversalLinkDestination.parse(URL(string: "https://seret.site/user?tab=tickets")!), .tickets)
+        XCTAssertEqual(UniversalLinkDestination.parse(URL(string: "https://seret.site/he/user?tab=tickets")!), .tickets)
+        XCTAssertEqual(UniversalLinkDestination.parse(URL(string: "https://seret.site/user?tab=tickets&tab=security")!), .account)
+        XCTAssertNil(UniversalLinkDestination.parse(URL(string: "https://seret.site/he/user?tab=tickets#no_universal_links")!))
+    }
+
     func testUniversalLinkParserRejectsUntrustedOriginsAndMalformedMoviePaths() {
         for value in [
             "http://seret.site/Ab1",
@@ -358,6 +367,21 @@ final class CoreAndAPITests: XCTestCase {
         } catch {
             XCTFail("Expected an invalid response, got \(error)")
         }
+    }
+
+    func testHomepageFeaturedEndpointDecodesOrderedLineupAndEmptyWeek() async throws {
+        let featured = #"{"data":{"lineup":{"nowPlayingIds":["2","1"],"comingSoonIds":["3"]},"highlights":[],"promotions":[]},"error":null}"#
+        let empty = #"{"data":{"lineup":null,"highlights":[],"promotions":[]},"error":null}"#
+        let transport = StubTransport(responses: [httpResponse(featured), httpResponse(empty)])
+        let api = URLSessionKartiseretAPI(baseURL: URL(string: "https://seret.site")!, transport: transport)
+
+        let lineup = try await api.loadHomepageLineup()
+        let emptyLineup = try await api.loadHomepageLineup()
+        XCTAssertEqual(lineup?.nowPlayingIds, ["2", "1"])
+        XCTAssertEqual(lineup?.comingSoonIds, ["3"])
+        XCTAssertNil(emptyLineup)
+        let requests = await transport.capturedRequests()
+        XCTAssertEqual(requests.map { $0.url.path }, Array(repeating: "/api/v1/homepage/featured", count: 2))
     }
 
     func testTheatersEnvelopeDecodesCitiesAndBuildsEndpoint() async throws {
