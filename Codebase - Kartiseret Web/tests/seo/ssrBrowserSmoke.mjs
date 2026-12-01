@@ -1334,11 +1334,15 @@ try {
   const hydratedPublicRouteCases = [
     ["/showtimes", "SSR Test Movie"],
     ["/showtimes/jerusalem", "SSR Test Movie"],
+    ["/he/showtimes/jerusalem", "SSR Test Movie"],
     ["/cinemas/cinema-city-jerusalem", cinemaIdentity.displayName],
   ];
+  let englishDateStrip;
   for (const [pathname, expectedContent] of hydratedPublicRouteCases) {
     const hydratedPage = await browser.newPage({ reducedMotion: "reduce" });
-    const { showtimeCity, publicationRevision } = makeBootstrap(pathname);
+    const isHebrew = pathname.startsWith("/he/");
+    const logicalPath = isHebrew ? pathname.slice("/he".length) : pathname;
+    const { showtimeCity, publicationRevision } = makeBootstrap(logicalPath);
     const nextShowtimeDate = showtimeCity
       ? addCalendarDays(showtimeCity.endDate, 1)
       : null;
@@ -1391,24 +1395,109 @@ try {
       .waitFor({ state: "visible" });
     await hydratedPage.waitForTimeout(100);
     assert.equal(
-      await hydratedPage.locator('a[href="/movie000"]').count(),
+      await hydratedPage
+        .locator(`a[href="${isHebrew ? "/he" : ""}/movie000"]`)
+        .count(),
       1,
       `${pathname} retains its server-rendered movie link after hydration`,
     );
     if (nextShowtimeDate) {
-      const days = hydratedPage
-        .getByRole("radiogroup", { name: "Choose showtime day" })
-        .getByRole("radio");
+      const dayPicker = hydratedPage.getByRole("radiogroup", {
+        name: isHebrew ? "בחירת יום להקרנה" : "Choose showtime day",
+      });
+      const days = dayPicker.getByRole("radio");
+      const previousDate = hydratedPage.getByRole("button", {
+        name: isHebrew ? "התאריך הקודם" : "Previous showtime date",
+      });
+      const nextDate = hydratedPage.getByRole("button", {
+        name: isHebrew ? "התאריך הבא" : "Next showtime date",
+      });
+      const readDateStrip = () =>
+        dayPicker.evaluate((track) => {
+          const shell = track.closest(".showtime-day-picker-shell");
+          const center = (element) => {
+            const { left, width } = element.getBoundingClientRect();
+            return left + width / 2;
+          };
+          const origin = center(track.parentElement);
+          return [
+            track.querySelectorAll('[role="radio"]')[0],
+            track.querySelectorAll('[role="radio"]')[1],
+            track.querySelector(".showtime-day-button--edge-ghost-before"),
+            ...shell.querySelectorAll(".scroll-arrow"),
+          ].map((element) => center(element) - origin);
+        });
+      const expectCentered = (index) =>
+        expect
+          .poll(async () => {
+            const viewport = await dayPicker.locator("..").boundingBox();
+            const day = await days.nth(index).boundingBox();
+            return Math.abs(
+              day.x + day.width / 2 - viewport.x - viewport.width / 2,
+            );
+          })
+          .toBeLessThan(1);
+
+      await expect(days.first()).toHaveAttribute("aria-checked", "true");
+      await expect(previousDate).toBeDisabled();
+      await expectCentered(0);
+      if (pathname === "/showtimes/jerusalem") {
+        englishDateStrip = await readDateStrip();
+        assert.ok(englishDateStrip[1] > 0, "Later English dates extend right");
+      } else if (isHebrew) {
+        const hebrewDateStrip = await readDateStrip();
+        for (const [index, offset] of hebrewDateStrip.entries()) {
+          assert.ok(
+            Math.abs(offset + englishDateStrip[index]) < 1,
+            `Hebrew date strip element ${index} mirrors English`,
+          );
+        }
+      }
+
+      await nextDate.click();
+      await expect(days.nth(1)).toHaveAttribute("aria-checked", "true");
+      await expectCentered(1);
+      await previousDate.click();
+      await expect(days.first()).toHaveAttribute("aria-checked", "true");
+      await expectCentered(0);
+
+      if (logicalPath === "/showtimes/jerusalem") {
+        const { x, y, width, height } = await days.first().boundingBox();
+        await hydratedPage.mouse.move(x + width / 2, y + height / 2);
+        await hydratedPage.mouse.down();
+        await hydratedPage.mouse.move(
+          x + width / 2 + (isHebrew ? width : -width),
+          y + height / 2,
+          { steps: 8 },
+        );
+        await hydratedPage.waitForTimeout(120);
+        await hydratedPage.mouse.up();
+        await expect(days.nth(1)).toHaveAttribute("aria-checked", "true");
+        await expectCentered(1);
+        await days.nth(1).press(isHebrew ? "ArrowRight" : "ArrowLeft");
+        await expect(days.first()).toHaveAttribute("aria-checked", "true");
+        await expectCentered(0);
+
+        await hydratedPage.mouse.move(x + width / 2, y + height / 2);
+        await hydratedPage.mouse.wheel(isHebrew ? -width : width, 0);
+        await expect(days.nth(1)).toHaveAttribute("aria-checked", "true");
+        await expectCentered(1);
+        await hydratedPage.mouse.wheel(isHebrew ? width : -width, 0);
+        await expect(days.first()).toHaveAttribute("aria-checked", "true");
+        await expectCentered(0);
+      }
+
       await expect(days.nth(7)).toBeEnabled();
       for (let day = 0; day < 6; day += 1) {
-        await days.nth(day).press("ArrowRight");
+        await days.nth(day).press(isHebrew ? "ArrowLeft" : "ArrowRight");
+        await expect(days.nth(day + 1)).toHaveAttribute("aria-checked", "true");
       }
       await days.nth(7).click();
       await expect(days.nth(7)).toHaveAttribute("aria-checked", "true");
       await expect(
         hydratedPage
           .locator(`[data-showtime-date="${nextShowtimeDate}"]`)
-          .getByRole("link", { name: /23:59 showtime/ }),
+          .getByRole("link", { name: /23:59/ }),
       ).toBeVisible();
     }
     assert.deepEqual(

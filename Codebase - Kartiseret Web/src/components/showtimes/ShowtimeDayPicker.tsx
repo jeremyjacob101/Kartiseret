@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { getScrollerOffset, setScrollerOffset, toNativeScrollLeft } from "../scroller/scrollerOffset";
 import { usePublicRenderClock } from "../../contexts/PublicRenderClock";
 import { getShowtimeDateLabel } from "./showtimeUtils";
 import { useLocale } from "../../i18n/locale";
@@ -24,7 +25,7 @@ type DayPickerEntry = {
 type PointerDragState = {
   pointerId: number;
   startClientX: number;
-  startScrollLeft: number;
+  startOffset: number;
   lastClientX: number;
   lastTime: number;
   velocity: number;
@@ -37,6 +38,15 @@ const POINTER_DRAG_THRESHOLD_PX = 5;
 const POINTER_RELEASE_PROJECTION_FRICTION = 0.006;
 const POINTER_VELOCITY_STALE_AFTER_MS = 80;
 const LEADING_GHOST_DAY_COUNT = 5;
+
+function getDayCenterOffset(
+  viewport: HTMLDivElement,
+  button: HTMLButtonElement,
+): number {
+  // offsetLeft ignores the preview scale. The positioned track is as wide as the viewport.
+  const center = button.offsetLeft + button.offsetWidth / 2;
+  return viewport.dir === "rtl" ? viewport.clientWidth - center : center;
+}
 
 function parseCalendarDate(dateString: string): Date {
   const [year, month, day] = dateString
@@ -264,86 +274,38 @@ export function ShowtimeDayPicker({
         : nextEdgePadding);
   }, [firstEntryDate]);
 
-  const getMinimumSelectableScrollLeft = useCallback((): number => {
+  const getSelectableScrollBounds = useCallback(() => {
     const viewport = viewportRef.current;
-    const firstEnabledButton = firstEnabledEntryDate
-      ? buttonRefs.current.get(firstEnabledEntryDate)
-      : null;
-
-    if (!viewport || !firstEnabledButton) {
-      return 0;
-    }
-
-    const firstScrollLeft = Math.max(
-      0,
-      firstEnabledButton.offsetLeft +
-        firstEnabledButton.offsetWidth / 2 -
-        viewport.clientWidth / 2,
-    );
-    const lastButton = lastEntryDate
-      ? buttonRefs.current.get(lastEntryDate)
-      : null;
-    const lastScrollLeft = Math.max(
-      0,
-      (lastButton?.offsetLeft ?? firstEnabledButton.offsetLeft) +
-        (lastButton?.offsetWidth ?? firstEnabledButton.offsetWidth) / 2 -
-        viewport.clientWidth / 2,
-    );
-
-    return Math.min(firstScrollLeft, lastScrollLeft);
-  }, [firstEnabledEntryDate, lastEntryDate]);
-
-  const getMaximumSelectableScrollLeft = useCallback((): number => {
-    const viewport = viewportRef.current;
-    const lastButton = lastEntryDate
-      ? buttonRefs.current.get(lastEntryDate)
-      : null;
-
-    if (!viewport || !lastButton) {
-      return 0;
-    }
-
     const firstButton = firstEnabledEntryDate
       ? buttonRefs.current.get(firstEnabledEntryDate)
       : null;
-    const lastScrollLeft = Math.max(
-      0,
-      lastButton.offsetLeft +
-        lastButton.offsetWidth / 2 -
-        viewport.clientWidth / 2,
-    );
-    const firstScrollLeft = Math.max(
-      0,
-      (firstButton?.offsetLeft ?? lastButton.offsetLeft) +
-        (firstButton?.offsetWidth ?? lastButton.offsetWidth) / 2 -
-        viewport.clientWidth / 2,
-    );
+    const lastButton = lastEntryDate
+      ? buttonRefs.current.get(lastEntryDate)
+      : null;
 
-    return Math.max(firstScrollLeft, lastScrollLeft);
-  }, [firstEnabledEntryDate, lastEntryDate]);
-
-  const getSelectableScrollBounds = useCallback(() => {
-    const viewport = viewportRef.current;
-
-    if (!viewport) {
+    if (!viewport || !firstButton || !lastButton) {
       return { min: 0, max: 0 };
     }
 
-    const maxScrollLeft = Math.max(
+    const viewportHalfWidth = viewport.clientWidth / 2;
+    const maxOffset = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
+    const min = Math.max(
       0,
-      viewport.scrollWidth - viewport.clientWidth,
+      Math.min(
+        maxOffset,
+        getDayCenterOffset(viewport, firstButton) - viewportHalfWidth,
+      ),
     );
-    const minimumScrollLeft = Math.min(
-      getMinimumSelectableScrollLeft(),
-      maxScrollLeft,
-    );
-    const maximumScrollLeft = Math.max(
-      minimumScrollLeft,
-      Math.min(getMaximumSelectableScrollLeft(), maxScrollLeft),
+    const max = Math.max(
+      min,
+      Math.min(
+        maxOffset,
+        getDayCenterOffset(viewport, lastButton) - viewportHalfWidth,
+      ),
     );
 
-    return { min: minimumScrollLeft, max: maximumScrollLeft };
-  }, [getMaximumSelectableScrollLeft, getMinimumSelectableScrollLeft]);
+    return { min, max };
+  }, [firstEnabledEntryDate, lastEntryDate]);
 
   const centerDate = useCallback(
     (date: string, behavior: ScrollBehavior): boolean => {
@@ -354,33 +316,33 @@ export function ShowtimeDayPicker({
         return false;
       }
 
-      const targetScrollLeft =
-        button.offsetLeft + button.offsetWidth / 2 - viewport.clientWidth / 2;
+      const targetOffset =
+        getDayCenterOffset(viewport, button) - viewport.clientWidth / 2;
       const { min, max } = getSelectableScrollBounds();
-      const boundedTargetScrollLeft = Math.max(
-        min,
-        Math.min(targetScrollLeft, max),
-      );
+      const boundedTargetOffset = Math.max(min, Math.min(targetOffset, max));
 
-      if (Math.abs(viewport.scrollLeft - boundedTargetScrollLeft) < 1) {
+      if (Math.abs(getScrollerOffset(viewport) - boundedTargetOffset) < 1) {
         return false;
       }
 
-      viewport.scrollTo({ left: boundedTargetScrollLeft, behavior });
+      viewport.scrollTo({
+        left: toNativeScrollLeft(viewport, boundedTargetOffset),
+        behavior,
+      });
       return true;
     },
     [getSelectableScrollBounds],
   );
 
-  const getNearestEnabledEntryForScrollLeft = useCallback(
-    (scrollLeft: number): DayPickerEntry | null => {
+  const getNearestEnabledEntryForOffset = useCallback(
+    (offset: number): DayPickerEntry | null => {
       const viewport = viewportRef.current;
 
       if (!viewport) {
         return null;
       }
 
-      const viewportCenter = scrollLeft + viewport.clientWidth / 2;
+      const viewportCenter = offset + viewport.clientWidth / 2;
       let nearestEntry: DayPickerEntry | null = null;
       let nearestDistance = Number.POSITIVE_INFINITY;
 
@@ -395,7 +357,7 @@ export function ShowtimeDayPicker({
           continue;
         }
 
-        const buttonCenter = button.offsetLeft + button.offsetWidth / 2;
+        const buttonCenter = getDayCenterOffset(viewport, button);
         const distance = Math.abs(buttonCenter - viewportCenter);
 
         if (distance < nearestDistance) {
@@ -416,8 +378,8 @@ export function ShowtimeDayPicker({
       return null;
     }
 
-    return getNearestEnabledEntryForScrollLeft(viewport.scrollLeft);
-  }, [getNearestEnabledEntryForScrollLeft]);
+    return getNearestEnabledEntryForOffset(getScrollerOffset(viewport));
+  }, [getNearestEnabledEntryForOffset]);
 
   const getPointerReleaseEntry = useCallback(
     (releaseVelocity: number): DayPickerEntry | null => {
@@ -428,18 +390,18 @@ export function ShowtimeDayPicker({
       }
 
       const { min, max } = getSelectableScrollBounds();
-      const projectedScrollLeft = Math.max(
+      const projectedOffset = Math.max(
         min,
         Math.min(
           max,
-          viewport.scrollLeft +
+          getScrollerOffset(viewport) +
             releaseVelocity / POINTER_RELEASE_PROJECTION_FRICTION,
         ),
       );
 
-      return getNearestEnabledEntryForScrollLeft(projectedScrollLeft);
+      return getNearestEnabledEntryForOffset(projectedOffset);
     },
-    [getNearestEnabledEntryForScrollLeft, getSelectableScrollBounds],
+    [getNearestEnabledEntryForOffset, getSelectableScrollBounds],
   );
 
   const updatePreviewDate = useCallback(() => {
@@ -621,6 +583,7 @@ export function ShowtimeDayPicker({
     centerDate,
     edgePadding,
     entries.length,
+    language,
     selectedEntryDate,
     setPreviewDateIfChanged,
     updateEdgePadding,
@@ -766,7 +729,7 @@ export function ShowtimeDayPicker({
     pointerDragRef.current = {
       pointerId: event.pointerId,
       startClientX: event.clientX,
-      startScrollLeft: viewport.scrollLeft,
+      startOffset: getScrollerOffset(viewport),
       lastClientX: event.clientX,
       lastTime: window.performance.now(),
       velocity: 0,
@@ -801,14 +764,16 @@ export function ShowtimeDayPicker({
 
     event.preventDefault();
     isInteractingRef.current = true;
-    dragState.velocity = (dragState.lastClientX - event.clientX) / elapsed;
+    const dragDirection = viewport.dir === "rtl" ? 1 : -1;
+    dragState.velocity =
+      (dragDirection * (event.clientX - dragState.lastClientX)) / elapsed;
     dragState.lastClientX = event.clientX;
     dragState.lastTime = currentTime;
 
     const { min, max } = getSelectableScrollBounds();
-    const targetScrollLeft = dragState.startScrollLeft - distance;
+    const targetOffset = dragState.startOffset + dragDirection * distance;
 
-    viewport.scrollLeft = Math.max(min, Math.min(max, targetScrollLeft));
+    setScrollerOffset(viewport, Math.max(min, Math.min(max, targetOffset)));
   };
 
   const finishPointerDrag = (event: PointerEvent<HTMLDivElement>) => {
@@ -909,6 +874,7 @@ export function ShowtimeDayPicker({
 
       <div
         ref={viewportRef}
+        dir={language === "he" ? "rtl" : "ltr"}
         className="showtime-day-picker-scroll"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -930,13 +896,11 @@ export function ShowtimeDayPicker({
           }
 
           const { min, max } = getSelectableScrollBounds();
-          const boundedScrollLeft = Math.max(
-            min,
-            Math.min(viewport.scrollLeft, max),
-          );
+          const offset = getScrollerOffset(viewport);
+          const boundedOffset = Math.max(min, Math.min(offset, max));
 
-          if (Math.abs(viewport.scrollLeft - boundedScrollLeft) >= 0.5) {
-            viewport.scrollLeft = boundedScrollLeft;
+          if (Math.abs(offset - boundedOffset) >= 0.5) {
+            setScrollerOffset(viewport, boundedOffset);
           }
 
           isInteractingRef.current = true;

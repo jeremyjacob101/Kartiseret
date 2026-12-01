@@ -7,5 +7,12 @@ export function getScrollerOffset(scroller: HTMLElement): number {
 }
 
 export function setScrollerOffset(scroller: HTMLElement, offset: number): void {
-  scroller.scrollLeft = scroller.dir === "rtl" ? -offset : offset;
+  scroller.scrollLeft = toNativeScrollLeft(scroller, offset);
+}
+
+export function toNativeScrollLeft(
+  scroller: HTMLElement,
+  offset: number,
+): number {
+  return scroller.dir === "rtl" ? -offset : offset;
 }

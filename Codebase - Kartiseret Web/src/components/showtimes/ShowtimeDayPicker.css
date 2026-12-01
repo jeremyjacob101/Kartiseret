@@ -54,7 +54,6 @@ html[data-hardware-device-type="desktop"] .showtime-day-picker-shell > .scroll-a
   min-width: 0;
   height: 100%;
   overflow-x: auto;
-  direction: ltr;
   overflow-y: hidden;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
@@ -104,10 +103,6 @@ html[data-hardware-device-type="desktop"] .showtime-day-picker-shell > .scroll-a
   width: 100%;
   min-width: 100%;
   min-height: 100%;
-}
-
-html[dir="rtl"] .showtime-day-picker {
-  flex-direction: row-reverse;
 }
 
 .showtime-day-picker-edge-spacer {
@@ -175,18 +170,10 @@ html[dir="rtl"] .showtime-day-picker {
 }
 
 .showtime-day-button--edge-ghost-before {
-  left: calc(
+  inset-inline-start: calc(
     var(--showtime-day-edge-padding) - var(--showtime-day-ghost-index) *
       var(--showtime-day-slot-width)
   );
-}
-
-html[dir="rtl"] .showtime-day-button--edge-ghost-before {
-  right: calc(
-    var(--showtime-day-edge-padding) - var(--showtime-day-ghost-index) *
-      var(--showtime-day-slot-width)
-  );
-  left: auto;
 }
 
 .showtime-day-button-tick {
