@@ -1374,6 +1374,23 @@ export default async function handler(
       }
       return;
     }
+    if (route === "page" && normalizedPagePath === "/giveaway") {
+      const page = injectSeoPage(html, {
+        canonicalPath: localizedRoute ? "/he/giveaway" : "/giveaway",
+        title: localizedRoute ? "הגרלת ההשקה של קרטיסרט" : "Kartiseret launch giveaway",
+        description: localizedRoute
+          ? "השתתפו בהגרלת ההשקה של קרטיסרט ואולי תזכו בזוג כרטיסים לקולנוע."
+          : "Enter Kartiseret’s launch giveaway for a chance to win two movie tickets.",
+        openGraphLocale: localizedRoute ? "he_IL" : "en_IL",
+        imageUrl: "https://seret.site/og/home.jpg",
+        noindex: true,
+      });
+      response.status(200)
+        .setHeader("Content-Type", "text/html; charset=utf-8")
+        .setHeader("Cache-Control", privateRoute ? PRIVATE_PAGE_CACHE : "public, max-age=60, s-maxage=300")
+        .send(localizedRoute ? page.replace('<html lang="en"', '<html lang="he" dir="rtl"') : page);
+      return;
+    }
     const homeCallback =
       !resolvedRoute &&
       normalizedPagePath === "/" &&

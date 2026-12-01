@@ -210,6 +210,20 @@ beforeEach(() => {
 
 describe("SEO request handler", () => {
   it.each([
+    ["/api/page", "/giveaway", "en_IL"],
+    ["/api/localized-page", "/he/giveaway", "he_IL"],
+    ["/api/private-localized-page", "/he/giveaway", "he_IL"],
+  ])("serves %s %s directly with localized previews", async (route, path, locale) => {
+    const response = createResponse();
+    await seoHandler(createRequest(route, { path }), response);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers.get("location")).toBeUndefined();
+    expect(response.body).toContain(`https://seret.site${path}`);
+    expect(response.body).toContain(`property="og:locale" content="${locale}"`);
+  });
+
+  it.each([
     ["/api/page", "/"],
     ["/api/page", "/movies"],
     ["/api/page", "/soons"],

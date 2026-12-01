@@ -82,6 +82,7 @@ export interface AppDependencies {
   identityVerifier?: IdentityVerifier;
   protectedWorkflows?: ProtectedWorkflowService;
   authHandler?: RequestHandler;
+  giveawayRouter?: Router;
   recipientRouter?: Router;
   notificationUnsubscribeRouter?: Router;
   trustedOrigins?: readonly string[];
@@ -161,6 +162,7 @@ export function createApp({
   identityVerifier,
   protectedWorkflows,
   authHandler,
+  giveawayRouter,
   recipientRouter,
   notificationUnsubscribeRouter,
   trustedOrigins = [],
@@ -203,6 +205,7 @@ export function createApp({
   app.get("/api/v1/auth/providers", (_request, response) => {
     response.json({ data: { providers: [...socialProviderIds] }, error: null });
   });
+  if (giveawayRouter) app.use("/api/v1/giveaway", giveawayRouter);
   if (publicRoutes) {
     const publicRouteShareLimiter = rateLimit({
       windowMs: 60_000,

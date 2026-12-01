@@ -39,6 +39,7 @@ import { PASSWORD_RESET_PATH } from "./lib/authRoutes";
 import { useShallow } from "zustand/react/shallow";
 import { getApiResponse } from "./data/apiClient";
 import { Navbar } from "./components/bars/Navbar";
+import { GiveawayAnnouncement, GiveawayPage } from "./GiveawayPage";
 import { useLocale } from "./i18n/locale";
 import { z } from "zod";
 import "./index.css";
@@ -64,6 +65,7 @@ const MOBILE_SCROLLER_CARD_HEIGHT = 240;
 const MOBILE_SCROLLER_GAP = 18;
 const MOBILE_SCROLLER_SLOT_MIN_HEIGHT = 300;
 const FIXED_APP_PATHS = new Set([
+  "/giveaway",
   "/",
   "/movies",
   "/showtimes",
@@ -425,6 +427,7 @@ export function HomeRoute({
   return (
     <section className="scroller-panel" aria-label={t("Movie releases")}>
       <CatalogErrorNote message={catalogError} />
+      <GiveawayAnnouncement />
       <HomepageFeaturedCarousel
         config={homepageFeaturedConfig}
         nowPlayingMovies={nowPlayingMovies}
@@ -1393,6 +1396,7 @@ function MainApplication() {
                 </p>
               }
             />
+            <Route path="/giveaway" element={<GiveawayPage />} />
             <Route path="/__route-not-found" element={<NotFoundRoute />} />
             <Route
               path="/"

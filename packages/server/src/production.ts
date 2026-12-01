@@ -1,3 +1,4 @@
+import { createGiveawayRouter } from "./giveaway.js";
 import { getProductionDataRuntime } from "./public-production.js";
 import { DrizzleTicketLinkClickWriter } from "./analytics/ticket-link-clicks.js";
 import { HomepageFeaturedService } from "./homepage/featured.js";
@@ -65,6 +66,15 @@ function createProductionRuntime(
     ),
     onDiagnostic: reportRateLimitDiagnostic,
   };
+  const giveawayRouter = createGiveawayRouter(
+    database.pool,
+    new PostgresProtectedRateLimitStore(
+      database.pool,
+      authConfig.secret,
+      60_000,
+      reportRateLimitDiagnostic,
+    ),
+  );
   const publicRoutes = new PostgresPublicRouteRegistry(publicRoutePool);
 
   return {
@@ -74,6 +84,7 @@ function createProductionRuntime(
     ticketLinkClickWriter: new DrizzleTicketLinkClickWriter(database.db),
     homepageFeatures: new HomepageFeaturedService(database.db),
     publicRoutes,
+    giveawayRouter,
     tmdbSearch: createTmdbSearchProvider(config.TMDB_API_KEY),
     workflows: new ProtectedWorkflows(database.db, repository),
     identityVerifier: new BetterAuthIdentityVerifier(auth),
@@ -153,6 +164,7 @@ export function createProductionApp(
     artworkStore: runtime.artworkStore,
     homepageFeatures: runtime.homepageFeatures,
     publicRoutes: runtime.publicRoutes,
+    giveawayRouter: runtime.giveawayRouter,
     ticketLinkClickWriter: runtime.ticketLinkClickWriter,
     logger: {
       error: (message, error) => {
