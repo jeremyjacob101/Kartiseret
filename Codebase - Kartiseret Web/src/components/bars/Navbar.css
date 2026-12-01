@@ -234,16 +234,30 @@
 .brand-hebrew-initial {
   position: relative;
   display: inline-block;
-  margin-inline-end: 0.29em;
+  inline-size: 0.56em;
+  margin-inline-start: 0.29em;
+  margin-inline-end: 0.04em;
+  -webkit-text-fill-color: transparent;
+}
+
+.brand-hebrew-initial::before {
+  position: absolute;
+  content: "";
+  inset-inline: 0;
+  inset-block-end: 0.32em;
+  block-size: 0.66em;
+  background: currentColor;
+  mask: url("/logos/kartiseret-hebrew-initial.svg") center / contain no-repeat;
 }
 
 .brand-hebrew-initial::after {
   position: absolute;
   content: "";
-  block-size: 0.54em;
-  inline-size: 0.36em;
-  inset-block-start: 0.28em;
-  inset-inline-end: -0.24em;
+  block-size: 0.45em;
+  inline-size: 0.30em;
+  inset-block-start: 0.13em;
+  inset-inline-start: -0.255em;
+  transform: scaleX(-1);
   background: currentColor;
   -webkit-mask: url("/logos/kartiseret-ticket.svg") center / contain no-repeat;
   mask: url("/logos/kartiseret-ticket.svg") center / contain no-repeat;

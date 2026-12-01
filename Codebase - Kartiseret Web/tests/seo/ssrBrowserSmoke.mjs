@@ -309,7 +309,10 @@ try {
   assert.deepEqual(privateHomeErrors, []);
   await privateHome.close();
 
-  const hebrewPage = await browser.newPage({ reducedMotion: "reduce" });
+  const hebrewPage = await browser.newPage({
+    reducedMotion: "reduce",
+    deviceScaleFactor: 3,
+  });
   const hebrewPageErrors = [];
   hebrewPage.on("pageerror", (error) => hebrewPageErrors.push(error.message));
   hebrewPage.on("console", (message) => {
@@ -348,6 +351,18 @@ try {
     ),
     /kartiseret-ticket\.svg/,
   );
+  const initialStyle = await initial.evaluate((element) => ({
+    letter: getComputedStyle(element, "::before").maskImage,
+    ticket: getComputedStyle(element, "::after").transform,
+  }));
+  assert.match(initialStyle.letter, /kartiseret-hebrew-initial\.svg/);
+  assert.equal(initialStyle.ticket, "matrix(-1, 0, 0, 1, 0, 0)");
+  if (screenshotDir) {
+    await hebrewPage.locator(".brand-button").screenshot({
+      path: join(screenshotDir, "hebrew-navbar-logo.png"),
+      scale: "device",
+    });
+  }
   await expect(
     hebrewPage.locator(".section-heading .section-title"),
   ).toHaveText(["סרטים חדשים", "בקרוב", "הקרנות חוזרות"]);

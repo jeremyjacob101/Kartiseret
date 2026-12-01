@@ -574,6 +574,7 @@ const HEBREW_TEXT: Readonly<Record<string, string>> = {
   "This page is not available.": "העמוד אינו זמין.",
   "Return to Kartiseret": "חזרה לסרטרט",
   "Loading your account…": "טוען את החשבון שלך…",
+  "Loading page…": "טוען את העמוד…",
   "Sign in to view User Preferences.": "יש להתחבר כדי לצפות בהעדפות המשתמש.",
   "Returning to Kartiseret…": "חוזר לסרטרט…",
   "Admin Edit": "עריכת מנהל",

@@ -560,10 +560,11 @@ function UserRoute({
   user: ApplicationIdentity | null;
   loading: boolean;
 }) {
+  const { t } = useLocale();
   if (!user && loading)
     return (
       <section className="page-panel">
-        <p role="status">Loading your account…</p>
+        <p role="status">{t("Loading your account…")}</p>
       </section>
     );
   if (!user) return <Navigate to="/" replace />;
@@ -1388,7 +1389,7 @@ function MainApplication() {
               path="/__route-loading"
               element={
                 <p className="app-inline-note" role="status">
-                  Loading page…
+                  {t("Loading page…")}
                 </p>
               }
             />
