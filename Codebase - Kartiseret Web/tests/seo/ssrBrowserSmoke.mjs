@@ -327,6 +327,8 @@ try {
   });
   await hebrewPage.route("**/api/auth/get-session", (route) =>
     route.fulfill({ status: 503, json: { error: "Offline session fixture" } }));
+  await hebrewPage.route("https://images.example.test/**", (route) =>
+    route.fulfill({ contentType: "image/svg+xml", body: posterFixture }));
   const hebrewResponse = await hebrewPage.goto(`${baseUrl}/he/home0000`);
   assert.equal(hebrewResponse?.status(), 200);
   assert.equal(
@@ -369,8 +371,11 @@ try {
   await hebrewMoviesLink.click();
   await hebrewPage.waitForURL(`${baseUrl}/he/movies00`);
   await expect(
-    hebrewPage.locator(".movie-poster-fallback-title").first(),
-  ).toHaveText("SSR Test Movie");
+    hebrewPage.getByRole("link", {
+      name: "עמוד הסרט: SSR Test Movie",
+      exact: true,
+    }),
+  ).toHaveAttribute("href", "/he/movie000");
   await hebrewPage.locator(".navbar-quick-preferences summary").click();
   await hebrewPage
     .locator(".navbar-quick-preferences select")
