@@ -1,100 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { giveawayEndpoint, isCampaignStatus, useGiveawayCampaign } from "./useGiveawayCampaign";
 import { getRouteLanguage, localizePathname } from "./i18n/localeRouting";
+import { useLayoutEffect, useState, type FormEvent } from "react";
 import { giveawayMetadata } from "./routing/giveawayMetadata";
 import { setSeoMetadata } from "./routing/seoMetadata";
 import { useHref } from "react-router";
-import { z } from "zod";
 import "./giveaway.css";
-
-const endpoint = "/api/v1/giveaway";
-const campaignStatus = z.enum(["upcoming", "active", "closed", "completed"]);
-const campaignSchema = z.object({
-  status: campaignStatus,
-  endsAt: z.iso.datetime().nullable(),
-  announcementEnabled: z.boolean(),
-  serverNow: z.iso.datetime(),
-});
-type Campaign = z.infer<typeof campaignSchema>;
-
-function useCampaign() {
-  const revision = useRef(0);
-  const [campaign, setCampaign] = useState<Campaign>();
-  const [failed, setFailed] = useState(false);
-  const [observed, setObserved] = useState<{
-    campaign: Campaign;
-    status: Campaign["status"];
-  }>();
-  useEffect(() => {
-    const controller = new AbortController();
-    let timer: number | undefined;
-    async function refresh() {
-      const requestedRevision = revision.current;
-      try {
-        const response = await fetch(endpoint, { signal: controller.signal });
-        if (!response.ok) throw new Error("Giveaway unavailable");
-        const data = campaignSchema.parse(await response.json());
-        if (
-          !controller.signal.aborted &&
-          requestedRevision === revision.current
-        ) {
-          setCampaign(data);
-          setFailed(false);
-        }
-      } catch {
-        if (
-          !controller.signal.aborted &&
-          requestedRevision === revision.current
-        )
-          setFailed(true);
-      } finally {
-        if (!controller.signal.aborted)
-          timer = window.setTimeout(() => void refresh(), 30_000);
-      }
-    }
-    void refresh();
-    return () => {
-      controller.abort();
-      window.clearTimeout(timer);
-    };
-  }, []);
-  useEffect(() => {
-    if (campaign?.status !== "active" || !campaign.endsAt) return;
-    const remaining =
-      Date.parse(campaign.endsAt) - Date.parse(campaign.serverNow);
-    if (remaining > 2_147_483_647) return;
-    const timer = window.setTimeout(
-      () => setObserved({ campaign, status: "closed" }),
-      Math.max(0, remaining),
-    );
-    return () => window.clearTimeout(timer);
-  }, [campaign]);
-  const status =
-    observed?.campaign === campaign ? observed?.status : campaign?.status;
-  function reportStatus(status: Campaign["status"]) {
-    revision.current += 1;
-    setCampaign((current) => (current ? { ...current, status } : current));
-  }
-  return { campaign, status, failed, reportStatus };
-}
-
-export function GiveawayAnnouncement() {
-  const language = getRouteLanguage(useHref("/"));
-  const { campaign, status, failed } = useCampaign();
-  if (failed || status !== "active" || !campaign?.announcementEnabled)
-    return null;
-  return (
-    <a
-      className="giveaway-announcement"
-      lang={language}
-      dir={language === "he" ? "rtl" : "ltr"}
-      href={localizePathname("/giveaway", language)}
-    >
-      {language === "he"
-        ? "זכו בזוג כרטיסים לקולנוע! השתתפו בהגרלת ההשקה"
-        : "Win 2 movie tickets! Enter our launch giveaway"}
-    </a>
-  );
-}
 
 export function GiveawayPage() {
   const language = getRouteLanguage(useHref("/"));
@@ -105,7 +15,7 @@ export function GiveawayPage() {
       robots: "noindex, nofollow",
     });
   }, [language]);
-  const { campaign, status, failed, reportStatus } = useCampaign();
+  const { campaign, status, failed, reportStatus } = useGiveawayCampaign();
   const [entry, setEntry] = useState("");
   const [submitting, setSubmitting] = useState(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -115,7 +25,7 @@ export function GiveawayPage() {
     setSubmitting(true);
     setEntry("");
     try {
-      const response = await fetch(`${endpoint}/entries`, {
+      const response = await fetch(`${giveawayEndpoint}/entries`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -127,9 +37,8 @@ export function GiveawayPage() {
         setEntry("limited");
       } else {
         const result = (await response.json()) as { status?: unknown };
-        const lifecycle = campaignStatus.safeParse(result.status);
-        if (response.status === 409 && lifecycle.success) {
-          reportStatus(lifecycle.data);
+        if (response.status === 409 && isCampaignStatus(result.status)) {
+          reportStatus(result.status);
         } else if (response.ok && result.status === "accepted") {
           setEntry("accepted");
         } else if (response.status === 400 && result.status === "invalid") {

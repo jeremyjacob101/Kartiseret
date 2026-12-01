@@ -28,7 +28,6 @@ import { backdropPreloader } from "./components/scroller/backdropPreloader";
 import { useUserPreferencesStore } from "./stores/userPreferencesStore";
 import { usePublicationRevision } from "./hooks/usePublicationRevision";
 import { type MovieSearchResult } from "./components/MovieSearchMenu";
-import { GiveawayAnnouncement, GiveawayPage } from "./GiveawayPage";
 import { PasswordResetPage } from "./components/PasswordResetPage";
 import { siteInformationPages } from "./routing/siteInformation";
 import { movieCodeSchema } from "@kartiseret/contracts/runtime";
@@ -77,6 +76,14 @@ const FIXED_APP_PATHS = new Set([
   "/confirm-account-deletion",
   "/unsubscribe/letterboxd",
 ]);
+const GiveawayAnnouncement = lazy(() =>
+  import("./GiveawayAnnouncement").then(({ GiveawayAnnouncement }) => ({
+    default: GiveawayAnnouncement,
+  })));
+const GiveawayPage = lazy(() =>
+  import("./GiveawayPage").then(({ GiveawayPage }) => ({
+    default: GiveawayPage,
+  })));
 const SiteInformation = lazy(
   () => import("./components/legal/SiteInformation"),
 );
@@ -1398,13 +1405,24 @@ function MainApplication() {
                 </p>
               }
             />
-            <Route path="/giveaway" element={<GiveawayPage />} />
+            <Route
+              path="/giveaway"
+              element={
+                <Suspense fallback={null}>
+                  <GiveawayPage />
+                </Suspense>
+              }
+            />
             <Route path="/__route-not-found" element={<NotFoundRoute />} />
             <Route
               path="/"
               element={
                 <HomeRoute
-                  announcement={<GiveawayAnnouncement />}
+                  announcement={
+                    <Suspense fallback={null}>
+                      <GiveawayAnnouncement />
+                    </Suspense>
+                  }
                   catalogError={catalogError}
                   cardHeight={scrollerCardHeight}
                   cardWidth={scrollerCardWidth}
