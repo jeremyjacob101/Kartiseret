@@ -346,17 +346,9 @@ try {
   const initial = hebrewBrand.locator(".brand-hebrew-initial");
   await expect(initial).toHaveText("כ");
   assert.match(
-    await initial.evaluate(
-      (element) => getComputedStyle(element, "::after").maskImage,
-    ),
-    /kartiseret-ticket\.svg/,
+    await initial.evaluate((element) => getComputedStyle(element).maskImage),
+    /kartiseret-hebrew-initial\.svg/,
   );
-  const initialStyle = await initial.evaluate((element) => ({
-    letter: getComputedStyle(element, "::before").maskImage,
-    ticket: getComputedStyle(element, "::after").transform,
-  }));
-  assert.match(initialStyle.letter, /kartiseret-hebrew-initial\.svg/);
-  assert.equal(initialStyle.ticket, "matrix(-1, 0, 0, 1, 0, 0)");
   if (screenshotDir) {
     await hebrewPage.locator(".brand-button").screenshot({
       path: join(screenshotDir, "hebrew-navbar-logo.png"),

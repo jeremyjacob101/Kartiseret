@@ -159,12 +159,7 @@ export function Navbar({
       <header className={`navbar${showNavbarIntro ? " is-intro" : ""}`}>
         <div className="navbar-intro-mark" aria-hidden="true">
           {language === "he" ? (
-            <span
-              className="brand-hebrew-initial brand-hebrew-initial--intro"
-              dir="rtl"
-            >
-              כ
-            </span>
+            <span className="brand-hebrew-initial brand-hebrew-initial--intro" />
           ) : (
             <span className="brand-mark brand-mark--intro" />
           )}
@@ -183,7 +178,10 @@ export function Navbar({
                 lang="he"
                 dir="rtl"
               >
-                <span className="brand-hebrew-initial">כ</span>רטיסרט
+                <span className="brand-hebrew-initial">
+                  <span className="visually-hidden">כ</span>
+                </span>
+                <span>רטיסרט</span>
               </span>
             ) : (
               <>

@@ -223,8 +223,10 @@
   display: block;
 }
 
-.brand-text--hebrew,
-.brand-hebrew-initial--intro {
+.brand-text--hebrew {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.035em;
   font-family: "Arial Hebrew", Arial, sans-serif;
   font-weight: 800;
   letter-spacing: 0.015em;
@@ -233,38 +235,21 @@
 
 .brand-hebrew-initial {
   position: relative;
-  display: inline-block;
-  inline-size: 0.56em;
-  margin-inline-start: 0.29em;
-  margin-inline-end: 0.04em;
-  -webkit-text-fill-color: transparent;
-}
-
-.brand-hebrew-initial::before {
-  position: absolute;
-  content: "";
-  inset-inline: 0;
-  inset-block-end: 0.32em;
-  block-size: 0.66em;
-  background: currentColor;
+  display: block;
+  flex: none;
+  block-size: 0.82em;
+  aspect-ratio: 900 / 755;
+  background-color: currentColor;
+  -webkit-mask: url("/logos/kartiseret-hebrew-initial.svg") center / contain no-repeat;
   mask: url("/logos/kartiseret-hebrew-initial.svg") center / contain no-repeat;
 }
 
-.brand-hebrew-initial::after {
-  position: absolute;
-  content: "";
-  block-size: 0.45em;
-  inline-size: 0.30em;
-  inset-block-start: 0.13em;
-  inset-inline-start: -0.255em;
-  transform: scaleX(-1);
-  background: currentColor;
-  -webkit-mask: url("/logos/kartiseret-ticket.svg") center / contain no-repeat;
-  mask: url("/logos/kartiseret-ticket.svg") center / contain no-repeat;
+.brand-text--hebrew .brand-hebrew-initial {
+  transform: translateY(-0.12em);
 }
 
 .brand-hebrew-initial--intro {
-  font-size: calc(var(--navbar-intro-core-size) * 0.65);
+  block-size: calc(var(--navbar-intro-core-size) * 0.75);
 }
 
 .topnav {
