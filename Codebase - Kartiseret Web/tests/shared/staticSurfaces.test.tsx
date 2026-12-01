@@ -120,7 +120,9 @@ describe("site information", () => {
         </MemoryRouter>,
       );
 
-      expect(screen.getByText(`©${year} Kartiseret`)).toBeInTheDocument();
+      expect(
+        screen.getByRole("contentinfo").querySelector(".bottom-bar-credit"),
+      ).toHaveTextContent(`©${year} Kartiseret`);
     } finally {
       vi.useRealTimers();
     }

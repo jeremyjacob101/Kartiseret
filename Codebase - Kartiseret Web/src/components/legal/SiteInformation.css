@@ -43,7 +43,7 @@
 .site-info-index {
   position: sticky;
   top: 24px;
-  padding: 0 0 0 16px;
+  padding-inline-start: 16px;
   border-inline-start: 2px solid var(--info-divider);
 }
 
@@ -104,7 +104,7 @@
 }
 
 .site-info-section > ul:not(.site-info-sources) {
-  padding: 0 0 0 20px;
+  padding-inline-start: 20px;
 }
 
 .site-info-section > ul:not(.site-info-sources) li + li,

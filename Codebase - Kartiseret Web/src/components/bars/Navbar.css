@@ -223,6 +223,36 @@
   display: block;
 }
 
+.brand-text--hebrew,
+.brand-hebrew-initial--intro {
+  font-family: "Arial Hebrew", Arial, sans-serif;
+  font-weight: 800;
+  letter-spacing: 0.015em;
+  line-height: 1;
+}
+
+.brand-hebrew-initial {
+  position: relative;
+  display: inline-block;
+  margin-inline-end: 0.29em;
+}
+
+.brand-hebrew-initial::after {
+  position: absolute;
+  content: "";
+  block-size: 0.54em;
+  inline-size: 0.36em;
+  inset-block-start: 0.28em;
+  inset-inline-end: -0.24em;
+  background: currentColor;
+  -webkit-mask: url("/logos/kartiseret-ticket.svg") center / contain no-repeat;
+  mask: url("/logos/kartiseret-ticket.svg") center / contain no-repeat;
+}
+
+.brand-hebrew-initial--intro {
+  font-size: calc(var(--navbar-intro-core-size) * 0.65);
+}
+
 .topnav {
   display: flex;
   justify-content: center;

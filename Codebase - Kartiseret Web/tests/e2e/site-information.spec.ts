@@ -136,6 +136,7 @@ test("Hebrew information pages translate copy and preserve section and support l
   ).toHaveAttribute("href", /^mailto:/);
 
   const footer = page.getByRole("navigation", { name: "קישורים בתחתית העמוד" });
+  await page.setViewportSize({ width: 1280, height: 900 });
   for (const [link, title, chapter] of [
     ["נגישות", "נגישות", "תקנות הנגישות בישראל"],
     ["פרטיות", "מדיניות פרטיות", "עוגיות, אחסון במכשיר ומיקום"],
@@ -150,5 +151,15 @@ test("Hebrew information pages translate copy and preserve section and support l
     await expect(
       page.getByRole("heading", { level: 2, name: chapter }),
     ).toBeVisible();
+    if (link === "נגישות") {
+      const sidebar = page.locator(".site-info-index");
+      await expect(sidebar).toHaveCSS("border-right-width", "2px");
+      await expect(sidebar).toHaveCSS("padding-right", "16px");
+    }
+    if (link === "קרדיטים") {
+      await expect(
+        page.getByRole("link", { name: "סינמטק הרצליה", exact: true }),
+      ).toBeVisible();
+    }
   }
 });

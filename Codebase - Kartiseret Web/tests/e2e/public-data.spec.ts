@@ -279,8 +279,8 @@ test("cinematheque showings appear after commercial cinemas in movie showtimes",
       await database.query(
         `INSERT INTO public."finalShowtimes"
           (tmdb_id, english_title, cinema, screening_city, date_of_showing,
-           showtime, english_href, hebrew_href, screening_tech, screening_type)
-         VALUES ($1, $2, $3, 'Jerusalem', $4, $5, $6, $7, '2D', 'Regular')`,
+           showtime, english_href, hebrew_href, screening_tech, screening_type, dub_language)
+         VALUES ($1, $2, $3, 'Jerusalem', $4, $5, $6, $7, '2D', $8, $9)`,
         [
           tmdbId,
           title,
@@ -289,6 +289,12 @@ test("cinematheque showings appear after commercial cinemas in movie showtimes",
           showtime,
           href,
           cinema === "Planet Cinema" ? `${href}-he` : null,
+          cinema === "Planet Cinema" ? "Premium" : "Regular",
+          cinema === "Planet Cinema"
+            ? "Hebrew"
+            : cinema === "Cinema City"
+              ? "French"
+              : null,
         ],
       );
     }
@@ -557,6 +563,71 @@ test("cinematheque showings appear after commercial cinemas in movie showtimes",
     await page.getByRole("button", { name: "שיתוף ההקרנות האלה" }).click();
     await expect.poll(sharedUrl).toMatch(/\/he\/[a-z0-9]{8}$/);
     await page.evaluate(() => localStorage.removeItem("guest_language_v1"));
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/he/showtimes");
+    await expect(page.locator(".brand-text--hebrew")).toHaveText("כרטיסרט");
+    await expect(page.locator(".brand")).toHaveCSS("opacity", "1");
+    await page
+      .locator(".brand")
+      .screenshot({ path: testInfo.outputPath("hebrew-navbar-wordmark.png") });
+    const hebrewDateLabel = new Intl.DateTimeFormat("he-IL", {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+      timeZone: "UTC",
+    }).format(new Date(`${showtimeDate}T12:00:00Z`));
+    const hebrewDay = page.getByRole("radio", {
+      name: new RegExp(escapeRegularExpression(hebrewDateLabel)),
+    });
+    if (!(await hebrewDay.count())) {
+      await page
+        .getByRole("radiogroup", { name: "בחירת יום להקרנה" })
+        .getByRole("radio")
+        .last()
+        .click();
+    }
+    await hebrewDay.press("Enter", { timeout: 5_000 });
+    await expect(hebrewDay).toHaveAttribute("aria-checked", "true");
+    await expect(venueNames.first()).toHaveText("פלאנט סינמה");
+    await expect(
+      movieRow.getByText("קומדיה, פשע, מתח", { exact: true }),
+    ).toBeVisible();
+    const premium = movieRow.getByRole("link", {
+      name: /פרימיום.*מדובב לעברית/,
+    });
+    const hebrewFlag = premium.locator('img[src="/flags/israel.svg"]');
+    const star = premium.locator(".details-time-pill-type-icon");
+    await expect(hebrewFlag).toBeVisible();
+    await expect(star).toBeVisible();
+    await expect(
+      movieRow.locator('img[src="/flags/france.svg"]'),
+    ).toBeVisible();
+    const positions = await premium.evaluate((card) => {
+      const flag = card
+        .querySelector(".details-time-pill-flag")
+        ?.getBoundingClientRect();
+      const star = card
+        .querySelector(".details-time-pill-type-icon")
+        ?.getBoundingClientRect();
+      const pill = card
+        .querySelector(".details-time-pill")
+        ?.getBoundingClientRect();
+      return flag && star && pill
+        ? {
+            flag: flag.x + flag.width / 2,
+            star: star.x + star.width / 2,
+            pill: (pill.left + pill.right) / 2,
+          }
+        : null;
+    });
+    expect(positions).not.toBeNull();
+    expect(positions!.star).toBeLessThan(positions!.pill);
+    expect(positions!.flag).toBeGreaterThan(positions!.pill);
+    await movieRow.screenshot({
+      path: testInfo.outputPath("hebrew-showtimes-badges.png"),
+    });
 
     const planetTheaterResult = await database.query(
       `INSERT INTO public.theaters

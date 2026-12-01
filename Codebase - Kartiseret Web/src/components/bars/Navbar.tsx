@@ -138,7 +138,7 @@ export function Navbar({
   onSelectResult,
   onSoonsNavClick,
 }: NavbarProps) {
-  const { t } = useLocale();
+  const { language, t } = useLocale();
   const { pathname: currentPath } = useLocation();
   const routePaths = usePublicRoutePaths();
   const isCurrentRoute = (path: string) =>
@@ -164,7 +164,16 @@ export function Navbar({
     <div className="navbar-shell">
       <header className={`navbar${showNavbarIntro ? " is-intro" : ""}`}>
         <div className="navbar-intro-mark" aria-hidden="true">
-          <span className="brand-mark brand-mark--intro" />
+          {language === "he" ? (
+            <span
+              className="brand-hebrew-initial brand-hebrew-initial--intro"
+              dir="rtl"
+            >
+              כ
+            </span>
+          ) : (
+            <span className="brand-mark brand-mark--intro" />
+          )}
         </div>
         <div className="navbar-content">
           <button
@@ -173,14 +182,27 @@ export function Navbar({
             aria-label={t("Go to top of home page")}
             onClick={onHomeClick}
           >
-            <span
-              className="brand-mark brand-mark--lockup"
-              aria-hidden="true"
-            />
-            <span className="brand-text" aria-hidden="true">
-              ARTISERET
-            </span>
-            <span className="visually-hidden">Kartiseret</span>
+            {language === "he" ? (
+              <span
+                className="brand-text brand-text--hebrew"
+                aria-hidden="true"
+                lang="he"
+                dir="rtl"
+              >
+                <span className="brand-hebrew-initial">כ</span>רטיסרט
+              </span>
+            ) : (
+              <>
+                <span
+                  className="brand-mark brand-mark--lockup"
+                  aria-hidden="true"
+                />
+                <span className="brand-text" aria-hidden="true">
+                  ARTISERET
+                </span>
+              </>
+            )}
+            <span className="visually-hidden">{t("Kartiseret")}</span>
           </button>
           <nav className="topnav" aria-label={t("Primary")}>
             <PublicRouteLink

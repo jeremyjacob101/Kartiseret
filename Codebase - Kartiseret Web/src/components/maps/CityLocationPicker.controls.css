@@ -1,11 +1,11 @@
 .theater-map-panel .maplibregl-ctrl-top-left {
   top: 14px;
-  inset-inline-start: 14px;
+  left: 14px;
 }
 
 .theater-map-panel .maplibregl-ctrl-top-right {
   top: 14px;
-  inset-inline-end: 14px;
+  right: 14px;
 }
 
 .theater-map-panel .maplibregl-control-container,
@@ -45,8 +45,9 @@
   color: var(--surface);
 }
 
-.theater-map-panel .theater-map-action-controls button+button {
-  border-top: 1px solid color-mix(in srgb, var(--main-app-color) 22%, transparent);
+.theater-map-panel .theater-map-action-controls button + button {
+  border-top: 1px solid
+    color-mix(in srgb, var(--main-app-color) 22%, transparent);
 }
 
 .theater-map-panel .maplibregl-ctrl-group button span {
@@ -67,18 +68,25 @@
   mask: url("/icons/zoom-out.svg") center / 29px 29px no-repeat;
 }
 
-.theater-map-panel .maplibregl-ctrl-top-right .maplibregl-ctrl-zoom-in .maplibregl-ctrl-icon {
+.theater-map-panel
+  .maplibregl-ctrl-top-right
+  .maplibregl-ctrl-zoom-in
+  .maplibregl-ctrl-icon {
   -webkit-mask-size: 32px 32px;
   mask-size: 32px 32px;
 }
 
-.theater-map-panel .maplibregl-ctrl-top-right .maplibregl-ctrl-zoom-out .maplibregl-ctrl-icon {
+.theater-map-panel
+  .maplibregl-ctrl-top-right
+  .maplibregl-ctrl-zoom-out
+  .maplibregl-ctrl-icon {
   -webkit-mask-size: 32px 32px;
   mask-size: 32px 32px;
 }
 
-.theater-map-panel .maplibregl-ctrl-group button+button {
-  border-top: 1px solid color-mix(in srgb, var(--main-app-color) 22%, transparent);
+.theater-map-panel .maplibregl-ctrl-group button + button {
+  border-top: 1px solid
+    color-mix(in srgb, var(--main-app-color) 22%, transparent);
 }
 
 .theater-map-panel .theater-map-action-button {
@@ -137,7 +145,10 @@
   height: 18px;
 }
 
-.theater-map-panel .maplibregl-ctrl-top-right .theater-map-action-glyph--reset svg {
+.theater-map-panel
+  .maplibregl-ctrl-top-right
+  .theater-map-action-glyph--reset
+  svg {
   width: 20px;
   height: 20px;
 }
@@ -158,7 +169,8 @@
   margin: 0;
 }
 
-.theater-map-panel .maplibregl-ctrl-top-left .theater-map-attribution-control {
+.theater-map-panel .maplibregl-ctrl-top-left .theater-map-attribution-control,
+.theater-map-panel .maplibregl-ctrl-top-right .theater-map-attribution-control {
   position: absolute;
   inset-inline-start: 0;
   top: 0;
@@ -175,7 +187,9 @@
   z-index: 2;
 }
 
-.theater-map-panel .theater-map-attribution-button-shell .theater-map-attribution-button {
+.theater-map-panel
+  .theater-map-attribution-button-shell
+  .theater-map-attribution-button {
   display: grid;
   place-items: center;
   width: 36px;
@@ -210,7 +224,8 @@
   margin-inline-start: -18px;
   border: 1px solid color-mix(in srgb, var(--main-app-color) 36%, transparent);
   border-inline-start: 0;
-  border-radius: 0 18px 18px 0;
+  border-start-end-radius: 18px;
+  border-end-end-radius: 18px;
   background: rgba(16, 20, 27, 0.96);
   box-shadow: 0 14px 28px rgba(4, 6, 12, 0.24);
   color: rgba(243, 235, 255, 0.88);
@@ -221,7 +236,6 @@
   opacity: 0;
   pointer-events: none;
   transform: translateX(-8px);
-  transform-origin: left center;
   transition:
     max-width 220ms ease,
     opacity 180ms ease,
@@ -229,9 +243,15 @@
     transform 220ms ease;
 }
 
-.theater-map-panel .theater-map-attribution-control.is-open .theater-map-attribution-panel {
+.theater-map-panel .theater-map-attribution-panel:dir(rtl) {
+  transform: translateX(8px);
+}
+
+.theater-map-panel
+  .theater-map-attribution-control.is-open
+  .theater-map-attribution-panel {
   max-width: min(360px, calc(100vw - 92px));
-  padding: 0 16px 0 30px;
+  padding-inline: 30px 16px;
   opacity: 1;
   pointer-events: auto;
   transform: translateX(0);

@@ -475,3 +475,24 @@ export function cloneShowtimeDays(
     })),
   }));
 }
+
+export function getDubBadge(dubLanguage: string | null): {
+  src: string;
+  label: string;
+} | null {
+  switch (dubLanguage?.trim().toLowerCase()) {
+    case "hebrew":
+      return { src: "/flags/israel.svg", label: "Hebrew Dub" };
+    case "french":
+      return { src: "/flags/france.svg", label: "French Dub" };
+    default:
+      return null;
+  }
+}
+
+export function getScreeningTypeBadgeLabel(
+  screeningType: string,
+): string | null {
+  const label = screeningType.trim().replace(/\s+/g, " ");
+  return label && label.toLowerCase() !== "regular" ? label : null;
+}

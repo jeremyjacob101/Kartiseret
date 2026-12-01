@@ -2,10 +2,11 @@ import { APP_TIME_ZONE, getMovieShowtimeCities, getMovieShowtimeDays, getNextSho
 import { buildShowtimeFilterSelections, filterTheatersBySelections, getShowtimeFilterOptions, updateShowtimeFilterState, type ShowtimeFilterOptions, type ShowtimeFilterSelections, type ShowtimeFilterState } from "../showtimes/showtimeFilters";
 import { cinemaIdForLocation, findCinemaIdentityForScreening, getCinemaIdentitiesForCity } from "@kartiseret/contracts/cinema-identities";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type Ref } from "react";
+import { getDubBadge, getScreeningTypeBadgeLabel } from "../showtimes/showtimeUtils";
 import { useShowtimeViewPreferences } from "../showtimes/useShowtimeViewPreferences";
-import { Clock8, ExternalLink, MapPin, MoveRight, Star, X } from "lucide-react";
 import { usePublicationRevision } from "../../hooks/usePublicationRevision";
 import { useUserPreferencesStore } from "../../stores/userPreferencesStore";
+import { Clock8, ExternalLink, MapPin, MoveRight, X } from "lucide-react";
 import { type RatingSource } from "../../prefs/definitions/ratingSources";
 import { theaterDataQueryOptions, type City } from "../../data/theaters";
 import { getShowtimeBookingLink } from "../../data/showtimeBookingLink";
@@ -20,6 +21,7 @@ import { ShowtimeDayPicker } from "../showtimes/ShowtimeDayPicker";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PublicRouteLink } from "../../routing/PublicRouteLink";
 import { CinemaRouteLink } from "../../routing/CinemaRouteLink";
+import { ShowtimeBadges } from "../showtimes/ShowtimeBadges";
 import { TheaterMapDialog } from "../maps/TheaterMapDialog";
 import { getTheaterTheme } from "../showtimes/theaterTheme";
 import { MoviePosterArtwork } from "../MoviePosterArtwork";
@@ -521,35 +523,6 @@ function cloneShowtimeDays(
       })),
     })),
   }));
-}
-
-function getDubFlagSrc(dubLanguage: string | null | undefined): string | null {
-  switch (dubLanguage?.trim()) {
-    case "Hebrew":
-      return "/flags/israel.svg";
-    case "French":
-      return "/flags/france.svg";
-    default:
-      return null;
-  }
-}
-
-function getDubBadgeLabel(
-  dubLanguage: string | null | undefined,
-): string | null {
-  const normalizedValue = dubLanguage?.trim().replace(/\s+/g, " ") ?? "";
-
-  return normalizedValue ? `${normalizedValue} Dub` : null;
-}
-
-function getScreeningTypeBadgeLabel(screeningType: string): string | null {
-  const normalizedValue = screeningType.trim().replace(/\s+/g, " ");
-
-  if (!normalizedValue || normalizedValue.toLowerCase() === "regular") {
-    return null;
-  }
-
-  return normalizedValue;
 }
 
 export function MovieDetailsContent({
@@ -1749,22 +1722,23 @@ export function MovieDetailsContent({
                                     const showtimeTech = getShowtimeTechLabel(
                                       showtime.screeningTech,
                                     );
-                                    const dubFlagSrc = getDubFlagSrc(
+                                    const badge = getDubBadge(
                                       showtime.dubLanguage,
                                     );
-                                    const dubBadgeLabel = getDubBadgeLabel(
-                                      showtime.dubLanguage,
+                                    const dub = badge && {
+                                      ...badge,
+                                      label: t(badge.label),
+                                    };
+                                    const type = getScreeningTypeBadgeLabel(
+                                      showtime.screeningType,
                                     );
-                                    const screeningTypeBadgeLabel =
-                                      getScreeningTypeBadgeLabel(
-                                        showtime.screeningType,
-                                      );
+                                    const screeningType = type && t(type);
                                     const showtimeSlotClassName = [
                                       "details-showtime-slot",
                                       showtimeTech
                                         ? "details-showtime-slot--with-tech"
                                         : null,
-                                      dubFlagSrc
+                                      dub
                                         ? "details-showtime-slot--with-flag"
                                         : null,
                                     ]
@@ -1799,10 +1773,8 @@ export function MovieDetailsContent({
                                     const showtimeLabel = [
                                       `${t("Open")} ${localizedMovieTitle} ${showtime.time} ${t("showtime at")} ${t(theater.theater)}`,
                                       showtimeTech ? t(showtimeTech) : null,
-                                      screeningTypeBadgeLabel
-                                        ? t(screeningTypeBadgeLabel)
-                                        : null,
-                                      dubBadgeLabel ? t(dubBadgeLabel) : null,
+                                      screeningType,
+                                      dub?.label,
                                     ]
                                       .filter(Boolean)
                                       .join(", ");
@@ -1857,7 +1829,7 @@ export function MovieDetailsContent({
                                             className="details-showtime-tech"
                                             aria-hidden="true"
                                           >
-                                            {showtimeTech}
+                                            {t(showtimeTech)}
                                           </span>
                                         ) : null}
 
@@ -1866,34 +1838,10 @@ export function MovieDetailsContent({
                                             className={showtimePillClassName}
                                             style={showtimeCardStyle}
                                           >
-                                            {dubFlagSrc && dubBadgeLabel ? (
-                                              <span className="details-time-pill-flag-shell">
-                                                <img
-                                                  src={dubFlagSrc}
-                                                  alt=""
-                                                  className="details-time-pill-flag"
-                                                  width={17}
-                                                  height={13}
-                                                  decoding="async"
-                                                />
-                                                <span className="details-time-pill-flag-tooltip">
-                                                  {dubBadgeLabel}
-                                                </span>
-                                              </span>
-                                            ) : null}
-                                            {screeningTypeBadgeLabel ? (
-                                              <span className="details-time-pill-type-shell">
-                                                <Star
-                                                  size={10}
-                                                  strokeWidth={2.2}
-                                                  className="details-time-pill-type-icon"
-                                                  aria-hidden="true"
-                                                />
-                                                <span className="details-time-pill-type-tooltip">
-                                                  {screeningTypeBadgeLabel}
-                                                </span>
-                                              </span>
-                                            ) : null}
+                                            <ShowtimeBadges
+                                              dub={dub}
+                                              screeningType={screeningType}
+                                            />
                                             <span className="details-time-pill-label">
                                               {showtime.time}
                                             </span>
@@ -1910,7 +1858,7 @@ export function MovieDetailsContent({
                                             className="details-showtime-tech"
                                             aria-hidden="true"
                                           >
-                                            {showtimeTech}
+                                            {t(showtimeTech)}
                                           </span>
                                         ) : null}
 
@@ -1919,34 +1867,10 @@ export function MovieDetailsContent({
                                             className={showtimePillClassName}
                                             style={showtimeCardStyle}
                                           >
-                                            {dubFlagSrc && dubBadgeLabel ? (
-                                              <span className="details-time-pill-flag-shell">
-                                                <img
-                                                  src={dubFlagSrc}
-                                                  alt=""
-                                                  className="details-time-pill-flag"
-                                                  width={17}
-                                                  height={13}
-                                                  decoding="async"
-                                                />
-                                                <span className="details-time-pill-flag-tooltip">
-                                                  {dubBadgeLabel}
-                                                </span>
-                                              </span>
-                                            ) : null}
-                                            {screeningTypeBadgeLabel ? (
-                                              <span className="details-time-pill-type-shell">
-                                                <Star
-                                                  size={10}
-                                                  strokeWidth={2.2}
-                                                  className="details-time-pill-type-icon"
-                                                  aria-hidden="true"
-                                                />
-                                                <span className="details-time-pill-type-tooltip">
-                                                  {screeningTypeBadgeLabel}
-                                                </span>
-                                              </span>
-                                            ) : null}
+                                            <ShowtimeBadges
+                                              dub={dub}
+                                              screeningType={screeningType}
+                                            />
                                             <span className="details-time-pill-label">
                                               {showtime.time}
                                             </span>

@@ -344,6 +344,26 @@ try {
       .then((attributes) => attributes.join("/")),
     "he/rtl",
   );
+  const hebrewBrand = hebrewPage.locator(".brand-text--hebrew");
+  await expect(hebrewBrand).toHaveText("כרטיסרט");
+  const initial = hebrewBrand.locator(".brand-hebrew-initial");
+  await expect(initial).toHaveText("כ");
+  assert.match(
+    await initial.evaluate(
+      (element) => getComputedStyle(element, "::after").maskImage,
+    ),
+    /kartiseret-ticket\.svg/,
+  );
+  await expect(
+    hebrewPage.locator(".section-heading .section-title"),
+  ).toHaveText(["סרטים חדשים", "בקרוב", "הקרנות חוזרות"]);
+  await expect(hebrewPage.locator(".bottom-bar-credit")).toHaveText(
+    /©\d{4} כרטיסרט/,
+  );
+  await expect(hebrewPage.locator(".bottom-bar-credit bdi")).toHaveAttribute(
+    "dir",
+    "ltr",
+  );
   const hebrewMoviesLink = hebrewPage.locator('a[href="/he/movies00"]');
   await expect(hebrewMoviesLink).toHaveCount(1);
   await hebrewMoviesLink.click();

@@ -421,11 +421,12 @@ export function HomeRoute({
   onAdminSaveHomepageHighlight = async () => undefined,
   onAdminRemoveHomepageHighlight = async () => undefined,
 }: HomeRouteProps) {
+  const { t } = useLocale();
   const skipLateIntro =
     typeof document !== "undefined" &&
     document.documentElement.dataset.homeIntro === "fallback";
   return (
-    <section className="scroller-panel" aria-label="Movie releases">
+    <section className="scroller-panel" aria-label={t("Movie releases")}>
       <CatalogErrorNote message={catalogError} />
       <HomepageFeaturedCarousel
         config={homepageFeaturedConfig}
@@ -438,8 +439,8 @@ export function HomeRoute({
         onAdminRemoveHomepageHighlight={onAdminRemoveHomepageHighlight}
       />
       <div className="section-heading">
-        <p className="section-kicker">Now Playing</p>
-        <h1 className="section-title">New Releases</h1>
+        <p className="section-kicker">{t("Now Playing")}</p>
+        <h1 className="section-title">{t("New Releases")}</h1>
       </div>
       <div
         className="scroller-slot"
@@ -462,13 +463,13 @@ export function HomeRoute({
           </ClientMounted>
         ) : nowPlayingReady ? (
           <p className="app-inline-note" role="status">
-            No new releases are currently available.
+            {t("No new releases are currently available.")}
           </p>
         ) : null}
       </div>
       <div className="section-heading">
-        <p className="section-kicker">To Be Released</p>
-        <h2 className="section-title">Coming Soon</h2>
+        <p className="section-kicker">{t("To Be Released")}</p>
+        <h2 className="section-title">{t("Coming Soon")}</h2>
       </div>
       <div
         className="scroller-slot"
@@ -489,15 +490,15 @@ export function HomeRoute({
           </ClientMounted>
         ) : comingSoonReady ? (
           <p className="app-inline-note" role="status">
-            No new releases are currently available.
+            {t("No new releases are currently available.")}
           </p>
         ) : null}
       </div>
       {hideReReleases ? null : (
         <>
           <div className="section-heading">
-            <p className="section-kicker">Now Playing</p>
-            <h2 className="section-title">Re-Releases</h2>
+            <p className="section-kicker">{t("Now Playing")}</p>
+            <h2 className="section-title">{t("Re-Releases")}</h2>
           </div>
           <div
             className="scroller-slot"
@@ -520,7 +521,7 @@ export function HomeRoute({
               </ClientMounted>
             ) : nowPlayingReady ? (
               <p className="app-inline-note" role="status">
-                No re-releases are currently available.
+                {t("No re-releases are currently available.")}
               </p>
             ) : null}
           </div>

@@ -28,7 +28,9 @@ export function BottomBar() {
           ))}
         </nav>
         <div className="bottom-bar-identity">
-          <p className="bottom-bar-credit">©{year} Kartiseret</p>
+          <p className="bottom-bar-credit">
+            <bdi dir="ltr">©{year}</bdi> {t("Kartiseret")}
+          </p>
           <a
             className="bottom-bar-profile"
             href="https://github.com/jeremyjacob101/"

@@ -98,13 +98,16 @@ export class TheaterMapAttributionControl implements IControl {
     separator.setAttribute("aria-hidden", "true");
     separator.textContent = "|";
 
-    panel.append(
+    const credits = document.createElement("span");
+    credits.dir = "ltr";
+    credits.append(
       document.createTextNode("© "),
       cartoLink,
       separator,
       document.createTextNode("© "),
       osmLink,
     );
+    panel.append(credits);
 
     container.append(buttonShell, panel);
     this.container = container;

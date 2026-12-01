@@ -1,4 +1,5 @@
 import { type Movie, type ShowtimeEntry, type TheaterShowtimes } from "../../data/movieCatalog";
+import { getDubBadge, getScreeningTypeBadgeLabel, type MetricDisplay } from "./showtimeUtils";
 import { useUserPreferencesStore } from "../../stores/userPreferencesStore";
 import { getShowtimeBookingLink } from "../../data/showtimeBookingLink";
 import { recordWalletShowtimeClick } from "../../data/walletTickets";
@@ -6,40 +7,11 @@ import { recordTicketLinkClick } from "../../data/ticketLinkClicks";
 import { getTheaterTheme, type TheaterTheme } from "./theaterTheme";
 import { getShowtimeTechLabel } from "./showtimeTechLabels";
 import { type CSSProperties, useEffect } from "react";
-import { type MetricDisplay } from "./showtimeUtils";
+import { ShowtimeBadges } from "./ShowtimeBadges";
 import { useLocale } from "../../i18n/locale";
 import { createPortal } from "react-dom";
-import { Star, X } from "lucide-react";
+import { X } from "lucide-react";
 import "./ShowtimeShared.css";
-
-function getDubFlagSrc(dubLanguage: string | null | undefined): string | null {
-  switch (dubLanguage?.trim()) {
-    case "Hebrew":
-      return "/flags/israel.svg";
-    case "French":
-      return "/flags/france.svg";
-    default:
-      return null;
-  }
-}
-
-function getDubBadgeLabel(
-  dubLanguage: string | null | undefined,
-): string | null {
-  const normalizedValue = dubLanguage?.trim().replace(/\s+/g, " ") ?? "";
-
-  return normalizedValue ? `${normalizedValue} Dub` : null;
-}
-
-function getScreeningTypeBadgeLabel(screeningType: string): string | null {
-  const normalizedValue = screeningType.trim().replace(/\s+/g, " ");
-
-  if (!normalizedValue || normalizedValue.toLowerCase() === "regular") {
-    return null;
-  }
-
-  return normalizedValue;
-}
 
 function renderShowtimeCard(
   movieTitle: string,
@@ -51,13 +23,14 @@ function renderShowtimeCard(
   showtime: ShowtimeEntry,
   colors: TheaterTheme,
   href: string | null,
+  localizedTitle: string,
+  t: (text: string) => string,
 ) {
   const showtimeTech = getShowtimeTechLabel(showtime.screeningTech);
-  const dubFlagSrc = getDubFlagSrc(showtime.dubLanguage);
-  const dubBadgeLabel = getDubBadgeLabel(showtime.dubLanguage);
-  const screeningTypeBadgeLabel = getScreeningTypeBadgeLabel(
-    showtime.screeningType,
-  );
+  const badge = getDubBadge(showtime.dubLanguage);
+  const dub = badge && { ...badge, label: t(badge.label) };
+  const type = getScreeningTypeBadgeLabel(showtime.screeningType);
+  const screeningType = type && t(type);
   const showtimeCardClassName = [
     "details-showtime-card",
     href ? "details-showtime-card--link" : null,
@@ -75,10 +48,10 @@ function renderShowtimeCard(
           `linear-gradient(180deg, color-mix(in srgb, ${colors.accent} 88%, white 12%), color-mix(in srgb, ${colors.accent} 72%, black 28%))`,
       } as CSSProperties);
   const showtimeLabel = [
-    `Open ${movieTitle} ${showtime.time} showtime at ${theater}`,
-    showtimeTech,
-    screeningTypeBadgeLabel,
-    dubBadgeLabel,
+    `${t("Open")} ${localizedTitle} ${showtime.time} ${t("showtime at")} ${t(theater)}`,
+    showtimeTech && t(showtimeTech),
+    screeningType,
+    dub?.label,
   ]
     .filter(Boolean)
     .join(", ");
@@ -86,40 +59,13 @@ function renderShowtimeCard(
     <>
       {showtimeTech ? (
         <span className="details-showtime-tech" aria-hidden="true">
-          {showtimeTech}
+          {t(showtimeTech)}
         </span>
       ) : null}
 
       <div className="details-time-card-shell">
         <span className={showtimePillClassName} style={showtimeCardStyle}>
-          {dubFlagSrc && dubBadgeLabel ? (
-            <span className="details-time-pill-flag-shell">
-              <img
-                src={dubFlagSrc}
-                alt=""
-                className="details-time-pill-flag"
-                width={17}
-                height={13}
-                decoding="async"
-              />
-              <span className="details-time-pill-flag-tooltip">
-                {dubBadgeLabel}
-              </span>
-            </span>
-          ) : null}
-          {screeningTypeBadgeLabel ? (
-            <span className="details-time-pill-type-shell">
-              <Star
-                size={10}
-                strokeWidth={2.2}
-                className="details-time-pill-type-icon"
-                aria-hidden="true"
-              />
-              <span className="details-time-pill-type-tooltip">
-                {screeningTypeBadgeLabel}
-              </span>
-            </span>
-          ) : null}
+          <ShowtimeBadges dub={dub} screeningType={screeningType} />
           <span className="details-time-pill-label">{showtime.time}</span>
         </span>
       </div>
@@ -357,7 +303,7 @@ export function ShowtimeTheaters({
     (state) => state.preferences.location,
   );
   const screeningCity = city ?? defaultCity;
-  const { language } = useLocale();
+  const { language, movieTitle, t } = useLocale();
   return (
     <div className="details-theaters showtime-theaters">
       {theaters.map((theater, theaterIndex) => {
@@ -373,7 +319,7 @@ export function ShowtimeTheaters({
                   boxShadow: `0 0 18px ${colors.glow}`,
                 }}
               />
-              <span>{theater.theater}</span>
+              <span>{t(theater.theater)}</span>
             </div>
 
             <div className="details-time-grid">
@@ -381,11 +327,11 @@ export function ShowtimeTheaters({
                 const showtimeTech = getShowtimeTechLabel(
                   showtime.screeningTech,
                 );
-                const dubFlagSrc = getDubFlagSrc(showtime.dubLanguage);
+                const dub = getDubBadge(showtime.dubLanguage);
                 const showtimeSlotClassName = [
                   "details-showtime-slot",
                   showtimeTech ? "details-showtime-slot--with-tech" : null,
-                  dubFlagSrc ? "details-showtime-slot--with-flag" : null,
+                  dub ? "details-showtime-slot--with-flag" : null,
                 ]
                   .filter(Boolean)
                   .join(" ");
@@ -409,6 +355,8 @@ export function ShowtimeTheaters({
                       showtime,
                       colors,
                       getShowtimeBookingLink(showtime, language),
+                      movieTitle(movie),
+                      t,
                     )}
                   </div>
                 );

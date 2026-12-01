@@ -1582,6 +1582,14 @@ html[dir="rtl"] .movie-scroller-card-content {
   justify-content: center;
 }
 
+.details-time-pill-flag-shell:dir(rtl) {
+  transform: translate(50%, -50%);
+}
+
+.details-time-pill-type-shell:dir(rtl) {
+  transform: translate(-50%, -50%);
+}
+
 .details-time-pill-flag {
   width: 17px;
   height: 13px;
@@ -1774,27 +1782,51 @@ html[dir="rtl"] .movie-scroller-card-content {
 }
 
 .movie-scroller-detail-card .details-time-pill--planet-cinema {
-  --details-showtime-pill-background: linear-gradient(to left, #d9710f, #b05806);
+  --details-showtime-pill-background: linear-gradient(
+    to left,
+    #d9710f,
+    #b05806
+  );
 }
 
 .movie-scroller-detail-card .details-time-pill--cinema-city {
-  --details-showtime-pill-background: linear-gradient(to right, #186bdf, #084cab);
+  --details-showtime-pill-background: linear-gradient(
+    to right,
+    #186bdf,
+    #084cab
+  );
 }
 
 .movie-scroller-detail-card .details-time-pill--lev-cinema {
-  --details-showtime-pill-background: linear-gradient(to right, #b50519, #5e030d);
+  --details-showtime-pill-background: linear-gradient(
+    to right,
+    #b50519,
+    #5e030d
+  );
 }
 
 .movie-scroller-detail-card .details-time-pill--rav-hen {
-  --details-showtime-pill-background: linear-gradient(to right, #0d06da, #ab5306);
+  --details-showtime-pill-background: linear-gradient(
+    to right,
+    #0d06da,
+    #ab5306
+  );
 }
 
 .movie-scroller-detail-card .details-time-pill--hot-cinema {
-  --details-showtime-pill-background: linear-gradient(to left, #f06a87, #c13043);
+  --details-showtime-pill-background: linear-gradient(
+    to left,
+    #f06a87,
+    #c13043
+  );
 }
 
 .movie-scroller-detail-card .details-time-pill--movieland {
-  --details-showtime-pill-background: linear-gradient(to right, #58003a, #a80371);
+  --details-showtime-pill-background: linear-gradient(
+    to right,
+    #58003a,
+    #a80371
+  );
 }
 
 .movie-scroller-detail-card .details-rail {
