@@ -233,7 +233,7 @@
   position: relative;
   display: block;
   flex: none;
-  block-size: 0.82em;
+  block-size: 0.76em;
   aspect-ratio: 920 / 755;
   background-color: currentColor;
   -webkit-mask: url("/logos/kartiseret-hebrew-initial.svg") center / contain no-repeat;

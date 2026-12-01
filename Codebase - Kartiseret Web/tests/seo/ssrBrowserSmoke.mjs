@@ -500,17 +500,45 @@ try {
     const track = touchPage.locator(".movie-scroller-collapsed").first();
     await track.locator('[aria-label*="Opening poster 0"]').first().waitFor();
     await track.scrollIntoViewIfNeeded();
-    const { x, y, width, height } = await track.boundingBox();
+    await expect(track).toHaveAttribute("data-scroller-intro-phase", "done");
+    const { x, y } = await track.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return {
+        x: Math.round(rect.left + rect.width / 2),
+        y: Math.round(
+          (Math.max(rect.top, 0) + Math.min(rect.bottom, innerHeight)) / 2,
+        ),
+      };
+    });
+    assert.ok(
+      await track.evaluate(
+        (element, point) =>
+          element.contains(document.elementFromPoint(point.x, point.y)),
+        { x, y },
+      ),
+    );
     const session = await touchPage.context().newCDPSession(touchPage);
-    const swipe = (distance) =>
-      session.send("Input.synthesizeScrollGesture", {
-        x: Math.round(x + width / 2),
-        y: Math.round(y + height / 2),
-        xDistance: distance,
-        gestureSourceType: "touch",
-        preventFling: true,
-        speed: 450,
+    const swipe = async (distance) => {
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x, y }],
       });
+      try {
+        for (let step = 1; step <= 8; step += 1) {
+          await session.send("Input.dispatchTouchEvent", {
+            type: "touchMove",
+            touchPoints: [{ x: x + (distance * step) / 8, y }],
+          });
+        }
+        // Lift after the finger has stopped so momentum cannot affect the reverse swipe.
+        await touchPage.waitForTimeout(120);
+      } finally {
+        await session.send("Input.dispatchTouchEvent", {
+          type: "touchEnd",
+          touchPoints: [],
+        });
+      }
+    };
     const readScrollLeft = () =>
       track.evaluate((element) => element.scrollLeft);
     const start = await readScrollLeft();

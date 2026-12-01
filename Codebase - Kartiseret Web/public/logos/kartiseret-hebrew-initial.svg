@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 215 920 755">
   <!-- The English wordmark's ticket reflected across the upright. -->
-  <path transform="translate(1005 8) scale(-1 1)" fill-rule="evenodd" d="
+  <path transform="translate(981 8) scale(-1 1)" fill-rule="evenodd" d="
       M 133 414
       Q 117 416 110 430
       L 104 455
@@ -40,9 +40,9 @@
       Z
     "/>
   <path d="
-    M 54 234 H 563 Q 607 234 607 277 V 626
-    C 607 837 480 950 277 950 H 54 Q 24 950 24 920 V 818
-    Q 24 788 54 788 H 267 C 370 788 421 730 421 627 V 400
-    H 54 Q 24 400 24 370 V 264 Q 24 234 54 234 Z
+    M 24 234 H 316 C 488 234 583 335 583 503 V 626
+    C 583 837 464 950 277 950 H 24 V 786 H 267
+    C 360 786 409 729 409 626 V 508
+    C 409 434 377 395 303 395 H 24 Z
   "/>
 </svg>
