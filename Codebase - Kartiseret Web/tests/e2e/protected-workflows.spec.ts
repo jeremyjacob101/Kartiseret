@@ -348,6 +348,20 @@ test("real signup verification, current-password change and signed-out one-time 
   }
 });
 
+test("account deletion confirmation opens from a legacy email link", async ({
+  page,
+}) => {
+  const token = "fixture-deletion-token";
+  await page.goto(`/confirm-account-deletion#token=${token}`);
+  await expect(page).toHaveURL(`/d${token}`);
+  await expect(
+    page.getByRole("heading", { name: "Delete your account?" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Sign in", exact: true }),
+  ).toBeVisible();
+});
+
 test("saved showtime defaults survive reload while temporary filters reset on leaving", async ({
   page,
 }) => {
