@@ -75,6 +75,27 @@ final class KartiseretUITests: XCTestCase {
         XCTAssertTrue(app.buttons["movie.useSavedShowtimePreferences"].exists)
     }
 
+    func testSharedNearbyChoiceFindsEarlierUpcomingScreening() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-FixtureMode", "-ResetPreferences", "-FixtureEarlierNearbyScreening"]
+        app.launchEnvironment["FIXTURE_INCOMING_URL"] = "https://seret.site/A7zti14men"
+        app.launch()
+        let nearby = app.buttons["showtimes.nearby.Tel Aviv"]
+        XCTAssertTrue(nearby.waitForExistence(timeout: 8))
+        nearby.tap()
+        XCTAssertTrue(app.buttons["booking.9100001.2015"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Tel Aviv · Nov 6, 2026"].exists)
+    }
+
+    func testStructuredShareOpensExactDateBeyondPickerWindow() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-FixtureMode", "-ResetPreferences", "-kartiseret.guest.language", "en"]
+        app.launchEnvironment["FIXTURE_INCOMING_URL"] = "https://seret.site/A7z4Q14men"
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Jerusalem · Jul 1, 2027"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["booking.9100001.1830"].waitForExistence(timeout: 5))
+    }
+
     func testHebrewRegularLinkFallsBackForGuestButRespectsExplicitEnglish() {
         let app = XCUIApplication()
         app.launchArguments += ["-FixtureMode", "-ResetPreferences"]
@@ -114,7 +135,7 @@ final class KartiseretUITests: XCTestCase {
         app.buttons["selectedCityButton"].tap()
         app.buttons["city.haifa"].tap()
         XCTAssertTrue(app.staticTexts["No showtimes found"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["movie.ticketAlert"].exists)
+        XCTAssertTrue(app.buttons["movie.ticketAlert"].waitForExistence(timeout: 5))
     }
 
     func testComingSoonMovieOpensDetailWithCityAndDayControls() {

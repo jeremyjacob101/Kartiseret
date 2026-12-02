@@ -207,7 +207,7 @@ protocol KartiseretAPI: Sendable {
         publicationRevision: String?
     ) async throws -> ShowtimesSnapshot
     func loadShowtimeRange(city: String, from: CinemaDay, through: CinemaDay, movieID: String?) async throws -> [Showtime]
-    func hasTicketAvailability(movieID: String, at instant: Date) async throws -> Bool
+    func loadTicketAvailability(movieID: String, from day: CinemaDay) async throws -> [Showtime]
     func loadCinematheques(
         city: String?,
         startDate: String,
@@ -235,7 +235,7 @@ extension KartiseretAPI {
         return try await loadShowtimes(city: city, day: from, movieID: movieID, publicationRevision: nil).showtimes
     }
 
-    func hasTicketAvailability(movieID: String, at instant: Date) async throws -> Bool {
+    func loadTicketAvailability(movieID: String, from day: CinemaDay) async throws -> [Showtime] {
         throw APIClientError.unsupported
     }
 
@@ -397,27 +397,35 @@ struct URLSessionKartiseretAPI: KartiseretAPI {
         return data.showtimes
     }
 
-    func hasTicketAvailability(movieID: String, at instant: Date) async throws -> Bool {
+    func loadTicketAvailability(movieID: String, from day: CinemaDay) async throws -> [Showtime] {
         guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {
             throw APIClientError.invalidURL
         }
         components.path = "/api/v1/ticket-availability"
         components.queryItems = [
             URLQueryItem(name: "tmdbId", value: movieID),
-            URLQueryItem(name: "fromDate", value: CinemaDay.current(at: instant).isoDate),
+            URLQueryItem(name: "fromDate", value: day.isoDate),
         ]
         guard let url = components.url else { throw APIClientError.invalidURL }
         let (data, _) = try await get(TicketAvailabilityData.self, url: url, headers: [:])
-        return data.showtimes.contains { screening in
-            guard let day = CinemaDay(isoDate: screening.dateOfShowing) else { return false }
-            return ShowtimeLogic.shouldInclude(time: screening.showtime, for: day, at: instant)
+        return data.showtimes.map {
+            Showtime(tmdbId: movieID, screeningCity: $0.screeningCity, dateOfShowing: $0.dateOfShowing,
+                     cinema: $0.cinema, showtime: $0.showtime, englishHref: $0.englishHref, hebrewHref: $0.hebrewHref,
+                     screeningTech: $0.screeningTech, screeningType: $0.screeningType, dubLanguage: $0.dubLanguage)
         }
     }
 
     private struct TicketAvailabilityData: Decodable {
         struct Screening: Decodable {
+            let screeningCity: String
             let dateOfShowing: String
+            let cinema: String
             let showtime: String
+            let englishHref: String?
+            let hebrewHref: String?
+            let screeningTech: String
+            let screeningType: String
+            let dubLanguage: String?
         }
 
         let showtimes: [Screening]

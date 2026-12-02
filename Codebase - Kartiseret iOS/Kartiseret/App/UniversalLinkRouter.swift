@@ -152,9 +152,8 @@ struct UniversalMovieLink: Equatable, Sendable {
     func sharedContext(fallbackCity: String, today: CinemaDay) -> SharedShowtimeLinkContext? {
         if let share = Self.decodeStructuredShare(routeCode) {
             return SharedShowtimeLinkContext(
-                city: share.city, day: share.day, filterMask: share.mask, excludedCinemaIDs: [],
-                wasDateAdjusted: false
-            ).clamped(toWindowStarting: today)
+                city: share.city, day: share.day, filterMask: share.mask, excludedCinemaIDs: []
+            )
         }
         guard isSharedShowtimeLink else { return nil }
         let characters = Array(routeCode)
@@ -177,9 +176,8 @@ struct UniversalMovieLink: Equatable, Sendable {
             city: city,
             day: requestedDate,
             filterMask: mask,
-            excludedCinemaIDs: Array(Set(excludedIDs)).sorted(),
-            wasDateAdjusted: false
-        ).clamped(toWindowStarting: today)
+            excludedCinemaIDs: Array(Set(excludedIDs)).sorted()
+        )
     }
 
     private static let dateAlphabet = Array("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
@@ -251,13 +249,6 @@ struct SharedShowtimeLinkContext: Hashable, Sendable {
     let day: CinemaDay
     let filterMask: Int
     let excludedCinemaIDs: [String]
-    let wasDateAdjusted: Bool
-
-    func clamped(toWindowStarting today: CinemaDay) -> Self {
-        let selected = min(max(day, today), today.addingDays(ShowtimeLogic.maximumDayOffset))
-        return Self(city: city, day: selected, filterMask: filterMask, excludedCinemaIDs: excludedCinemaIDs,
-                    wasDateAdjusted: wasDateAdjusted || day != selected)
-    }
 
     var filterState: AccountPreferences.Showtime.FilterState {
         var result = AccountPreferences.Showtime.FilterState()

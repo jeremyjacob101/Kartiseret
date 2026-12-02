@@ -22,6 +22,27 @@ struct TicketAlertCriteriaOverride: Codable, Equatable, Sendable {
     var cities: [String]?
     var notificationMode: String?
     var filters: FilterOverrides?
+    var followsPreferredCity = false
+
+    private enum CodingKeys: String, CodingKey { case cities, notificationMode, filters }
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        cities = try fields.decodeIfPresent([String].self, forKey: .cities)
+        followsPreferredCity = fields.contains(.cities) && cities == nil
+        notificationMode = try fields.decodeIfPresent(String.self, forKey: .notificationMode)
+        filters = try fields.decodeIfPresent(FilterOverrides.self, forKey: .filters)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var fields = encoder.container(keyedBy: CodingKeys.self)
+        if followsPreferredCity && cities == nil { try fields.encodeNil(forKey: .cities) }
+        else { try fields.encodeIfPresent(cities, forKey: .cities) }
+        try fields.encodeIfPresent(notificationMode, forKey: .notificationMode)
+        try fields.encodeIfPresent(filters, forKey: .filters)
+    }
 }
 
 struct TicketAlertPage: Decodable, Sendable {
@@ -195,3 +216,39 @@ struct TicketAlertPreferences: Codable, Equatable, Sendable {
 }
 
 struct TicketAlertPreferencesData: Decodable, Sendable { let preferences: TicketAlertPreferences }
+
+
+enum TicketAlertMovieStatus: Equatable {
+    case eligible
+    case available
+    case watching
+    case sent
+
+    static func resolve(
+        subscription: TicketAlertSubscription?,
+        defaults: TicketAlertPreferences,
+        preferredCity: String,
+        screenings: [Showtime],
+        at instant: Date
+    ) -> Self {
+        let overrides = subscription?.criteriaOverrides
+        let cities = overrides?.cities ?? (overrides?.followsPreferredCity == true ? nil : defaults.cities) ?? [preferredCity]
+        let perCity = (overrides?.notificationMode ?? defaults.notificationMode) == "first_per_city"
+
+        if let subscription {
+            let completed = Set(subscription.completedCities)
+            let sent = perCity ? cities.allSatisfy(completed.contains) : !completed.isEmpty || subscription.notifiedAt != nil
+            return sent ? .sent : .watching
+        }
+
+        let available = Set(screenings.compactMap { screening -> String? in
+            guard cities.contains(screening.screeningCity), screening.bookingURL != nil,
+                  let day = CinemaDay(isoDate: screening.dateOfShowing),
+                  ShowtimeLogic.shouldInclude(screening, for: day, at: instant),
+                  ShowtimeLogic.matchesAlertFilters(screening, exclusions: defaults.filters) else { return nil }
+            return screening.screeningCity
+        })
+        let covered = perCity ? cities.allSatisfy(available.contains) : !available.isEmpty
+        return covered ? .available : .eligible
+    }
+}

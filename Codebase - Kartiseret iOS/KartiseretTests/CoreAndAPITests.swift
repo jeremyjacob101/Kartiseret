@@ -150,7 +150,24 @@ final class CoreAndAPITests: XCTestCase {
 
     }
 
-    func testExpiredSharedShowtimeLinkMovesToTodayWithoutAnAdjustmentNotice() throws {
+    func testCompletedTicketAlertsUseNotificationModeAndExplicitPreferredCity() throws {
+        let response = #"{"tmdbId":"101","createdAt":"2026-11-04","notifiedAt":"2026-11-06","completedCities":["Haifa"],"criteriaOverrides":{"notificationMode":"first_per_city","cities":null}}"#
+        let subscription = try JSONDecoder().decode(TicketAlertSubscription.self, from: Data(response.utf8))
+        func status(_ preferredCity: String, _ subscription: TicketAlertSubscription) -> TicketAlertMovieStatus {
+            TicketAlertMovieStatus.resolve(subscription: subscription, defaults: .init(cities: ["Jerusalem", "Haifa"]),
+                                           preferredCity: preferredCity, screenings: [], at: .now)
+        }
+        XCTAssertEqual(status("Haifa", subscription), .sent)
+        XCTAssertEqual(status("Jerusalem", subscription), .watching)
+        var anyCity = subscription
+        anyCity.criteriaOverrides?.notificationMode = "first_any_city"
+        XCTAssertEqual(status("Jerusalem", anyCity), .sent)
+        let encoded = try JSONEncoder().encode(XCTUnwrap(subscription.criteriaOverrides))
+        let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        XCTAssertTrue(fields["cities"] is NSNull)
+    }
+
+    func testExpiredSharedShowtimeLinkKeepsExactDate() throws {
         let expiredURL = try XCTUnwrap(URL(string: "https://seret.site/A7zlb1fHK?date=2027-01-14"))
         guard case .movie(let link) = try XCTUnwrap(UniversalLinkDestination.parse(expiredURL)) else {
             return XCTFail("Expected a movie link")
@@ -159,8 +176,7 @@ final class CoreAndAPITests: XCTestCase {
 
         let context = try XCTUnwrap(link.sharedContext(fallbackCity: "Jerusalem", today: today))
 
-        XCTAssertEqual(context.day.isoDate, today.isoDate)
-        XCTAssertTrue(context.wasDateAdjusted)
+        XCTAssertEqual(context.day.isoDate, "2027-01-14")
     }
 
     func testInfinityVisionShowtimeLinkDecodesItsFilters() throws {
@@ -202,18 +218,33 @@ final class CoreAndAPITests: XCTestCase {
         XCTAssertEqual(store.selectedDay, originalDay)
     }
 
-    func testTicketAvailabilityChecksOtherCitiesAndFutureDates() async throws {
+    func testTicketAvailabilityPreservesMetadataForCriteriaAndFutureDates() async throws {
         let transport = StubTransport(responses: [
-            httpResponse(#"{"data":{"showtimes":[{"screeningCity":"Haifa","dateOfShowing":"2026-11-15","showtime":"19:30"}]},"error":null}"#),
-            httpResponse(#"{"data":{"showtimes":[{"screeningCity":"Haifa","dateOfShowing":"2026-11-04","showtime":"08:00"}]},"error":null}"#),
+            httpResponse(#"{"data":{"showtimes":[{"screeningCity":"Haifa","dateOfShowing":"2026-11-15","showtime":"19:30","cinema":"Fixture Theater","englishHref":"https://example.test/ticket","screeningTech":"IMAX","screeningType":"Regular"}]},"error":null}"#),
+            httpResponse(#"{"data":{"showtimes":[{"screeningCity":"Haifa","dateOfShowing":"2026-11-04","showtime":"08:00","cinema":"Fixture Theater","englishHref":"https://example.test/ticket","screeningTech":"IMAX","screeningType":"Regular"}]},"error":null}"#),
         ])
         let api = URLSessionKartiseretAPI(baseURL: URL(string: "https://seret.site")!, transport: transport)
         let instant = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-11-04T12:00:00Z"))
 
-        let future = try await api.hasTicketAvailability(movieID: "101", at: instant)
-        let elapsed = try await api.hasTicketAvailability(movieID: "101", at: instant)
-        XCTAssertTrue(future)
-        XCTAssertFalse(elapsed)
+        let day = CinemaDay.current(at: instant)
+        let future = try await api.loadTicketAvailability(movieID: "101", from: day)
+        let elapsed = try await api.loadTicketAvailability(movieID: "101", from: day)
+        func status(_ rows: [Showtime], _ criteria: TicketAlertPreferences) -> TicketAlertMovieStatus {
+            TicketAlertMovieStatus.resolve(subscription: nil, defaults: criteria, preferredCity: "Jerusalem",
+                                           screenings: rows, at: instant)
+        }
+        XCTAssertEqual(status(future, .init()), .eligible)
+        var criteria = TicketAlertPreferences(cities: ["Haifa"])
+        XCTAssertEqual(status(future, criteria), .available)
+        XCTAssertEqual(status(elapsed, criteria), .eligible)
+        criteria.filters.screeningTech = ["IMAX"]
+        XCTAssertEqual(status(future, criteria), .eligible)
+        criteria.filters.screeningTech = []
+        criteria.notificationMode = "first_per_city"
+        criteria.cities = ["Haifa", "Jerusalem"]
+        XCTAssertEqual(status(future, criteria), .eligible)
+        criteria.cities = ["Haifa"]
+        XCTAssertEqual(status(future, criteria), .available)
         let requests = await transport.capturedRequests()
         let request = try XCTUnwrap(requests.last)
         let components = try XCTUnwrap(URLComponents(url: request.url, resolvingAgainstBaseURL: false))
@@ -784,11 +815,11 @@ final class CoreAndAPITests: XCTestCase {
             credentials: credentials
         )
         await store.restore(fallbackLocation: "Jerusalem")
-        let before = try await store.hasTicketAlert(movieID: "101")
-        XCTAssertTrue(before)
+        let before = try await store.ticketAlert(movieID: "101")
+        XCTAssertEqual(before?.tmdbId, "101")
         try await store.cancelTicketAlert(movieID: "101")
-        let after = try await store.hasTicketAlert(movieID: "101")
-        XCTAssertFalse(after)
+        let after = try await store.ticketAlert(movieID: "101")
+        XCTAssertNil(after)
         let requests = await transport.capturedRequests()
         XCTAssertEqual(requests[4].url.query, "offset=20")
         XCTAssertEqual(requests[5].method, "DELETE")

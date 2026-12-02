@@ -290,6 +290,7 @@ struct ShowtimeAlternatives: View {
         let preferences: AccountPreferences.Showtime
         let neighbors: [String]
         let otherCities: [String]
+        let firstDay: CinemaDay
         let lastDay: CinemaDay
     }
 
@@ -305,6 +306,7 @@ struct ShowtimeAlternatives: View {
         let excluded = Set(neighbors + [request.city])
         return Lookup(request: request, movies: movies.map(\.id), preferences: preferences,
                       neighbors: neighbors, otherCities: request.movieID == nil ? [] : store.cities.map(\.name).filter { !excluded.contains($0) },
+                      firstDay: request.movieID == nil ? request.day : store.today,
                       lastDay: request.movieID == nil ? request.day : store.lastSelectableDay)
     }
 
@@ -349,7 +351,7 @@ struct ShowtimeAlternatives: View {
             async let alternatives = Self.availableCities(lookup, ids: ids, instant: instant, api: api)
             if request.movieID != nil, request.day < lookup.lastDay {
                 let next = await Self.firstScreening(
-                    in: request.city, from: request.day.addingDays(1), lookup: lookup, ids: ids, instant: instant, api: api
+                    in: request.city, from: max(lookup.firstDay, request.day.addingDays(1)), lookup: lookup, ids: ids, instant: instant, api: api
                 )
                 if !Task.isCancelled { nextDay = next?.day }
             }
@@ -369,7 +371,7 @@ struct ShowtimeAlternatives: View {
                 let matches = await withTaskGroup(of: Alternative?.self, returning: [String: Alternative].self) { group in
                     for city in batch {
                         group.addTask {
-                            await firstScreening(in: city, from: lookup.request.day, lookup: lookup, ids: ids, instant: instant, api: api)
+                            await firstScreening(in: city, from: lookup.firstDay, preferredDay: lookup.request.day, lookup: lookup, ids: ids, instant: instant, api: api)
                         }
                     }
                     var result: [String: Alternative] = [:]
@@ -387,17 +389,19 @@ struct ShowtimeAlternatives: View {
     }
 
     private nonisolated static func firstScreening(
-        in city: String, from start: CinemaDay, lookup: Lookup, ids: Set<String>, instant: Date, api: any KartiseretAPI
+        in city: String, from start: CinemaDay, preferredDay: CinemaDay? = nil, lookup: Lookup, ids: Set<String>, instant: Date, api: any KartiseretAPI
     ) async -> Alternative? {
         guard let rows = try? await api.loadShowtimeRange(
             city: city, from: start, through: lookup.lastDay, movieID: lookup.request.movieID
         ) else { return nil }
-        return rows.compactMap { row -> CinemaDay? in
+        let days = rows.compactMap { row -> CinemaDay? in
             guard let day = CinemaDay(isoDate: row.dateOfShowing), day >= start, day <= lookup.lastDay,
                   matches(row, city: city, day: day, ids: ids, preferences: lookup.preferences, instant: instant)
             else { return nil }
             return day
-        }.min().map { Alternative(city: city, day: $0) }
+        }
+        if let preferredDay, days.contains(preferredDay) { return Alternative(city: city, day: preferredDay) }
+        return days.min().map { Alternative(city: city, day: $0) }
     }
 
     private nonisolated static func matches(

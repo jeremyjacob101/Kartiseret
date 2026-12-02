@@ -6,8 +6,10 @@ private struct PublicShareTaskIdentity: Hashable {
 }
 
 private struct MovieTicketAlertLookup: Hashable {
-    let accountID: String
+    let accountID: String?
     let movieID: String
+    let preferredCity: String
+    let day: CinemaDay
     let reload: Int
 }
 
@@ -26,10 +28,9 @@ struct MovieDetailView: View {
     @State private var publicShareURL: URL?
     @State private var shareLinkFailed = false
     @State private var shareRetryCount = 0
-    @State private var ticketAlertStatus: (lookup: MovieTicketAlertLookup, subscribed: Bool)?
+    @State private var ticketAlertStatus: (lookup: MovieTicketAlertLookup, status: TicketAlertMovieStatus)?
     @State private var ticketAlertLookupFailed = false
     @State private var ticketAlertReload = 0
-    @State private var hasTicketAvailability: Bool?
     @State private var releaseWatchSaved = false
     @State private var isSavingAction = false
 
@@ -61,18 +62,16 @@ struct MovieDetailView: View {
 
     private var rows: [Showtime]? { store.showtimes[request] }
 
-    private var shouldOfferTicketAlert: Bool {
-        hasTicketAvailability == false && (rows?.isEmpty ?? true)
+    private var ticketAlertLookup: MovieTicketAlertLookup {
+        let accountID = account.state == .signedIn ? account.identity?.id : nil
+        return MovieTicketAlertLookup(accountID: accountID, movieID: route.movieID,
+                                      preferredCity: accountID == nil ? store.selectedCity : account.preferences.location,
+                                      day: store.today, reload: ticketAlertReload)
     }
 
-    private var ticketAlertLookup: MovieTicketAlertLookup? {
-        guard account.state == .signedIn, let identity = account.identity else { return nil }
-        return MovieTicketAlertLookup(accountID: identity.id, movieID: route.movieID, reload: ticketAlertReload)
-    }
-
-    private var ticketAlertSubscribed: Bool? {
+    private var currentTicketAlertStatus: TicketAlertMovieStatus? {
         guard let ticketAlertStatus, ticketAlertStatus.lookup == ticketAlertLookup else { return nil }
-        return ticketAlertStatus.subscribed
+        return ticketAlertStatus.status
     }
 
     private var publicShareRequest: PublicRouteShareRequest? {
@@ -97,14 +96,6 @@ struct MovieDetailView: View {
                     header(movie)
                     if activeSharedShowtimeContext != nil {
                         sharedScreeningContext
-                    } else if shareLinkFailed {
-                        Button {
-                            shareLinkFailed = false
-                            shareRetryCount += 1
-                        } label: {
-                            Image(systemName: "arrow.clockwise")
-                        }
-                        .accessibilityLabel("Retry preparing showtime share link")
                     } else {
                         if route.sharedShowtimeContext != nil {
                             Button("Use shared showtime selection") {
@@ -142,6 +133,14 @@ struct MovieDetailView: View {
                             Image(systemName: "square.and.arrow.up")
                         }
                         .accessibilityLabel("Share \(movie.title)")
+                    } else if shareLinkFailed {
+                        Button {
+                            shareLinkFailed = false
+                            shareRetryCount += 1
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        .accessibilityLabel("Retry preparing showtime share link")
                     } else {
                         ProgressView()
                             .controlSize(.small)
@@ -187,15 +186,11 @@ struct MovieDetailView: View {
                 shareLinkFailed = true
             }
         }
-        .task(id: store.today) {
-            await loadTicketAvailability()
-        }
         .task(id: ticketAlertLookup) {
             await loadTicketAlert()
         }
         .refreshable {
             if !isSavingAction { ticketAlertReload += 1 }
-            await loadTicketAvailability()
             await store.loadCatalog(route.mode, forceRefresh: true)
             await store.loadShowtimes(request, forceRefresh: true)
         }
@@ -310,36 +305,38 @@ struct MovieDetailView: View {
             Button { openURL(url) } label: { Label("Trailer", systemImage: "play.fill") }
                 .buttonStyle(.bordered).tint(BrandStyle.accent)
         }
-        if ticketAlertLookup != nil {
-            if ticketAlertSubscribed == true {
+        if ticketAlertLookupFailed {
+            Button { ticketAlertReload += 1 } label: {
+                Label("Retry loading ticket alert", systemImage: "arrow.clockwise")
+            }
+            .buttonStyle(.bordered).tint(BrandStyle.accent)
+            .accessibilityIdentifier("movie.ticketAlert")
+        } else if let status = currentTicketAlertStatus {
+            if status == .watching || status == .sent {
                 Menu {
                     Button("Cancel ticket alert", role: .destructive) {
                         Task { await changeTicketAlert(for: movie, cancel: true) }
                     }
                 } label: {
-                    Label("Watching tickets", systemImage: "bell.badge.fill")
+                    Label(status == .sent ? LocalizedStringKey("Alert sent") : LocalizedStringKey("Watching tickets"), systemImage: "bell.badge.fill")
                 }
                 .buttonStyle(.borderedProminent).tint(BrandStyle.accent)
                 .disabled(isSavingAction)
                 .accessibilityIdentifier("movie.ticketAlert")
-            } else if ticketAlertLookupFailed {
-                Button { ticketAlertReload += 1 } label: {
-                    Label("Retry loading ticket alert", systemImage: "arrow.clockwise")
+            } else if status == .eligible {
+                if ticketAlertLookup.accountID != nil {
+                    Button { Task { await changeTicketAlert(for: movie, cancel: false) } } label: {
+                        Label("Ticket alert", systemImage: "bell.badge")
+                    }
+                    .buttonStyle(.borderedProminent).tint(BrandStyle.accent)
+                    .disabled(isSavingAction)
+                    .accessibilityIdentifier("movie.ticketAlert")
+                } else {
+                    NavigationLink { SignInView() } label: { Label("Sign in for alerts", systemImage: "bell.badge") }
+                        .buttonStyle(.borderedProminent).tint(BrandStyle.accent)
+                        .accessibilityIdentifier("movie.ticketAlert")
                 }
-                .buttonStyle(.bordered).tint(BrandStyle.accent)
-                .accessibilityIdentifier("movie.ticketAlert")
-            } else if ticketAlertSubscribed == false, shouldOfferTicketAlert {
-                Button { Task { await changeTicketAlert(for: movie, cancel: false) } } label: {
-                    Label("Ticket alert", systemImage: "bell.badge")
-                }
-                .buttonStyle(.borderedProminent).tint(BrandStyle.accent)
-                .disabled(isSavingAction)
-                .accessibilityIdentifier("movie.ticketAlert")
             }
-        } else if shouldOfferTicketAlert {
-            NavigationLink { SignInView() } label: { Label("Sign in for alerts", systemImage: "bell.badge") }
-                .buttonStyle(.borderedProminent).tint(BrandStyle.accent)
-                .accessibilityIdentifier("movie.ticketAlert")
         }
         if account.state == .signedIn, route.mode == .comingSoon {
             Button { Task { await saveReleaseWatch(for: movie) } } label: {
@@ -391,22 +388,34 @@ struct MovieDetailView: View {
         return items
     }
 
-    private func loadTicketAvailability() async {
-        let available = try? await store.api.hasTicketAvailability(movieID: route.movieID, at: store.currentInstant)
-        guard !Task.isCancelled else { return }
-        hasTicketAvailability = available
-    }
-
     private func loadTicketAlert() async {
         ticketAlertLookupFailed = false
-        guard let lookup = ticketAlertLookup else {
-            ticketAlertStatus = nil
-            return
-        }
+        let lookup = ticketAlertLookup
         do {
-            let subscribed = try await account.hasTicketAlert(movieID: lookup.movieID)
+            let subscription: TicketAlertSubscription?
+            let defaults: TicketAlertPreferences
+            if lookup.accountID != nil {
+                async let saved = account.ticketAlert(movieID: lookup.movieID)
+                async let preferences = account.requestPrivate(
+                    path: "/api/v1/ticket-alerts/preferences", method: "GET", as: TicketAlertPreferencesData.self
+                )
+                (subscription, defaults) = try await (saved, preferences.preferences)
+            } else {
+                subscription = nil
+                defaults = TicketAlertPreferences()
+            }
+            let screenings: [Showtime]
+            if subscription == nil {
+                screenings = try await store.api.loadTicketAvailability(movieID: lookup.movieID, from: lookup.day)
+            } else {
+                screenings = []
+            }
             guard !Task.isCancelled, ticketAlertLookup == lookup else { return }
-            ticketAlertStatus = (lookup, subscribed)
+            let status = TicketAlertMovieStatus.resolve(
+                subscription: subscription, defaults: defaults, preferredCity: lookup.preferredCity,
+                screenings: screenings, at: store.currentInstant
+            )
+            ticketAlertStatus = (lookup, status)
         } catch {
             guard !Task.isCancelled, ticketAlertLookup == lookup else { return }
             ticketAlertLookupFailed = true
@@ -414,14 +423,16 @@ struct MovieDetailView: View {
     }
 
     private func changeTicketAlert(for movie: Movie, cancel: Bool) async {
-        guard let lookup = ticketAlertLookup, ticketAlertSubscribed == cancel, !isSavingAction else { return }
+        let lookup = ticketAlertLookup
+        guard lookup.accountID != nil, !isSavingAction, let status = currentTicketAlertStatus,
+              cancel ? (status == .watching || status == .sent) : status == .eligible else { return }
         isSavingAction = true
         defer { isSavingAction = false }
         do {
             if cancel {
                 try await account.cancelTicketAlert(movieID: movie.tmdbId)
                 guard ticketAlertLookup == lookup else { return }
-                ticketAlertStatus = (lookup, false)
+                ticketAlertReload += 1
                 actionMessage = "Ticket alert canceled."
                 return
             }
@@ -429,9 +440,10 @@ struct MovieDetailView: View {
             let result: TicketAlertChange = try await account.requestPrivate(path: "/api/v1/ticket-alerts", method: "POST", body: data, as: TicketAlertChange.self)
             guard ticketAlertLookup == lookup else { return }
             if result.kind == "available" {
+                ticketAlertStatus = (lookup, .available)
                 actionMessage = "Tickets are already available. Check the showtimes for \(movie.title)."
             } else {
-                ticketAlertStatus = (lookup, true)
+                ticketAlertReload += 1
                 actionMessage = "We’ll let you know when \(movie.title) has ticketable screenings."
             }
         } catch {

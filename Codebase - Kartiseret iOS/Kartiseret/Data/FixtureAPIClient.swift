@@ -91,15 +91,12 @@ actor FixtureAPIClient: KartiseretAPI {
         return TheaterData(cities: cities, theaters: [theater])
     }
 
-    func hasTicketAvailability(movieID: String, at instant: Date) async throws -> Bool {
-        let day = CinemaDay.current(at: instant)
+    func loadTicketAvailability(movieID: String, from day: CinemaDay) async throws -> [Showtime] {
+        var rows: [Showtime] = []
         for city in try await loadCities() {
-            let result = try await loadShowtimes(city: city.name, day: day, movieID: movieID, publicationRevision: nil)
-            if result.showtimes.contains(where: {
-                $0.bookingURL != nil && ShowtimeLogic.shouldInclude($0, for: day, at: instant)
-            }) { return true }
+            rows += try await loadShowtimes(city: city.name, day: day, movieID: movieID, publicationRevision: nil).showtimes
         }
-        return false
+        return rows
     }
 
     func loadShowtimeRange(city: String, from: CinemaDay, through: CinemaDay, movieID: String?) async throws -> [Showtime] {
@@ -107,7 +104,6 @@ actor FixtureAPIClient: KartiseretAPI {
         var day = from
         while day <= through {
             rows += try await loadShowtimes(city: city, day: day, movieID: movieID, publicationRevision: nil).showtimes
-            if !rows.isEmpty { break }
             day = day.addingDays(1)
         }
         return rows
@@ -133,6 +129,10 @@ actor FixtureAPIClient: KartiseretAPI {
             guard item.1 == city, selectedMovies.contains(item.0) else { return nil }
             if ProcessInfo.processInfo.arguments.contains("-FixtureShowtimeAlternatives"),
                day < CinemaDay.current(at: Self.referenceInstant).addingDays(city == "Tel Aviv" ? 2 : 1) {
+                return nil
+            }
+            if ProcessInfo.processInfo.arguments.contains("-FixtureEarlierNearbyScreening"),
+               city != "Tel Aviv" || day != CinemaDay.current(at: Self.referenceInstant).addingDays(2) {
                 return nil
             }
             return Showtime(
