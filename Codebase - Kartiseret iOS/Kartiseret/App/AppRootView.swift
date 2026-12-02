@@ -21,6 +21,7 @@ struct AppRootView: View {
     @State private var cinemathequesPath = NavigationPath()
     @State private var movieLinkTask: Task<Void, Never>?
     @State private var deletionToken: String?
+    @State private var secureEmailRoute: SecureAccountEmailRoute?
     @State private var linkError: String?
     @State private var failedLinkURL: URL?
     @State private var isReadyForUniversalLinks = false
@@ -83,6 +84,9 @@ struct AppRootView: View {
             if let deletionToken {
                 NavigationStack { ConfirmAccountDeletionView(token: deletionToken) }
             }
+        }
+        .sheet(item: $secureEmailRoute) { route in
+            NavigationStack { SecureAccountEmailView(route: route) }
         }
         .environment(\.locale, Locale(identifier: language))
         .environment(\.layoutDirection, language == "he" ? .rightToLeft : .leftToRight)
@@ -228,6 +232,8 @@ struct AppRootView: View {
         sourceURL: URL
     ) {
         switch destination {
+        case .secureEmail(let route):
+            secureEmailRoute = route
         case .confirmAccountDeletion(let token):
             selectedTab = .you
             accountPath = NavigationPath()

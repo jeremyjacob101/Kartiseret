@@ -22,6 +22,20 @@ final class KartiseretUITests: XCTestCase {
         XCTAssertFalse(email.exists)
     }
 
+    func testSearchCanOpenANationwideCinemathequeOnlyFilm() {
+        let app = launchFixture()
+        app.buttons["discover.search"].tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("Archive Film")
+        let result = app.buttons["search.cinematheque.9100201"]
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+        result.tap()
+        XCTAssertTrue(app.navigationBars["Archive Film"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Jerusalem Cinematheque"].exists)
+    }
+
     func testNowPlayingDetailCanChangeCityAndDay() {
         let app = launchFixture()
         let movie = app.buttons["movie.9100001"]

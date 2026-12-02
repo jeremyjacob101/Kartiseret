@@ -195,7 +195,10 @@ function createApplicationAuthOptions(
       account: {
         create: {
           before: async (data, ctx) => {
-            if (ctx?.path === "/sign-in/social") {
+            if (
+              ctx?.path === "/sign-in/social" ||
+              ctx?.path === "/link-social"
+            ) {
               return nativeAppleTokenData(
                 data,
                 ctx.body,
@@ -206,7 +209,10 @@ function createApplicationAuthOptions(
         },
         update: {
           before: async (data, ctx) => {
-            if (ctx?.path === "/sign-in/social") {
+            if (
+              ctx?.path === "/sign-in/social" ||
+              ctx?.path === "/link-social"
+            ) {
               return nativeAppleTokenData(
                 data,
                 ctx.body,

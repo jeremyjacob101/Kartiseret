@@ -1,3 +1,4 @@
+import CoreLocation
 import MapKit
 import SwiftUI
 
@@ -75,6 +76,14 @@ struct CityPickerSheet: View {
     @Environment(AppStore.self) private var store
     @Environment(AccountStore.self) private var account
     @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var locator = CityLocationRequest()
+
+    private var filteredCities: [City] {
+        let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !search.isEmpty else { return store.cities }
+        return store.cities.filter { $0.matchesSearch(search) }
+    }
 
     var body: some View {
         NavigationStack {
@@ -101,7 +110,17 @@ struct CityPickerSheet: View {
                                 CityTheaterMap(theaters: store.theaters, onSelect: selectCity)
                             }
                         }
-                        ForEach(store.cities) { city in
+                        Button {
+                            locator.request()
+                        } label: {
+                            Label("Use my location", systemImage: "location")
+                        }
+                        .disabled(locator.pending)
+                        if locator.failed {
+                            Text("Location is unavailable. You can still choose a city.")
+                                .foregroundStyle(.secondary)
+                        }
+                        ForEach(filteredCities) { city in
                             Button {
                                 selectCity(city.name)
                             } label: {
@@ -118,7 +137,13 @@ struct CityPickerSheet: View {
                         }
                     }
                     .listStyle(.plain)
+                    .searchable(text: $query, prompt: "Search cities")
                 }
+            }
+            .onChange(of: locator.coordinate) { _, coordinate in
+                guard let coordinate,
+                      let city = City.nearest(to: coordinate, in: store.cities) else { return }
+                selectCity(city.name)
             }
             .navigationTitle("Choose city")
             .navigationBarTitleDisplayMode(.inline)
@@ -136,6 +161,63 @@ struct CityPickerSheet: View {
         store.selectCity(name)
         Task { await account.saveLocation(name) }
         dismiss()
+    }
+}
+
+@MainActor
+@Observable
+private final class CityLocationRequest: NSObject, CLLocationManagerDelegate {
+    private let manager = CLLocationManager()
+    private(set) var pending = false
+    private(set) var failed = false
+    private(set) var coordinate: CityCoordinate?
+
+    override init() {
+        super.init()
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyKilometer
+    }
+
+    func request() {
+        failed = false
+        coordinate = nil
+        pending = true
+        updateAuthorization(manager.authorizationStatus)
+    }
+
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        let status = manager.authorizationStatus
+        Task { @MainActor in
+            guard pending, status != .notDetermined else { return }
+            updateAuthorization(status)
+        }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        let coordinates = locations.last(where: { $0.horizontalAccuracy >= 0 })?.coordinate
+        let latest = coordinates.map { CityCoordinate(latitude: $0.latitude, longitude: $0.longitude) }
+        Task { @MainActor in
+            pending = false
+            coordinate = latest
+            failed = latest == nil
+        }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: any Error) {
+        Task { @MainActor in
+            pending = false
+            failed = true
+        }
+    }
+
+    private func updateAuthorization(_ status: CLAuthorizationStatus) {
+        switch status {
+        case .notDetermined: manager.requestWhenInUseAuthorization()
+        case .authorizedWhenInUse, .authorizedAlways: manager.requestLocation()
+        default:
+            failed = true
+            pending = false
+        }
     }
 }
 

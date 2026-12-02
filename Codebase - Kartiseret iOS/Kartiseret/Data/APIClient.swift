@@ -206,9 +206,10 @@ protocol KartiseretAPI: Sendable {
         movieID: String?,
         publicationRevision: String?
     ) async throws -> ShowtimesSnapshot
+    func loadShowtimeRange(city: String, from: CinemaDay, through: CinemaDay, movieID: String?) async throws -> [Showtime]
     func hasTicketAvailability(movieID: String, at instant: Date) async throws -> Bool
     func loadCinematheques(
-        city: String,
+        city: String?,
         startDate: String,
         endDate: String,
         publicationRevision: String?
@@ -229,12 +230,17 @@ extension KartiseretAPI {
 
     func loadHomepageFeatured() async throws -> HomepageFeaturedData? { nil }
 
+    func loadShowtimeRange(city: String, from: CinemaDay, through: CinemaDay, movieID: String?) async throws -> [Showtime] {
+        guard from == through else { throw APIClientError.unsupported }
+        return try await loadShowtimes(city: city, day: from, movieID: movieID, publicationRevision: nil).showtimes
+    }
+
     func hasTicketAvailability(movieID: String, at instant: Date) async throws -> Bool {
         throw APIClientError.unsupported
     }
 
     func loadCinematheques(
-        city: String,
+        city: String?,
         startDate: String,
         endDate: String,
         publicationRevision: String?
@@ -385,6 +391,12 @@ struct URLSessionKartiseretAPI: KartiseretAPI {
         return ShowtimesSnapshot(showtimes: data.showtimes, publicationRevision: response.header("X-Kartiseret-Publication"))
     }
 
+    func loadShowtimeRange(city: String, from: CinemaDay, through: CinemaDay, movieID: String?) async throws -> [Showtime] {
+        let url = try Self.showtimesURL(baseURL: baseURL, city: city, day: from, movieID: movieID, through: through)
+        let (data, _) = try await get(ShowtimesData.self, url: url, headers: [:])
+        return data.showtimes
+    }
+
     func hasTicketAvailability(movieID: String, at instant: Date) async throws -> Bool {
         guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {
             throw APIClientError.invalidURL
@@ -412,7 +424,7 @@ struct URLSessionKartiseretAPI: KartiseretAPI {
     }
 
     func loadCinematheques(
-        city: String,
+        city: String?,
         startDate: String,
         endDate: String,
         publicationRevision: String?
@@ -422,10 +434,10 @@ struct URLSessionKartiseretAPI: KartiseretAPI {
         }
         components.path = "/api/v1/cinematheques"
         components.queryItems = [
-            URLQueryItem(name: "city", value: city),
             URLQueryItem(name: "startDate", value: startDate),
             URLQueryItem(name: "endDate", value: endDate),
         ]
+        if let city { components.queryItems?.append(URLQueryItem(name: "city", value: city)) }
         guard let url = components.url else { throw APIClientError.invalidURL }
         var headers: [String: String] = [:]
         if let publicationRevision { headers["X-Kartiseret-Publication"] = publicationRevision }
@@ -523,7 +535,7 @@ struct URLSessionKartiseretAPI: KartiseretAPI {
         return true
     }
 
-    static func showtimesURL(baseURL: URL, city: String, day: CinemaDay, movieID: String?) throws -> URL {
+    static func showtimesURL(baseURL: URL, city: String, day: CinemaDay, movieID: String?, through: CinemaDay? = nil) throws -> URL {
         guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {
             throw APIClientError.invalidURL
         }
@@ -531,7 +543,7 @@ struct URLSessionKartiseretAPI: KartiseretAPI {
         var queryItems = [
             URLQueryItem(name: "city", value: city),
             URLQueryItem(name: "startDate", value: day.isoDate),
-            URLQueryItem(name: "endDate", value: day.isoDate),
+            URLQueryItem(name: "endDate", value: (through ?? day).isoDate),
         ]
         if let movieID { queryItems.append(URLQueryItem(name: "tmdbId", value: movieID)) }
         components.queryItems = queryItems

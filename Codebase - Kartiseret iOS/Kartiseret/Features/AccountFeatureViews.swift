@@ -406,10 +406,10 @@ struct PreferencesView: View {
             }
 
             preferencePanel {
-                Link(destination: URL(string: locale.kartiseretIsHebrew
-                    ? "https://seret.site/he/user?tab=account"
-                    : "https://seret.site/user?tab=account")!) {
-                    Label("Manage sign-in methods and password on the website", systemImage: "person.badge.key")
+                NavigationLink {
+                    AccountSecurityView()
+                } label: {
+                    Label("Account Security", systemImage: "person.badge.key")
                 }
             }
             LetterboxdSourcesView()

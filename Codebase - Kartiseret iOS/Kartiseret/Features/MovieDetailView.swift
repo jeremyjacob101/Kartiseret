@@ -112,7 +112,7 @@ struct MovieDetailView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(BrandStyle.background)
-        .navigationTitle(movie?.title ?? "Movie")
+        .navigationTitle(movie.map { Text($0.title(in: locale)) } ?? Text("Movie"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -333,7 +333,14 @@ struct MovieDetailView: View {
             } else if let rows {
                 let groups = ShowtimeLogic.group(rows, movies: [movie], city: request.city, day: request.day, at: store.currentInstant, preferences: showtimePreferences)
                 if let group = groups.first { ShowtimeSections(cinemas: group.cinemas, city: request.city, movie: movie) }
-                else { EmptyState(title: "No showtimes found", message: "Try another day or adjust your saved screening filters.") }
+                else {
+                    EmptyState(title: "No showtimes found", message: "Try another day or adjust your saved screening filters.")
+                    ShowtimeAlternatives(request: request, movies: [movie], preferences: showtimePreferences) { city, day in
+                        usingSharedShowtimeContext = false
+                        store.selectCity(city)
+                        store.selectDay(day)
+                    }
+                }
             } else {
                 LoadingState(message: "Loading showtimes…")
             }

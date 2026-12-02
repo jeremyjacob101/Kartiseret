@@ -295,6 +295,8 @@ final class CoreAndAPITests: XCTestCase {
         var movie = makeMovie()
         movie.hebrewTitle = "סרט"
         XCTAssertEqual(movie.title(in: he), "סרט")
+        XCTAssertEqual(movie.searchScore("סרט"), 500)
+        XCTAssertGreaterThan(movie.searchScore("סר"), 0)
     }
 
     func testSavedShowtimeFiltersMatchWebCanonicalGroups() {
@@ -662,12 +664,89 @@ final class CoreAndAPITests: XCTestCase {
             XCTFail("Expected the unlinked provider to be rejected")
         } catch let error as APIClientError {
             XCTAssertEqual(error.code, "account_not_linked")
-            XCTAssertTrue(error.localizedDescription.contains("User Preferences on the Kartiseret website"))
+            XCTAssertTrue(error.localizedDescription.contains("Account Security"))
         }
         let requests = await transport.capturedRequests()
         let request = try XCTUnwrap(requests.first)
         let payload = try XCTUnwrap(try JSONSerialization.jsonObject(with: request.body ?? Data()) as? [String: Any])
         XCTAssertEqual(payload["additionalData"] as? [String: String], ["appleAuthorizationCode": "apple-code"])
+    }
+
+    func testCurrentSecureEmailLinksOpenTheDedicatedNativeActions() throws {
+        let reset = String(repeating: "R", count: 16)
+        let deletion = String(repeating: "D", count: 16)
+        let verify = String(repeating: "V", count: 25) + ".signature"
+        for (path, expected) in [
+            ("/r" + reset, UniversalLinkDestination.secureEmail(.reset(token: reset))),
+            ("/d" + deletion, .confirmAccountDeletion(token: deletion)),
+            ("/e" + verify, .secureEmail(.verify(token: verify))),
+        ] {
+            let url = try XCTUnwrap(URL(string: "https://seret.site" + path))
+            XCTAssertEqual(UniversalLinkDestination.parse(url), expected)
+            XCTAssertNil(UniversalLinkDestination.parse(URL(string: url.absoluteString + "?other=1")!))
+            XCTAssertNil(UniversalLinkDestination.parse(URL(string: url.absoluteString + "#no_universal_links")!))
+        }
+    }
+
+    func testNativeSecurityUsesExplicitLinkUnlinkAndPasswordSessionRotation() async throws {
+        let transport = StubTransport(responses: [
+            httpResponse(#"[{"id":"account-1","providerId":"credential"}]"#),
+            httpResponse(#"{"status":true,"redirect":false,"url":""}"#),
+            httpResponse(#"{"status":true}"#),
+            httpResponse(#"{"token":"raw","user":{"id":"member"}}"#, headers: ["set-auth-token": "replacement-session"]),
+        ])
+        let api = NativeAccountAPI(baseURL: URL(string: "https://seret.site")!, transport: transport)
+        let methods = try await api.linkedSignInMethods(token: "session")
+        XCTAssertEqual(methods.map(\.providerId), ["credential"])
+        try await api.linkSignInMethod(.init(provider: "apple", identityToken: "identity", nonce: "nonce",
+                                             appleAuthorizationCode: "code"), token: "session")
+        try await api.unlinkSignInMethod(id: "account-2", token: "session")
+        let replacement = try await api.changePassword(current: "old-password", new: "new-password", token: "session")
+        XCTAssertEqual(replacement, "replacement-session")
+        let requests = await transport.capturedRequests()
+        XCTAssertEqual(requests.map { $0.url.lastPathComponent }, ["list-accounts", "link-social", "unlink-account", "change-password"])
+        XCTAssertTrue(requests.allSatisfy { $0.headers["Authorization"] == "Bearer session" })
+        let link = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(requests[1].body)) as? [String: Any])
+        XCTAssertEqual(link["additionalData"] as? [String: String], ["appleAuthorizationCode": "code"])
+        let change = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(requests[3].body)) as? [String: Any])
+        XCTAssertEqual(change["revokeOtherSessions"] as? Bool, true)
+    }
+
+    func testNativeVerificationAndPasswordResetUseTheSharedPublicAuthEndpoints() async throws {
+        let transport = StubTransport(responses: Array(repeating: httpResponse(#"{"status":true}"#), count: 3))
+        let api = NativeAccountAPI(baseURL: URL(string: "https://seret.site")!, transport: transport)
+        try await api.requestPasswordReset(email: "member@example.test")
+        try await api.verifyEmail(confirmationToken: "part-a.part_b")
+        try await api.resetPassword(new: "new-password", confirmationToken: "reset-token")
+        let requests = await transport.capturedRequests()
+        XCTAssertEqual(requests.map { $0.url.lastPathComponent }, ["request-password-reset", "verify-email", "reset-password"])
+        XCTAssertEqual(URLComponents(url: requests[1].url, resolvingAgainstBaseURL: false)?.queryItems,
+                       [URLQueryItem(name: "token", value: "part-a.part_b")])
+        XCTAssertTrue(requests.allSatisfy { $0.headers["Authorization"] == nil })
+    }
+
+    func testCitySearchAndNearestCityUseLocalizedNamesAndRealCoordinates() {
+        let jerusalem = City(name: "Jerusalem", hebrewName: "ירושלים", latitude: 31.78, longitude: 35.22)
+        let telAviv = City(name: "Tel Aviv", hebrewName: "תל אביב", altSpellings: ["Tel-Aviv"], latitude: 32.09, longitude: 34.78)
+        XCTAssertTrue(jerusalem.matchesSearch("ירוש"))
+        XCTAssertTrue(telAviv.matchesSearch("Tel-Aviv"))
+        XCTAssertEqual(City.nearest(to: .init(latitude: 32.08, longitude: 34.78), in: [City(name: "Unmapped"), jerusalem, telAviv])?.name, "Tel Aviv")
+    }
+
+    func testShowtimeRangeAndNationwideProgrammeUseTheExistingPublicRoutes() async throws {
+        let showtimes = #"{"data":{"showtimes":[]},"error":null}"#
+        let programme = #"{"data":{"movies":[],"showtimes":[],"movieCodesStatus":"ready"},"error":null}"#
+        let transport = StubTransport(responses: [httpResponse(showtimes), httpResponse(programme)])
+        let api = URLSessionKartiseretAPI(baseURL: URL(string: "https://seret.site")!, transport: transport)
+        let day = try XCTUnwrap(CinemaDay(isoDate: "2026-11-04"))
+        _ = try await api.loadShowtimeRange(city: "Tel Aviv", from: day, through: day.addingDays(10), movieID: "123")
+        _ = try await api.loadCinematheques(city: nil, startDate: day.isoDate, endDate: day.addingDays(13).isoDate, publicationRevision: nil)
+        let requests = await transport.capturedRequests()
+        let showtimeQuery = URLComponents(url: requests[0].url, resolvingAgainstBaseURL: false)?.queryItems
+        XCTAssertTrue(showtimeQuery?.contains(.init(name: "endDate", value: "2026-11-14")) == true)
+        XCTAssertTrue(showtimeQuery?.contains(.init(name: "tmdbId", value: "123")) == true)
+        let programmeQuery = URLComponents(url: requests[1].url, resolvingAgainstBaseURL: false)?.queryItems
+        XCTAssertFalse(programmeQuery?.contains(where: { $0.name == "city" }) == true)
     }
 
     func testDeletionConfirmationLinkRequiresAValidFragmentToken() {

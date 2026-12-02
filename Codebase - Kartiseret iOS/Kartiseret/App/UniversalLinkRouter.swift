@@ -10,6 +10,20 @@ enum UniversalLinkDestination: Equatable, Sendable {
     case account
     case tickets
     case confirmAccountDeletion(token: String)
+    case secureEmail(SecureAccountEmailRoute)
+
+    static func emailAction(_ path: String) -> UniversalLinkDestination? {
+        if path.range(of: #"^/e[A-Za-z0-9._-]{24,4094}$"#, options: .regularExpression) != nil {
+            return .secureEmail(.verify(token: String(path.dropFirst(2))))
+        }
+        if path.range(of: #"^/r[A-Za-z0-9_-]{16,256}$"#, options: .regularExpression) != nil {
+            return .secureEmail(.reset(token: String(path.dropFirst(2))))
+        }
+        if path.range(of: #"^/d[A-Za-z0-9_-]{16,256}$"#, options: .regularExpression) != nil {
+            return .confirmAccountDeletion(token: String(path.dropFirst(2)))
+        }
+        return nil
+    }
     case cinema(id: String)
     case movie(UniversalMovieLink)
     case publicRouteCode(String)
@@ -29,6 +43,9 @@ enum UniversalLinkDestination: Equatable, Sendable {
               url.password == nil,
               url.port == nil,
               url.fragment != "no_universal_links" else { return nil }
+
+        if url.query == nil, url.fragment == nil, let encodedPath = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedPath,
+           let action = emailAction(encodedPath) { return action }
 
         if url.path == "/confirm-account-deletion" {
             guard let fragment = url.fragment,

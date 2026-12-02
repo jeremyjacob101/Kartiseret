@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 
 enum CatalogMode: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
@@ -52,9 +53,30 @@ struct Movie: Decodable, Hashable, Identifiable, Sendable {
 
     var id: String { tmdbId }
 
+    func searchScore(_ query: String) -> Int {
+        func normalized(_ text: String) -> String {
+            text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased()
+        }
+        let query = normalized(query.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard !query.isEmpty else { return 0 }
+        return [title, hebrewTitle].compactMap { $0 }.map(normalized).map { title in
+            if title == query { return 500 }
+            if title.hasPrefix(query) { return 400 }
+            if title.contains(" " + query) { return 320 }
+            if title.contains(query) { return 240 }
+            if String(year) == query { return 180 }
+            return "\(title) \(year)".contains(query) ? 120 : 0
+        }.max() ?? 0
+    }
+
     func title(in locale: Locale) -> String {
         locale.kartiseretIsHebrew ? (hebrewTitle ?? title) : title
     }
+}
+
+struct CityCoordinate: Equatable, Sendable {
+    let latitude: Double
+    let longitude: Double
 }
 
 struct City: Decodable, Hashable, Identifiable, Sendable {
@@ -67,6 +89,20 @@ struct City: Decodable, Hashable, Identifiable, Sendable {
     var neighboringCities: [String]? = nil
 
     var id: String { name }
+
+    func matchesSearch(_ query: String) -> Bool {
+        ([name, hebrewName].compactMap { $0 } + (altSpellings ?? []))
+            .contains { $0.localizedStandardContains(query) }
+    }
+
+    static func nearest(to coordinate: CityCoordinate, in cities: [City]) -> City? {
+        let origin = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+        return cities.compactMap { city -> (City, CLLocationDistance)? in
+            guard let latitude = city.latitude, let longitude = city.longitude,
+                  CLLocationCoordinate2DIsValid(.init(latitude: latitude, longitude: longitude)) else { return nil }
+            return (city, origin.distance(from: CLLocation(latitude: latitude, longitude: longitude)))
+        }.min { $0.1 < $1.1 }?.0
+    }
 
     func name(in locale: Locale) -> String {
         locale.kartiseretIsHebrew ? (hebrewName ?? name) : name

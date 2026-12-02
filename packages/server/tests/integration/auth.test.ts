@@ -1042,6 +1042,42 @@ describe.sequential(
         expect((await send("delete-user", {}, preservedSession)).status).toBe(
           401,
         );
+        // Link Apple from a native bearer session on an existing password account.
+        const member = await createVerifiedMember(email);
+        const signedIn = await send("sign-in/email", { email, password });
+        expect(signedIn.status).toBe(200);
+        const memberSession = signedIn.headers.get("set-auth-token");
+        expect(memberSession).toBeTruthy();
+        const linked = await send(
+          "link-social",
+          {
+            provider: "apple",
+            idToken: { token: identityToken },
+            additionalData: { appleAuthorizationCode: "valid-code" },
+          },
+          memberSession!,
+        );
+        expect(linked.status).toBe(200);
+        expect(await linked.json()).toMatchObject({
+          status: true,
+          redirect: false,
+        });
+        const linkedAccounts = await admin.pool.query(
+          "SELECT provider_id, apple_native_refresh_token FROM app_auth.accounts WHERE user_id = $1",
+          [member.id],
+        );
+        expect(
+          linkedAccounts.rows.map((row) => row.provider_id).sort(),
+        ).toEqual(["apple", "credential"]);
+        const appleAccount = linkedAccounts.rows.find(
+          (row) => row.provider_id === "apple",
+        );
+        expect(appleAccount?.apple_native_refresh_token).toEqual(
+          expect.any(String),
+        );
+        expect(appleAccount?.apple_native_refresh_token).not.toContain(
+          "apple-native-refresh-token",
+        );
       } finally {
         fetchMock.mockRestore();
         jwks.mockRestore();

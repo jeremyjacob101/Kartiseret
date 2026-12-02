@@ -361,3 +361,59 @@ private struct CinemaScreeningRow: View {
         .padding(.vertical, 4)
     }
 }
+
+
+struct CinemathequeSearchRoute: Hashable {
+    let movie: Movie
+    let showtimes: [Showtime]
+}
+
+struct CinemathequeSearchProgramme: View {
+    @Environment(\.locale) private var locale
+    @Environment(AppStore.self) private var store
+    @Environment(\.openURL) private var openURL
+    let route: CinemathequeSearchRoute
+
+    private var days: [String: [Showtime]] {
+        Dictionary(grouping: route.showtimes.filter { screening in
+            guard let day = CinemaDay(isoDate: screening.dateOfShowing) else { return false }
+            return ShowtimeLogic.shouldInclude(screening, for: day, at: store.currentInstant)
+        }, by: \.dateOfShowing)
+    }
+
+    var body: some View {
+        List {
+            if days.isEmpty {
+                Text("No upcoming cinematheque screenings.")
+            }
+            ForEach(days.keys.sorted(), id: \.self) { date in
+                Section(CinemaDay(isoDate: date)?.displayName(in: locale) ?? date) {
+                    ForEach((days[date] ?? []).sorted { $0.showtime < $1.showtime }) { screening in
+                        if let url = screening.bookingURL(in: locale) {
+                            Button {
+                                let click = TicketLinkClickRequest(showtime: screening, title: route.movie.title,
+                                                                  city: screening.screeningCity, cinema: screening.cinema)
+                                Task { await store.api.recordTicketLinkClick(click) }
+                                openURL(url)
+                            } label: {
+                                row(screening)
+                            }
+                        } else {
+                            row(screening)
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle(route.movie.title(in: locale))
+        .accessibilityIdentifier("cinematheque.searchProgramme")
+    }
+
+    private func row(_ screening: Showtime) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(screening.cinema)
+            Text("\(store.cityName(screening.screeningCity, in: locale)) · \(screening.displayTime)")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}

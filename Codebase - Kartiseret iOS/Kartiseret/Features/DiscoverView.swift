@@ -61,6 +61,7 @@ struct DiscoverView: View {
             NavigationStack {
                 CatalogSearchView()
                     .navigationDestination(for: MovieRoute.self) { MovieDetailView(route: $0) }
+                    .navigationDestination(for: CinemathequeSearchRoute.self) { CinemathequeSearchProgramme(route: $0) }
             }
         }
         .task(id: shouldPollGiveaway) {
@@ -461,56 +462,56 @@ private struct CatalogSearchView: View {
     @Environment(AppStore.self) private var store
     @Environment(AccountStore.self) private var account
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
     @State private var query = ""
+    @State private var cinemathequeMovies: [Movie] = []
+    @State private var cinemathequeShowtimes: [Showtime] = []
+    @State private var cinemathequeUnavailable = false
 
     private var results: [CatalogSearchResult] {
         let normalized = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard normalized.count >= 2 else { return [] }
-        let candidates = [
-            (account.displayedMovies(store.catalogs[.nowPlaying]?.data.movies ?? [], mode: .nowPlaying), CatalogMode.nowPlaying),
-            (account.displayedMovies(store.catalogs[.comingSoon]?.data.movies ?? [], mode: .comingSoon), CatalogMode.comingSoon),
-        ].flatMap { movies, mode in movies.map { ($0, mode) } }
-        var seen = Set<String>()
-        return candidates.compactMap { movie, mode -> (movie: Movie, mode: CatalogMode, score: Int)? in
-            guard seen.insert(movie.tmdbId).inserted else { return nil }
-            let title = movie.title.lowercased()
-            let year = String(movie.year)
-            let score: Int
-            if title == normalized { score = 500 }
-            else if title.hasPrefix(normalized) { score = 400 }
-            else if title.contains(" \(normalized)") { score = 320 }
-            else if title.contains(normalized) { score = 240 }
-            else if year == normalized { score = 180 }
-            else if "\(title) \(year)".contains(normalized) { score = 120 }
-            else { score = 0 }
-            return score > 0 ? (movie, mode, score) : nil
+        guard !normalized.isEmpty else { return [] }
+        let catalogs = [CatalogMode.nowPlaying, .comingSoon].flatMap { mode in
+            account.displayedMovies(store.catalogs[mode]?.data.movies ?? [], mode: mode)
+                .map { CatalogSearchResult(movie: $0, mode: mode, cinematheque: false) }
         }
-        .sorted { $0.score == $1.score ? $0.movie.title < $1.movie.title : $0.score > $1.score }
-        .prefix(20)
-        .map { CatalogSearchResult(movie: $0.movie, mode: $0.mode) }
+        let programme = cinemathequeMovies.compactMap(account.displayedMovie)
+            .map { CatalogSearchResult(movie: $0, mode: .nowPlaying, cinematheque: true) }
+        var seen = Set<String>()
+        return (catalogs + programme).compactMap { result -> (result: CatalogSearchResult, score: Int)? in
+            let score = result.movie.searchScore(normalized)
+            guard score > 0, seen.insert(result.id).inserted else { return nil }
+            return (result, score)
+        }.sorted {
+            if $0.score != $1.score { return $0.score > $1.score }
+            if $0.result.movie.year != $1.result.movie.year { return $0.result.movie.year > $1.result.movie.year }
+            if $0.result.movie.title != $1.result.movie.title {
+                return $0.result.movie.title.localizedCaseInsensitiveCompare($1.result.movie.title) == .orderedAscending
+            }
+            return !$0.result.cinematheque && $1.result.cinematheque
+        }.prefix(20).map(\.result)
     }
 
     var body: some View {
         List {
-            if query.trimmingCharacters(in: .whitespaces).count < 2 {
-                ContentUnavailableView("Search movies", systemImage: "magnifyingglass", description: Text("Search Now Playing and Coming Soon by title or year."))
+            if query.trimmingCharacters(in: .whitespaces).isEmpty {
+                ContentUnavailableView("Search movies", systemImage: "magnifyingglass", description: Text("Search movies and cinematheque titles in English or Hebrew."))
             } else if results.isEmpty {
                 ContentUnavailableView.search(text: query)
             } else {
                 ForEach(results) { result in
-                    NavigationLink(value: MovieRoute(mode: result.mode, movieID: result.movie.tmdbId)) {
-                        HStack(spacing: 12) {
-                            MovieArtwork(movie: result.movie, width: 48, height: 72)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(result.movie.title).font(.headline)
-                                Text("\(result.mode.title) · \(result.movie.year)").font(.caption).foregroundStyle(.secondary)
-                                MovieRatingsView(movie: result.movie, sources: account.preferences.ratingSources, linksEnabled: false)
-                            }
-                        }
+                    if result.cinematheque {
+                        NavigationLink(value: CinemathequeSearchRoute(
+                            movie: result.movie, showtimes: cinemathequeShowtimes.filter { $0.tmdbId == result.movie.id }
+                        )) { searchRow(result) }
+                        .accessibilityIdentifier("search.cinematheque.\(result.movie.id)")
+                    } else {
+                        NavigationLink(value: MovieRoute(mode: result.mode, movieID: result.movie.id)) { searchRow(result) }
+                            .accessibilityIdentifier("search.result.\(result.movie.id)")
                     }
-                    .accessibilityIdentifier("search.result.\(result.movie.tmdbId)")
                 }
             }
+            if cinemathequeUnavailable { Text("Cinematheque search is temporarily unavailable.") }
         }
         .searchable(text: $query, prompt: "Movie title or year")
         .scrollContentBackground(.hidden)
@@ -522,11 +523,39 @@ private struct CatalogSearchView: View {
             await store.loadCatalog(.nowPlaying)
             await store.loadCatalog(.comingSoon)
         }
+        .task {
+            do {
+                let today = store.today
+                let programme = try await store.api.loadCinematheques(
+                    city: nil, startDate: today.isoDate, endDate: today.addingDays(13).isoDate, publicationRevision: nil
+                )
+                if !Task.isCancelled {
+                    cinemathequeMovies = programme.data.movies
+                    cinemathequeShowtimes = programme.data.showtimes
+                }
+            } catch {
+                if !Task.isCancelled { cinemathequeUnavailable = true }
+            }
+        }
+    }
+
+    private func searchRow(_ result: CatalogSearchResult) -> some View {
+        HStack(spacing: 12) {
+            MovieArtwork(movie: result.movie, width: 48, height: 72)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(result.movie.title(in: locale)).font(.headline)
+                Text(result.cinematheque ? "Cinematheques" : LocalizedStringKey(result.mode.title))
+                    .font(.caption).foregroundStyle(.secondary)
+                Text(String(result.movie.year)).font(.caption).foregroundStyle(.secondary)
+                MovieRatingsView(movie: result.movie, sources: account.preferences.ratingSources, linksEnabled: false)
+            }
+        }
     }
 }
 
 private struct CatalogSearchResult: Identifiable {
     let movie: Movie
     let mode: CatalogMode
-    var id: String { movie.tmdbId }
+    let cinematheque: Bool
+    var id: String { (cinematheque ? "cinematheque-" : "catalog-") + movie.tmdbId }
 }

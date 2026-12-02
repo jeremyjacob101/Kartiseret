@@ -1,6 +1,17 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Accessibility": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "נגישות"
+          }
+        }
+      }
+    },
     "Account": {
       "extractionState": "manual",
       "localizations": {
@@ -8,6 +19,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "חשבון"
+          }
+        }
+      }
+    },
+    "Account Security": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אבטחת החשבון"
           }
         }
       }
@@ -298,6 +320,17 @@
         }
       }
     },
+    "Cinematheque search is temporarily unavailable.": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "חיפוש בסינמטקים אינו זמין כרגע."
+          }
+        }
+      }
+    },
     "Cinematheques": {
       "extractionState": "manual",
       "localizations": {
@@ -375,6 +408,28 @@
         }
       }
     },
+    "Connect another sign-in method before disconnecting this one.": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יש לחבר שיטת התחברות נוספת לפני ניתוק השיטה הזאת."
+          }
+        }
+      }
+    },
+    "Create a new password": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יצירת סיסמה חדשה"
+          }
+        }
+      }
+    },
     "Create account": {
       "extractionState": "manual",
       "localizations": {
@@ -393,6 +448,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "יצירת החשבון שלך"
+          }
+        }
+      }
+    },
+    "Credits": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "קרדיטים"
           }
         }
       }
@@ -448,6 +514,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "מוחק את החשבון…"
+          }
+        }
+      }
+    },
+    "Disconnect": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ניתוק"
+          }
+        }
+      }
+    },
+    "Disconnect this sign-in method?": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לנתק את שיטת ההתחברות הזאת?"
           }
         }
       }
@@ -525,6 +613,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "דוא״ל"
+          }
+        }
+      }
+    },
+    "Email a reset link": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שליחת קישור לאיפוס סיסמה"
+          }
+        }
+      }
+    },
+    "Email a setup link": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שליחת קישור להגדרת סיסמה"
           }
         }
       }
@@ -925,6 +1035,17 @@
         }
       }
     },
+    "If this account can receive email, a secure link is on its way.": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אם החשבון יכול לקבל דואר, קישור מאובטח נשלח אליו."
+          }
+        }
+      }
+    },
     "Include all": {
       "extractionState": "manual",
       "localizations": {
@@ -1079,6 +1200,17 @@
         }
       }
     },
+    "Loading sign-in methods…": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "טוענים שיטות התחברות…"
+          }
+        }
+      }
+    },
     "Loading upcoming films…": {
       "extractionState": "manual",
       "localizations": {
@@ -1097,6 +1229,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "טוען את הכרטיסים שלכם…"
+          }
+        }
+      }
+    },
+    "Location is unavailable. You can still choose a city.": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "המיקום אינו זמין. אפשר לבחור עיר."
           }
         }
       }
@@ -1277,6 +1420,17 @@
         }
       }
     },
+    "Next showing: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ההקרנה הבאה: %@"
+          }
+        }
+      }
+    },
     "No screenings found. Enter the details manually.": {
       "extractionState": "manual",
       "localizations": {
@@ -1306,6 +1460,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "אין עדיין כרטיסים שמורים. ייבאו צילום מסך כדי להתחיל."
+          }
+        }
+      }
+    },
+    "No upcoming cinematheque screenings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין הקרנות קרובות בסינמטקים."
           }
         }
       }
@@ -1394,6 +1559,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "הסיסמה צריכה להכיל לפחות 8 תווים."
+          }
+        }
+      }
+    },
+    "Password updated.": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הסיסמה עודכנה."
           }
         }
       }
@@ -1750,6 +1926,17 @@
         }
       }
     },
+    "Search cities": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "חיפוש ערים"
+          }
+        }
+      }
+    },
     "Search movies": {
       "extractionState": "manual",
       "localizations": {
@@ -1757,6 +1944,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "חיפוש סרטים"
+          }
+        }
+      }
+    },
+    "Search movies and cinematheque titles in English or Hebrew.": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "חיפוש סרטים ותוכניות סינמטקים בעברית או באנגלית."
           }
         }
       }
@@ -1860,6 +2058,17 @@
         }
       }
     },
+    "Sign-in methods": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שיטות התחברות"
+          }
+        }
+      }
+    },
     "Site color": {
       "extractionState": "manual",
       "localizations": {
@@ -1959,6 +2168,17 @@
         }
       }
     },
+    "Terms of Use": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תנאי שימוש"
+          }
+        }
+      }
+    },
     "The launch giveaway has ended. Thanks for taking part!": {
       "extractionState": "manual",
       "localizations": {
@@ -1988,6 +2208,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "לא הצלחנו לפתוח את התמונה."
+          }
+        }
+      }
+    },
+    "This verification link is invalid or expired.": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "קישור האימות אינו תקין או שפג תוקפו."
           }
         }
       }
@@ -2069,6 +2300,17 @@
         }
       }
     },
+    "Try a nearby city": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "נסו עיר קרובה"
+          }
+        }
+      }
+    },
     "Try again": {
       "extractionState": "manual",
       "localizations": {
@@ -2113,6 +2355,17 @@
         }
       }
     },
+    "Use my location": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שימוש במיקום שלי"
+          }
+        }
+      }
+    },
     "Verified Hot": {
       "extractionState": "manual",
       "localizations": {
@@ -2120,6 +2373,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "אהוב במיוחד"
+          }
+        }
+      }
+    },
+    "Verify email": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אימות כתובת אימייל"
+          }
+        }
+      }
+    },
+    "Verifying email…": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מאמתים את כתובת האימייל…"
           }
         }
       }
@@ -2208,6 +2483,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "כרטיסרט שלי"
+          }
+        }
+      }
+    },
+    "Your email is verified.": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כתובת האימייל אומתה."
           }
         }
       }

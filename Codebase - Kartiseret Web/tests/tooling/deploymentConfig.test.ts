@@ -63,6 +63,14 @@ describe("deployment performance boundaries", () => {
     ]) {
       expect(components).toContainEqual(expect.objectContaining({ "/": path }));
     }
+    for (const path of [
+      "/confirm-account-deletion",
+      `/e${"?".repeat(24)}*`,
+      `/r${"?".repeat(16)}*`,
+      `/d${"?".repeat(16)}*`,
+    ]) {
+      expect(components).toContainEqual({ "/": path });
+    }
     const opaqueRoute = components.findIndex(
       ({ "/": path }) => path === "/????????",
     );

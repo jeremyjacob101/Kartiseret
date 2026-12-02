@@ -175,7 +175,7 @@ enum ShowtimeLogic {
         }
     }
 
-    private static func isExcluded(_ showtime: Showtime, city: String, excludedCinemaIDs: [String]) -> Bool {
+    static func isExcluded(_ showtime: Showtime, city: String, excludedCinemaIDs: [String]) -> Bool {
         guard !excludedCinemaIDs.isEmpty,
               let identity = CinemaIdentity.forScreening(city: city, cinema: showtime.cinema) else { return false }
         return excludedCinemaIDs.contains(identity.id)

@@ -110,6 +110,51 @@ final class AccountStore {
         try await activate(session, fallbackLocation: fallbackLocation)
     }
 
+    func linkedSignInMethods() async throws -> [LinkedSignInMethod] {
+        guard state == .signedIn, let token else { throw APIClientError.unauthorized }
+        let methods = try await api.linkedSignInMethods(token: token)
+        guard self.token == token else { throw CancellationError() }
+        return methods
+    }
+
+    func linkSignInMethod(_ credential: NativeProviderCredential) async throws {
+        guard state == .signedIn, let token else { throw APIClientError.unauthorized }
+        try await api.linkSignInMethod(credential, token: token)
+        guard self.token == token else { throw CancellationError() }
+    }
+
+    func unlinkSignInMethod(id: String) async throws {
+        guard state == .signedIn, let token else { throw APIClientError.unauthorized }
+        try await api.unlinkSignInMethod(id: id, token: token)
+        guard self.token == token else { throw CancellationError() }
+    }
+
+    func changePassword(current: String, new: String) async throws {
+        guard state == .signedIn, let token else { throw APIClientError.unauthorized }
+        let replacement = try await api.changePassword(current: current, new: new, token: token)
+        guard self.token == token else { throw CancellationError() }
+        do {
+            try credentials.save(replacement)
+            self.token = replacement
+            if let identity { Self.cacheIdentity(identity, for: replacement) }
+        } catch {
+            clearAccountSession()
+            throw error
+        }
+    }
+
+    func requestPasswordReset(email: String) async throws {
+        try await api.requestPasswordReset(email: email.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    func resetPassword(new: String, confirmationToken: String) async throws {
+        try await api.resetPassword(new: new, confirmationToken: confirmationToken)
+    }
+
+    func verifyEmail(confirmationToken: String) async throws {
+        try await api.verifyEmail(confirmationToken: confirmationToken)
+    }
+
     func confirmAccountDeletion(confirmationToken: String) async throws -> Bool {
         guard state == .signedIn, let token else { throw APIClientError.unauthorized }
         let needsManualAppleRevocation = try await api.confirmAccountDeletion(sessionToken: token, confirmationToken: confirmationToken)

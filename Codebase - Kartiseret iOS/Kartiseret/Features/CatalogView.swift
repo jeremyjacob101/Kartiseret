@@ -18,7 +18,7 @@ struct CatalogView: View {
             : movies
         let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !search.isEmpty else { return categorized }
-        return categorized.filter { "\($0.title) \($0.year)".localizedCaseInsensitiveContains(search) }
+        return categorized.filter { $0.searchScore(search) > 0 }
     }
 
     var body: some View {

@@ -134,17 +134,23 @@ actor FixtureAPIClient: KartiseretAPI {
     }
 
     func loadCinematheques(
-        city: String,
+        city: String?,
         startDate: String,
         endDate: String,
         publicationRevision: String?
     ) async throws -> CinemathequeSnapshot {
-        let movies = nowPlaying.movies
-        let screenings: [Showtime] = city == "Jerusalem" ? [
-            Showtime(tmdbId: "9100001", screeningCity: city, dateOfShowing: startDate, cinema: "Jerusalem Cinematheque", showtime: "19:00", englishHref: "https://tickets.example/cinematheque", hebrewHref: nil, screeningTech: "35mm", screeningType: "Film", dubLanguage: nil)
+        let programmeOnly = Movie(tmdbId: "9100201", title: "Archive Film", hebrewTitle: "סרט ארכיון",
+                                  year: 2020, releaseDate: nil, genres: ["Drama"], runtime: 90)
+        let movies = city == nil ? nowPlaying.movies + [programmeOnly] : nowPlaying.movies
+        let screenings: [Showtime] = city == nil || city == "Jerusalem" ? [
+            Showtime(tmdbId: "9100001", screeningCity: city ?? "Jerusalem", dateOfShowing: startDate, cinema: "Jerusalem Cinematheque", showtime: "19:00", englishHref: "https://tickets.example/cinematheque", hebrewHref: nil, screeningTech: "35mm", screeningType: "Film", dubLanguage: nil)
         ] : []
+        let archiveScreening = Showtime(tmdbId: programmeOnly.id, screeningCity: "Jerusalem", dateOfShowing: startDate,
+                                        cinema: "Jerusalem Cinematheque", showtime: "20:00",
+                                        englishHref: "https://tickets.example/archive", hebrewHref: nil,
+                                        screeningTech: "35mm", screeningType: "Film", dubLanguage: nil)
         return CinemathequeSnapshot(
-            data: CinemathequeData(movies: movies, movieCodesStatus: "ready", showtimes: screenings),
+            data: CinemathequeData(movies: movies, movieCodesStatus: "ready", showtimes: city == nil ? screenings + [archiveScreening] : screenings),
             publicationRevision: publicationRevision ?? "fixture-1"
         )
     }
