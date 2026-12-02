@@ -45,7 +45,7 @@ final class KartiseretUITests: XCTestCase {
         movie.tap()
         let next = app.buttons["showtimes.nextShowing"]
         XCTAssertTrue(next.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Tel Aviv"].exists)
+        XCTAssertTrue(app.buttons["Tel Aviv"].waitForExistence(timeout: 5))
         next.tap()
         XCTAssertTrue(app.buttons["booking.9100001.1830"].waitForExistence(timeout: 5))
     }

@@ -725,6 +725,34 @@ final class CoreAndAPITests: XCTestCase {
         XCTAssertTrue(requests.allSatisfy { $0.headers["Authorization"] == nil })
     }
 
+    @MainActor
+    func testNativePasswordResetClearsOnlyARevokedCurrentSession() async throws {
+        let preferences = ##"{"data":{"ratingSources":["imdbRating"],"location":"Jerusalem","siteColor":"#a66ae3","hideReReleases":false,"notificationDelivery":"email","showtimePreferences":{"screeningFilters":{"version":3,"unchecked":{"showType":[],"screenFormat":[],"screeningTech":[],"dubLanguage":[]}},"excludedCinemaIds":[]}},"error":null}"##
+        let identity = #"{"data":{"user":{"id":"member","email":"member@example.test"},"isAdmin":false},"error":null}"#
+        let transport = StubTransport(responses: [
+            httpResponse(#"{"token":null,"user":{"id":"member","email":"member@example.test"}}"#, headers: ["set-auth-token": "session"]),
+            httpResponse(identity),
+            httpResponse(preferences),
+            httpResponse(#"{"data":{"preferences":[],"nextCursor":null},"error":null}"#),
+            httpResponse(#"{"status":true}"#),
+            httpResponse(identity),
+            httpResponse(#"{"status":true}"#),
+            httpResponse("", statusCode: 401),
+        ])
+        let credentials = MemorySessionCredentialStore()
+        let store = AccountStore(
+            api: NativeAccountAPI(baseURL: URL(string: "https://seret.site")!, transport: transport),
+            credentials: credentials
+        )
+        try await store.signIn(email: "member@example.test", password: "password", fallbackLocation: "Jerusalem")
+        try await store.resetPassword(new: "replacement", confirmationToken: "other-account-token")
+        XCTAssertEqual(store.state, .signedIn)
+        XCTAssertEqual(credentials.read(), "session")
+        try await store.resetPassword(new: "replacement", confirmationToken: "current-account-token")
+        XCTAssertEqual(store.state, .guest)
+        XCTAssertNil(credentials.read())
+    }
+
     func testCitySearchAndNearestCityUseLocalizedNamesAndRealCoordinates() {
         let jerusalem = City(name: "Jerusalem", hebrewName: "ירושלים", latitude: 31.78, longitude: 35.22)
         let telAviv = City(name: "Tel Aviv", hebrewName: "תל אביב", altSpellings: ["Tel-Aviv"], latitude: 32.09, longitude: 34.78)

@@ -148,7 +148,19 @@ final class AccountStore {
     }
 
     func resetPassword(new: String, confirmationToken: String) async throws {
+        let existingSession = token
         try await api.resetPassword(new: new, confirmationToken: confirmationToken)
+        // A reset can revoke the current session. A link for a different account
+        // must leave this device's session intact.
+        guard let existingSession, token == existingSession else { return }
+        do {
+            _ = try await api.loadAccount(token: existingSession)
+        } catch APIClientError.unauthorized {
+            if token == existingSession { clearAccountSession() }
+        } catch {
+            // Password reset already succeeded. Keep the current state when
+            // session validation could not reach the server.
+        }
     }
 
     func verifyEmail(confirmationToken: String) async throws {
