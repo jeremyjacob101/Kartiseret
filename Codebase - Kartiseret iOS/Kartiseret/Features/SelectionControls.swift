@@ -12,15 +12,21 @@ private enum SelectionSheet: String, Identifiable {
 struct SelectionControls: View {
     @Environment(\.locale) private var locale
     @Environment(AppStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var sheet: SelectionSheet?
 
     var body: some View {
-        HStack(spacing: 10) {
+        let needsRoom = typeSize >= .xxxLarge
+        let layout = needsRoom
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 10))
+
+        layout {
             Button { sheet = .city } label: {
                 Label(store.cityName(store.selectedCity, in: locale), systemImage: "mappin.and.ellipse")
                     .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
+                    .lineLimit(needsRoom ? nil : 1)
+                    .minimumScaleFactor(needsRoom ? 1 : 0.75)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(.bordered)
@@ -30,7 +36,7 @@ struct SelectionControls: View {
             HStack(spacing: 4) {
                 Button { store.moveDay(by: -1) } label: {
                     Image(systemName: "chevron.left")
-                        .frame(width: 30, height: 36)
+                        .frame(width: needsRoom ? 44 : 30, height: needsRoom ? 44 : 36)
                 }
                 .disabled(store.selectedDay <= store.today)
                 .accessibilityLabel("Previous day")
@@ -39,15 +45,16 @@ struct SelectionControls: View {
                 Button { sheet = .day } label: {
                     Text(store.selectedDay.displayName(in: locale))
                         .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        .lineLimit(needsRoom ? nil : 1)
+                        .minimumScaleFactor(needsRoom ? 1 : 0.8)
+                        .multilineTextAlignment(.center)
                         .frame(minWidth: 68)
                 }
                 .accessibilityIdentifier("selectedDayButton")
 
                 Button { store.moveDay(by: 1) } label: {
                     Image(systemName: "chevron.right")
-                        .frame(width: 30, height: 36)
+                        .frame(width: needsRoom ? 44 : 30, height: needsRoom ? 44 : 36)
                 }
                 .disabled(store.selectedDay >= store.lastSelectableDay)
                 .accessibilityLabel("Next day")

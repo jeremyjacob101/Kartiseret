@@ -6,6 +6,8 @@ struct DiscoverView: View {
     let isActive: Bool
     @Environment(AppStore.self) private var store
     @Environment(AccountStore.self) private var account
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .largeTitle) private var introductionTitleSize: CGFloat = 32
     @State private var showingSearch = false
     @State private var giveaway = GiveawayPageState()
 
@@ -169,20 +171,24 @@ struct DiscoverView: View {
     }
 
     private var introduction: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 10))
+
+        return VStack(alignment: .leading, spacing: 10) {
             Text("ISRAELI CINEMA, ALL IN ONE PLACE")
                 .font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(BrandStyle.accent)
             Text("Find your next\nnight at the movies.")
-                .font(.system(size: 32, weight: .bold, design: .rounded))
+                .font(.system(size: introductionTitleSize, weight: .bold, design: .rounded))
                 .foregroundStyle(.white)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 10) {
+            layout {
                 Label(store.selectedCity, systemImage: "mappin.and.ellipse")
-                Text("·").foregroundStyle(BrandStyle.secondary)
+                if !typeSize.isAccessibilitySize { Text("·").foregroundStyle(BrandStyle.secondary) }
                 Text("Showtimes, films, and local cinemas")
             }
             .font(.subheadline).foregroundStyle(BrandStyle.secondary)
-            HStack(spacing: 10) {
+            layout {
                 NavigationLink(value: CatalogMode.nowPlaying) {
                     Label("Now Playing", systemImage: "film")
                 }
@@ -407,19 +413,24 @@ struct GiveawayPage: View {
 
 private struct MovieShelf: View {
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
     let title: String
     let subtitle: String
     let movies: [Movie]
     let mode: CatalogMode
 
     var body: some View {
+        let header = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: .lastTextBaseline))
+
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .lastTextBaseline) {
+            header {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(subtitle.uppercased()).font(.caption.weight(.bold)).tracking(1).foregroundStyle(BrandStyle.accent)
                     Text(title).font(.title2.weight(.bold)).foregroundStyle(.white)
                 }
-                Spacer()
+                if !typeSize.isAccessibilitySize { Spacer() }
                 NavigationLink(value: mode) {
                     HStack(spacing: 4) { Text("See all"); Image(systemName: "chevron.right") }
                         .font(.subheadline.weight(.semibold))
@@ -439,10 +450,8 @@ private struct MovieShelf: View {
                                                 .background(.black.opacity(0.7), in: Capsule()).padding(7)
                                         }
                                     }
-                                Text(movie.title(in: locale)).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-                                    .lineLimit(2, reservesSpace: true)
-                                    .frame(width: 132, alignment: .leading)
-                                    .accessibilityIdentifier("movie.title.\(movie.tmdbId)")
+                                MovieTileTitle(title: movie.title(in: locale), movieID: movie.tmdbId)
+                                    .frame(width: typeSize.isAccessibilitySize ? 220 : 132, alignment: .leading)
                             }
                             .contentShape(Rectangle())
                         }

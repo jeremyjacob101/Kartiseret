@@ -36,7 +36,7 @@ export function SecureEmailVerificationPage({ token }: { token: string }) {
   }, [token]);
 
   return (
-    <section className="page-panel" aria-label={t("Email verification")}>
+    <main className="page-panel" aria-label={t("Email verification")}>
       <p className="section-kicker">{t("Account security")}</p>
       <h1 className="section-title">
         {state === "checking"
@@ -55,6 +55,6 @@ export function SecureEmailVerificationPage({ token }: { token: string }) {
       {state !== "checking" ? (
         <Link to="/">{t("Continue to Kartiseret")}</Link>
       ) : null}
-    </section>
+    </main>
   );
 }

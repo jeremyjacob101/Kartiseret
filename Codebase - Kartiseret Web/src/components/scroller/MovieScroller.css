@@ -2553,3 +2553,14 @@ html[data-device-type="mobile"]
     transform: translate(88px, 0);
   }
 }
+
+.details-day-jump-button {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+
+.details-empty-link {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}

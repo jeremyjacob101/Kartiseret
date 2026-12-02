@@ -6,12 +6,12 @@ import { filterMoviesByReleaseCategory, getMovieReleaseCategory, MOVIE_RELEASE_C
 import { getPublicRouteRenderPath, isReservedRouteSegment, publicRouteSchema } from "@kartiseret/contracts/public-routes";
 import { INTRO_LEADING_CARD_COUNT, INTRO_TARGET_CARD_COUNT } from "./components/scroller/MovieScrollerBase";
 import { getCinemathequeDateRange, nationwideCinemathequeQueryOptions } from "./data/cinemathequeCatalog";
+import { Link, Navigate, Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router";
 import { getShowtimesCityFromPath, getShowtimesCityPath } from "@kartiseret/contracts/showtime-routes";
 import { MovieScroller, type MovieScrollerJumpRequest } from "./components/scroller/MovieScroller";
 import type { HomepageFeaturedResponse } from "@kartiseret/contracts/homepage-featured";
 import { SecureEmailVerificationPage } from "./components/SecureEmailVerificationPage";
 import { useMovieDisplayPreferences } from "./contexts/MovieDisplayPreferencesContext";
-import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import { preloadCityLocationPicker } from "./components/maps/loadCityLocationPicker";
 import { usePublicRouteComponents } from "./routing/PublicRouteComponentsContext.js";
 import { PublicRouteLocationProvider } from "./routing/PublicRouteLocationProvider";
@@ -289,6 +289,22 @@ export function CatalogRoute({
     jumpMode === "nowPlaying" ? "Now Playing" : "Coming Soon",
   );
   const releaseLabel = t(MOVIE_RELEASE_CATEGORY_LABELS[releaseCategory]);
+  const catalogRef = useRef<HTMLElement>(null);
+  const lastPosterId = useRef<string | null>(null);
+
+  useLayoutEffect(() => {
+    if (view !== "grid" || !lastPosterId.current) return;
+
+    const movieId = lastPosterId.current;
+    const catalog = catalogRef.current;
+    const poster = catalog?.querySelector<HTMLElement>(
+      `[data-catalog-poster="${movieId}"]`,
+    );
+    if (document.activeElement === document.body) {
+      (poster ?? catalog)?.focus({ preventScroll: true });
+    }
+    lastPosterId.current = null;
+  }, [view]);
   const emptyMessage =
     language === "he"
       ? releaseCategory === "reReleases"
@@ -306,6 +322,7 @@ export function CatalogRoute({
           title={`${routeLabel} ${releaseLabel}`}
           movies={movies}
           onPosterSelect={(movie) => {
+            lastPosterId.current = movie.tmdbId;
             onPosterSelect(movie.tmdbId);
           }}
           isAdmin={isAdmin}
@@ -346,11 +363,16 @@ export function CatalogRoute({
     );
 
   return (
-    <section className="catalog-browser-page" aria-label={routeLabel}>
+    <section
+      ref={catalogRef}
+      tabIndex={-1}
+      className="catalog-browser-page"
+      aria-label={routeLabel}
+    >
       <div className="catalog-page-header">
         <div>
-          <p className="section-kicker">{routeLabel}</p>
-          <h1 className="section-title">{releaseLabel}</h1>
+          <h1 className="section-kicker">{routeLabel}</h1>
+          <h2 className="section-title">{releaseLabel}</h2>
         </div>
         {showReleaseCategorySwitcher ? (
           <ReleaseCategorySwitcher
@@ -633,21 +655,21 @@ export function App() {
   const resetMatch = /^\/r([A-Za-z0-9_-]{16,256})$/.exec(location.pathname);
   if (resetMatch?.[1]) {
     return (
-      <section className="page-panel">
+      <main className="page-panel">
         <Suspense fallback={null}>
           <PasswordResetPage resetToken={resetMatch[1]} />
         </Suspense>
-      </section>
+      </main>
     );
   }
   const deletionMatch = /^\/d([A-Za-z0-9_-]{16,256})$/.exec(location.pathname);
   if (deletionMatch?.[1]) {
     return (
-      <section className="page-panel">
+      <main className="page-panel">
         <Suspense fallback={null}>
           <DeleteAccountConfirmationPage confirmationToken={deletionMatch[1]} />
         </Suspense>
-      </section>
+      </main>
     );
   }
   return <MainApplication />;
@@ -659,6 +681,7 @@ function MainApplication() {
   const publicationRevision = usePublicationRevision();
   const displayPreferences = useMovieDisplayPreferences();
   const routeLocation = useLocation();
+  const navigationType = useNavigationType();
   const navigate = useNavigate();
   const isMobile = useDeviceStore((state) => state.isMobile);
   const { user, loading, selectedCity, hideReReleases } =
@@ -695,6 +718,12 @@ function MainApplication() {
   const effectivePathname =
     effectiveRoute?.split("?", 1)[0] ?? routeLocation.pathname;
   const pathname = effectivePathname;
+
+  useLayoutEffect(() => {
+    if (routeLocation.state?.focusMainContent) {
+      document.getElementById("main-content")?.focus();
+    }
+  }, [routeLocation.key, routeLocation.state]);
   const informationPage = siteInformationPages.find(
     ({ path }) => path === pathname,
   );
@@ -1266,7 +1295,7 @@ function MainApplication() {
   const handleMovieSearchSelect = useCallback(
     (result: MovieSearchResult) => {
       if (result.mode === "cinematheque") {
-        navigate("/cinematheques");
+        navigate("/cinematheques", { state: { focusMainContent: true } });
         return;
       }
       if (result.movieCode) {
@@ -1381,6 +1410,20 @@ function MainApplication() {
       renderPath={routeQuery.data?.renderPath ?? null}
     >
       <div className="app-shell">
+        <a
+          className="skip-to-content"
+          href="#main-content"
+          onClick={(event) => {
+            const main = document.getElementById("main-content");
+            if (!main) return;
+
+            event.preventDefault();
+            main.focus();
+            main.scrollIntoView({ block: "start" });
+          }}
+        >
+          {t("Skip to main content")}
+        </a>
         <Navbar
           catalogReady={catalogReady}
           searchLoading={
@@ -1398,6 +1441,8 @@ function MainApplication() {
         />
 
         <main
+          id="main-content"
+          tabIndex={-1}
           className={[
             "app-main",
             isShowtimesPage ? "app-main--showtimes" : null,
@@ -1643,6 +1688,7 @@ function MainApplication() {
                     catalogError={catalogError}
                     catalogReady={directMovieReady || catalogReady}
                     movieCodesReady={directMovieReady || movieCodesReady}
+                    focusOnNavigation={navigationType === "PUSH"}
                     publicRoute={routeQuery.data?.route}
                   />
                 </Suspense>

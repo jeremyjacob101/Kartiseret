@@ -100,7 +100,10 @@ export function ShowtimeFilterMenu({
 
       setPanelStyle({
         top: Math.min(maxTop, Math.max(8, desiredTop)),
-        left: Math.max(8, desiredLeft),
+        left: Math.min(
+          viewportWidth - panelWidth - 8,
+          Math.max(8, desiredLeft),
+        ),
         width: panelWidth,
       });
     };
@@ -115,6 +118,12 @@ export function ShowtimeFilterMenu({
       window.removeEventListener("scroll", updatePanelPosition, true);
     };
   }, [isOpen, language]);
+
+  const panelMounted = isOpen && panelStyle !== null;
+
+  useLayoutEffect(() => {
+    if (panelMounted) panelRef.current?.focus({ preventScroll: true });
+  }, [panelMounted]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -138,17 +147,24 @@ export function ShowtimeFilterMenu({
     };
 
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setIsOpen(false);
-      }
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (
+        !panelRef.current?.contains(document.activeElement) &&
+        document.activeElement !== triggerRef.current
+      )
+        return;
+
+      event.preventDefault();
+      setIsOpen(false);
+      triggerRef.current?.focus();
     };
 
     window.addEventListener("pointerdown", handleOutsidePointerDown);
-    window.addEventListener("keydown", handleEscape);
+    document.addEventListener("keydown", handleEscape);
 
     return () => {
       window.removeEventListener("pointerdown", handleOutsidePointerDown);
-      window.removeEventListener("keydown", handleEscape);
+      document.removeEventListener("keydown", handleEscape);
     };
   }, [isOpen]);
 
@@ -192,6 +208,16 @@ export function ShowtimeFilterMenu({
               id={panelId}
               className="showtime-filter-panel"
               role="dialog"
+              tabIndex={-1}
+              onBlur={(event) => {
+                if (
+                  event.relatedTarget &&
+                  !event.currentTarget.contains(event.relatedTarget) &&
+                  event.relatedTarget !== triggerRef.current
+                ) {
+                  setIsOpen(false);
+                }
+              }}
               aria-label={t("Showtime filters")}
               style={{
                 top: `${panelStyle.top}px`,

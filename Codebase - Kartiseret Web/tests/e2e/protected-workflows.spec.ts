@@ -1,7 +1,21 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { Client } from "pg";
 
 let testClientIndex = 0;
+
+async function expectTextInsideViewport(control: Locator) {
+  await expect(control).toBeVisible();
+  expect(
+    await control.evaluate((element) => {
+      const text = document.createRange();
+      text.selectNodeContents(element);
+      return [element.getBoundingClientRect(), ...text.getClientRects()].every(
+        (box) =>
+          box.width === 0 || (box.left >= -1 && box.right <= innerWidth + 1),
+      );
+    }),
+  ).toBe(true);
+}
 
 async function login(page: Page, email = "browser@example.test") {
   await page.goto("/");
@@ -154,9 +168,48 @@ test("admin correction uses the authenticated transaction while non-admins are d
     );
     await login(page, "admin@example.test");
     await page.goto("/movies");
-    await page
-      .getByRole("button", { name: "Edit mapping for Admin Browser Fixture" })
-      .click();
+    const fixtureEditor = page.getByRole("button", {
+      name: "Edit mapping for Dev Catalog Film",
+    });
+    await fixtureEditor.focus();
+    await page.keyboard.press("Enter");
+    const fixtureDialog = page.getByRole("dialog", {
+      name: "Edit Dev Catalog Film",
+    });
+    await page.keyboard.press("Tab");
+    const fixtureRadio = fixtureDialog.getByRole("radio", { checked: true });
+    await expect(fixtureRadio).toBeFocused();
+    const initialPosterId = await fixtureRadio.getAttribute("value");
+    await page.keyboard.press("ArrowRight");
+    await expect(fixtureRadio).not.toHaveAttribute("value", initialPosterId!);
+    await expect(fixtureRadio).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(fixtureEditor).toBeFocused();
+
+    const editor = page.getByRole("button", {
+      name: "Edit mapping for Admin Browser Fixture",
+    });
+    await editor.focus();
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", {
+      name: "Edit Admin Browser Fixture",
+    });
+    await expect(dialog).toBeFocused();
+    await expect(
+      dialog.getByRole("radiogroup", { name: "Choose a poster" }),
+    ).toBeVisible();
+    await page.keyboard.press("Tab");
+    const selectedPoster = dialog.getByRole("radio", { checked: true });
+    await expect(selectedPoster).toBeFocused();
+    await expect(
+      dialog.locator("label:has(input:focus) .poster-grid-edit-option-image"),
+    ).toHaveCSS("outline-width", "3px");
+    await page.keyboard.press("Shift+Tab");
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(editor).toBeFocused();
+    await page.keyboard.press("Enter");
     await page.getByLabel("Manual TMDB ID").fill("9300002");
     const corrected = page.waitForResponse((response) =>
       response.url().endsWith("/api/v1/admin/movie-corrections"));
@@ -348,6 +401,66 @@ test("real signup verification, current-password change and signed-out one-time 
   }
 });
 
+test("admin overlays contain keyboard focus and account deletion returns focus on cancel", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.route("**/api/v1/homepage/featured", (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          lineup: {
+            weekStart: "2026-11-30",
+            nowPlayingIds: ["9100001"],
+            comingSoonIds: [],
+          },
+          highlights: [],
+          promotions: [],
+        },
+        error: null,
+      },
+    }));
+  await login(page, "admin@example.test");
+
+  for (const [path, openerName, dialogName] of [
+    ["/", "Manage promotions", "Manage promotions"],
+    ["/", "Edit highlight", "Feature this movie"],
+    ["/movies", "Feature Dev Catalog Film on homepage", "Feature on homepage"],
+  ] as const) {
+    await page.goto(path);
+    const opener = page.getByRole("button", { name: openerName, exact: true });
+    await opener.focus();
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: dialogName });
+    await expect(dialog).toBeVisible();
+    for (const key of ["Tab", "Shift+Tab", "Shift+Tab", "Tab"]) {
+      await expect
+        .poll(() =>
+          dialog.evaluate((node) => node.contains(document.activeElement)))
+        .toBe(true);
+      await page.keyboard.press(key);
+    }
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(opener).toBeFocused();
+  }
+
+  await page.goto("/user?tab=account");
+  await page
+    .getByText("Permanently remove your Kartiseret account", { exact: true })
+    .click();
+  const deletion = page.getByRole("region", { name: "Delete account" });
+  const opener = deletion.getByRole("button", {
+    name: "Delete account",
+    exact: true,
+  });
+  await opener.focus();
+  await page.keyboard.press("Enter");
+  await expect(deletion.getByLabel("Type DELETE to confirm")).toBeFocused();
+  await deletion.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(opener).toBeFocused();
+});
+
 test("account deletion confirmation opens from a legacy email link", async ({
   page,
 }) => {
@@ -355,7 +468,9 @@ test("account deletion confirmation opens from a legacy email link", async ({
   await page.goto(`/confirm-account-deletion#token=${token}`);
   await expect(page).toHaveURL(`/d${token}`);
   await expect(
-    page.getByRole("heading", { name: "Delete your account?" }),
+    page
+      .getByRole("main")
+      .getByRole("heading", { name: "Delete your account?" }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Sign in", exact: true }),
@@ -424,6 +539,11 @@ test("Hebrew account settings translate each tab and its expanded controls", asy
 
   await page.getByRole("button", { name: "הקרנות", exact: true }).click();
   await page.getByText("בתי הקולנוע שלי", { exact: true }).click();
+  await page.setViewportSize({ width: 320, height: 745 });
+  await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+  await expectTextInsideViewport(
+    page.getByRole("button", { name: "הסרת כל בתי הקולנוע בעיר" }),
+  );
   const city = page.getByRole("combobox", { name: "עיר", exact: true });
   await expect(city).toHaveValue("Jerusalem");
   await expect(city.locator("option:checked")).toHaveText("ירושלים");
@@ -455,6 +575,9 @@ test("Hebrew account settings translate each tab and its expanded controls", asy
   await page
     .getByText("ערים, מצב התראות ומסנני הקרנה כברירת מחדל", { exact: true })
     .click();
+  await expectTextInsideViewport(
+    page.getByLabel("בחירת ערים", { exact: true }),
+  );
   await expect(
     page.getByRole("button", { name: "שמירת תנאי ההתראה" }),
   ).toBeVisible();

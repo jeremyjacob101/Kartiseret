@@ -88,7 +88,9 @@ describe("UserMenu", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Sign up or log in" }));
-    const form = document.querySelector("form.user-menu-auth-form");
+    const form = screen
+      .getByRole("tabpanel", { name: "Log in" })
+      .querySelector("form");
     expect(form).not.toBeNull();
     await user.type(screen.getByLabelText("Email address"), "user@example.com");
     fireEvent.submit(form!);

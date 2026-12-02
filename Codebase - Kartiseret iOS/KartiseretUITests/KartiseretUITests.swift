@@ -283,9 +283,63 @@ final class KartiseretUITests: XCTestCase {
         app.buttons["Done"].tap()
     }
 
-    private func launchFixture() -> XCUIApplication {
+    func testAccessibilityTextReflowsCityDateAndShowtime() {
+        let app = launchFixture(largestText: true)
+        app.tabBars.buttons["Showtimes"].tap()
+
+        let heading = app.staticTexts["All Showtimes"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 5))
+        assertHorizontallyContained(heading, in: app)
+
+        let city = app.buttons["selectedCityButton"]
+        let date = app.buttons["selectedDayButton"]
+        XCTAssertTrue(city.waitForExistence(timeout: 5))
+        XCTAssertTrue(date.exists)
+        assertHorizontallyContained(city, in: app)
+        assertHorizontallyContained(date, in: app)
+        XCTAssertGreaterThan(date.frame.minY, city.frame.midY)
+        XCTAssertFalse(app.buttons["day.previous"].isEnabled)
+        XCTAssertTrue(app.buttons["day.next"].isEnabled)
+
+        let booking = app.buttons["booking.9100001.1830"]
+        for _ in 0..<4 where !booking.isHittable { app.swipeUp() }
+        XCTAssertTrue(booking.isHittable)
+        assertHorizontallyContained(booking, in: app)
+        XCTAssertGreaterThan(booking.frame.width, 90, "The ticket should grow with Larger Text.")
+        XCTAssertGreaterThan(booking.frame.height, 52)
+        booking.tap()
+        XCTAssertTrue(app.staticTexts["booking.opened"].waitForExistence(timeout: 5))
+    }
+
+    func testAccessibilityTextKeepsCatalogAndMovieTitleReachable() {
+        let app = launchFixture(largestText: true)
+        let catalog = app.buttons["discover.nowPlaying"]
+        for _ in 0..<4 where !catalog.isHittable { app.swipeUp() }
+        XCTAssertTrue(catalog.isHittable)
+        catalog.tap()
+
+        let movie = app.buttons["movie.9100001"]
+        for _ in 0..<4 where !movie.isHittable { app.swipeUp() }
+        XCTAssertTrue(movie.isHittable)
+        assertHorizontallyContained(movie, in: app)
+        let catalogTitle = app.staticTexts["movie.title.9100001"]
+        XCTAssertTrue(catalogTitle.exists)
+        XCTAssertEqual(catalogTitle.label, "Fixture Feature")
+        assertHorizontallyContained(catalogTitle, in: app)
+        movie.tap()
+
+        let detailTitle = app.staticTexts["movie.details.title"]
+        XCTAssertTrue(detailTitle.waitForExistence(timeout: 5))
+        XCTAssertEqual(detailTitle.label, "Fixture Feature")
+        assertHorizontallyContained(detailTitle, in: app)
+    }
+
+    private func launchFixture(largestText: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments += ["-FixtureMode", "-ResetPreferences"]
+        if largestText {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        }
         app.launch()
         return app
     }

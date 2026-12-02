@@ -180,6 +180,8 @@ struct CinemathequesView: View {
 
 private struct CinemathequeMovieRow: View {
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var ticketMetrics = ShowtimeTicketMetrics()
     let movie: Movie
     let showtimes: [Showtime]
     @Environment(AppStore.self) private var app
@@ -191,7 +193,7 @@ private struct CinemathequeMovieRow: View {
                 HStack(spacing: 12) {
                     MovieArtwork(movie: movie, width: 58, height: 86)
                     VStack(alignment: .leading, spacing: 7) {
-                        Text(movie.title(in: locale)).font(.headline).foregroundStyle(.white).lineLimit(2)
+                        Text(movie.title(in: locale)).font(.headline).foregroundStyle(.white).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                         Text([String(movie.year), movie.runtime > 0 ? "\(movie.runtime) min" : nil, movie.genres.first].compactMap { $0 }.joined(separator: " · "))
                             .font(.caption).foregroundStyle(BrandStyle.secondary).lineLimit(1)
                     }
@@ -200,7 +202,7 @@ private struct CinemathequeMovieRow: View {
                 }
             }
             .buttonStyle(.plain)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 74, maximum: 74), spacing: 7, alignment: .bottom)], alignment: .leading, spacing: 7) {
+            LazyVGrid(columns: ticketMetrics.columns, alignment: .leading, spacing: 7) {
                 ForEach(showtimes) { showtime in
                     if let url = showtime.bookingURL(in: locale) {
                         Button {
@@ -314,20 +316,29 @@ private struct CinemaScheduleSection: Identifiable {
 
 private struct CinemaScreeningRow: View {
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
     let entry: CinemaScreening
     let displayedMovie: Movie?
     @Environment(AppStore.self) private var app
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        HStack(spacing: 12) {
-            MovieArtwork(movie: displayedMovie, width: 48, height: 70)
-            VStack(alignment: .leading, spacing: 5) {
-                Text(displayedMovie?.title ?? entry.movie.title).font(.headline).lineLimit(2)
-                Text(entry.screening.dateOfShowing)
-                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 12))
+
+        layout {
+            HStack(spacing: 12) {
+                MovieArtwork(movie: displayedMovie, width: 48, height: 70)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(displayedMovie?.title(in: locale) ?? entry.movie.title(in: locale))
+                        .font(.headline)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                    Text(entry.screening.dateOfShowing)
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
             }
-            Spacer()
+            if !typeSize.isAccessibilitySize { Spacer() }
             if let url = entry.screening.bookingURL(in: locale) {
                 Button {
                     let click = TicketLinkClickRequest(

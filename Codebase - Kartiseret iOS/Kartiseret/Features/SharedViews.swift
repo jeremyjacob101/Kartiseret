@@ -169,11 +169,26 @@ struct MovieRatingsView: View {
     }
 }
 
+struct ShowtimeTicketMetrics: DynamicProperty {
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
+
+    var width: CGFloat { min(74 * max(scale, 1), 230) }
+    var height: CGFloat { 39 * max(scale, 1) }
+    var timeSize: CGFloat { 16 * scale }
+    var badgeSize: CGFloat { 9 * scale }
+    var bannerHeight: CGFloat { 22 * max(scale, 1) }
+    var columns: [GridItem] {
+        [GridItem(.adaptive(minimum: width, maximum: width), spacing: 7, alignment: .bottom)]
+    }
+}
+
 struct ShowtimeTicket: View {
     let time: String
     let theme: ShowtimeTheme
     var screeningType: String? = nil
     var dubLanguage: String? = nil
+
+    private var metrics = ShowtimeTicketMetrics()
 
     var body: some View {
         ZStack {
@@ -190,7 +205,9 @@ struct ShowtimeTicket: View {
                 .foregroundStyle(.black.opacity(0.55))
 
             Text(time)
-                .font(.system(size: 16, weight: .bold))
+                .font(.system(size: metrics.timeSize, weight: .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
                 .tracking(-0.32)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .foregroundStyle(.white)
@@ -205,7 +222,7 @@ struct ShowtimeTicket: View {
                     .background(.white, in: RoundedRectangle(cornerRadius: 2))
                     .overlay(RoundedRectangle(cornerRadius: 2).stroke(.black.opacity(0.85), lineWidth: 1))
                     .shadow(color: .black.opacity(0.22), radius: 3, y: 2)
-                    .offset(x: -30, y: -16)
+                    .offset(x: 7 - metrics.width / 2, y: 3.5 - metrics.height / 2)
                     .accessibilityHidden(true)
             }
 
@@ -217,11 +234,11 @@ struct ShowtimeTicket: View {
                     .background(Color(hex: 0x0C0B14).opacity(0.9), in: Capsule())
                     .overlay(Capsule().stroke(.black.opacity(0.85), lineWidth: 1))
                     .shadow(color: .black.opacity(0.22), radius: 3, y: 2)
-                    .offset(x: 30, y: -16)
+                    .offset(x: metrics.width / 2 - 7, y: 3.5 - metrics.height / 2)
                     .accessibilityHidden(true)
             }
         }
-        .frame(width: 74, height: 39)
+        .frame(width: metrics.width, height: metrics.height)
         .shadow(color: Color(hex: theme.accentHex).opacity(0.28), radius: 4, y: 2)
         .accessibilityHidden(true)
     }
@@ -231,20 +248,21 @@ struct ShowtimeTicketCell: View {
     let showtime: Showtime
     let theme: ShowtimeTheme
 
+    private var metrics = ShowtimeTicketMetrics()
     private var technology: String? { ShowtimeLogic.technologyBadge(showtime.screeningTech) }
 
     var body: some View {
         VStack(spacing: -4) {
             if let technology {
                 Text(technology)
-                    .font(.system(size: 9, weight: .medium).italic())
+                    .font(.system(size: metrics.badgeSize, weight: .medium).italic())
                     .tracking(-0.15)
                     .foregroundStyle(Color(hex: 0xECE7EA))
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .padding(.horizontal, 5)
                     .padding(.top, 3)
-                    .frame(width: 70, height: 22, alignment: .top)
+                    .frame(width: metrics.width - 4, height: metrics.bannerHeight, alignment: .top)
                     .background(
                         LinearGradient(colors: [Color(hex: 0x756F73), Color(hex: 0x6B6468)], startPoint: .top, endPoint: .bottom),
                         in: UnevenRoundedRectangle(topLeadingRadius: 12, topTrailingRadius: 12)
@@ -258,8 +276,30 @@ struct ShowtimeTicketCell: View {
                 dubLanguage: showtime.dubLanguage
             )
         }
-        .frame(width: 74, height: technology == nil ? 39 : 52, alignment: .bottom)
+        .frame(width: metrics.width, height: metrics.height + (technology == nil ? 0 : metrics.bannerHeight - 9), alignment: .bottom)
         .accessibilityHidden(true)
+    }
+}
+
+struct MovieTileTitle: View {
+    let title: String
+    let movieID: String
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        Group {
+            if typeSize.isAccessibilitySize {
+                label.fixedSize(horizontal: false, vertical: true)
+            } else {
+                label.lineLimit(2, reservesSpace: true)
+            }
+        }
+        .accessibilityIdentifier("movie.title.\(movieID)")
+    }
+
+    private var label: some View {
+        Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
     }
 }
 

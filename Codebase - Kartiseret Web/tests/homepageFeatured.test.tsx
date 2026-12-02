@@ -342,8 +342,8 @@ describe("homepage featured carousel", () => {
       screen.queryByRole("button", { name: /^(Previous|Next) featured item$/ }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /pause|play carousel/i }),
-    ).toBeNull();
+      screen.getByRole("button", { name: "Pause slideshow" }),
+    ).toBeVisible();
     expect(screen.getByRole("heading", { name: "One" })).toBeVisible();
 
     await act(async () => vi.advanceTimersByTime(4_000));

@@ -1,12 +1,19 @@
 .showtime-day-picker-shell {
   --showtime-day-slot-width: 78px;
-  --showtime-day-top-rail-y: 28px;
+  --showtime-day-top-rail-y: max(28px, 1.75rem);
+  --showtime-day-top-row: max(38px, 2.375rem);
+  --showtime-day-number-row: max(44px, 2.75rem);
+  --showtime-day-bottom-row: max(32px, 2rem);
+  --showtime-day-picker-height: calc(
+    var(--showtime-day-top-row) + var(--showtime-day-number-row) +
+      var(--showtime-day-bottom-row)
+  );
   position: relative;
   isolation: isolate;
   width: 620px;
   min-width: 0;
   max-width: 100%;
-  height: 114px;
+  height: var(--showtime-day-picker-height);
 }
 
 .showtime-day-picker-frame {
@@ -26,7 +33,9 @@ html[data-hardware-device-type="desktop"] .showtime-day-picker-shell {
   padding-inline: var(--scroll-arrow-size);
 }
 
-html[data-hardware-device-type="desktop"] .showtime-day-picker-shell > .scroll-arrow {
+html[data-hardware-device-type="desktop"]
+  .showtime-day-picker-shell
+  > .scroll-arrow {
   display: grid;
 }
 
@@ -115,8 +124,10 @@ html[data-hardware-device-type="desktop"] .showtime-day-picker-shell > .scroll-a
   flex: 0 0 var(--showtime-day-slot-width);
   position: relative;
   display: grid;
-  grid-template-rows: 38px 44px 32px;
-  min-height: 114px;
+  grid-template-rows:
+    var(--showtime-day-top-row) var(--showtime-day-number-row)
+    var(--showtime-day-bottom-row);
+  min-height: var(--showtime-day-picker-height);
   padding: 0;
   border: 0;
   border-radius: 12px;
@@ -265,14 +276,11 @@ html[data-hardware-device-type="desktop"] .showtime-day-picker-shell > .scroll-a
 
 html[data-device-type="mobile"] .showtime-day-picker-shell {
   --showtime-day-slot-width: min(72px, 21vw);
-  --showtime-day-top-rail-y: 26px;
+  --showtime-day-top-rail-y: max(26px, 1.625rem);
+  --showtime-day-top-row: max(35px, 2.1875rem);
+  --showtime-day-number-row: max(40px, 2.5rem);
+  --showtime-day-bottom-row: max(29px, 1.8125rem);
   width: 100%;
-  height: 104px;
-}
-
-html[data-device-type="mobile"] .showtime-day-button {
-  grid-template-rows: 35px 40px 29px;
-  min-height: 104px;
 }
 
 html[data-device-type="mobile"] .showtime-day-button-eyebrow,

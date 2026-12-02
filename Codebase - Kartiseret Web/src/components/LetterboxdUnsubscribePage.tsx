@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLocale } from "../i18n/locale";
 import "./LetterboxdUnsubscribePage.css";
 
 type Source = {
@@ -48,22 +49,28 @@ async function request<Data>(
   return envelope.data;
 }
 
-function sourceLabel(source: Source): string {
+function sourceLabel(
+  source: Source,
+  t: ReturnType<typeof useLocale>["t"],
+): string {
   try {
     const url = new URL(source.sourceUrl);
     const path = url.pathname.replace(/^\/+|\/+$/g, "");
     return (
       path ||
-      (source.sourceType === "watchlist" ? "Watchlist" : "Letterboxd list")
+      t(source.sourceType === "watchlist" ? "Watchlist" : "Letterboxd list")
     );
   } catch {
-    return source.sourceType === "watchlist" ? "Watchlist" : "Letterboxd list";
+    return t(
+      source.sourceType === "watchlist" ? "Watchlist" : "Letterboxd list",
+    );
   }
 }
 
 export function LetterboxdUnsubscribePage({
   token: opaqueToken,
 }: { token?: string } = {}) {
+  const { t, language } = useLocale();
   const [token] = useState<string | null>(
     () =>
       opaqueToken ??
@@ -79,9 +86,27 @@ export function LetterboxdUnsubscribePage({
   );
   const [notice, setNotice] = useState<string | null>(null);
   const [refreshCount, setRefreshCount] = useState(0);
+  const confirmationRef = useRef<HTMLHeadingElement>(null);
+  const openerRef = useRef<HTMLButtonElement>(null);
+  const successRef = useRef<HTMLParagraphElement>(null);
+  const restoreFocus = useRef(false);
+
+  useLayoutEffect(() => {
+    if (confirming) {
+      confirmationRef.current?.focus();
+    } else if (notice) {
+      successRef.current?.focus();
+    } else if (restoreFocus.current) {
+      restoreFocus.current = false;
+      openerRef.current?.focus();
+    }
+  }, [confirming, notice]);
 
   useEffect(() => {
-    document.title = "Manage Letterboxd alerts · Kartiseret";
+    document.title = t("Manage Letterboxd alerts · Kartiseret");
+  }, [t]);
+
+  useEffect(() => {
     let referrerMeta = document.querySelector<HTMLMetaElement>(
       'meta[name="referrer"]',
     );
@@ -162,8 +187,17 @@ export function LetterboxdUnsubscribePage({
       setSelected([]);
       setNotice(
         removed.length
-          ? `Removed: ${removed.map(sourceLabel).join(", ")}. You can connect lists again from account settings.`
-          : "Those lists were already removed. You can connect lists again from account settings.",
+          ? t(
+              "Removed: {lists}. You can connect lists again from account settings.",
+              {
+                lists: removed
+                  .map((source) => sourceLabel(source, t))
+                  .join(", "),
+              },
+            )
+          : t(
+              "Those lists were already removed. You can connect lists again from account settings.",
+            ),
       );
       setLoading(true);
       setRefreshCount((current) => current + 1);
@@ -179,22 +213,27 @@ export function LetterboxdUnsubscribePage({
   }
 
   return (
-    <main className="letterboxd-unsubscribe-page">
+    <main
+      className="letterboxd-unsubscribe-page"
+      dir={language === "he" ? "rtl" : "ltr"}
+    >
       <section
         className="letterboxd-unsubscribe-card"
         aria-labelledby="unsubscribe-title"
       >
         <p className="letterboxd-unsubscribe-kicker">
-          KARTISERET · EMAIL PREFERENCES
+          {t("KARTISERET · EMAIL PREFERENCES")}
         </p>
-        <h1 id="unsubscribe-title">Manage Letterboxd list alerts</h1>
+        <h1 id="unsubscribe-title">{t("Manage Letterboxd list alerts")}</h1>
         <p className="letterboxd-unsubscribe-intro">
-          Choose which connected Letterboxd lists should stop generating movie
-          alerts.
+          {t(
+            "Choose which connected Letterboxd lists should stop generating movie alerts.",
+          )}
         </p>
         <p className="letterboxd-unsubscribe-detail">
-          Removing a list disconnects it from Kartiseret. Individual movie
-          watches and your other connected lists stay active.
+          {t(
+            "Removing a list disconnects it from Kartiseret. Individual movie watches and your other connected lists stay active.",
+          )}
         </p>
 
         {loading ? (
@@ -203,12 +242,12 @@ export function LetterboxdUnsubscribePage({
             role="status"
             aria-busy="true"
           >
-            Loading your connected lists…
+            {t("Loading your connected lists…")}
           </p>
         ) : null}
         {error ? (
           <div className="letterboxd-unsubscribe-error" role="alert">
-            <p>{error}</p>
+            <p>{t(error)}</p>
             {token ? (
               <button
                 className="letterboxd-unsubscribe-secondary"
@@ -223,28 +262,34 @@ export function LetterboxdUnsubscribePage({
                   setRefreshCount((current) => current + 1);
                 }}
               >
-                Try again
+                {t("Try again")}
               </button>
             ) : null}
           </div>
         ) : null}
         {notice ? (
-          <p className="letterboxd-unsubscribe-success" role="status">
+          <p
+            ref={successRef}
+            tabIndex={-1}
+            className="letterboxd-unsubscribe-success"
+            role="status"
+          >
             {notice}
           </p>
         ) : null}
 
         {!loading && !error && sources.length === 0 ? (
           <p className="letterboxd-unsubscribe-empty" role="status">
-            No connected Letterboxd lists remain. Individual movie watches are
-            unchanged.
+            {t(
+              "No connected Letterboxd lists remain. Individual movie watches are unchanged.",
+            )}
           </p>
         ) : null}
 
         {!loading && !error && sources.length > 0 && !confirming ? (
           <>
             <fieldset className="letterboxd-unsubscribe-list">
-              <legend>Connected lists</legend>
+              <legend>{t("Connected lists")}</legend>
               {sources.map((source) => (
                 <label className="letterboxd-unsubscribe-row" key={source.id}>
                   <input
@@ -253,9 +298,15 @@ export function LetterboxdUnsubscribePage({
                     onChange={() => toggle(source.id)}
                   />
                   <span>
-                    <strong>{sourceLabel(source)}</strong>
+                    <strong>
+                      <bdi>{sourceLabel(source, t)}</bdi>
+                    </strong>
                     <small>
-                      {source.sourceType === "watchlist" ? "Watchlist" : "List"}
+                      {t(
+                        source.sourceType === "watchlist"
+                          ? "Watchlist"
+                          : "List",
+                      )}
                     </small>
                   </span>
                 </label>
@@ -264,33 +315,41 @@ export function LetterboxdUnsubscribePage({
             <button
               className="letterboxd-unsubscribe-primary"
               type="button"
+              ref={openerRef}
               disabled={selected.length === 0}
               onClick={() => setConfirming(true)}
             >
-              Remove selected lists
+              {t("Remove selected lists")}
             </button>
           </>
         ) : null}
 
         {!loading && !error && confirming ? (
           <div className="letterboxd-unsubscribe-confirm" aria-live="polite">
-            <h2>Remove these lists?</h2>
+            <h2 ref={confirmationRef} tabIndex={-1}>
+              {t("Remove these lists?")}
+            </h2>
             <ul>
               {sources
                 .filter((source) => selected.includes(source.id))
                 .map((source) => (
-                  <li key={source.id}>{sourceLabel(source)}</li>
+                  <li key={source.id}>
+                    <bdi>{sourceLabel(source, t)}</bdi>
+                  </li>
                 ))}
             </ul>
-            <p>Alerts supported only by these lists will stop.</p>
+            <p>{t("Alerts supported only by these lists will stop.")}</p>
             <div className="letterboxd-unsubscribe-actions">
               <button
                 className="letterboxd-unsubscribe-secondary"
                 type="button"
                 disabled={submitting}
-                onClick={() => setConfirming(false)}
+                onClick={() => {
+                  restoreFocus.current = true;
+                  setConfirming(false);
+                }}
               >
-                Go back
+                {t("Go back")}
               </button>
               <button
                 className="letterboxd-unsubscribe-primary"
@@ -298,7 +357,7 @@ export function LetterboxdUnsubscribePage({
                 disabled={submitting}
                 onClick={() => void removeSelected()}
               >
-                {submitting ? "Removing…" : "Confirm removal"}
+                {t(submitting ? "Removing…" : "Confirm removal")}
               </button>
             </div>
           </div>

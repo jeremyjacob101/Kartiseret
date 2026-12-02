@@ -935,7 +935,7 @@ a.prefs-alert-title:focus-visible {
 
 .ticket-alert-city-picker > summary {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) 16px;
+  grid-template-columns: fit-content(48%) minmax(0, 1fr) 16px;
   align-items: center;
   gap: 10px;
   min-height: 41px;
@@ -949,18 +949,20 @@ a.prefs-alert-title:focus-visible {
   display: none;
 }
 
+.ticket-alert-city-picker > summary > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .ticket-alert-city-picker > summary > span:first-child {
   font-size: 0.8rem;
   font-weight: 700;
 }
 
 .ticket-alert-city-picker > summary > span:nth-child(2) {
-  overflow: hidden;
   color: var(--prefs-secondary);
   font-size: 0.76rem;
   text-align: start;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .ticket-alert-city-picker[open] > summary .prefs-disclosure-chevron {
@@ -1582,4 +1584,14 @@ html[data-device-type="mobile"]
   .theater-map-panel--embedded
   .theater-map-canvas-shell {
   min-height: min(65dvh, 620px);
+}
+
+.prefs-showtime-city-heading {
+  flex-wrap: wrap;
+}
+
+.prefs-showtime-city-toggle {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }

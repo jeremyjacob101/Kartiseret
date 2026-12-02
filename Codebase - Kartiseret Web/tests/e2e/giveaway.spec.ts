@@ -55,6 +55,7 @@ test("shows localized announcements and collects an entry on the Hebrew page", a
   await expect(
     form.getByRole("link", { name: "לקטלוג של קרטיסרט" }),
   ).toHaveAttribute("href", "/he");
+  await expect(form.getByRole("status")).toBeFocused();
   await expect(form.getByRole("textbox")).toHaveCount(0);
   expect(submitted[1]).toEqual({ email: "browser@example.test", website: "" });
   expect(

@@ -1,0 +1,505 @@
+import { devices, expect, test } from "@playwright/test";
+
+test.beforeEach(async ({ page }) => {
+  await page.route("**/*", async (route) => {
+    const url = new URL(route.request().url());
+    if (["127.0.0.1", "localhost"].includes(url.hostname)) {
+      await route.continue();
+    } else if (
+      url.hostname === "basemaps.cartocdn.com" &&
+      url.pathname.endsWith("/style.json")
+    ) {
+      await route.fulfill({ json: { version: 8, sources: {}, layers: [] } });
+    } else {
+      await route.abort();
+    }
+  });
+});
+
+test("the shared skip link is the first stop and page headings describe their routes", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const [path, heading] of [
+    ["/", "New Releases"],
+    ["/movies", "Now Playing"],
+    ["/soons", "Coming Soon"],
+    ["/showtimes", "All Showtimes in Israel"],
+    ["/D01", "Dev Catalog Film"],
+    ["/privacy", "Privacy Policy"],
+    ["/he/showtimes", "כל ההקרנות בישראל"],
+  ]) {
+    await page.goto(path);
+    const main = page.getByRole("main");
+    const levelOne = main.getByRole("heading", { level: 1 });
+    await expect(levelOne).toHaveCount(1);
+    await expect(levelOne).toHaveText(heading);
+    await expect(
+      main
+        .locator(
+          'button:not(:disabled):not([tabindex="-1"]), a[href]:not([tabindex="-1"])',
+        )
+        .filter({ visible: true })
+        .first(),
+    ).toBeVisible();
+
+    const skip = page.getByRole("link", {
+      name: path.startsWith("/he/")
+        ? "דילוג לתוכן הראשי"
+        : "Skip to main content",
+    });
+    await page.keyboard.press("Tab");
+    await expect(skip).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(main).toBeFocused();
+
+    await page.keyboard.press("Tab");
+    const next = await main.evaluate((element) =>
+      element.contains(document.activeElement));
+    // An information page has its own section links, and other tested routes
+    // have interactive content immediately after the shared header.
+    expect(next).toBe(true);
+  }
+});
+
+test("search, account tabs, and the city map handle keyboard focus", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/showtimes");
+
+  const search = page.getByRole("button", { name: "Search movies" });
+  await search.focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("searchbox", { name: "Search movies" }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(search).toBeFocused();
+
+  const authTrigger = page.getByRole("button", { name: "Sign up or log in" });
+  await authTrigger.focus();
+  await page.keyboard.press("Enter");
+  const login = page.getByRole("tab", { name: "Log in" });
+  const signup = page.getByRole("tab", { name: "Create account" });
+  const email = page.getByRole("textbox", { name: "Email address" });
+  await expect(email).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(login).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(signup).toBeFocused();
+  await expect(signup).toHaveAttribute("aria-selected", "true");
+  await expect(login).toHaveAttribute("tabindex", "-1");
+  await expect(
+    page.getByRole("tabpanel", { name: "Create account" }),
+  ).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("textbox", { name: "Name", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(authTrigger).toBeFocused();
+
+  const trigger = page
+    .getByRole("button", { name: /Open city selector/ })
+    .last();
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Select a city" });
+  await expect(dialog).toBeVisible();
+  await expect
+    .poll(() =>
+      dialog.evaluate((element) => element.contains(document.activeElement)))
+    .toBe(true);
+  for (const key of ["Tab", "Tab", "Shift+Tab", "Shift+Tab"]) {
+    await page.keyboard.press(key);
+    expect(
+      await dialog.evaluate((element) =>
+        element.contains(document.activeElement)),
+    ).toBe(true);
+  }
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});
+
+test("cached navbar contrast is present before the client mounts", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    localStorage.setItem("cached_site_color_v1", "#000000"));
+  await page.route("**/src/entry-client.tsx", (route) => route.abort());
+  await page.goto("/privacy");
+  const color = await page.locator("html").evaluate((html) => ({
+    site: html.style.getPropertyValue("--main-app-color"),
+    navbar: html.style.getPropertyValue("--navbar-surface"),
+    text: html.style.getPropertyValue("--navbar-inactive-foreground"),
+  }));
+  expect(color.site).toBe("#000000");
+  expect(color.navbar).toMatch(/^#[0-9a-f]{6}$/);
+  expect(color.navbar).not.toBe(color.site);
+  expect(color.text).toMatch(/^#[0-9a-f]{6}$/);
+});
+
+test("keyboard movie activation focuses details and restores the catalog poster", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/movies");
+  const poster = page.getByRole("link", {
+    name: "Open Dev Catalog Film movie page",
+  });
+  await poster.focus();
+  await page.keyboard.press("Enter");
+
+  const title = page.getByRole("heading", {
+    name: "Dev Catalog Film",
+    exact: true,
+  });
+  await expect(title).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(poster).toBeFocused();
+
+  await page.getByRole("button", { name: "Search movies" }).click();
+  await page.getByRole("searchbox").fill("Dev Catalog Film");
+  const result = page.getByRole("button", {
+    name: /Dev Catalog Film.*Now Playing/,
+  });
+  await result.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/[a-z0-9]{8}$/);
+  await expect(title).toBeFocused();
+});
+
+test("featured rotation requires explicit Play after keyboard focus or Pause", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/homepage/featured", (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          lineup: {
+            weekStart: "2026-11-30",
+            nowPlayingIds: ["9100001"],
+            comingSoonIds: [],
+          },
+          highlights: [],
+          promotions: [
+            {
+              id: "00000000-0000-4000-8000-000000000001",
+              title: "Fixture cinema offer",
+              body: "A second item for the featured carousel.",
+              startsOn: "2026-11-30",
+              endsOn: "2027-01-01",
+              priority: 1,
+              enabled: true,
+              ctaLabel: "See showtimes",
+              ctaHref: "/showtimes",
+            },
+          ],
+        },
+        error: null,
+      },
+    }));
+  await page.clock.install();
+  await page.goto("/");
+  const carousel = page.getByRole("region", {
+    name: "Featured movies and cinema offers",
+  });
+  const selected = carousel.locator('button[aria-current="true"]');
+  const pause = carousel.getByRole("button", { name: "Pause slideshow" });
+  const play = carousel.getByRole("button", { name: "Play slideshow" });
+  await expect(pause).toBeVisible();
+  const initial = await selected.getAttribute("aria-label");
+  await page.clock.runFor(5_100);
+  await expect(selected).not.toHaveAttribute("aria-label", initial!);
+
+  await page.keyboard.press("Tab");
+  await pause.focus();
+  await expect(play).toBeFocused();
+  const stopped = await selected.getAttribute("aria-label");
+  await page.getByRole("button", { name: "Search movies" }).focus();
+  await page.clock.runFor(5_100);
+  await expect(selected).toHaveAttribute("aria-label", stopped!);
+
+  await play.focus();
+  await page.keyboard.press("Enter");
+  await expect(pause).toBeFocused();
+  await page.clock.runFor(5_100);
+  await expect(selected).not.toHaveAttribute("aria-label", stopped!);
+  await page.keyboard.press("Space");
+  await expect(play).toBeFocused();
+  await page.keyboard.press("Tab");
+  const firstDot = carousel.getByRole("button", {
+    name: /Show featured item 1 of/,
+  });
+  await expect(firstDot).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(firstDot).toHaveAttribute("aria-current", "true");
+  await page.clock.runFor(5_100);
+  await expect(firstDot).toHaveAttribute("aria-current", "true");
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/he");
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  const rtlCarousel = page.locator(".homepage-featured");
+  const rtlPause = rtlCarousel.getByRole("button", { name: "הפעלת המצגת" });
+  const rotationBounds = await rtlPause.boundingBox();
+  const dotsBounds = await rtlCarousel
+    .locator(".homepage-featured-dots")
+    .boundingBox();
+  expect(rotationBounds).not.toBeNull();
+  expect(dotsBounds).not.toBeNull();
+  expect(rotationBounds!.x + rotationBounds!.width).toBeLessThanOrEqual(
+    dotsBounds!.x + 1,
+  );
+  const rtlSelected = rtlCarousel.locator('button[aria-current="true"]');
+  const rtlInitial = await rtlSelected.getAttribute("aria-label");
+  await page.clock.runFor(5_100);
+  await expect(rtlSelected).toHaveAttribute("aria-label", rtlInitial!);
+});
+
+test.describe("narrow-screen text resize", () => {
+  test.use({
+    userAgent: devices["iPhone 13"].userAgent,
+    isMobile: true,
+    hasTouch: true,
+    viewport: { width: 320, height: 745 },
+  });
+
+  test("catalog and showtime controls fit the viewport at twice the root text size", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    for (const path of [
+      "/movies",
+      "/soons",
+      "/showtimes",
+      "/showtimes/jerusalem",
+      "/he/showtimes",
+    ]) {
+      await page.goto(path);
+      const switcher = page.locator(".release-category-switcher");
+      await expect(switcher).toBeVisible();
+      await page.addStyleTag({
+        content: "html { font-size: 200% !important; }",
+      });
+      const clipped = await page
+        .locator(
+          ".topnav-link, .topnav-label, .catalog-page-header h1, .release-category-switcher-button, .poster-grid-page-tile-link, .all-showtimes-city-links a, .cinematheque-link-button",
+        )
+        .evaluateAll((elements) =>
+          elements.flatMap((element) => {
+            const bounds = element.getBoundingClientRect();
+            if (!bounds.width) return [];
+            const text = document.createRange();
+            text.selectNodeContents(element);
+            return [bounds, ...text.getClientRects()].some(
+              (box) =>
+                box.width > 0 &&
+                (box.left < -1 ||
+                  box.right > document.documentElement.clientWidth + 1),
+            )
+              ? [element.textContent || element.getAttribute("aria-label")]
+              : [];
+          }));
+      expect(clipped, path).toEqual([]);
+      if (!path.startsWith("/he/")) {
+        const lines = await switcher
+          .getByRole("button", { name: "New Releases" })
+          .evaluate((button) => {
+            const text = button.firstChild;
+            if (!text?.textContent) return 0;
+            const range = document.createRange();
+            range.setStart(text, text.textContent.indexOf("Releases"));
+            range.setEnd(text, text.textContent.length);
+            return range.getClientRects().length;
+          });
+        expect(lines, path).toBe(1);
+      }
+    }
+  });
+});
+
+test("movie overlays close one layer at a time and restore their opener", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.route("https://www.youtube-nocookie.com/embed/**", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: "<button>Play trailer</button><button>Player settings</button>",
+    }));
+  await page.route("**/api/v1/catalog/now-playing", async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    const movie = json.data.movies.find(
+      (candidate: { tmdbId: string }) => candidate.tmdbId === "9100001",
+    );
+    if (movie) movie.trailerKey = "dQw4w9WgXcQ";
+    await route.fulfill({ response, json });
+  });
+  await page.goto("/movies");
+  const poster = page.getByRole("link", {
+    name: "Open Dev Catalog Film movie page",
+  });
+  await poster.focus();
+  await page.keyboard.press("Enter");
+  const title = page.getByRole("heading", {
+    name: "Dev Catalog Film",
+    exact: true,
+  });
+  await expect(title).toBeFocused();
+
+  await expect(
+    page
+      .locator(".movie-scroller-detail-card")
+      .getByText(/Rotten Tomatoes audience score (88|92)%/)
+      .first(),
+  ).toBeAttached();
+
+  const filter = page
+    .locator(".movie-scroller-detail-card")
+    .getByRole("button", { name: /Filter showtimes/ });
+  await filter.focus();
+  await page.keyboard.press("Enter");
+  const filterPanel = page.getByRole("dialog", { name: "Showtime filters" });
+  await expect(filterPanel).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(filterPanel.locator(":focus")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(filter).toBeFocused();
+  await expect(title).toBeVisible();
+
+  const watch = page.getByRole("button", {
+    name: "Watch Dev Catalog Film trailer",
+  });
+  await watch.focus();
+  await page.keyboard.press("Enter");
+  const trailer = page.getByRole("dialog", {
+    name: "Dev Catalog Film trailer",
+  });
+  await expect(trailer).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
+    trailer.getByRole("button", { name: "Close trailer" }),
+  ).toBeFocused();
+  const player = trailer.frameLocator("iframe");
+  await expect(
+    player.getByRole("button", { name: "Play trailer" }),
+  ).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(
+    player.getByRole("button", { name: "Play trailer" }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
+    player.getByRole("button", { name: "Player settings" }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
+    trailer.getByRole("button", { name: "Close trailer" }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(watch).toBeFocused();
+  await expect(trailer).toHaveCount(0);
+  await expect(title).toBeVisible();
+});
+
+test("quick settings, movie search, and the city list expose their next keyboard step", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/movies");
+  await expect(
+    page.getByRole("link", { name: "Home", exact: true }),
+  ).toHaveAttribute("href", "/");
+
+  const preferences = page.locator(".navbar-quick-preferences");
+  const quick = preferences.locator("summary");
+  await quick.click();
+  await page.getByRole("heading", { name: "Now Playing", exact: true }).click();
+  await expect(preferences).not.toHaveAttribute("open", "");
+  await quick.click();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Escape");
+  await expect(quick).toBeFocused();
+
+  const search = page.getByRole("button", {
+    name: "Search movies",
+    exact: true,
+  });
+  await search.click();
+  const searchPanel = page.getByRole("dialog", { name: "Search movies" });
+  await searchPanel.getByRole("searchbox").fill("no such movie xyz");
+  await expect(searchPanel.getByRole("status").first()).toHaveText(
+    "No movies found.",
+  );
+  await searchPanel.getByRole("searchbox").fill("Dev Catalog Film");
+  await expect(searchPanel.getByRole("listitem")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+
+  const mapTrigger = page
+    .getByRole("button", { name: /Open city selector/ })
+    .first();
+  await mapTrigger.click();
+  const map = page.getByRole("dialog", { name: "Select a city" });
+  const cityTrigger = map.getByRole("button", { name: "Open city list" });
+  await cityTrigger.click();
+  const selected = map.getByRole("option", { selected: true });
+  await expect(selected).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(selected).not.toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(cityTrigger).toBeFocused();
+  await expect(map.getByRole("listbox")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(mapTrigger).toBeFocused();
+});
+
+test("Hebrew filters fit at a phone width and page text stays in bounds", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 745 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/he/D01");
+  await page.locator(".showtime-filter-trigger").first().click();
+  const filter = page.locator(".showtime-filter-panel");
+  await expect(filter).toBeVisible();
+  const box = await filter.boundingBox();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(320);
+  await page.keyboard.press("Escape");
+
+  for (const path of [
+    "/D01",
+    "/he/D01",
+    "/accessibility",
+    "/support",
+    "/privacy",
+    "/terms",
+  ]) {
+    await page.goto(path);
+    await expect(
+      page.getByRole("main").getByRole("heading", { level: 1 }),
+    ).toBeVisible();
+    await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+    const offscreen = await page
+      .locator(
+        ".details-day-jump-button, .details-empty-link, .site-info h1, .site-info-index a",
+      )
+      .evaluateAll((nodes) =>
+        nodes.flatMap((node) => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          return [node.getBoundingClientRect(), ...range.getClientRects()].some(
+            (bounds) =>
+              bounds.width > 0 &&
+              (bounds.left < -1 || bounds.right > innerWidth + 1),
+          )
+            ? [node.textContent]
+            : [];
+        }));
+    expect(offscreen, path).toEqual([]);
+  }
+});

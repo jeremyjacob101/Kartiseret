@@ -306,7 +306,8 @@
   white-space: nowrap;
 }
 
-.user-menu-auth-form {
+.user-menu-auth-form,
+.user-menu-auth-fields {
   display: grid;
   gap: 13px;
 }
@@ -464,7 +465,7 @@
   text-underline-offset: 0.18em;
 }
 
-.user-menu-auth-form > .user-menu-privacy-note {
+.user-menu-auth-fields > .user-menu-privacy-note {
   margin: 0;
 }
 

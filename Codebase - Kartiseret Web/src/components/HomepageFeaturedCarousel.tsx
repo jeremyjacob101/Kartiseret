@@ -1,13 +1,14 @@
 import { homepageAdminQueryOptions, homepagePromotionMutationOptions, type HomepageMovieHighlight, type HomepagePromotion, type HomepagePromotionUpsert } from "../data/homepageFeatured";
 import { homepageFeatureRating, MAX_HOMEPAGE_FEATURE_RATING } from "@kartiseret/contracts/homepage-featured";
 import { buildHomepageFeaturedSlides, type HomepageFeaturedSlide } from "../data/homepageFeaturedSlides";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { HomepageFeaturedResponse } from "@kartiseret/contracts/homepage-featured";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getHorizontalNavigationStep } from "../i18n/keyboardDirection";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { ArrowRight, Pause, Play, Plus, X } from "lucide-react";
 import { localizePathname } from "../i18n/localeRouting";
+import { useModalFocus } from "../hooks/useModalFocus";
 import type { CSSProperties, FormEvent } from "react";
-import { ArrowRight, Plus, X } from "lucide-react";
 import type { Movie } from "../data/movieCatalog";
 import { useLocale } from "../i18n/locale";
 import "./HomepageFeaturedCarousel.css";
@@ -68,9 +69,11 @@ function newPromotionDraft(): PromotionDraft {
 function PromotionManager({
   userId,
   onClose,
+  triggerRef,
 }: {
   userId: string;
   onClose: () => void;
+  triggerRef: RefObject<HTMLButtonElement | null>;
 }) {
   const queryClient = useQueryClient();
   const adminQuery = useQuery({ ...homepageAdminQueryOptions(userId) });
@@ -88,6 +91,11 @@ function PromotionManager({
   ) => {
     setDraft((current) => ({ ...current, [key]: value }));
   };
+
+  const dialogRef = useRef<HTMLElement>(null);
+  useModalFocus(true, dialogRef, triggerRef, () => {
+    if (!saving) onClose();
+  });
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -138,6 +146,8 @@ function PromotionManager({
       }}
     >
       <section
+        ref={dialogRef}
+        tabIndex={-1}
         className="homepage-admin-dialog"
         role="dialog"
         aria-modal="true"
@@ -324,9 +334,14 @@ export function HomepageFeaturedCarousel({
     direction: 1,
   });
   const [hovered, setHovered] = useState(false);
-  const [focusWithin, setFocusWithin] = useState(false);
+  const [rotationOverride, setRotationOverride] = useState<boolean | null>(
+    null,
+  );
   const [tabHidden, setTabHidden] = useState(false);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+  const promotionTriggerRef = useRef<HTMLButtonElement>(null);
+  const featureTriggerRef = useRef<HTMLButtonElement>(null);
+  const featureDialogRef = useRef<HTMLFormElement>(null);
   const [showPromotionManager, setShowPromotionManager] = useState(false);
   const [featureDialog, setFeatureDialog] = useState<Movie | null>(null);
   const [featureStartsOn, setFeatureStartsOn] = useState(israelToday);
@@ -338,9 +353,22 @@ export function HomepageFeaturedCarousel({
   const [adminError, setAdminError] = useState<string | null>(null);
   const [savingFeature, setSavingFeature] = useState(false);
 
+  useModalFocus(
+    Boolean(featureDialog),
+    featureDialogRef,
+    featureTriggerRef,
+    () => {
+      if (!savingFeature) setFeatureDialog(null);
+    },
+  );
+
   useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const update = () => setPrefersReducedMotion(media.matches);
+    function update() {
+      setPrefersReducedMotion(media.matches);
+      if (media.matches)
+        setRotationOverride((current) => (current === true ? false : current));
+    }
     update();
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
@@ -393,10 +421,10 @@ export function HomepageFeaturedCarousel({
     [prefersReducedMotion, slides],
   );
 
+  const rotationEnabled = rotationOverride ?? !prefersReducedMotion;
   const paused =
+    !rotationEnabled ||
     hovered ||
-    focusWithin ||
-    prefersReducedMotion ||
     tabHidden ||
     showPromotionManager ||
     featureDialog !== null;
@@ -461,12 +489,19 @@ export function HomepageFeaturedCarousel({
       <>
         <div className="homepage-featured-admin-empty">
           <span>Homepage carousel</span>
-          <button type="button" onClick={() => setShowPromotionManager(true)}>
+          <button
+            type="button"
+            onClick={(event) => {
+              promotionTriggerRef.current = event.currentTarget;
+              setShowPromotionManager(true);
+            }}
+          >
             <Plus size={14} /> Manage promotions
           </button>
         </div>
         {showPromotionManager ? (
           <PromotionManager
+            triggerRef={promotionTriggerRef}
             userId={userId}
             onClose={() => setShowPromotionManager(false)}
           />
@@ -488,10 +523,13 @@ export function HomepageFeaturedCarousel({
           if (event.pointerType !== "touch") setHovered(true);
         }}
         onPointerLeave={() => setHovered(false)}
-        onFocusCapture={() => setFocusWithin(true)}
-        onBlurCapture={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null))
-            setFocusWithin(false);
+        onFocusCapture={(event) => {
+          if (
+            !event.currentTarget.contains(event.relatedTarget as Node | null) &&
+            event.target.matches(":focus-visible")
+          ) {
+            setRotationOverride(false);
+          }
         }}
         onKeyDown={(event) => {
           const step = getHorizontalNavigationStep(event.key, language);
@@ -509,7 +547,13 @@ export function HomepageFeaturedCarousel({
       >
         {isAdmin ? (
           <div className="homepage-featured-admin-tools">
-            <button type="button" onClick={() => setShowPromotionManager(true)}>
+            <button
+              type="button"
+              onClick={(event) => {
+                promotionTriggerRef.current = event.currentTarget;
+                setShowPromotionManager(true);
+              }}
+            >
               <Plus size={14} /> Manage promotions
             </button>
             <span>Choose a movie from a poster grid to schedule it here</span>
@@ -521,139 +565,170 @@ export function HomepageFeaturedCarousel({
             { "--slide-duration": `${SLIDE_TRANSITION_MS}ms` } as CSSProperties
           }
           data-direction={navigation.direction === 1 ? "forward" : "backward"}
-          aria-live={paused ? "polite" : "off"}
         >
-          {(outgoingSlide ? [outgoingSlide, slide] : [slide]).map((item) => {
-            const outgoing = item === outgoingSlide;
-            return (
-              <div
-                key={slideId(item)}
-                className={`homepage-featured-slide${item.type === "promotion" ? " is-promotion" : ""}`}
-                data-motion={
-                  outgoing ? "outgoing" : outgoingSlide ? "incoming" : undefined
-                }
-                inert={outgoing}
-                aria-hidden={outgoing || undefined}
-              >
-                {item.type === "movie" ? (
-                  <>
-                    <img
-                      className="homepage-featured-art"
-                      src={item.movie.backdropSrc || item.movie.imageSrc}
-                      srcSet={
-                        item.movie.backdropSrc
-                          ? item.movie.backdropSrcSet
-                          : item.movie.imageSrcSet
-                      }
-                      sizes="(max-width: 700px) 100vw, 1100px"
-                      alt=""
-                      loading="eager"
-                      fetchPriority={
-                        !outgoing && currentIndex === 0 ? "high" : undefined
-                      }
-                    />
-                    <div className="homepage-featured-copy">
-                      {item.label ? (
-                        <p className="homepage-featured-label">{item.label}</p>
-                      ) : null}
-                      <p className="homepage-featured-status">
-                        {item.mode === "nowPlaying"
-                          ? t("Now playing")
-                          : t("Coming soon")}
-                      </p>
-                      <h2>{movieTitle(item.movie)}</h2>
-                      {item.movie.publicRouteCode ? (
-                        <a
-                          className="homepage-featured-cta"
-                          href={localizePathname(
-                            `/${item.movie.publicRouteCode}`,
-                            language,
-                          )}
-                        >
-                          {item.ticketsOnSale
-                            ? t("Get tickets")
-                            : t("View movie")}
-                          <ArrowRight size={18} aria-hidden="true" />
-                        </a>
-                      ) : (
-                        <span
-                          className="homepage-featured-cta"
-                          aria-disabled="true"
-                          title={t("Movie link temporarily unavailable")}
-                        >
-                          {item.ticketsOnSale
-                            ? t("Get tickets")
-                            : t("View movie")}
-                          <ArrowRight size={18} aria-hidden="true" />
-                        </span>
-                      )}
-                    </div>
-                    {isAdmin ? (
-                      <button
-                        type="button"
-                        className="homepage-featured-edit"
-                        onClick={() => openFeatureEditor(item.movie)}
-                      >
-                        {t("Edit highlight")}
-                      </button>
-                    ) : null}
-                  </>
-                ) : (
-                  <div className="homepage-featured-promo-copy">
-                    <p className="homepage-featured-status">
-                      {t("Cinema offer")}
-                    </p>
-                    <h2>{item.promotion.title}</h2>
-                    <p className="homepage-featured-promo-body">
-                      {item.promotion.body}
-                    </p>
-                    {item.promotion.ctaLabel && item.promotion.ctaHref ? (
-                      <a
-                        className="homepage-featured-cta"
-                        href={item.promotion.ctaHref}
-                        target={
-                          item.promotion.ctaHref.startsWith("http")
-                            ? "_blank"
-                            : undefined
-                        }
-                        rel={
-                          item.promotion.ctaHref.startsWith("http")
-                            ? "noreferrer"
-                            : undefined
-                        }
-                      >
-                        {item.promotion.ctaLabel}
-                        <ArrowRight size={18} aria-hidden="true" />
-                      </a>
-                    ) : null}
-                  </div>
-                )}
-              </div>
-            );
-          })}
           {slides.length > 1 ? (
-            <div
-              className="homepage-featured-controls"
-              role="group"
-              aria-label={t("Choose featured item")}
-            >
-              {slides.map((item, index) => (
-                <button
-                  key={slideId(item)}
-                  type="button"
-                  aria-label={t("Show featured item {index} of {count}")
-                    .replace("{index}", String(index + 1))
-                    .replace("{count}", String(slides.length))}
-                  aria-current={index === currentIndex ? "true" : undefined}
-                  onClick={() => navigate({ index })}
-                />
-              ))}
+            <div className="homepage-featured-controls">
+              <button
+                type="button"
+                className="homepage-featured-rotation"
+                aria-label={t(
+                  rotationEnabled ? "Pause slideshow" : "Play slideshow",
+                )}
+                onClick={() => setRotationOverride(!rotationEnabled)}
+              >
+                {rotationEnabled ? (
+                  <Pause size={16} aria-hidden="true" />
+                ) : (
+                  <Play size={16} aria-hidden="true" />
+                )}
+              </button>
+              <div
+                className="homepage-featured-dots"
+                role="group"
+                aria-label={t("Choose featured item")}
+                dir={language === "he" ? "rtl" : "ltr"}
+              >
+                {slides.map((item, index) => (
+                  <button
+                    key={slideId(item)}
+                    type="button"
+                    aria-label={t("Show featured item {index} of {count}")
+                      .replace("{index}", String(index + 1))
+                      .replace("{count}", String(slides.length))}
+                    aria-current={index === currentIndex ? "true" : undefined}
+                    onClick={() => navigate({ index })}
+                  />
+                ))}
+              </div>
             </div>
           ) : null}
+          <div
+            className="homepage-featured-slides"
+            aria-live={paused ? "polite" : "off"}
+          >
+            {(outgoingSlide ? [outgoingSlide, slide] : [slide]).map((item) => {
+              const outgoing = item === outgoingSlide;
+              return (
+                <div
+                  key={slideId(item)}
+                  className={`homepage-featured-slide${item.type === "promotion" ? " is-promotion" : ""}`}
+                  data-motion={
+                    outgoing
+                      ? "outgoing"
+                      : outgoingSlide
+                        ? "incoming"
+                        : undefined
+                  }
+                  inert={outgoing}
+                  aria-hidden={outgoing || undefined}
+                >
+                  {item.type === "movie" ? (
+                    <>
+                      <img
+                        className="homepage-featured-art"
+                        src={item.movie.backdropSrc || item.movie.imageSrc}
+                        srcSet={
+                          item.movie.backdropSrc
+                            ? item.movie.backdropSrcSet
+                            : item.movie.imageSrcSet
+                        }
+                        sizes="(max-width: 700px) 100vw, 1100px"
+                        alt=""
+                        loading="eager"
+                        fetchPriority={
+                          !outgoing && currentIndex === 0 ? "high" : undefined
+                        }
+                      />
+                      <div className="homepage-featured-copy">
+                        {item.label ? (
+                          <p className="homepage-featured-label">
+                            {item.label}
+                          </p>
+                        ) : null}
+                        <p className="homepage-featured-status">
+                          {item.mode === "nowPlaying"
+                            ? t("Now playing")
+                            : t("Coming soon")}
+                        </p>
+                        <h2>{movieTitle(item.movie)}</h2>
+                        {item.movie.publicRouteCode ? (
+                          <a
+                            className="homepage-featured-cta"
+                            href={localizePathname(
+                              `/${item.movie.publicRouteCode}`,
+                              language,
+                            )}
+                          >
+                            {item.ticketsOnSale
+                              ? t("Get tickets")
+                              : t("View movie")}
+                            <ArrowRight size={18} aria-hidden="true" />
+                          </a>
+                        ) : (
+                          <span
+                            className="homepage-featured-cta"
+                            aria-disabled="true"
+                            title={t("Movie link temporarily unavailable")}
+                          >
+                            {item.ticketsOnSale
+                              ? t("Get tickets")
+                              : t("View movie")}
+                            <ArrowRight size={18} aria-hidden="true" />
+                          </span>
+                        )}
+                      </div>
+                      {isAdmin ? (
+                        <button
+                          type="button"
+                          className="homepage-featured-edit"
+                          onClick={(event) => {
+                            featureTriggerRef.current = event.currentTarget;
+                            openFeatureEditor(item.movie);
+                          }}
+                        >
+                          {t("Edit highlight")}
+                        </button>
+                      ) : null}
+                    </>
+                  ) : (
+                    <div className="homepage-featured-promo-copy">
+                      <p className="homepage-featured-status">
+                        {t("Cinema offer")}
+                      </p>
+                      <h2>{item.promotion.title}</h2>
+                      <p className="homepage-featured-promo-body">
+                        {item.promotion.body}
+                      </p>
+                      {item.promotion.ctaLabel && item.promotion.ctaHref ? (
+                        <a
+                          className="homepage-featured-cta"
+                          href={item.promotion.ctaHref}
+                          target={
+                            item.promotion.ctaHref.startsWith("http")
+                              ? "_blank"
+                              : undefined
+                          }
+                          rel={
+                            item.promotion.ctaHref.startsWith("http")
+                              ? "noreferrer"
+                              : undefined
+                          }
+                        >
+                          {item.promotion.ctaLabel}
+                          <ArrowRight size={18} aria-hidden="true" />
+                        </a>
+                      ) : null}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       </section>
       {showPromotionManager && userId ? (
         <PromotionManager
+          triggerRef={promotionTriggerRef}
           userId={userId}
           onClose={() => setShowPromotionManager(false)}
         />
@@ -668,6 +743,8 @@ export function HomepageFeaturedCarousel({
           }}
         >
           <form
+            ref={featureDialogRef}
+            tabIndex={-1}
             className="homepage-admin-dialog homepage-feature-editor"
             role="dialog"
             aria-modal="true"

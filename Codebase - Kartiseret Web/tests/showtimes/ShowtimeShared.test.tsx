@@ -75,7 +75,7 @@ describe("showtime shared rendered surfaces", () => {
       screen.getByRole("button", { name: "Watch Sample Movie trailer" }),
     );
     expect(onTrailerClick).toHaveBeenCalledOnce();
-    expect(screen.getByLabelText(/IMDb rating/)).toBeInTheDocument();
+    expect(screen.getByText(/IMDb rating/)).toBeInTheDocument();
 
     rerender(
       <MovieMetricsRow

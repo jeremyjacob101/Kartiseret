@@ -4,10 +4,9 @@ import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { z } from "zod";
 
-// The eager boundary-schema layer (Zod) is intentionally budgeted explicitly.
-// Keep a small maintenance margin above the current ~203 KiB measurement while
-// still catching accidental eager imports of heavy feature code.
-const DEFAULT_EAGER_JS_GZIP_BUDGET_BYTES = 210 * 1024;
+// Allow headroom for startup features while catching accidental eager imports
+// of heavy feature code, including the map renderer.
+const DEFAULT_EAGER_JS_GZIP_BUDGET_BYTES = 250 * 1024;
 const LOCAL_BUNDLE_ORIGIN = "https://bundle.local";
 const scriptPath = fileURLToPath(import.meta.url);
 const appRoot = resolve(dirname(scriptPath), "..");

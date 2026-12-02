@@ -1,6 +1,6 @@
 import { giveawayEndpoint, isCampaignStatus, useGiveawayCampaign } from "./useGiveawayCampaign";
 import { getRouteLanguage, localizePathname } from "./i18n/localeRouting";
-import { useLayoutEffect, useState, type FormEvent } from "react";
+import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { giveawayMetadata } from "./routing/giveawayMetadata";
 import { setSeoMetadata } from "./routing/seoMetadata";
 import { useHref } from "react-router";
@@ -18,6 +18,10 @@ export function GiveawayPage() {
   const { campaign, status, failed, reportStatus } = useGiveawayCampaign();
   const [entry, setEntry] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const feedbackRef = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    if (entry === "accepted") feedbackRef.current?.focus();
+  }, [entry]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting) return;
@@ -143,7 +147,7 @@ export function GiveawayPage() {
           </button>
         </form>
       )}
-      <p role="status">
+      <p ref={feedbackRef} role="status" tabIndex={-1}>
         {messages[message] ?? (!status ? (he ? "טוען…" : "Loading…") : "")}
       </p>
       {entry === "accepted" && (

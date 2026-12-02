@@ -217,7 +217,10 @@ html[data-device-type="mobile"] .scroller-slot {
 
 .poster-grid-page {
   width: min(100%, 1000px);
+  min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   gap: 24px;
   justify-items: center;
 }
@@ -233,13 +236,13 @@ html[data-device-type="mobile"] .scroller-slot {
   display: grid;
   grid-template-columns: repeat(
     auto-fill,
-    minmax(var(--poster-grid-min-column-width), 1fr)
+    minmax(min(100%, var(--poster-grid-min-column-width)), 1fr)
   );
   gap: 22px;
 }
 
 @media (max-width: 500px) {
-  html[data-device-type="mobile"] .poster-grid-page-grid {
+  .poster-grid-page-grid {
     --poster-grid-min-column-width: 132px;
     gap: 14px 12px;
   }
@@ -443,13 +446,18 @@ html[data-device-type="mobile"] .scroller-slot {
 
 .catalog-browser-page {
   width: min(100%, 1100px);
+  min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
 }
 
 .catalog-page-header {
   width: 100%;
+  min-width: 0;
   display: flex;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
   align-items: end;
   justify-content: space-between;
   gap: 20px;
@@ -458,7 +466,10 @@ html[data-device-type="mobile"] .scroller-slot {
 
 .release-category-switcher {
   display: inline-flex;
-  flex: none;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  max-width: 100%;
+  min-width: 0;
   gap: 4px;
   padding: 4px;
   border: 1px solid rgba(233, 218, 255, 0.2);
@@ -468,6 +479,8 @@ html[data-device-type="mobile"] .scroller-slot {
 
 .release-category-switcher-button {
   min-height: 38px;
+  min-width: min-content;
+  overflow-wrap: normal;
   padding: 7px 14px;
   border: 1px solid transparent;
   border-radius: 999px;
@@ -564,7 +577,6 @@ html[data-device-type="mobile"] .scroller-slot {
   }
 }
 
-
 .home-poster-row {
   display: flex;
   gap: 22px;
@@ -606,6 +618,44 @@ html[data-home-intro="pending"] .home-poster-row {
 }
 
 @media (max-width: 699px) {
-  .home-poster-row { gap: 18px; }
-  .home-poster-row li { flex-basis: 160px; }
+  .home-poster-row {
+    gap: 18px;
+  }
+  .home-poster-row li {
+    flex-basis: 160px;
+  }
+}
+
+.skip-to-content {
+  position: absolute;
+  z-index: 30;
+  inset-block-start: 0;
+  inset-inline-start: 1rem;
+  padding: 0.45em 0.75em;
+  border-radius: 0 0 8px 8px;
+  background: #fff;
+  color: #212121;
+  clip-path: inset(100%);
+  transform: translateY(-100%);
+}
+
+.skip-to-content:focus {
+  clip-path: none;
+  transform: none;
+}
+
+.poster-grid-edit-option:has(input:focus-visible)
+  .poster-grid-edit-option-image {
+  outline: 3px solid #fff;
+  outline-offset: -4px;
+  box-shadow: 0 0 0 2px #111b31;
+}
+
+.app-main:focus,
+.details-title:focus,
+.catalog-browser-page:focus,
+.poster-grid-page:focus,
+.poster-grid-edit-modal:focus,
+.theater-map-dialog:focus {
+  outline: none;
 }
