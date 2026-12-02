@@ -61,18 +61,155 @@ actor URLSessionAPITransport: APITransport {
     }
 }
 
+struct HomepageFeaturedData: Decodable, Sendable {
+    struct Highlight: Decodable, Sendable {
+        let tmdbId: String
+        let startsOn: String
+        let endsOn: String
+        let priority: Int
+        let label: String?
+        let enabled: Bool
+    }
+
+    struct Promotion: Decodable, Sendable {
+        let title: String
+        let body: String
+        let priority: Int
+        let ctaLabel: String?
+        let ctaHref: String?
+
+        var destination: URL? {
+            guard let ctaHref, !ctaHref.hasPrefix("//"), !ctaHref.contains("\\"),
+                  let url = URL(string: ctaHref, relativeTo: URL(string: "https://seret.site"))?.absoluteURL,
+                  url.scheme == "https", url.host != nil, url.user == nil, url.password == nil else { return nil }
+            return url
+        }
+    }
+
+    struct Ranking: Decodable, Sendable {
+        let asOf: String
+        let localReleaseDates: [String: String]
+        let ticketedUpcomingIds: [String]
+    }
+
+    let highlights: [Highlight]
+    let promotions: [Promotion]
+    let ranking: Ranking?
+
+    struct MovieSlide: Sendable {
+        let movie: Movie
+        let mode: CatalogMode
+        let label: String?
+        let ticketsOnSale: Bool
+    }
+
+    enum Slide: Sendable {
+        case movie(MovieSlide)
+        case promotion(Promotion)
+    }
+
+    func slides(nowPlaying: [Movie], comingSoon: [Movie], today: CinemaDay) -> [Slide] {
+        let asOf = ranking?.asOf ?? today.isoDate
+        let rankingDate = CinemaDay(isoDate: asOf)?.date ?? today.date
+        let now = Dictionary(nowPlaying.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+        let soon = Dictionary(comingSoon.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+        let ticketed = Set(ranking?.ticketedUpcomingIds ?? [])
+        let active = highlights.filter { $0.enabled && $0.startsOn <= asOf && $0.endsOn >= asOf }
+        let scheduled = Dictionary(active.map { ($0.tmdbId, $0) }, uniquingKeysWith: { _, last in last })
+        let candidates = Set(now.keys).union(soon.keys).compactMap { id -> (slide: MovieSlide, score: Double, scheduled: Bool)? in
+            let releaseDate = soon[id]?.releaseDate ?? ranking?.localReleaseDates[id] ?? now[id]?.releaseDate
+            let days = releaseDate.flatMap(CinemaDay.init(isoDate:)).flatMap {
+                CinemaDay.calendar.dateComponents([.day], from: rankingDate, to: $0.date).day
+            }
+            guard (days ?? 0) <= 180, now[id] != nil || (days ?? 0) >= 0 else { return nil }
+            let mode: CatalogMode = now[id] != nil && (days ?? 0) <= 0 ? .nowPlaying : .comingSoon
+            let preferred = mode == .nowPlaying ? now[id] : soon[id]
+            let alternate = mode == .nowPlaying ? soon[id] : now[id]
+            guard let movie = Self.eligibleMovie(preferred) ?? Self.eligibleMovie(alternate) else { return nil }
+
+            let highlight = scheduled[id]
+            let ticketsOnSale = mode == .nowPlaying || ticketed.contains(id)
+            let popularity = max(0, movie.popularity ?? 0)
+            let rating = Double(min(10, max(0, highlight?.priority ?? 5)))
+            let score = (rating + 2 * popularity / (popularity + 30))
+                * Self.timingWeight(mode: mode, days: days, ticketsOnSale: ticketsOnSale)
+            let slide = MovieSlide(movie: movie, mode: mode, label: highlight?.label, ticketsOnSale: ticketsOnSale)
+            return (slide, score, highlight != nil)
+        }.sorted {
+            if $0.score != $1.score { return $0.score > $1.score }
+            return (Int($0.slide.movie.id) ?? 0) < (Int($1.slide.movie.id) ?? 0)
+        }
+
+        let limit = 6
+        var chosen = Set(candidates.filter(\.scheduled).prefix(limit).map { $0.slide.movie.id })
+        for candidate in candidates {
+            if chosen.count >= limit { break }
+            chosen.insert(candidate.slide.movie.id)
+        }
+        var slides = candidates.filter { chosen.contains($0.slide.movie.id) }.map { Slide.movie($0.slide) }
+        if let promotion = promotions.max(by: { $0.priority < $1.priority }) {
+            slides.insert(.promotion(promotion), at: min(1, slides.count))
+        }
+        return slides
+    }
+
+    private static func eligibleMovie(_ movie: Movie?) -> Movie? {
+        guard let movie, let code = movie.movieCode, !code.isEmpty else { return nil }
+        let hasBackdrop = !(movie.backdropSrc ?? "").isEmpty
+        let hasPoster = !(movie.imageSrc ?? "").isEmpty
+        return hasBackdrop || hasPoster ? movie : nil
+    }
+
+    private static func timingWeight(mode: CatalogMode, days: Int?, ticketsOnSale: Bool) -> Double {
+        if mode == .nowPlaying {
+            return 0.8 + (days.map { 0.2 * pow(2, Double($0) / 21) } ?? 0)
+        }
+        let proximity = days.map { pow(2, -Double($0) / 30) } ?? 0
+        return ticketsOnSale ? 0.52 + 0.38 * proximity : 0.25 + 0.35 * proximity
+    }
+}
+
+struct GiveawayCampaign: Decodable, Sendable {
+    enum Status: String, Decodable, Sendable {
+        case upcoming, active, closed, completed
+    }
+
+    let status: Status
+    let endsAt: Date?
+    let announcementEnabled: Bool
+    let serverNow: Date
+
+    var announcementDuration: TimeInterval? { announcementEnabled ? entryDuration : nil }
+
+    var entryDuration: TimeInterval? {
+        guard status == .active, let endsAt else { return nil }
+        let remaining = endsAt.timeIntervalSince(serverNow)
+        return remaining > 0 ? remaining : nil
+    }
+}
+
+enum GiveawayEntryResult: Equatable, Sendable {
+    case accepted, invalid, limited
+    case unavailable(GiveawayCampaign.Status)
+}
+
 protocol KartiseretAPI: Sendable {
+    func loadGiveawayCampaign() async throws -> GiveawayCampaign?
+    func enterGiveaway(email: String) async throws -> GiveawayEntryResult
+    func loadHomepageFeatured() async throws -> HomepageFeaturedData?
     func loadCatalog(_ mode: CatalogMode) async throws -> CatalogSnapshot
     func loadCities() async throws -> [City]
+    func loadTheaterData() async throws -> TheaterData
     func loadShowtimes(
         city: String,
         day: CinemaDay,
         movieID: String?,
         publicationRevision: String?
     ) async throws -> ShowtimesSnapshot
-    func hasTicketAvailability(movieID: String, at instant: Date) async throws -> Bool
+    func loadShowtimeRange(city: String, from: CinemaDay, through: CinemaDay, movieID: String?) async throws -> [Showtime]
+    func loadTicketAvailability(movieID: String, from day: CinemaDay) async throws -> [Showtime]
     func loadCinematheques(
-        city: String,
+        city: String?,
         startDate: String,
         endDate: String,
         publicationRevision: String?
@@ -84,12 +221,26 @@ protocol KartiseretAPI: Sendable {
 }
 
 extension KartiseretAPI {
-    func hasTicketAvailability(movieID: String, at instant: Date) async throws -> Bool {
+    func loadGiveawayCampaign() async throws -> GiveawayCampaign? { nil }
+    func enterGiveaway(email: String) async throws -> GiveawayEntryResult { throw APIClientError.unsupported }
+
+    func loadTheaterData() async throws -> TheaterData {
+        TheaterData(cities: try await loadCities())
+    }
+
+    func loadHomepageFeatured() async throws -> HomepageFeaturedData? { nil }
+
+    func loadShowtimeRange(city: String, from: CinemaDay, through: CinemaDay, movieID: String?) async throws -> [Showtime] {
+        guard from == through else { throw APIClientError.unsupported }
+        return try await loadShowtimes(city: city, day: from, movieID: movieID, publicationRevision: nil).showtimes
+    }
+
+    func loadTicketAvailability(movieID: String, from day: CinemaDay) async throws -> [Showtime] {
         throw APIClientError.unsupported
     }
 
     func loadCinematheques(
-        city: String,
+        city: String?,
         startDate: String,
         endDate: String,
         publicationRevision: String?
@@ -153,6 +304,63 @@ struct URLSessionKartiseretAPI: KartiseretAPI {
         self.transport = transport
     }
 
+    func loadGiveawayCampaign() async throws -> GiveawayCampaign? {
+        guard let url = URL(string: "/api/v1/giveaway", relativeTo: baseURL)?.absoluteURL else {
+            throw APIClientError.invalidURL
+        }
+        let response = try await transport.send(APIHTTPRequest(
+            url: url, headers: ["Cache-Control": "no-cache"], timeoutInterval: 15
+        ))
+        guard (200..<300).contains(response.statusCode) else {
+            throw APIClientError.http(statusCode: response.statusCode)
+        }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { value in
+            let text = try value.singleValueContainer().decode(String.self)
+            let formatter = ISO8601DateFormatter()
+            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            if let date = formatter.date(from: text) { return date }
+            formatter.formatOptions = [.withInternetDateTime]
+            if let date = formatter.date(from: text) { return date }
+            throw APIClientError.invalidResponse
+        }
+        return try decoder.decode(GiveawayCampaign.self, from: response.body)
+    }
+
+    func enterGiveaway(email: String) async throws -> GiveawayEntryResult {
+        struct Entry: Encodable { let email: String }
+        struct Result: Decodable { let status: String }
+
+        guard let url = URL(string: "/api/v1/giveaway/entries", relativeTo: baseURL)?.absoluteURL else {
+            throw APIClientError.invalidURL
+        }
+        let body = try JSONEncoder().encode(Entry(email: email))
+        let response = try await transport.send(APIHTTPRequest(
+            url: url, headers: ["Content-Type": "application/json"], method: "POST",
+            body: body, timeoutInterval: 15
+        ))
+        if response.statusCode == 429 { return .limited }
+        guard [200, 400, 409].contains(response.statusCode) else {
+            throw APIClientError.http(statusCode: response.statusCode)
+        }
+        let result = try JSONDecoder().decode(Result.self, from: response.body)
+        switch (response.statusCode, result.status) {
+        case (200, "accepted"): return .accepted
+        case (400, "invalid"): return .invalid
+        case (409, let rawStatus):
+            if let status = GiveawayCampaign.Status(rawValue: rawStatus), status != .active {
+                return .unavailable(status)
+            }
+            fallthrough
+        default: throw APIClientError.invalidResponse
+        }
+    }
+
+    func loadHomepageFeatured() async throws -> HomepageFeaturedData? {
+        let (data, _) = try await get(HomepageFeaturedData.self, path: "/api/v1/homepage/featured")
+        return data
+    }
+
     func loadCatalog(_ mode: CatalogMode) async throws -> CatalogSnapshot {
         let (data, response) = try await get(MovieCatalogData.self, path: mode.endpoint)
         guard data.mode == mode else { throw APIClientError.invalidResponse }
@@ -160,8 +368,12 @@ struct URLSessionKartiseretAPI: KartiseretAPI {
     }
 
     func loadCities() async throws -> [City] {
+        try await loadTheaterData().cities
+    }
+
+    func loadTheaterData() async throws -> TheaterData {
         let (data, _) = try await get(TheaterData.self, path: "/api/v1/theaters")
-        return data.cities
+        return data
     }
 
     func loadShowtimes(
@@ -179,34 +391,48 @@ struct URLSessionKartiseretAPI: KartiseretAPI {
         return ShowtimesSnapshot(showtimes: data.showtimes, publicationRevision: response.header("X-Kartiseret-Publication"))
     }
 
-    func hasTicketAvailability(movieID: String, at instant: Date) async throws -> Bool {
+    func loadShowtimeRange(city: String, from: CinemaDay, through: CinemaDay, movieID: String?) async throws -> [Showtime] {
+        let url = try Self.showtimesURL(baseURL: baseURL, city: city, day: from, movieID: movieID, through: through)
+        let (data, _) = try await get(ShowtimesData.self, url: url, headers: [:])
+        return data.showtimes
+    }
+
+    func loadTicketAvailability(movieID: String, from day: CinemaDay) async throws -> [Showtime] {
         guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {
             throw APIClientError.invalidURL
         }
         components.path = "/api/v1/ticket-availability"
         components.queryItems = [
             URLQueryItem(name: "tmdbId", value: movieID),
-            URLQueryItem(name: "fromDate", value: CinemaDay.current(at: instant).isoDate),
+            URLQueryItem(name: "fromDate", value: day.isoDate),
         ]
         guard let url = components.url else { throw APIClientError.invalidURL }
         let (data, _) = try await get(TicketAvailabilityData.self, url: url, headers: [:])
-        return data.showtimes.contains { screening in
-            guard let day = CinemaDay(isoDate: screening.dateOfShowing) else { return false }
-            return ShowtimeLogic.shouldInclude(time: screening.showtime, for: day, at: instant)
+        return data.showtimes.map {
+            Showtime(tmdbId: movieID, screeningCity: $0.screeningCity, dateOfShowing: $0.dateOfShowing,
+                     cinema: $0.cinema, showtime: $0.showtime, englishHref: $0.englishHref, hebrewHref: $0.hebrewHref,
+                     screeningTech: $0.screeningTech, screeningType: $0.screeningType, dubLanguage: $0.dubLanguage)
         }
     }
 
     private struct TicketAvailabilityData: Decodable {
         struct Screening: Decodable {
+            let screeningCity: String
             let dateOfShowing: String
+            let cinema: String
             let showtime: String
+            let englishHref: String?
+            let hebrewHref: String?
+            let screeningTech: String
+            let screeningType: String
+            let dubLanguage: String?
         }
 
         let showtimes: [Screening]
     }
 
     func loadCinematheques(
-        city: String,
+        city: String?,
         startDate: String,
         endDate: String,
         publicationRevision: String?
@@ -216,10 +442,10 @@ struct URLSessionKartiseretAPI: KartiseretAPI {
         }
         components.path = "/api/v1/cinematheques"
         components.queryItems = [
-            URLQueryItem(name: "city", value: city),
             URLQueryItem(name: "startDate", value: startDate),
             URLQueryItem(name: "endDate", value: endDate),
         ]
+        if let city { components.queryItems?.append(URLQueryItem(name: "city", value: city)) }
         guard let url = components.url else { throw APIClientError.invalidURL }
         var headers: [String: String] = [:]
         if let publicationRevision { headers["X-Kartiseret-Publication"] = publicationRevision }
@@ -317,7 +543,7 @@ struct URLSessionKartiseretAPI: KartiseretAPI {
         return true
     }
 
-    static func showtimesURL(baseURL: URL, city: String, day: CinemaDay, movieID: String?) throws -> URL {
+    static func showtimesURL(baseURL: URL, city: String, day: CinemaDay, movieID: String?, through: CinemaDay? = nil) throws -> URL {
         guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {
             throw APIClientError.invalidURL
         }
@@ -325,7 +551,7 @@ struct URLSessionKartiseretAPI: KartiseretAPI {
         var queryItems = [
             URLQueryItem(name: "city", value: city),
             URLQueryItem(name: "startDate", value: day.isoDate),
-            URLQueryItem(name: "endDate", value: day.isoDate),
+            URLQueryItem(name: "endDate", value: (through ?? day).isoDate),
         ]
         if let movieID { queryItems.append(URLQueryItem(name: "tmdbId", value: movieID)) }
         components.queryItems = queryItems

@@ -126,15 +126,25 @@ enum ShowtimeLogic {
     }
 
     static func matchesSavedFilters(_ showtime: Showtime, state: AccountPreferences.Showtime.FilterState) -> Bool {
+        matchesFilters(showtime, exclusions: state.unchecked, allowUnrestrictedGroups: false)
+    }
+
+    static func matchesAlertFilters(_ showtime: Showtime, exclusions: AccountPreferences.FilterExclusions) -> Bool {
+        matchesFilters(showtime, exclusions: exclusions, allowUnrestrictedGroups: true)
+    }
+
+    private static func matchesFilters(
+        _ showtime: Showtime, exclusions: AccountPreferences.FilterExclusions, allowUnrestrictedGroups: Bool
+    ) -> Bool {
         let metadata = canonicalMetadata(showtime)
-        let unchecked = state.unchecked
-        let showTypes = Set(filterOptions["showType"] ?? []).subtracting(unchecked.showType)
-        let formats = Set(filterOptions["screenFormat"] ?? []).subtracting(unchecked.screenFormat)
-        let technologies = Set(filterOptions["screeningTech"] ?? []).subtracting(unchecked.screeningTech)
-        let languages = Set(filterOptions["dubLanguage"] ?? []).subtracting(unchecked.dubLanguage)
-        return !metadata.showTypes.isEmpty && metadata.showTypes.contains(where: showTypes.contains) &&
-            formats.contains(metadata.format) && !metadata.technologies.isEmpty &&
-            metadata.technologies.contains(where: technologies.contains) && languages.contains(metadata.language)
+        let types = Set(filterOptions["showType"] ?? []).subtracting(exclusions.showType)
+        let formats = Set(filterOptions["screenFormat"] ?? []).subtracting(exclusions.screenFormat)
+        let technologies = Set(filterOptions["screeningTech"] ?? []).subtracting(exclusions.screeningTech)
+        let languages = Set(filterOptions["dubLanguage"] ?? []).subtracting(exclusions.dubLanguage)
+        return ((allowUnrestrictedGroups && exclusions.showType.isEmpty) || metadata.showTypes.contains(where: types.contains)) &&
+            ((allowUnrestrictedGroups && exclusions.screenFormat.isEmpty) || formats.contains(metadata.format)) &&
+            ((allowUnrestrictedGroups && exclusions.screeningTech.isEmpty) || metadata.technologies.contains(where: technologies.contains)) &&
+            ((allowUnrestrictedGroups && exclusions.dubLanguage.isEmpty) || languages.contains(metadata.language))
     }
 
     static func group(
@@ -175,7 +185,7 @@ enum ShowtimeLogic {
         }
     }
 
-    private static func isExcluded(_ showtime: Showtime, city: String, excludedCinemaIDs: [String]) -> Bool {
+    static func isExcluded(_ showtime: Showtime, city: String, excludedCinemaIDs: [String]) -> Bool {
         guard !excludedCinemaIDs.isEmpty,
               let identity = CinemaIdentity.forScreening(city: city, cinema: showtime.cinema) else { return false }
         return excludedCinemaIDs.contains(identity.id)

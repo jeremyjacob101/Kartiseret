@@ -62,10 +62,12 @@ struct PreferenceSurface<Content: View>: View {
 }
 
 struct PreferencesView: View {
+    @Environment(\.locale) private var locale
     @Environment(AccountStore.self) private var account
     @Environment(AppStore.self) private var app
     @State private var activeCategory: UserPreferenceCategory = .showtimes
     @State private var ratingSourcesExpanded = false
+    @State private var showingCityPicker = false
 
     private var accent: Color {
         Color(hexString: account.preferences.siteColor) ?? BrandStyle.accent
@@ -233,30 +235,13 @@ struct PreferencesView: View {
 
                     Spacer(minLength: 4)
 
-                    if app.cities.isEmpty {
-                        Text(account.preferences.location)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
-                    } else {
-                        Picker("Default city", selection: Binding(
-                            get: { account.preferences.location },
-                            set: { city in
-                                Task {
-                                    await account.saveLocation(city)
-                                    app.selectCity(city)
-                                }
-                            }
-                        )) {
-                            ForEach(app.cities) { city in
-                                Text(city.name).tag(city.name)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        .labelsHidden()
-                        .accessibilityLabel("Default city")
-                        .accessibilityValue(account.preferences.location)
-                        .accessibilityIdentifier("preferences.city")
+                    Button { showingCityPicker = true } label: {
+                        Label(app.cityName(account.preferences.location, in: locale), systemImage: "chevron.down")
                     }
+                    .accessibilityLabel("Default city")
+                    .accessibilityValue(app.cityName(account.preferences.location, in: locale))
+                    .accessibilityIdentifier("preferences.city")
+                    .sheet(isPresented: $showingCityPicker) { CityPickerSheet() }
                 }
             }
             ShowtimePreferencesInline()
@@ -308,6 +293,23 @@ struct PreferencesView: View {
     }
 
     private var appearanceSettings: some View {
+        VStack(spacing: 12) {
+            preferencePanel {
+                Picker("Language", selection: Binding(
+                    get: { account.preferences.language ?? "en" },
+                    set: { language in Task { await account.saveLanguage(language) } }
+                )) {
+                    Text("English").tag("en")
+                    Text("Hebrew").tag("he")
+                }
+                .disabled(account.isSaving)
+                .accessibilityIdentifier("preferences.language")
+            }
+            appearanceColorSettings
+        }
+    }
+
+    private var appearanceColorSettings: some View {
         preferencePanel {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -403,6 +405,13 @@ struct PreferencesView: View {
                 }
             }
 
+            preferencePanel {
+                NavigationLink {
+                    AccountSecurityView()
+                } label: {
+                    Label("Account Security", systemImage: "person.badge.key")
+                }
+            }
             LetterboxdSourcesView()
             DeleteAccountView()
         }
@@ -1126,7 +1135,7 @@ struct TicketAlertsView: View {
 
     private func remove(_ subscription: TicketAlertSubscription) async {
         do {
-            _ = try await account.requestPrivate(path: "/api/v1/ticket-alerts/\(subscription.id)", method: "DELETE")
+            try await account.cancelTicketAlert(movieID: subscription.id)
             subscriptions.removeAll { $0.id == subscription.id }
         } catch { self.error = error.localizedDescription }
     }

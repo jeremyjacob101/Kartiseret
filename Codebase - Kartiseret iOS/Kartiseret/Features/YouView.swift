@@ -5,6 +5,7 @@ import GoogleSignInSwift
 import SwiftUI
 
 struct YouView: View {
+    @AppStorage("kartiseret.guest.language") private var guestLanguage: String?
     @Environment(AccountStore.self) private var account
     @Environment(AppStore.self) private var app
 
@@ -69,6 +70,11 @@ struct YouView: View {
                     .accessibilityIdentifier("account.signIn")
                     if account.appleSignInAvailable { SignInWithAppleControl() }
                     if account.googleSignInAvailable { GoogleSignInControl() }
+                    Picker("Language", selection: $guestLanguage) {
+                        Text("Automatic").tag(nil as String?)
+                        Text("English").tag("en" as String?)
+                        Text("Hebrew").tag("he" as String?)
+                    }
                 } header: {
                     Text("Your Kartiseret")
                 } footer: {
@@ -108,6 +114,7 @@ struct YouView: View {
 }
 
 struct SignInView: View {
+    var dismissOnSuccess = true
     @Environment(AccountStore.self) private var account
     @Environment(AppStore.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -140,7 +147,7 @@ struct SignInView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
-                    Link("Forgot password?", destination: URL(string: "https://seret.site/reset-password")!)
+                    NavigationLink("Forgot password?") { PasswordEmailRequestView(initialEmail: email) }
                 }
                 if let message = account.feedback {
                     Text(message).font(.callout).foregroundStyle(.secondary)
@@ -179,7 +186,7 @@ struct SignInView: View {
         .navigationBarTitleDisplayMode(.inline)
         .tint(BrandStyle.accent)
         .onChange(of: account.state) { _, state in
-            if state == .signedIn { dismiss() }
+            if state == .signedIn, dismissOnSuccess { dismiss() }
         }
     }
 
@@ -192,7 +199,7 @@ struct SignInView: View {
                 _ = try await account.signUp(name: name, email: email, password: password, fallbackLocation: app.selectedCity)
             } else {
                 try await account.signIn(email: email, password: password, fallbackLocation: app.selectedCity)
-                dismiss()
+                if dismissOnSuccess { dismiss() }
             }
         } catch {
             self.error = error.localizedDescription
@@ -201,6 +208,7 @@ struct SignInView: View {
 }
 
 private struct GoogleSignInControl: View {
+    var onCredential: ((NativeProviderCredential) async throws -> Void)? = nil
     @Environment(AccountStore.self) private var account
     @Environment(AppStore.self) private var app
     @State private var pending = false
@@ -249,6 +257,12 @@ private struct GoogleSignInControl: View {
                     return
                 }
                 do {
+                    if let onCredential {
+                        try await onCredential(NativeProviderCredential(
+                            provider: "google", identityToken: identityToken, accessToken: accessToken
+                        ))
+                        return
+                    }
                     try await account.signInWithGoogle(
                         identityToken: identityToken,
                         accessToken: accessToken,
@@ -263,6 +277,7 @@ private struct GoogleSignInControl: View {
 }
 
 private struct SignInWithAppleControl: View {
+    var onCredential: ((NativeProviderCredential) async throws -> Void)? = nil
     @Environment(AccountStore.self) private var account
     @Environment(AppStore.self) private var app
     @State private var rawNonce: String?
@@ -292,6 +307,13 @@ private struct SignInWithAppleControl: View {
                 }
                 Task {
                     do {
+                        if let onCredential {
+                            try await onCredential(NativeProviderCredential(
+                                provider: "apple", identityToken: identityToken,
+                                nonce: nonce, appleAuthorizationCode: authorizationCode
+                            ))
+                            return
+                        }
                         try await account.signInWithApple(
                             identityToken: identityToken,
                             nonce: nonce,
@@ -457,7 +479,7 @@ struct DeleteAccountView: View {
                         Label("Check your email", systemImage: "envelope.badge")
                             .font(.headline)
                             .foregroundStyle(.green)
-                        Text("Open the confirmation link in your email to return to Kartiseret and review deletion. Your account has not been deleted yet.")
+                        Text("Open the confirmation link in your email. Sign in to the same account if prompted, then review and confirm deletion.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -572,6 +594,273 @@ struct ConfirmAccountDeletionView: View {
             error = "Apple access could not be removed right now. Request a new confirmation email and try again."
         } catch {
             self.error = "Deletion could not be completed. Check that you’re signed in to the account that requested it. If the link expired, request a new one."
+        }
+    }
+}
+
+struct AccountSecurityView: View {
+    @Environment(AccountStore.self) private var account
+    @State private var methods: [LinkedSignInMethod]?
+    @State private var removing: LinkedSignInMethod?
+    @State private var pending = false
+    @State private var error: String?
+
+    var body: some View {
+        Form {
+            Section("Sign-in methods") {
+                if let methods {
+                    ForEach(methods) { method in
+                        if method.providerId == "credential" {
+                            Label("Email and password", systemImage: "lock")
+                        } else {
+                            HStack {
+                                Text(method.providerId == "apple" ? "Apple" :
+                                     method.providerId == "google" ? "Google" : method.providerId)
+                                Spacer()
+                                Button("Disconnect", role: .destructive) { removing = method }
+                                    .disabled(methods.count < 2 || pending)
+                            }
+                        }
+                    }
+                    if account.appleSignInAvailable && !methods.contains(where: { $0.providerId == "apple" }) {
+                        SignInWithAppleControl(onCredential: connect)
+                    }
+                    if account.googleSignInAvailable && !methods.contains(where: { $0.providerId == "google" }) {
+                        GoogleSignInControl(onCredential: connect)
+                    }
+                    if methods.count == 1 {
+                        Text("Connect another sign-in method before disconnecting this one.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                } else if error == nil {
+                    ProgressView("Loading sign-in methods…")
+                }
+            }
+            if let methods {
+                Section("Password") {
+                    if methods.contains(where: { $0.providerId == "credential" }) {
+                        NavigationLink("Change password") { AccountPasswordEditor(mode: .change) }
+                    } else if let email = account.identity?.email, !email.isEmpty {
+                        NavigationLink("Add a password") {
+                            PasswordEmailRequestView(initialEmail: email, isSetup: true)
+                        }
+                    } else {
+                        Text("Add a verified email address before setting up a password.")
+                    }
+                }
+            }
+            if let error {
+                Text(error).foregroundStyle(.red)
+                Button("Try again") { Task { await load() } }
+            }
+        }
+        .navigationTitle("Account Security")
+        .task { await load() }
+        .refreshable { await load() }
+        .confirmationDialog("Disconnect this sign-in method?", isPresented: Binding(
+            get: { removing != nil },
+            set: { if !$0 { removing = nil } }
+        ), titleVisibility: .visible, presenting: removing) { method in
+            Button("Disconnect", role: .destructive) {
+                Task { await disconnect(method) }
+            }
+        }
+    }
+
+    private func load() async {
+        do {
+            methods = try await account.linkedSignInMethods()
+            error = nil
+        } catch {
+            if !Task.isCancelled { self.error = error.localizedDescription }
+        }
+    }
+
+    private func connect(_ credential: NativeProviderCredential) async throws {
+        guard !pending else { return }
+        pending = true
+        defer { pending = false }
+        try await account.linkSignInMethod(credential)
+        await load()
+    }
+
+    private func disconnect(_ method: LinkedSignInMethod) async {
+        guard !pending else { return }
+        pending = true
+        defer { pending = false }
+        do {
+            try await account.unlinkSignInMethod(id: method.id)
+            await load()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+private struct PasswordEmailRequestView: View {
+    @Environment(AccountStore.self) private var account
+    @State private var email: String
+    @State private var pending = false
+    @State private var hasSent = false
+    @State private var error: String?
+    let isSetup: Bool
+
+    init(initialEmail: String, isSetup: Bool = false) {
+        _email = State(initialValue: initialEmail)
+        self.isSetup = isSetup
+    }
+
+    var body: some View {
+        Form {
+            if hasSent {
+                Text("If this account can receive email, a secure link is on its way.")
+            } else {
+                TextField("Email address", text: $email)
+                    .textContentType(.emailAddress)
+                    .keyboardType(.emailAddress)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .disabled(isSetup || pending)
+                Button(isSetup ? "Email a setup link" : "Email a reset link") {
+                    Task { await send() }
+                }
+                .disabled(pending || email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            if let error { Text(error).foregroundStyle(.red) }
+        }
+        .navigationTitle(isSetup ? "Add a password" : "Reset password")
+    }
+
+    private func send() async {
+        guard !pending else { return }
+        pending = true
+        error = nil
+        defer { pending = false }
+        do {
+            try await account.requestPasswordReset(email: email)
+            hasSent = true
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+enum SecureAccountEmailRoute: Equatable, Identifiable, Sendable {
+    case verify(token: String)
+    case reset(token: String)
+
+    var id: String {
+        switch self {
+        case .verify: "verify"
+        case .reset: "reset"
+        }
+    }
+}
+
+struct SecureAccountEmailView: View {
+    let route: SecureAccountEmailRoute
+
+    var body: some View {
+        switch route {
+        case .verify(let token): ConfirmEmailView(token: token)
+        case .reset(let token): AccountPasswordEditor(mode: .reset(token))
+        }
+    }
+}
+
+private struct ConfirmEmailView: View {
+    @Environment(AccountStore.self) private var account
+    @Environment(\.dismiss) private var dismiss
+    @State private var verified: Bool?
+    let token: String
+
+    var body: some View {
+        Form {
+            if let verified {
+                Text(verified ? "Your email is verified." : "This verification link is invalid or expired.")
+                Button("Done") { dismiss() }
+            } else {
+                ProgressView("Verifying email…")
+            }
+        }
+        .navigationTitle("Verify email")
+        .task(id: token) {
+            do {
+                try await account.verifyEmail(confirmationToken: token)
+                if !Task.isCancelled { verified = true }
+            } catch {
+                if !Task.isCancelled { verified = false }
+            }
+        }
+    }
+}
+
+private struct AccountPasswordEditor: View {
+    enum Mode {
+        case change
+        case reset(String)
+    }
+
+    @Environment(AccountStore.self) private var account
+    @Environment(\.dismiss) private var dismiss
+    @State private var current = ""
+    @State private var password = ""
+    @State private var confirmation = ""
+    @State private var pending = false
+    @State private var saved = false
+    @State private var error: String?
+    let mode: Mode
+
+    private var isChanging: Bool {
+        if case .change = mode { return true }
+        return false
+    }
+
+    var body: some View {
+        Form {
+            if saved {
+                Text("Password updated.")
+                Button("Done") { dismiss() }
+            } else {
+                if isChanging {
+                    SecureField("Current password", text: $current).textContentType(.password)
+                }
+                SecureField("New password", text: $password).textContentType(.newPassword)
+                SecureField("Confirm new password", text: $confirmation).textContentType(.newPassword)
+                Button("Update password") { Task { await save() } }
+                    .disabled(pending || password.isEmpty || confirmation.isEmpty || (isChanging && current.isEmpty))
+                if let error { Text(error).foregroundStyle(.red) }
+            }
+        }
+        .navigationTitle(isChanging ? "Change password" : "Create a new password")
+    }
+
+    private func save() async {
+        guard !pending else { return }
+        guard (8...128).contains(password.utf16.count) else {
+            error = "Use 8 to 128 characters for your password."
+            return
+        }
+        guard password == confirmation else {
+            error = "Passwords do not match."
+            return
+        }
+        pending = true
+        error = nil
+        defer { pending = false }
+        do {
+            switch mode {
+            case .change:
+                try await account.changePassword(current: current, new: password)
+            case .reset(let token):
+                try await account.resetPassword(new: password, confirmationToken: token)
+            }
+            current = ""
+            password = ""
+            confirmation = ""
+            saved = true
+        } catch {
+            self.error = error.localizedDescription
         }
     }
 }

@@ -19,6 +19,15 @@ final class AppStoreTests: XCTestCase {
         defaults.removePersistentDomain(forName: domain)
     }
 
+    func testCityLinkResolvesOnlyToTheRequestedCity() async {
+        let store = AppStore(api: ScriptedAPI(), defaults: isolatedDefaults())
+        XCTAssertNil(store.cityForShowtimesLink(slug: "tel-aviv"))
+        await store.loadCities()
+        XCTAssertEqual(store.cityForShowtimesLink(slug: "tel-aviv")?.name, "Tel Aviv")
+        XCTAssertNil(store.cityForShowtimesLink(slug: "unknown"))
+        XCTAssertEqual(store.selectedCity, "Jerusalem")
+    }
+
     func testPublicationChangeRefreshesCatalogAndRetriesShowtimesOnce() async {
         let old = makeSnapshot(.nowPlaying, revision: "10")
         let new = makeSnapshot(.nowPlaying, revision: "11")

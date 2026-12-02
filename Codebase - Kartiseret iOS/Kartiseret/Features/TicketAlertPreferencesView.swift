@@ -231,7 +231,7 @@ struct TicketAlertCriteriaView: View {
     @State private var expandedGroups = Set<String>()
 
     private var effectiveCities: [String] {
-        draft.cities ?? defaults.cities ?? [app.selectedCity]
+        draft.cities ?? (draft.followsPreferredCity ? nil : defaults.cities) ?? [app.selectedCity]
     }
 
     var body: some View {
@@ -259,13 +259,16 @@ struct TicketAlertCriteriaView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Cities").font(.subheadline.weight(.semibold))
                     Toggle("Use account city settings", isOn: Binding(
-                        get: { draft.cities == nil },
-                        set: { inherited in draft.cities = inherited ? nil : effectiveCities }
+                        get: { draft.cities == nil && !draft.followsPreferredCity },
+                        set: { inherited in
+                            draft.cities = inherited ? nil : effectiveCities
+                            draft.followsPreferredCity = false
+                        }
                     ))
-                    if draft.cities != nil {
+                    if draft.cities != nil || draft.followsPreferredCity {
                         ForEach(app.cities) { city in
                             Toggle(city.name, isOn: cityOverrideSelection(city.name))
-                                .disabled(draft.cities == nil || isLoading)
+                                .disabled(isLoading)
                         }
                     }
                 }
@@ -320,6 +323,7 @@ struct TicketAlertCriteriaView: View {
                 if selected { if !cities.contains(city) { cities.append(city) } }
                 else { cities.removeAll { $0 == city } }
                 draft.cities = cities.sorted()
+                draft.followsPreferredCity = false
             }
         )
     }

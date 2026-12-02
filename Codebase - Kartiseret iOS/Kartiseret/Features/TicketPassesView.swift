@@ -362,6 +362,7 @@ enum TicketReminderManager {
 }
 
 struct TicketPassesView: View {
+    @Environment(\.locale) private var locale
     @Environment(AccountStore.self) private var account
     let initialTicketID: String?
 
@@ -1418,7 +1419,7 @@ struct TicketPassesView: View {
     private func displayDate(_ value: String) -> String {
         guard let date = parseScreeningDate(value) else { return value }
         let formatter = DateFormatter()
-        formatter.locale = Locale.current
+        formatter.locale = locale
         formatter.calendar = jerusalemCalendar
         formatter.timeZone = jerusalemTimeZone
         formatter.dateStyle = .medium

@@ -1,11 +1,8 @@
 import SwiftUI
 
-private enum HelpLinks {
-    static let support = URL(string: "https://seret.site")!
-    static let privacyPolicy = URL(string: "https://gist.github.com/jeremyjacob101/2093d9bd74c8a1fe908f6d2a78a837d6")!
-}
-
 struct HelpView: View {
+    @Environment(\.locale) private var locale
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
@@ -14,27 +11,11 @@ struct HelpView: View {
                     .foregroundStyle(BrandStyle.secondary)
                     .padding(.bottom, 4)
 
-                Link(destination: HelpLinks.support) {
-                    HelpLinkRow(
-                        title: "Support",
-                        detail: "Visit seret.site",
-                        symbol: "questionmark.circle"
-                    )
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("help.support")
-                .accessibilityHint("Opens Kartiseret support in your browser.")
-
-                Link(destination: HelpLinks.privacyPolicy) {
-                    HelpLinkRow(
-                        title: "Privacy Policy",
-                        detail: "How Kartiseret handles information",
-                        symbol: "hand.raised"
-                    )
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("help.privacyPolicy")
-                .accessibilityHint("Opens the Kartiseret privacy policy in your browser.")
+                helpLink("Support", path: "/support", symbol: "questionmark.circle", id: "support")
+                helpLink("Privacy Policy", path: "/privacy", symbol: "hand.raised", id: "privacyPolicy")
+                helpLink("Accessibility", path: "/accessibility", symbol: "accessibility", id: "accessibility")
+                helpLink("Terms of Use", path: "/terms", symbol: "doc.text", id: "terms")
+                helpLink("Credits", path: "/attribution", symbol: "info.circle", id: "credits")
             }
             .padding(.horizontal, 16)
             .padding(.top, 12)
@@ -46,11 +27,20 @@ struct HelpView: View {
         .navigationTitle("Help")
         .navigationBarTitleDisplayMode(.large)
     }
+
+    private func helpLink(_ title: LocalizedStringKey, path: String, symbol: String, id: String) -> some View {
+        let prefix = locale.kartiseretIsHebrew ? "/he" : ""
+        return Link(destination: URL(string: "https://seret.site" + prefix + path)!) {
+            HelpLinkRow(title: title, detail: "Visit seret.site", symbol: symbol)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("help.\(id)")
+    }
 }
 
 private struct HelpLinkRow: View {
-    let title: String
-    let detail: String
+    let title: LocalizedStringKey
+    let detail: LocalizedStringKey
     let symbol: String
 
     var body: some View {

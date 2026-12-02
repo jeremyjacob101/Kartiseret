@@ -44,8 +44,57 @@ describe("deployment performance boundaries", () => {
     expect(components).toContainEqual(
       expect.objectContaining({ "#": "no_universal_links", exclude: true }),
     );
-    for (const path of ["/????????"]) {
+    for (const path of [
+      "/????????",
+      "/he/????????",
+      "/??????????",
+      "/he/??????????",
+      "/movies",
+      "/soons",
+      "/showtimes",
+      "/showtimes/*",
+      "/cinematheques",
+      "/cinemas/*",
+      "/he",
+      "/he/",
+      "/he/movies",
+      "/he/soons",
+      "/he/showtimes",
+      "/he/showtimes/*",
+      "/he/cinematheques",
+      "/he/cinemas/*",
+    ]) {
       expect(components).toContainEqual(expect.objectContaining({ "/": path }));
+    }
+    for (const path of [
+      "/confirm-account-deletion",
+      `/e${"?".repeat(24)}*`,
+      `/r${"?".repeat(16)}*`,
+      `/d${"?".repeat(16)}*`,
+    ]) {
+      expect(components).toContainEqual({ "/": path });
+    }
+    const opaqueRoute = components.findIndex(
+      ({ "/": path }) => path === "/????????",
+    );
+    for (const path of [
+      "/giveaway",
+      "/giveaway/",
+      "/he/giveaway",
+      "/he/giveaway/",
+    ]) {
+      const giveawayRoute = components.findIndex(
+        (component) => component["/"] === path && component.exclude !== true,
+      );
+      expect(giveawayRoute).toBeGreaterThanOrEqual(0);
+      expect(giveawayRoute).toBeLessThan(opaqueRoute);
+    }
+    for (const path of ["/user", "/he/user"]) {
+      expect(
+        components.filter(
+          (component: Record<string, unknown>) => component["/"] === path,
+        ),
+      ).toEqual([{ "/": path, "?": { tab: "tickets" } }]);
     }
     expect(components).not.toContainEqual(
       expect.objectContaining({ "/": "/c/*" }),

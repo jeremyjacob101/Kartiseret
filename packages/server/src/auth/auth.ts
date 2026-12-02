@@ -10,8 +10,10 @@ import {
   APIError,
   addOAuthServerContext,
   createAuthMiddleware,
+  dispatchAuthEndpoint,
   getAuthoritativeSessionFromCtx,
   getOAuthState,
+  getSession,
 } from "better-auth/api";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { and, eq } from "drizzle-orm";
@@ -162,7 +164,17 @@ function createApplicationAuthOptions(
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         if (ctx.path !== "/link-social") return;
-        const session = await getAuthoritativeSessionFromCtx(ctx);
+        // A before hook runs before the bearer plugin's translated headers
+        // reach this endpoint. Dispatch session lookup through its own hooks.
+        const headers = ctx.request?.headers ?? ctx.headers;
+        const session = headers?.get("authorization")
+          ? ((await dispatchAuthEndpoint(getSession(), {
+              context: { ...ctx.context, session: null },
+              headers,
+              method: "GET",
+              query: { disableCookieCache: true, disableRefresh: true },
+            })) as Awaited<ReturnType<typeof getAuthoritativeSessionFromCtx>>)
+          : await getAuthoritativeSessionFromCtx(ctx);
         if (!session) {
           throw APIError.from("UNAUTHORIZED", {
             code: "UNAUTHORIZED",
@@ -172,7 +184,8 @@ function createApplicationAuthOptions(
         const freshAge = ctx.context.sessionConfig.freshAge;
         if (
           freshAge > 0 &&
-          Date.now() - session.session.createdAt.getTime() >= freshAge * 1_000
+          Date.now() - new Date(session.session.createdAt).getTime() >=
+            freshAge * 1_000
         ) {
           throw APIError.from("FORBIDDEN", {
             code: "SESSION_NOT_FRESH",
@@ -195,7 +208,10 @@ function createApplicationAuthOptions(
       account: {
         create: {
           before: async (data, ctx) => {
-            if (ctx?.path === "/sign-in/social") {
+            if (
+              ctx?.path === "/sign-in/social" ||
+              ctx?.path === "/link-social"
+            ) {
               return nativeAppleTokenData(
                 data,
                 ctx.body,
@@ -206,7 +222,10 @@ function createApplicationAuthOptions(
         },
         update: {
           before: async (data, ctx) => {
-            if (ctx?.path === "/sign-in/social") {
+            if (
+              ctx?.path === "/sign-in/social" ||
+              ctx?.path === "/link-social"
+            ) {
               return nativeAppleTokenData(
                 data,
                 ctx.body,

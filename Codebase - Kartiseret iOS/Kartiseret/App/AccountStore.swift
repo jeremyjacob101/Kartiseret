@@ -110,6 +110,63 @@ final class AccountStore {
         try await activate(session, fallbackLocation: fallbackLocation)
     }
 
+    func linkedSignInMethods() async throws -> [LinkedSignInMethod] {
+        guard state == .signedIn, let token else { throw APIClientError.unauthorized }
+        let methods = try await api.linkedSignInMethods(token: token)
+        guard self.token == token else { throw CancellationError() }
+        return methods
+    }
+
+    func linkSignInMethod(_ credential: NativeProviderCredential) async throws {
+        guard state == .signedIn, let token else { throw APIClientError.unauthorized }
+        try await api.linkSignInMethod(credential, token: token)
+        guard self.token == token else { throw CancellationError() }
+    }
+
+    func unlinkSignInMethod(id: String) async throws {
+        guard state == .signedIn, let token else { throw APIClientError.unauthorized }
+        try await api.unlinkSignInMethod(id: id, token: token)
+        guard self.token == token else { throw CancellationError() }
+    }
+
+    func changePassword(current: String, new: String) async throws {
+        guard state == .signedIn, let token else { throw APIClientError.unauthorized }
+        let replacement = try await api.changePassword(current: current, new: new, token: token)
+        guard self.token == token else { throw CancellationError() }
+        do {
+            try credentials.save(replacement)
+            self.token = replacement
+            if let identity { Self.cacheIdentity(identity, for: replacement) }
+        } catch {
+            clearAccountSession()
+            throw error
+        }
+    }
+
+    func requestPasswordReset(email: String) async throws {
+        try await api.requestPasswordReset(email: email.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    func resetPassword(new: String, confirmationToken: String) async throws {
+        let existingSession = token
+        try await api.resetPassword(new: new, confirmationToken: confirmationToken)
+        // A reset can revoke the current session. A link for a different account
+        // must leave this device's session intact.
+        guard let existingSession, token == existingSession else { return }
+        do {
+            _ = try await api.loadAccount(token: existingSession)
+        } catch APIClientError.unauthorized {
+            if token == existingSession { clearAccountSession() }
+        } catch {
+            // Password reset already succeeded. Keep the current state when
+            // session validation could not reach the server.
+        }
+    }
+
+    func verifyEmail(confirmationToken: String) async throws {
+        try await api.verifyEmail(confirmationToken: confirmationToken)
+    }
+
     func confirmAccountDeletion(confirmationToken: String) async throws -> Bool {
         guard state == .signedIn, let token else { throw APIClientError.unauthorized }
         let needsManualAppleRevocation = try await api.confirmAccountDeletion(sessionToken: token, confirmationToken: confirmationToken)
@@ -251,6 +308,21 @@ final class AccountStore {
         }
     }
 
+    func refreshLanguage() async {
+        guard state == .signedIn, let token, let identity, !isSaving else { return }
+        let generation = saveGenerations["language"]
+        do {
+            let remote = try await api.loadLanguage(token: token, accountID: identity.id)
+            guard self.token == token, state == .signedIn, !isSaving,
+                  saveGenerations["language"] == generation, !Task.isCancelled else { return }
+            preferences.language = remote
+            confirmedPreferences.language = remote
+        } catch {
+            // Keep the last usable language when the network is unavailable.
+        }
+    }
+
+    func saveLanguage(_ value: String) async { await save(key: "language", value: value, apply: { $0.language = value }) }
     func saveLocation(_ value: String) async { await save(key: "location", value: value, apply: { $0.location = value }) }
     func saveSiteColor(_ value: String) async { await save(key: "siteColor", value: value, apply: { $0.siteColor = value }) }
     func saveRatingSources(_ value: [String]) async { await save(key: "ratingSources", value: value, apply: { $0.ratingSources = value }) }
@@ -264,6 +336,24 @@ final class AccountStore {
             return
         }
         await save(key: "showtimePreferences", value: value, apply: { $0.showtimePreferences = value })
+    }
+
+    func cancelTicketAlert(movieID: String) async throws {
+        _ = try await requestPrivate(path: "/api/v1/ticket-alerts/\(movieID)", method: "DELETE")
+    }
+
+    func ticketAlert(movieID: String) async throws -> TicketAlertSubscription? {
+        var offset: Int? = 0
+        while let currentOffset = offset {
+            try Task.checkCancellation()
+            let page = try await requestPrivate(
+                path: "/api/v1/ticket-alerts?offset=\(currentOffset)", method: "GET", as: TicketAlertPage.self
+            )
+            if let match = page.subscriptions.first(where: { $0.tmdbId == movieID }) { return match }
+            guard page.nextOffset.map({ $0 > currentOffset }) ?? true else { throw APIClientError.invalidResponse }
+            offset = page.nextOffset
+        }
+        return nil
     }
 
     func requestPrivate<Value: Decodable & Sendable>(path: String, method: String, body: Data? = nil, as type: Value.Type) async throws -> Value {
@@ -307,6 +397,8 @@ final class AccountStore {
         var displayed = movie
         displayed.imageSrc = ""
         displayed.imageSrcSet = nil
+        displayed.hebrewPosterSrc = nil
+        displayed.hebrewPosterSrcSet = nil
         if rule.hideBackdrop {
             displayed.backdropSrc = nil
             displayed.backdropSrcSet = nil
@@ -471,6 +563,7 @@ final class AccountStore {
     private func restorePreference(_ key: String, from saved: AccountPreferences) {
         switch key {
         case "location": preferences.location = saved.location
+        case "language": preferences.language = saved.language
         case "siteColor": preferences.siteColor = saved.siteColor
         case "ratingSources": preferences.ratingSources = saved.ratingSources
         case "hideReReleases": preferences.hideReReleases = saved.hideReReleases
