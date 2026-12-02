@@ -93,8 +93,9 @@ actor FixtureAPIClient: KartiseretAPI {
 
     func loadTicketAvailability(movieID: String, from day: CinemaDay) async throws -> [Showtime] {
         var rows: [Showtime] = []
+        let target = ProcessInfo.processInfo.arguments.contains("-FixtureFutureAlertShowtimes") ? day.addingDays(2) : day
         for city in try await loadCities() {
-            rows += try await loadShowtimes(city: city.name, day: day, movieID: movieID, publicationRevision: nil).showtimes
+            rows += try await loadShowtimes(city: city.name, day: target, movieID: movieID, publicationRevision: nil).showtimes
         }
         return rows
     }

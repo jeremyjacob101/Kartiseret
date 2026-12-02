@@ -22,6 +22,7 @@ struct MovieDetailView: View {
     @Environment(\.openURL) private var openURL
     @State private var showingFilters = false
     @State private var usingSharedShowtimeContext = true
+    @State private var ticketShowtimeContext: SharedShowtimeLinkContext?
     @State private var sharedSelection: (city: String, day: CinemaDay)?
     @State private var actionMessage: String?
     @State private var actionError: String?
@@ -40,7 +41,7 @@ struct MovieDetailView: View {
     }
 
     private var activeSharedShowtimeContext: SharedShowtimeLinkContext? {
-        usingSharedShowtimeContext ? route.sharedShowtimeContext : nil
+        usingSharedShowtimeContext ? (ticketShowtimeContext ?? route.sharedShowtimeContext) : nil
     }
 
     private var request: ShowtimeRequest {
@@ -90,37 +91,13 @@ struct MovieDetailView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                if let movie {
-                    header(movie)
-                    if activeSharedShowtimeContext != nil {
-                        sharedScreeningContext
-                    } else {
-                        if route.sharedShowtimeContext != nil {
-                            Button("Use shared showtime selection") {
-                                sharedSelection = nil
-                                usingSharedShowtimeContext = true
-                            }
-                            .font(.footnote.weight(.semibold))
-                            .buttonStyle(.bordered)
-                            .tint(BrandStyle.accent)
-                            .accessibilityIdentifier("movie.restoreSharedShowtimeContext")
-                        }
-                        SelectionControls()
-                    }
-                    showtimeContent(movie)
-                } else if store.catalogLoading.contains(route.mode) {
-                    LoadingState(message: "Loading movie…")
-                } else if let error = store.catalogErrors[route.mode] {
-                    ErrorState(message: error) { Task { await store.loadCatalog(route.mode, forceRefresh: true) } }
-                } else {
-                    EmptyState(title: "Movie unavailable", message: "This title may have been removed from your personalized movie views.")
-                }
+        ScrollViewReader { proxy in
+            movieScrollView { context in
+                ticketShowtimeContext = context
+                usingSharedShowtimeContext = true
+                sharedSelection = nil
+                withAnimation { proxy.scrollTo("movie.showtimes", anchor: .top) }
             }
-            .padding(16)
-            .padding(.bottom, 24)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(BrandStyle.background)
         .navigationTitle(movie.map { Text($0.title(in: locale)) } ?? Text("Movie"))
@@ -204,9 +181,46 @@ struct MovieDetailView: View {
         }
     }
 
+    private func movieScrollView(onViewShowtimes: @escaping (SharedShowtimeLinkContext) -> Void) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                if let movie {
+                    header(movie, onViewShowtimes: onViewShowtimes)
+                    if activeSharedShowtimeContext != nil {
+                        sharedScreeningContext
+                    } else {
+                        if route.sharedShowtimeContext != nil {
+                            Button("Use shared showtime selection") {
+                                ticketShowtimeContext = nil
+                                sharedSelection = nil
+                                usingSharedShowtimeContext = true
+                            }
+                            .font(.footnote.weight(.semibold))
+                            .buttonStyle(.bordered)
+                            .tint(BrandStyle.accent)
+                            .accessibilityIdentifier("movie.restoreSharedShowtimeContext")
+                        }
+                        SelectionControls()
+                    }
+                    showtimeContent(movie).id("movie.showtimes")
+                } else if store.catalogLoading.contains(route.mode) {
+                    LoadingState(message: "Loading movie…")
+                } else if let error = store.catalogErrors[route.mode] {
+                    ErrorState(message: error) { Task { await store.loadCatalog(route.mode, forceRefresh: true) } }
+                } else {
+                    EmptyState(title: "Movie unavailable", message: "This title may have been removed from your personalized movie views.")
+                }
+            }
+            .padding(16)
+            .padding(.bottom, 24)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
     private var sharedScreeningContext: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Label("Shared showtime link", systemImage: "link")
+            Label(ticketShowtimeContext == nil ? LocalizedStringKey("Shared showtime link") : LocalizedStringKey("Ticket alert showtimes"),
+                  systemImage: ticketShowtimeContext == nil ? "link" : "ticket")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(BrandStyle.accent)
             Text("\(store.cityName(request.city, in: locale)) · \(request.day.displayName(in: locale))")
@@ -225,7 +239,7 @@ struct MovieDetailView: View {
         .background(BrandStyle.surface, in: RoundedRectangle(cornerRadius: 14))
     }
 
-    private func header(_ movie: Movie) -> some View {
+    private func header(_ movie: Movie, onViewShowtimes: @escaping (SharedShowtimeLinkContext) -> Void) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             ZStack(alignment: .bottomLeading) {
                 backdrop(movie)
@@ -259,7 +273,7 @@ struct MovieDetailView: View {
             }
             MovieRatingsView(movie: movie, sources: account.preferences.ratingSources)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            actions(for: movie)
+            actions(for: movie, onViewShowtimes: onViewShowtimes)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -289,10 +303,10 @@ struct MovieDetailView: View {
     }
 
     @ViewBuilder
-    private func actions(for movie: Movie) -> some View {
+    private func actions(for movie: Movie, onViewShowtimes: @escaping (SharedShowtimeLinkContext) -> Void) -> some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) { actionButtons(for: movie) }
-            VStack(alignment: .leading, spacing: 8) { actionButtons(for: movie) }
+            HStack(spacing: 10) { actionButtons(for: movie, onViewShowtimes: onViewShowtimes) }
+            VStack(alignment: .leading, spacing: 8) { actionButtons(for: movie, onViewShowtimes: onViewShowtimes) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .controlSize(.regular)
@@ -300,7 +314,7 @@ struct MovieDetailView: View {
     }
 
     @ViewBuilder
-    private func actionButtons(for movie: Movie) -> some View {
+    private func actionButtons(for movie: Movie, onViewShowtimes: @escaping (SharedShowtimeLinkContext) -> Void) -> some View {
         if let trailerKey = movie.trailerKey, let url = URL(string: "https://www.youtube.com/watch?v=\(trailerKey)") {
             Button { openURL(url) } label: { Label("Trailer", systemImage: "play.fill") }
                 .buttonStyle(.bordered).tint(BrandStyle.accent)
@@ -323,6 +337,12 @@ struct MovieDetailView: View {
                 .buttonStyle(.borderedProminent).tint(BrandStyle.accent)
                 .disabled(isSavingAction)
                 .accessibilityIdentifier("movie.ticketAlert")
+            } else if case .available(let context?) = status {
+                Button { onViewShowtimes(context) } label: {
+                    Label("View showtimes", systemImage: "ticket")
+                }
+                .buttonStyle(.borderedProminent).tint(BrandStyle.accent)
+                .accessibilityIdentifier("movie.alertShowtimes")
             } else if status == .eligible {
                 if ticketAlertLookup.accountID != nil {
                     Button { Task { await changeTicketAlert(for: movie, cancel: false) } } label: {
@@ -440,7 +460,7 @@ struct MovieDetailView: View {
             let result: TicketAlertChange = try await account.requestPrivate(path: "/api/v1/ticket-alerts", method: "POST", body: data, as: TicketAlertChange.self)
             guard ticketAlertLookup == lookup else { return }
             if result.kind == "available" {
-                ticketAlertStatus = (lookup, .available)
+                ticketAlertReload += 1
                 actionMessage = "Tickets are already available. Check the showtimes for \(movie.title)."
             } else {
                 ticketAlertReload += 1

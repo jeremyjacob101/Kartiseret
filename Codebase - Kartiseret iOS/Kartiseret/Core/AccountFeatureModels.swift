@@ -220,7 +220,7 @@ struct TicketAlertPreferencesData: Decodable, Sendable { let preferences: Ticket
 
 enum TicketAlertMovieStatus: Equatable {
     case eligible
-    case available
+    case available(SharedShowtimeLinkContext?)
     case watching
     case sent
 
@@ -241,14 +241,24 @@ enum TicketAlertMovieStatus: Equatable {
             return sent ? .sent : .watching
         }
 
-        let available = Set(screenings.compactMap { screening -> String? in
+        let matching = screenings.filter { screening in
             guard cities.contains(screening.screeningCity), screening.bookingURL != nil,
-                  let day = CinemaDay(isoDate: screening.dateOfShowing),
-                  ShowtimeLogic.shouldInclude(screening, for: day, at: instant),
-                  ShowtimeLogic.matchesAlertFilters(screening, exclusions: defaults.filters) else { return nil }
-            return screening.screeningCity
-        })
+                  let day = CinemaDay(isoDate: screening.dateOfShowing) else { return false }
+            return ShowtimeLogic.shouldInclude(screening, for: day, at: instant) &&
+                ShowtimeLogic.matchesAlertFilters(screening, exclusions: defaults.filters)
+        }
+        let available = Set(matching.map(\.screeningCity))
         let covered = perCity ? cities.allSatisfy(available.contains) : !available.isEmpty
-        return covered ? .available : .eligible
+        guard covered else { return .eligible }
+        let first = matching.min { lhs, rhs in
+            (lhs.dateOfShowing, ShowtimeLogic.sortValue(lhs.showtime), lhs.screeningCity, lhs.cinema) <
+                (rhs.dateOfShowing, ShowtimeLogic.sortValue(rhs.showtime), rhs.screeningCity, rhs.cinema)
+        }
+        guard let first, let day = CinemaDay(isoDate: first.dateOfShowing) else { return .available(nil) }
+        return .available(SharedShowtimeLinkContext(
+            city: first.screeningCity, day: day,
+            filterMask: SharedShowtimeLinkContext.filterMask(from: .init(unchecked: defaults.filters)),
+            excludedCinemaIDs: []
+        ))
     }
 }

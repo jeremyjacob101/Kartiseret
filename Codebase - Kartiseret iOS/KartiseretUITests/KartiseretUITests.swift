@@ -113,6 +113,23 @@ final class KartiseretUITests: XCTestCase {
         XCTAssertTrue(friday.label.contains("Fri"))
     }
 
+    func testTicketAlertShowtimesShortcutOpensMatchingDateAndCanRestoreSavedSelection() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-FixtureMode", "-ResetPreferences", "-FixtureFutureAlertShowtimes", "-kartiseret.guest.language", "en"]
+        app.launch()
+        let movie = app.buttons["movie.9100001"]
+        XCTAssertTrue(movie.waitForExistence(timeout: 5))
+        movie.tap()
+        let showtimes = app.buttons["movie.alertShowtimes"]
+        XCTAssertTrue(showtimes.waitForExistence(timeout: 5))
+        showtimes.tap()
+        XCTAssertTrue(app.staticTexts["Jerusalem · Nov 6, 2026"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["booking.9100001.1830"].waitForExistence(timeout: 5))
+        app.buttons["movie.useSavedShowtimePreferences"].tap()
+        XCTAssertTrue(app.buttons["selectedDayButton"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Jerusalem · Nov 6, 2026"].exists)
+    }
+
     func testNowPlayingDetailCanChangeCityAndDay() {
         let app = launchFixture()
         let movie = app.buttons["movie.9100001"]

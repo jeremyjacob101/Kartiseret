@@ -235,7 +235,9 @@ final class CoreAndAPITests: XCTestCase {
         }
         XCTAssertEqual(status(future, .init()), .eligible)
         var criteria = TicketAlertPreferences(cities: ["Haifa"])
-        XCTAssertEqual(status(future, criteria), .available)
+        guard case .available(let target?) = status(future, criteria) else { return XCTFail("Expected matching showtime") }
+        XCTAssertEqual(target.city, "Haifa")
+        XCTAssertEqual(target.day.isoDate, "2026-11-15")
         XCTAssertEqual(status(elapsed, criteria), .eligible)
         criteria.filters.screeningTech = ["IMAX"]
         XCTAssertEqual(status(future, criteria), .eligible)
@@ -244,7 +246,9 @@ final class CoreAndAPITests: XCTestCase {
         criteria.cities = ["Haifa", "Jerusalem"]
         XCTAssertEqual(status(future, criteria), .eligible)
         criteria.cities = ["Haifa"]
-        XCTAssertEqual(status(future, criteria), .available)
+        criteria.filters.screenFormat = ["3D"]
+        guard case .available(let filteredTarget?) = status(future, criteria) else { return XCTFail("Expected matching showtime") }
+        XCTAssertEqual(filteredTarget.filterState.unchecked.screenFormat, ["3D"])
         let requests = await transport.capturedRequests()
         let request = try XCTUnwrap(requests.last)
         let components = try XCTUnwrap(URLComponents(url: request.url, resolvingAgainstBaseURL: false))

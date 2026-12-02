@@ -2234,6 +2234,17 @@
         }
       }
     },
+    "Ticket alert showtimes": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הקרנות לפי התראת הכרטיסים"
+          }
+        }
+      }
+    },
     "TMDB": {
       "extractionState": "manual",
       "localizations": {
@@ -2516,6 +2527,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "מאמתים את כתובת האימייל…"
+          }
+        }
+      }
+    },
+    "View showtimes": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "להקרנות"
           }
         }
       }
