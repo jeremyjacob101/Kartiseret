@@ -14,6 +14,7 @@ actor FixtureAPIClient: KartiseretAPI {
                 releaseDate: "2026-10-30",
                 genres: ["Drama", "Mystery"],
                 runtime: 112,
+                movieCode: "A7z",
                 imdbRating: 8.1,
                 rtAudienceRating: 93,
                 rtAudienceVotes: 650,
@@ -102,7 +103,14 @@ actor FixtureAPIClient: KartiseretAPI {
     }
 
     func loadShowtimeRange(city: String, from: CinemaDay, through: CinemaDay, movieID: String?) async throws -> [Showtime] {
-        try await loadShowtimes(city: city, day: from, movieID: movieID, publicationRevision: nil).showtimes
+        var rows: [Showtime] = []
+        var day = from
+        while day <= through {
+            rows += try await loadShowtimes(city: city, day: day, movieID: movieID, publicationRevision: nil).showtimes
+            if !rows.isEmpty { break }
+            day = day.addingDays(1)
+        }
+        return rows
     }
 
     func loadShowtimes(
@@ -124,7 +132,7 @@ actor FixtureAPIClient: KartiseretAPI {
         let rows = fixtures.compactMap { item -> Showtime? in
             guard item.1 == city, selectedMovies.contains(item.0) else { return nil }
             if ProcessInfo.processInfo.arguments.contains("-FixtureShowtimeAlternatives"),
-               city == "Jerusalem", day == CinemaDay.current(at: Self.referenceInstant) {
+               day < CinemaDay.current(at: Self.referenceInstant).addingDays(city == "Tel Aviv" ? 2 : 1) {
                 return nil
             }
             return Showtime(

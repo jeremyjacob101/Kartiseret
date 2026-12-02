@@ -5,7 +5,7 @@ import GoogleSignInSwift
 import SwiftUI
 
 struct YouView: View {
-    @AppStorage("kartiseret.guest.language") private var guestLanguage = "en"
+    @AppStorage("kartiseret.guest.language") private var guestLanguage: String?
     @Environment(AccountStore.self) private var account
     @Environment(AppStore.self) private var app
 
@@ -71,8 +71,9 @@ struct YouView: View {
                     if account.appleSignInAvailable { SignInWithAppleControl() }
                     if account.googleSignInAvailable { GoogleSignInControl() }
                     Picker("Language", selection: $guestLanguage) {
-                        Text("English").tag("en")
-                        Text("Hebrew").tag("he")
+                        Text("Automatic").tag(nil as String?)
+                        Text("English").tag("en" as String?)
+                        Text("Hebrew").tag("he" as String?)
                     }
                 } header: {
                     Text("Your Kartiseret")

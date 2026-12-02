@@ -116,6 +116,19 @@ final class CoreAndAPITests: XCTestCase {
         }
     }
 
+    func testStructuredWebShowtimeLinkUsesExactDateCityAndFilterMask() throws {
+        let url = URL(string: "https://seret.site/he/A7z2319Rgu")!
+        guard case .movie(let link) = UniversalLinkDestination.parse(url) else { return XCTFail("Expected structured share") }
+        let today = try XCTUnwrap(CinemaDay(isoDate: "2026-11-04"))
+        let context = try XCTUnwrap(link.sharedContext(fallbackCity: "Jerusalem", today: today))
+        XCTAssertEqual(link.movieCode, "A7z")
+        XCTAssertEqual(context.city, "Tel Aviv")
+        XCTAssertEqual(context.day.isoDate, "2027-01-15")
+        XCTAssertEqual(context.filterMask, 2_097_151)
+        XCTAssertNil(UniversalLinkDestination.parse(URL(string: "https://seret.site/A7z2319Rgi")!))
+        XCTAssertNil(UniversalLinkDestination.parse(URL(string: "https://seret.site/A7z99WWWWW")!))
+    }
+
     func testSharedMovieShowtimeLinkPreservesItsContext() throws {
         let link = try XCTUnwrap(UniversalLinkDestination.parse(URL(string: "https://seret.site/A7zlb1fHK?date=2027-01-15")!))
         guard case .movie(let movieLink) = link else { return XCTFail("Expected a movie link") }
@@ -751,6 +764,35 @@ final class CoreAndAPITests: XCTestCase {
         try await store.resetPassword(new: "replacement", confirmationToken: "current-account-token")
         XCTAssertEqual(store.state, .guest)
         XCTAssertNil(credentials.read())
+    }
+
+    @MainActor
+    func testMovieTicketAlertFindsStoredSubscriptionAndCancelsByMovieID() async throws {
+        let transport = StubTransport(responses: [
+            httpResponse(#"{"data":{"user":{"id":"member","email":"member@example.test"},"isAdmin":false},"error":null}"#),
+            httpResponse(##"{"data":{"ratingSources":["imdbRating"],"location":"Jerusalem","siteColor":"#a66ae3","hideReReleases":false,"notificationDelivery":"email","showtimePreferences":{"screeningFilters":{"version":3,"unchecked":{"showType":[],"screenFormat":[],"screeningTech":[],"dubLanguage":[]}},"excludedCinemaIds":[]}},"error":null}"##),
+            httpResponse(#"{"data":{"preferences":[],"nextCursor":null},"error":null}"#),
+            httpResponse(#"{"data":{"subscriptions":[],"nextOffset":20},"error":null}"#),
+            httpResponse(#"{"data":{"subscriptions":[{"tmdbId":"101","createdAt":"2026-11-04T12:00:00Z","completedCities":[]}],"nextOffset":null},"error":null}"#),
+            httpResponse(#"{"data":{"kind":"account","subscription":null},"error":null}"#),
+            httpResponse(#"{"data":{"subscriptions":[],"nextOffset":null},"error":null}"#),
+        ])
+        let credentials = MemorySessionCredentialStore()
+        try credentials.save("stored-session-token")
+        let store = AccountStore(
+            api: NativeAccountAPI(baseURL: URL(string: "https://seret.site")!, transport: transport),
+            credentials: credentials
+        )
+        await store.restore(fallbackLocation: "Jerusalem")
+        let before = try await store.hasTicketAlert(movieID: "101")
+        XCTAssertTrue(before)
+        try await store.cancelTicketAlert(movieID: "101")
+        let after = try await store.hasTicketAlert(movieID: "101")
+        XCTAssertFalse(after)
+        let requests = await transport.capturedRequests()
+        XCTAssertEqual(requests[4].url.query, "offset=20")
+        XCTAssertEqual(requests[5].method, "DELETE")
+        XCTAssertEqual(requests[5].url.path, "/api/v1/ticket-alerts/101")
     }
 
     func testCitySearchAndNearestCityUseLocalizedNamesAndRealCoordinates() {

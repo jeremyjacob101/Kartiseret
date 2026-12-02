@@ -1135,7 +1135,7 @@ struct TicketAlertsView: View {
 
     private func remove(_ subscription: TicketAlertSubscription) async {
         do {
-            _ = try await account.requestPrivate(path: "/api/v1/ticket-alerts/\(subscription.id)", method: "DELETE")
+            try await account.cancelTicketAlert(movieID: subscription.id)
             subscriptions.removeAll { $0.id == subscription.id }
         } catch { self.error = error.localizedDescription }
     }

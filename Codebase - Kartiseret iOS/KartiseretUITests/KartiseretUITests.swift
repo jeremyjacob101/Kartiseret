@@ -45,9 +45,51 @@ final class KartiseretUITests: XCTestCase {
         movie.tap()
         let next = app.buttons["showtimes.nextShowing"]
         XCTAssertTrue(next.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Tel Aviv"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["showtimes.nearby.Tel Aviv"].waitForExistence(timeout: 5))
         next.tap()
         XCTAssertTrue(app.buttons["booking.9100001.1830"].waitForExistence(timeout: 5))
+    }
+
+    func testStructuredShareKeepsFiltersWhenJumpingToAnotherDay() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-FixtureMode", "-ResetPreferences", "-FixtureShowtimeAlternatives"]
+        app.launchEnvironment["FIXTURE_INCOMING_URL"] = "https://seret.site/A7zIw15t7H"
+        app.launch()
+        let next = app.buttons["showtimes.nextShowing"]
+        XCTAssertTrue(next.waitForExistence(timeout: 8))
+        next.tap()
+        XCTAssertTrue(app.buttons["booking.9100001.2130"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["booking.9100001.1830"].exists)
+        XCTAssertTrue(app.buttons["movie.useSavedShowtimePreferences"].exists)
+    }
+
+    func testSharedNearbyChoiceUsesFutureDateAndKeepsSharedContext() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-FixtureMode", "-ResetPreferences", "-FixtureShowtimeAlternatives"]
+        app.launchEnvironment["FIXTURE_INCOMING_URL"] = "https://seret.site/A7zIw15t7H"
+        app.launch()
+        let nearby = app.buttons["showtimes.nearby.Tel Aviv"]
+        XCTAssertTrue(nearby.waitForExistence(timeout: 8))
+        nearby.tap()
+        XCTAssertTrue(app.buttons["booking.9100001.2015"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["movie.useSavedShowtimePreferences"].exists)
+    }
+
+    func testHebrewRegularLinkFallsBackForGuestButRespectsExplicitEnglish() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-FixtureMode", "-ResetPreferences"]
+        app.launchEnvironment["FIXTURE_INCOMING_URL"] = "https://seret.site/he/cinematheques"
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["גילוי"].waitForExistence(timeout: 8))
+        let friday = app.buttons["cinematheques.date.2026-11-06"]
+        XCTAssertTrue(friday.waitForExistence(timeout: 5))
+        XCTAssertTrue(friday.label.contains("ו"))
+        app.terminate()
+        app.launchArguments += ["-kartiseret.guest.language", "en"]
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Discover"].waitForExistence(timeout: 8))
+        XCTAssertTrue(friday.waitForExistence(timeout: 5))
+        XCTAssertTrue(friday.label.contains("Fri"))
     }
 
     func testNowPlayingDetailCanChangeCityAndDay() {

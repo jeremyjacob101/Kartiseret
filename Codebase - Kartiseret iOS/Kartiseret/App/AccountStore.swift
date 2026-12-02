@@ -338,6 +338,24 @@ final class AccountStore {
         await save(key: "showtimePreferences", value: value, apply: { $0.showtimePreferences = value })
     }
 
+    func cancelTicketAlert(movieID: String) async throws {
+        _ = try await requestPrivate(path: "/api/v1/ticket-alerts/\(movieID)", method: "DELETE")
+    }
+
+    func hasTicketAlert(movieID: String) async throws -> Bool {
+        var offset: Int? = 0
+        while let currentOffset = offset {
+            try Task.checkCancellation()
+            let page = try await requestPrivate(
+                path: "/api/v1/ticket-alerts?offset=\(currentOffset)", method: "GET", as: TicketAlertPage.self
+            )
+            if page.subscriptions.contains(where: { $0.tmdbId == movieID }) { return true }
+            guard page.nextOffset.map({ $0 > currentOffset }) ?? true else { throw APIClientError.invalidResponse }
+            offset = page.nextOffset
+        }
+        return false
+    }
+
     func requestPrivate<Value: Decodable & Sendable>(path: String, method: String, body: Data? = nil, as type: Value.Type) async throws -> Value {
         guard state == .signedIn, let token, let identity else { throw APIClientError.unauthorized }
         do {

@@ -93,6 +93,9 @@ enum UniversalLinkDestination: Equatable, Sendable {
                route.utf8.allSatisfy({ (48...57).contains($0) || (97...122).contains($0) }) {
                 return .publicRouteCode(route)
             }
+            if UniversalMovieLink.decodeStructuredShare(route) != nil {
+                return .movie(UniversalMovieLink(routeCode: route, explicitDate: nil, excludedCinemaIDs: nil))
+            }
             guard UniversalMovieLink.isSupportedRouteCode(route) else { return nil }
             let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
             guard query.allSatisfy({ ["date", "excludeCinemas"].contains($0.name) }),
@@ -114,7 +117,7 @@ struct UniversalMovieLink: Equatable, Sendable {
     let excludedCinemaIDs: String?
 
     var movieCode: String { String(routeCode.prefix(3)) }
-    var isSharedShowtimeLink: Bool { routeCode.count == 6 || routeCode.count == 9 }
+    var isSharedShowtimeLink: Bool { [6, 9, 10].contains(routeCode.count) }
 
     static func citySlug(_ value: String) -> String {
         var result = ""
@@ -147,6 +150,12 @@ struct UniversalMovieLink: Equatable, Sendable {
     }
 
     func sharedContext(fallbackCity: String, today: CinemaDay) -> SharedShowtimeLinkContext? {
+        if let share = Self.decodeStructuredShare(routeCode) {
+            return SharedShowtimeLinkContext(
+                city: share.city, day: share.day, filterMask: share.mask, excludedCinemaIDs: [],
+                wasDateAdjusted: false
+            ).clamped(toWindowStarting: today)
+        }
         guard isSharedShowtimeLink else { return nil }
         let characters = Array(routeCode)
         guard let cityCode = characters[safe: 3], let dateCode = characters[safe: 4],
@@ -158,10 +167,7 @@ struct UniversalMovieLink: Equatable, Sendable {
 
         let decodedDate = Self.decodeDateCode(dateCode, today: today)
         let requestedDate = explicitDate.flatMap(CinemaDay.init(isoDate:)) ?? decodedDate
-        guard var day = requestedDate else { return nil }
-        if day < today { day = today }
-        let lastSelectableDay = today.addingDays(ShowtimeLogic.maximumDayOffset)
-        if day > lastSelectableDay { day = lastSelectableDay }
+        guard let requestedDate else { return nil }
 
         let rawExcludedIDs = excludedCinemaIDs ?? ""
         let excludedIDs = rawExcludedIDs.utf16.count <= 2_000
@@ -169,11 +175,11 @@ struct UniversalMovieLink: Equatable, Sendable {
             : []
         return SharedShowtimeLinkContext(
             city: city,
-            day: day,
+            day: requestedDate,
             filterMask: mask,
             excludedCinemaIDs: Array(Set(excludedIDs)).sorted(),
-            wasDateAdjusted: requestedDate != day
-        )
+            wasDateAdjusted: false
+        ).clamped(toWindowStarting: today)
     }
 
     private static let dateAlphabet = Array("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
@@ -206,15 +212,36 @@ struct UniversalMovieLink: Equatable, Sendable {
     }
 
     private static let filterBitCount = 21
+    private static let structuredDateOrigin = CinemaDay(isoDate: "2026-01-01")!
+    private static let structuredFinalAlphabet = urlAlphabet.filter { $0 != "i" }
+
+    // Mirrors the structured share codec in packages/contracts/src/showtime-links.ts.
+    static func decodeStructuredShare(_ value: String) -> (city: String, day: CinemaDay, mask: Int)? {
+        let characters = Array(value)
+        guard characters.count == 10,
+              isSupportedRouteCode(String(characters.prefix(3))),
+              let dateOffset = decodeBase62(characters[3..<5]),
+              let settingsPrefix = decodeBase62(characters[5..<9]),
+              let suffix = structuredFinalAlphabet.firstIndex(of: characters[9]) else { return nil }
+        let packedSettings = settingsPrefix * structuredFinalAlphabet.count + suffix
+        let maskCapacity = 1 << filterBitCount
+        guard let cityCode = urlAlphabet[safe: packedSettings / maskCapacity],
+              let city = cityNames[cityCode] else { return nil }
+        return (city, structuredDateOrigin.addingDays(dateOffset), packedSettings % maskCapacity)
+    }
 
     private static func decodeFilterMask(_ value: String) -> Int? {
-        guard value.count == 4 else { return nil }
+        guard value.count == 4, let decoded = decodeBase62(value), decoded < (1 << filterBitCount) else { return nil }
+        return decoded
+    }
+
+    private static func decodeBase62(_ value: some Sequence<Character>) -> Int? {
         var decoded = 0
         for character in value {
             guard let digit = urlAlphabet.firstIndex(of: character) else { return nil }
             decoded = decoded * urlAlphabet.count + digit
         }
-        return decoded < (1 << filterBitCount) ? decoded : nil
+        return decoded
     }
 
 }
@@ -225,6 +252,12 @@ struct SharedShowtimeLinkContext: Hashable, Sendable {
     let filterMask: Int
     let excludedCinemaIDs: [String]
     let wasDateAdjusted: Bool
+
+    func clamped(toWindowStarting today: CinemaDay) -> Self {
+        let selected = min(max(day, today), today.addingDays(ShowtimeLogic.maximumDayOffset))
+        return Self(city: city, day: selected, filterMask: filterMask, excludedCinemaIDs: excludedCinemaIDs,
+                    wasDateAdjusted: wasDateAdjusted || day != selected)
+    }
 
     var filterState: AccountPreferences.Showtime.FilterState {
         var result = AccountPreferences.Showtime.FilterState()

@@ -166,6 +166,17 @@
         }
       }
     },
+    "Automatic": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אוטומטי"
+          }
+        }
+      }
+    },
     "Ayalon": {
       "extractionState": "manual",
       "localizations": {
@@ -228,6 +239,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "ביטול"
+          }
+        }
+      }
+    },
+    "Cancel ticket alert": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ביטול התראת כרטיסים"
           }
         }
       }
@@ -1860,6 +1882,17 @@
         }
       }
     },
+    "Retry loading ticket alert": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ניסיון נוסף לטעינת התראת הכרטיסים"
+          }
+        }
+      }
+    },
     "Review the selected screening before saving.": {
       "extractionState": "manual",
       "localizations": {
@@ -2494,6 +2527,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "במעקב"
+          }
+        }
+      }
+    },
+    "Watching tickets": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "התראת כרטיסים פעילה"
           }
         }
       }

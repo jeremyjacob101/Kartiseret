@@ -115,7 +115,7 @@ struct CinemathequesView: View {
                         selectedDate = date
                     } label: {
                         VStack(spacing: 4) {
-                            Text(dayLabel(date)).font(.caption.weight(.semibold))
+                            dayLabel(date).font(.caption.weight(.semibold))
                             Text(String(date.suffix(5)).replacingOccurrences(of: "-", with: "/"))
                                 .font(.caption2.monospacedDigit())
                         }
@@ -166,15 +166,15 @@ struct CinemathequesView: View {
         }
     }
 
-    private func dayLabel(_ value: String) -> String {
-        if value == app.today.isoDate { return "Today" }
-        if value == app.today.addingDays(1).isoDate { return "Tomorrow" }
-        guard let day = CinemaDay(isoDate: value) else { return value }
+    private func dayLabel(_ value: String) -> Text {
+        if value == app.today.isoDate { return Text("Today") }
+        if value == app.today.addingDays(1).isoDate { return Text("Tomorrow") }
+        guard let day = CinemaDay(isoDate: value) else { return Text(value) }
         let weekday = DateFormatter()
-        weekday.locale = .autoupdatingCurrent
+        weekday.locale = locale
         weekday.timeZone = CinemaDay.timeZone
         weekday.dateFormat = "EEE"
-        return weekday.string(from: day.date)
+        return Text(weekday.string(from: day.date))
     }
 }
 

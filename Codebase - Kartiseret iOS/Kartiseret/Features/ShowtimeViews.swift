@@ -276,21 +276,36 @@ struct ShowtimeAlternatives: View {
     let movies: [Movie]
     let preferences: AccountPreferences.Showtime
     let onSelect: (String, CinemaDay) -> Void
-    @State private var nearby: [String] = []
+    @State private var nearby: [Alternative] = []
     @State private var nextDay: CinemaDay?
+
+    private struct Alternative: Sendable {
+        let city: String
+        let day: CinemaDay
+    }
 
     private struct Lookup: Equatable {
         let request: ShowtimeRequest
         let movies: [String]
         let preferences: AccountPreferences.Showtime
         let neighbors: [String]
+        let otherCities: [String]
+        let lastDay: CinemaDay
     }
 
     private var neighbors: [String] {
         let known = Set(store.cities.map(\.name))
         let given = store.cities.first { $0.name == request.city }?.neighboringCities ?? []
         var seen = Set([request.city])
-        return Array(given.filter { known.contains($0) && seen.insert($0).inserted }.prefix(5))
+        return given.filter { known.contains($0) && seen.insert($0).inserted }
+    }
+
+    private var lookup: Lookup {
+        let neighbors = neighbors
+        let excluded = Set(neighbors + [request.city])
+        return Lookup(request: request, movies: movies.map(\.id), preferences: preferences,
+                      neighbors: neighbors, otherCities: request.movieID == nil ? [] : store.cities.map(\.name).filter { !excluded.contains($0) },
+                      lastDay: request.movieID == nil ? request.day : store.lastSelectableDay)
     }
 
     var body: some View {
@@ -306,33 +321,37 @@ struct ShowtimeAlternatives: View {
             }
             if !nearby.isEmpty {
                 Text("Try a nearby city").font(.subheadline.bold())
-                ForEach(nearby, id: \.self) { city in
-                    Button(store.cityName(city, in: locale)) { onSelect(city, request.day) }
-                        .buttonStyle(.bordered)
+                ForEach(nearby, id: \.city) { alternative in
+                    let name = store.cityName(alternative.city, in: locale)
+                    Button {
+                        onSelect(alternative.city, alternative.day)
+                    } label: {
+                        if alternative.day == request.day {
+                            Text(name)
+                        } else {
+                            Text("\(name) · \(alternative.day.displayName(in: locale))")
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("showtimes.nearby.\(alternative.city)")
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .task(id: Lookup(request: request, movies: movies.map(\.id), preferences: preferences, neighbors: neighbors)) {
+        .task(id: lookup) {
             nearby = []
             nextDay = nil
             let instant = store.currentInstant
             let api = store.api
-            let ids = Set(movies.map(\.id))
+            let lookup = lookup
+            let ids = Set(lookup.movies)
             guard !ids.isEmpty else { return }
-            async let alternatives = Self.availableCities(
-                neighbors, request: request, ids: ids, preferences: preferences, instant: instant, api: api
-            )
-            if let movieID = request.movieID, request.day < store.lastSelectableDay,
-               let rows = try? await api.loadShowtimeRange(
-                   city: request.city, from: request.day.addingDays(1), through: store.lastSelectableDay, movieID: movieID
-               ), !Task.isCancelled {
-                nextDay = rows.compactMap { row -> CinemaDay? in
-                    guard let day = CinemaDay(isoDate: row.dateOfShowing), day > request.day,
-                          Self.matches(row, city: request.city, day: day, ids: ids, preferences: preferences, instant: instant)
-                    else { return nil }
-                    return day
-                }.min()
+            async let alternatives = Self.availableCities(lookup, ids: ids, instant: instant, api: api)
+            if request.movieID != nil, request.day < lookup.lastDay {
+                let next = await Self.firstScreening(
+                    in: request.city, from: request.day.addingDays(1), lookup: lookup, ids: ids, instant: instant, api: api
+                )
+                if !Task.isCancelled { nextDay = next?.day }
             }
             let available = await alternatives
             if !Task.isCancelled { nearby = available }
@@ -340,25 +359,45 @@ struct ShowtimeAlternatives: View {
     }
 
     private nonisolated static func availableCities(
-        _ cities: [String], request: ShowtimeRequest, ids: Set<String>,
-        preferences: AccountPreferences.Showtime, instant: Date, api: any KartiseretAPI
-    ) async -> [String] {
-        let available = await withTaskGroup(of: String?.self, returning: Set<String>.self) { group in
-            for city in cities {
-                group.addTask {
-                    let rows = try? await api.loadShowtimeRange(
-                        city: city, from: request.day, through: request.day, movieID: request.movieID
-                    )
-                    return rows?.contains {
-                        matches($0, city: city, day: request.day, ids: ids, preferences: preferences, instant: instant)
-                    } == true ? city : nil
+        _ lookup: Lookup, ids: Set<String>, instant: Date, api: any KartiseretAPI
+    ) async -> [Alternative] {
+        for cities in [lookup.neighbors, lookup.otherCities] {
+            var available: [Alternative] = []
+            for start in stride(from: 0, to: cities.count, by: 5) {
+                guard !Task.isCancelled else { return [] }
+                let batch = cities[start..<min(start + 5, cities.count)]
+                let matches = await withTaskGroup(of: Alternative?.self, returning: [String: Alternative].self) { group in
+                    for city in batch {
+                        group.addTask {
+                            await firstScreening(in: city, from: lookup.request.day, lookup: lookup, ids: ids, instant: instant, api: api)
+                        }
+                    }
+                    var result: [String: Alternative] = [:]
+                    for await match in group {
+                        if let match { result[match.city] = match }
+                    }
+                    return result
                 }
+                available += batch.compactMap { matches[$0] }
+                if available.count >= 5 || lookup.request.movieID == nil { break }
             }
-            var result = Set<String>()
-            for await city in group { if let city { result.insert(city) } }
-            return result
+            if !available.isEmpty { return Array(available.prefix(5)) }
         }
-        return cities.filter(available.contains)
+        return []
+    }
+
+    private nonisolated static func firstScreening(
+        in city: String, from start: CinemaDay, lookup: Lookup, ids: Set<String>, instant: Date, api: any KartiseretAPI
+    ) async -> Alternative? {
+        guard let rows = try? await api.loadShowtimeRange(
+            city: city, from: start, through: lookup.lastDay, movieID: lookup.request.movieID
+        ) else { return nil }
+        return rows.compactMap { row -> CinemaDay? in
+            guard let day = CinemaDay(isoDate: row.dateOfShowing), day >= start, day <= lookup.lastDay,
+                  matches(row, city: city, day: day, ids: ids, preferences: lookup.preferences, instant: instant)
+            else { return nil }
+            return day
+        }.min().map { Alternative(city: city, day: $0) }
     }
 
     private nonisolated static func matches(

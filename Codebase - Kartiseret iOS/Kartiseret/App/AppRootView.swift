@@ -13,7 +13,8 @@ struct AppRootView: View {
     @Environment(AccountStore.self) private var accountStore
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
-    @AppStorage("kartiseret.guest.language") private var guestLanguage = "en"
+    @AppStorage("kartiseret.guest.language") private var guestLanguage: String?
+    @State private var guestLinkLanguage: String?
     @State private var selectedTab: AppTab = .discover
     @State private var discoverPath = NavigationPath()
     @State private var showtimesPath = NavigationPath()
@@ -28,7 +29,7 @@ struct AppRootView: View {
     @State private var pendingUniversalLinkURL: URL?
 
     private var language: String {
-        accountStore.identity == nil ? guestLanguage : (accountStore.preferences.language ?? "en")
+        accountStore.identity == nil ? (guestLanguage ?? guestLinkLanguage ?? "en") : (accountStore.preferences.language ?? "en")
     }
 
     var body: some View {
@@ -128,6 +129,11 @@ struct AppRootView: View {
             }
             if let pendingPushURL = PushNotificationRegistration.pendingURL {
                 handleIncomingURL(pendingPushURL)
+            }
+            if store.fixtureMode,
+               let value = ProcessInfo.processInfo.environment["FIXTURE_INCOMING_URL"],
+               let url = URL(string: value) {
+                handleIncomingURL(url)
             }
             openPendingTicketReminderIfReady()
         }
@@ -231,6 +237,14 @@ struct AppRootView: View {
         _ destination: UniversalLinkDestination,
         sourceURL: URL
     ) {
+        switch destination {
+        case .secureEmail, .confirmAccountDeletion, .giveaway, .publicRouteCode:
+            break
+        default:
+            if accountStore.state == .guest, guestLanguage == nil {
+                guestLinkLanguage = sourceURL.path.split(separator: "/").first == "he" ? "he" : "en"
+            }
+        }
         switch destination {
         case .secureEmail(let route):
             secureEmailRoute = route
