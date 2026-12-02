@@ -33,6 +33,9 @@ jobs:
       - name: Verify web application
         run: npm run verify:code
 
+      - name: Test Vercel API TypeScript compilation
+        run: node --test scripts/vercel-typescript.test.mjs
+
   backend:
     runs-on: ubuntu-latest
     steps:

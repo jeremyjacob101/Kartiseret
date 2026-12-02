@@ -7,6 +7,7 @@ import "./BottomBar.css";
 export function BottomBar() {
   const { pathname } = usePublicRouteLocation();
   const { t } = useLocale();
+  // oxlint-disable-next-line react/purity -- Render the current copyright year in the site's timezone.
   const year = new Date().toLocaleString("en", {
     timeZone: "Asia/Jerusalem",
     year: "numeric",

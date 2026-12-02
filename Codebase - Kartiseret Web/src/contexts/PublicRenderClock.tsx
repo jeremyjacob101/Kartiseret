@@ -50,10 +50,11 @@ export function PublicRenderClockProvider({
   );
 }
 
-// eslint-disable-next-line react-refresh/only-export-components
+// oxlint-disable-next-line react/only-export-components
 export function usePublicRenderClock(): PublicRenderClock {
   const clock = useContext(PublicRenderClockContext);
   if (clock) return clock;
+  // oxlint-disable-next-line react/purity -- Consumers outside the provider fall back to the current cinema day.
   const instant = new Date();
   return {
     cinemaDate: getCinemaDayDate(instant, SHOWTIME_TIME_ZONE),
