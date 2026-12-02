@@ -8,7 +8,6 @@ import { INTRO_LEADING_CARD_COUNT, INTRO_TARGET_CARD_COUNT } from "./components/
 import { getCinemathequeDateRange, nationwideCinemathequeQueryOptions } from "./data/cinemathequeCatalog";
 import { getShowtimesCityFromPath, getShowtimesCityPath } from "@kartiseret/contracts/showtime-routes";
 import { MovieScroller, type MovieScrollerJumpRequest } from "./components/scroller/MovieScroller";
-import { DeleteAccountConfirmationPage } from "./components/DeleteAccountConfirmationPage";
 import type { HomepageFeaturedResponse } from "@kartiseret/contracts/homepage-featured";
 import { SecureEmailVerificationPage } from "./components/SecureEmailVerificationPage";
 import { useMovieDisplayPreferences } from "./contexts/MovieDisplayPreferencesContext";
@@ -29,7 +28,6 @@ import { useUserPreferencesStore } from "./stores/userPreferencesStore";
 import { usePublicationRevision } from "./hooks/usePublicationRevision";
 import { type MovieSearchResult } from "./components/MovieSearchMenu";
 import { MoviePosterArtwork } from "./components/MoviePosterArtwork";
-import { PasswordResetPage } from "./components/PasswordResetPage";
 import { siteInformationPages } from "./routing/siteInformation";
 import { movieCodeSchema } from "@kartiseret/contracts/runtime";
 import { adminStatusQueryOptions } from "./data/adminStatus";
@@ -88,6 +86,16 @@ const GiveawayPage = lazy(() =>
 const SiteInformation = lazy(
   () => import("./components/legal/SiteInformation"),
 );
+const PasswordResetPage = lazy(() =>
+  import("./components/PasswordResetPage").then(({ PasswordResetPage }) => ({
+    default: PasswordResetPage,
+  })));
+const DeleteAccountConfirmationPage = lazy(() =>
+  import("./components/DeleteAccountConfirmationPage").then(({
+    DeleteAccountConfirmationPage,
+  }) => ({
+    default: DeleteAccountConfirmationPage,
+  })));
 
 const CinemaPage = lazy(async () => {
   const module = await loadCinemaPageModule();
@@ -626,7 +634,9 @@ export function App() {
   if (resetMatch?.[1]) {
     return (
       <section className="page-panel">
-        <PasswordResetPage resetToken={resetMatch[1]} />
+        <Suspense fallback={null}>
+          <PasswordResetPage resetToken={resetMatch[1]} />
+        </Suspense>
       </section>
     );
   }
@@ -634,7 +644,9 @@ export function App() {
   if (deletionMatch?.[1]) {
     return (
       <section className="page-panel">
-        <DeleteAccountConfirmationPage confirmationToken={deletionMatch[1]} />
+        <Suspense fallback={null}>
+          <DeleteAccountConfirmationPage confirmationToken={deletionMatch[1]} />
+        </Suspense>
       </section>
     );
   }
@@ -1564,7 +1576,9 @@ function MainApplication() {
               path={PASSWORD_RESET_PATH}
               element={
                 <section className="page-panel">
-                  <PasswordResetPage />
+                  <Suspense fallback={null}>
+                    <PasswordResetPage />
+                  </Suspense>
                 </section>
               }
             />
@@ -1572,7 +1586,9 @@ function MainApplication() {
               path="/confirm-account-deletion"
               element={
                 <section className="page-panel">
-                  <DeleteAccountConfirmationPage />
+                  <Suspense fallback={null}>
+                    <DeleteAccountConfirmationPage />
+                  </Suspense>
                 </section>
               }
             />
