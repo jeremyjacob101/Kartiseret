@@ -34,6 +34,28 @@
         }
       }
     },
+    "Add a password": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הוספת סיסמה"
+          }
+        }
+      }
+    },
+    "Add a verified email address before setting up a password.": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יש להוסיף כתובת אימייל מאומתת לפני הגדרת סיסמה."
+          }
+        }
+      }
+    },
     "Add all tickets to Apple Wallet": {
       "extractionState": "manual",
       "localizations": {
@@ -243,6 +265,17 @@
         }
       }
     },
+    "Change password": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שינוי סיסמה"
+          }
+        }
+      }
+    },
     "Choose city": {
       "extractionState": "manual",
       "localizations": {
@@ -408,6 +441,17 @@
         }
       }
     },
+    "Confirm new password": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אימות הסיסמה החדשה"
+          }
+        }
+      }
+    },
     "Connect another sign-in method before disconnecting this one.": {
       "extractionState": "manual",
       "localizations": {
@@ -459,6 +503,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "קרדיטים"
+          }
+        }
+      }
+    },
+    "Current password": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סיסמה נוכחית"
           }
         }
       }
@@ -646,6 +701,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "כתובת אימייל"
+          }
+        }
+      }
+    },
+    "Email and password": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אימייל וסיסמה"
           }
         }
       }
@@ -1255,17 +1321,6 @@
         }
       }
     },
-    "Manage sign-in methods and password on the website": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ניהול שיטות התחברות וסיסמה באתר"
-          }
-        }
-      }
-    },
     "Modiin": {
       "extractionState": "manual",
       "localizations": {
@@ -1416,6 +1471,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "סרטים חדשים"
+          }
+        }
+      }
+    },
+    "New password": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סיסמה חדשה"
           }
         }
       }
@@ -1768,6 +1834,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "איפוס"
+          }
+        }
+      }
+    },
+    "Reset password": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "איפוס סיסמה"
           }
         }
       }
@@ -2318,6 +2395,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "ניסיון חוזר"
+          }
+        }
+      }
+    },
+    "Update password": {
+      "extractionState": "manual",
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "עדכון סיסמה"
           }
         }
       }

@@ -55,7 +55,10 @@ struct Movie: Decodable, Hashable, Identifiable, Sendable {
 
     func searchScore(_ query: String) -> Int {
         func normalized(_ text: String) -> String {
-            text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased()
+            text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+                .lowercased()
+                .split(whereSeparator: \.isWhitespace)
+                .joined(separator: " ")
         }
         let query = normalized(query.trimmingCharacters(in: .whitespacesAndNewlines))
         guard !query.isEmpty else { return 0 }

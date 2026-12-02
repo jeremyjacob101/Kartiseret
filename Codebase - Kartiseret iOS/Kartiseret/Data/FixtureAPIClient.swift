@@ -77,7 +77,9 @@ actor FixtureAPIClient: KartiseretAPI {
     }
 
     func loadCities() async throws -> [City] {
-        [City(name: "Jerusalem"), City(name: "Haifa"), City(name: "Tel Aviv")]
+        [City(name: "Jerusalem", latitude: 31.77, longitude: 35.22, neighboringCities: ["Tel Aviv"]),
+         City(name: "Haifa", latitude: 32.81, longitude: 34.99),
+         City(name: "Tel Aviv", latitude: 32.08, longitude: 34.78)]
     }
 
     func loadTheaterData() async throws -> TheaterData {
@@ -99,6 +101,10 @@ actor FixtureAPIClient: KartiseretAPI {
         return false
     }
 
+    func loadShowtimeRange(city: String, from: CinemaDay, through: CinemaDay, movieID: String?) async throws -> [Showtime] {
+        try await loadShowtimes(city: city, day: from, movieID: movieID, publicationRevision: nil).showtimes
+    }
+
     func loadShowtimes(
         city: String,
         day: CinemaDay,
@@ -117,6 +123,10 @@ actor FixtureAPIClient: KartiseretAPI {
         ]
         let rows = fixtures.compactMap { item -> Showtime? in
             guard item.1 == city, selectedMovies.contains(item.0) else { return nil }
+            if ProcessInfo.processInfo.arguments.contains("-FixtureShowtimeAlternatives"),
+               city == "Jerusalem", day == CinemaDay.current(at: Self.referenceInstant) {
+                return nil
+            }
             return Showtime(
                 tmdbId: item.0,
                 screeningCity: item.1,

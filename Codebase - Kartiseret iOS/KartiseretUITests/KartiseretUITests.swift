@@ -36,6 +36,20 @@ final class KartiseretUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Jerusalem Cinematheque"].exists)
     }
 
+    func testMovieDetailOffersUpcomingDateAndNearbyCityWhenEmpty() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-FixtureMode", "-ResetPreferences", "-FixtureShowtimeAlternatives"]
+        app.launch()
+        let movie = app.buttons["movie.9100001"]
+        XCTAssertTrue(movie.waitForExistence(timeout: 5))
+        movie.tap()
+        let next = app.buttons["showtimes.nextShowing"]
+        XCTAssertTrue(next.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Tel Aviv"].exists)
+        next.tap()
+        XCTAssertTrue(app.buttons["booking.9100001.1830"].waitForExistence(timeout: 5))
+    }
+
     func testNowPlayingDetailCanChangeCityAndDay() {
         let app = launchFixture()
         let movie = app.buttons["movie.9100001"]
