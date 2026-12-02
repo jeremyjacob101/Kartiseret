@@ -6,7 +6,7 @@ import { loadGuestLanguage } from "../prefs/definitions/language";
 import type { translateHebrewText } from "./hebrewDictionary";
 import { localizePathname } from "./localeRouting";
 
-// eslint-disable-next-line react-refresh/only-export-components
+// oxlint-disable-next-line react/only-export-components
 export function getLocalizedMovieTitle(
   movie: { title: string; hebrewTitle?: string | null },
   language: AppLanguage,
@@ -77,7 +77,7 @@ export function LocaleProvider({
 
   useEffect(() => {
     // Load the browser-only guest preference after hydration to keep SSR markup stable.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    // oxlint-disable-next-line react/set-state-in-effect
     setGuestLanguage(loadGuestLanguage());
   }, []);
 
@@ -129,7 +129,7 @@ export function LocaleProvider({
   );
 }
 
-// eslint-disable-next-line react-refresh/only-export-components
+// oxlint-disable-next-line react/only-export-components
 export function useLocale(): LocaleContextValue {
   return useContext(LocaleContext) ?? DEFAULT_LOCALE_CONTEXT;
 }

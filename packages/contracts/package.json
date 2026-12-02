@@ -87,7 +87,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "eslint src"
+    "lint": "oxlint src"
   },
   "dependencies": {
     "zod": "^4.4.3"
