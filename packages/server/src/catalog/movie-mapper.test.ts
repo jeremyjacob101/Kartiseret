@@ -148,6 +148,27 @@ describe("toNowPlayingMovie", () => {
     });
   });
 
+  it("advertises intermediate widths only when enabled for the bucket", () => {
+    const hePoster = posterPath.replace("a".repeat(64), "c".repeat(64));
+    const row = {
+      ...record,
+      enPoster: posterPath,
+      hePoster,
+      backdrop: backdropPath,
+    };
+    const before = toNowPlayingMovie(row, undefined, productionDelivery);
+    const after = toNowPlayingMovie(row, undefined, {
+      ...productionDelivery,
+      ARTWORK_EXPANDED_POSTER_VARIANTS: "true",
+    });
+    expect(before.imageSrcSet).not.toContain("240.webp");
+    expect(before.hebrewPosterSrcSet).not.toContain("300.webp");
+    expect(after.imageSrcSet).toContain("240.webp 240w");
+    expect(after.hebrewPosterSrcSet).toContain("300.webp 300w");
+    expect(after.imageSrc).toBe(before.imageSrc);
+    expect(after.backdropSrcSet).toBe(before.backdropSrcSet);
+  });
+
   it.each([
     {},
     { ...productionDelivery, VERCEL_ENV: "preview" },

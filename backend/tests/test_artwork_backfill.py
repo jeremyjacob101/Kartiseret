@@ -82,6 +82,37 @@ class ArtworkBackfillTests(unittest.TestCase):
             },
         )
 
+    def test_poster_variant_backfill_resumes_and_only_touches_referenced_missing_sizes(self):
+        digest = "a" * 64
+        prefix = f"artwork/v1/poster/{digest}"
+        live = {f"{prefix}/{width}.webp" for width in VARIANTS["poster"]}
+        stored = [
+            {"Key": f"{prefix}/780.webp"},
+            {"Key": f"{prefix}/240.webp"},
+            {"Key": f"artwork/v1/poster/{'b' * 64}/780.webp"},
+        ]
+        storage = Mock()
+        storage.client.get_paginator.return_value.paginate.return_value = [{"Contents": stored}]
+        with patch.object(backfill, "referenced_keys", return_value=live):
+            dry_run = backfill.run_poster_variant_backfill(Mock(), storage, apply=False)
+            storage.backfill_poster_variants.assert_not_called()
+            applied = backfill.run_poster_variant_backfill(Mock(), storage, apply=True, limit=1)
+            stored.append({"Key": f"{prefix}/300.webp"})
+            verified = backfill.run_poster_variant_backfill(Mock(), storage, apply=False)
+        storage.backfill_poster_variants.assert_called_once_with(digest, [300], lease_guard=None)
+        self.assertEqual(dry_run["remaining_posters"], 1)
+        self.assertEqual(applied["uploads"], 1)
+        self.assertEqual(verified["remaining_posters"], 0)
+
+    def test_poster_variant_backfill_fails_when_the_source_is_missing(self):
+        storage = Mock()
+        storage.client.get_paginator.return_value.paginate.return_value = [{}]
+        live = {f"artwork/v1/poster/{'a' * 64}/{width}.webp" for width in VARIANTS["poster"]}
+        with patch.object(backfill, "referenced_keys", return_value=live):
+            with self.assertRaisesRegex(RuntimeError, "Missing source poster"):
+                backfill.run_poster_variant_backfill(Mock(), storage, apply=True)
+        storage.backfill_poster_variants.assert_not_called()
+
     def test_reference_scan_rejects_null_or_incomplete_supabase_pages(self):
         query = Mock()
         query.select.return_value = query

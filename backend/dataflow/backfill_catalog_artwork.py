@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 from backend.config.target_environment import PROFILE_KEYS, resolve_target_environment
-from backend.dataflow.utils.ArtworkStorage import ArtworkStorage, VARIANTS
+from backend.dataflow.utils.ArtworkStorage import ArtworkStorage, EXTRA_POSTER_WIDTHS, VARIANTS
 
 PRODUCTION_PROJECT_REF = "gsdrcyrduxbrxgsvhxvr"
 TABLES = (
@@ -226,6 +226,50 @@ def referenced_keys(client, *, lease_guard=None):
     return keys
 
 
+def run_poster_variant_backfill(client, storage, *, apply, limit=None, lease_guard=None):
+    """Fill only missing intermediate widths for posters referenced by the catalog."""
+    live = referenced_keys(client, lease_guard=lease_guard)
+    prefixes = sorted({
+        key.rsplit("/", 1)[0] for key in live if key.startswith("artwork/v1/poster/")
+    })
+    stored = set()
+    paginator = storage.client.get_paginator("list_objects_v2")
+    for page in paginator.paginate(Bucket=storage.bucket, Prefix="artwork/v1/poster/"):
+        if lease_guard:
+            lease_guard()
+        contents = page.get("Contents", [])
+        if not isinstance(contents, list) or any(
+            not isinstance(item, dict) or not isinstance(item.get("Key"), str)
+            for item in contents
+        ):
+            raise RuntimeError("Poster listing returned malformed R2 object keys")
+        stored.update(item["Key"] for item in contents if item["Key"] in live)
+
+    pending = []
+    for prefix in prefixes:
+        missing = [width for width in EXTRA_POSTER_WIDTHS if f"{prefix}/{width}.webp" not in stored]
+        if missing:
+            if f"{prefix}/780.webp" not in stored:
+                raise RuntimeError(f"Missing source poster for {prefix}")
+            pending.append((prefix, missing))
+
+    batch = pending[:limit]
+    uploaded = 0
+    if apply:
+        for prefix, widths in batch:
+            if lease_guard:
+                lease_guard()
+            storage.backfill_poster_variants(prefix.rsplit("/", 1)[1], widths, lease_guard=lease_guard)
+            uploaded += len(widths)
+
+    return {
+        "referenced_posters": len(prefixes),
+        "remaining_posters": len(pending) - (len(batch) if apply else 0),
+        "batch_posters": len(batch),
+        "uploads": uploaded,
+    }
+
+
 def ensure_no_active_pipeline(client):
     result = client.table("utilRunLogs").select("run_id").eq("running_now", True).limit(1).execute()
     if result.data:
@@ -299,12 +343,15 @@ def main():
     parser.add_argument("--target", choices=("development", "production"), default=os.environ.get("KARTISERET_TARGET"))
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--backfill", action="store_true", help="Copy artwork; dry-run unless --apply is also set")
+    mode.add_argument("--poster-variants", action="store_true", help="Fill missing intermediate widths for existing R2 posters")
     mode.add_argument("--rollback", action="store_true", help="Restore published R2 URLs to their saved TMDB source paths")
     mode.add_argument("--cleanup", action="store_true", help="Find or remove old unreferenced artwork; shared cleanup coordinates the lease")
-    parser.add_argument("--apply", action="store_true", help="Apply database updates or object deletions")
+    parser.add_argument("--apply", action="store_true", help="Apply uploads, database updates, or object deletions")
     parser.add_argument("--allow-production", action="store_true", help="Explicitly permit an apply operation against production")
-    parser.add_argument("--limit", type=int, help="Limit number of catalog rows for a test pass")
+    parser.add_argument("--limit", type=int, help="Limit catalog rows or posters in the selected batch")
     args = parser.parse_args()
+    if args.limit is not None and args.limit < 1:
+        parser.error("--limit must be positive")
     if not args.target:
         parser.error("select --target development or --target production")
     selected = resolve_target_environment(args.target, os.environ)
@@ -326,6 +373,8 @@ def main():
             guard = None
         if args.cleanup:
             return run_cleanup(client, storage, apply=args.apply, lease_guard=guard)
+        if args.poster_variants:
+            return run_poster_variant_backfill(client, storage, apply=args.apply, limit=args.limit, lease_guard=guard)
         if args.rollback:
             return run_rollback(client, apply=args.apply, limit=args.limit, lease_guard=guard)
         return run_backfill(client, storage, apply=args.apply, limit=args.limit, lease_guard=guard)

@@ -16,12 +16,39 @@ class ArtworkStorageTests(unittest.TestCase):
         self.storage = ArtworkStorage(self.client, "test-bucket", "https://images.example.test", session=self.session)
 
     def test_existing_manifest_reuses_all_variants_without_download(self):
+        self.client.head_object.return_value = {"Metadata": {"expanded-poster-widths": "1"}}
         result = self.storage.store("poster", "/abc.jpg")
-        self.assertEqual([width for width, _ in result.variants], [185, 342, 780])
+        self.assertEqual([width for width, _ in result.variants], [185, 240, 300, 342, 780])
         self.assertTrue(result.url.endswith("/342.webp"))
         self.session.get.assert_not_called()
         self.client.put_object.assert_not_called()
         self.assertEqual(self.client.head_object.call_count, 1)
+
+    def test_legacy_manifest_only_claims_original_variants(self):
+        self.client.head_object.return_value = {"Metadata": {}}
+        result = self.storage.store("poster", "/abc.jpg")
+        self.assertEqual([width for width, _ in result.variants], [185, 342, 780])
+        self.session.get.assert_not_called()
+        self.client.put_object.assert_not_called()
+
+    def test_backfills_only_missing_width_from_largest_existing_webp(self):
+        from PIL import Image
+
+        source = BytesIO()
+        Image.new("RGB", (780, 1170), "red").save(source, format="WEBP")
+        source.seek(0)
+        self.client.get_object.return_value = {"Body": source}
+        digest = "a" * 64
+        self.storage.backfill_poster_variants(digest, [300])
+        self.client.get_object.assert_called_once_with(
+            Bucket="test-bucket", Key=f"artwork/v1/poster/{digest}/780.webp",
+        )
+        self.client.put_object.assert_called_once()
+        upload = self.client.put_object.call_args.kwargs
+        self.assertEqual(upload["Key"], f"artwork/v1/poster/{digest}/300.webp")
+        with Image.open(BytesIO(upload["Body"])) as variant:
+            self.assertEqual(variant.size, (300, 450))
+        self.session.get.assert_not_called()
 
     def test_changed_source_path_has_a_distinct_published_identity(self):
         old = self.storage.image_url("poster", "/old.jpg", 342)
@@ -51,7 +78,7 @@ class ArtworkStorageTests(unittest.TestCase):
         response.iter_content.return_value = [image.getvalue()]
         result = self.storage.store("poster", "/abc.jpg")
         uploads = self.client.put_object.call_args_list
-        self.assertEqual(len(uploads), 4)
+        self.assertEqual(len(uploads), 6)
         self.assertTrue(uploads[-1].kwargs["Key"].endswith("/complete"))
         for upload, (width, _) in zip(uploads, result.variants):
             with Image.open(BytesIO(upload.kwargs["Body"])) as variant:
