@@ -54,6 +54,7 @@ data class KartiseretState(
     val watches: List<ComingSoonWatch> = emptyList(),
     val letterboxdSources: List<LetterboxdSource> = emptyList(),
     val cinemaPage: CinemaPage? = null,
+    val pendingEmailAction: IncomingRoute.EmailAction? = null,
     val pendingDeletionToken: String? = null
 ) {
     val isSignedIn get() = user != null
@@ -223,8 +224,19 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
             if (generation == accountGeneration) mutableState.update { it.copy(user = account.user, preferences = prefs, selectedCity = prefs.location, accountLoading = false) }
             if (generation == accountGeneration) loadAccountFeatures(token, account.user.id)
         }.onFailure { error ->
-            if ((error as? ApiException)?.status == 401) sessions.clear()
-            mutableState.update { it.copy(accountLoading = false, accountError = error.message) }
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            if (generation != accountGeneration) return@onFailure
+            if ((error as? ApiException)?.status == 401) {
+                sessions.clear()
+                accountGeneration++
+                mutableState.update {
+                    it.copy(user = null, displayRules = emptyList(), ticketAlerts = emptyList(),
+                        ticketAlertPreferences = AlertCriteria(), watches = emptyList(), letterboxdSources = emptyList(),
+                        preferences = guestPreferences(), accountLoading = false, accountError = "Sign in again to continue.")
+                }
+            } else {
+                mutableState.update { it.copy(accountLoading = false, accountError = error.message) }
+            }
         }
     }
 
@@ -366,6 +378,113 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    private suspend fun <T> ticketRequest(
+        path: String,
+        serializer: kotlinx.serialization.KSerializer<T>,
+        method: String = "GET",
+        body: String? = null
+    ): T {
+        val user = mutableState.value.user ?: error("Sign in to use My Tickets.")
+        val token = sessions.read() ?: error("Sign in again to use My Tickets.")
+        val generation = accountGeneration
+        val result = api.privateData("/api/v1/ticket-passes$path", token, user.id, serializer, method, body)
+        check(generation == accountGeneration && user.id == mutableState.value.user?.id) {
+            "Your account changed. Open My Tickets again."
+        }
+        return result
+    }
+
+    internal suspend fun matchingAlertScreenings(movieId: String, criteria: AlertCriteria): List<Screening> {
+        val today = KartiseretApi.cinemaDay()
+        val cities = criteria.cities ?: listOf(mutableState.value.selectedCity)
+        if (cities.isEmpty()) return emptyList()
+        val screenings = if (BuildConfig.FLAVOR == "fixture") {
+            cities.flatMap { FixtureData.showtimes(it, today.toString()).showtimes }
+        } else {
+            api.ticketAvailability(movieId, today.toString())
+        }
+        return screenings.filter { it.tmdbId == movieId && it.screeningCity in cities }
+    }
+
+    internal fun rememberTicketScreening(movie: Movie?, row: Screening) {
+        if (movie == null || !mutableState.value.isSignedIn) return
+        val screening = TicketScreening(movie.title, row.screeningCity, row.cinema,
+            row.dateOfShowing, row.showtime.trim().take(5), movie.tmdbId).normalized()
+        if (!screening.isValid()) return
+        viewModelScope.launch {
+            try {
+                ticketRequest("/recent-click", RecentTicketScreening.serializer(), "POST",
+                    api.json.encodeToString(screening))
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Booking remains available if recording the optional shortcut fails.
+            }
+        }
+    }
+
+    internal suspend fun tickets() = ticketRequest("", TicketList.serializer()).tickets
+    internal suspend fun ticket(id: String) = ticketRequest("/${ticketId(id)}/family", TicketChange.serializer()).ticket
+    internal suspend fun recentTicketScreening() = ticketRequest("/recent-screening", RecentTicketScreening.serializer()).screening
+    internal suspend fun listedTicketScreenings(city: String, date: String): List<TicketScreening> {
+        val query = "city=${java.net.URLEncoder.encode(city, Charsets.UTF_8.name())}&date=${LocalDate.parse(date)}"
+        return ticketRequest("/listed-screenings?$query", TicketScreenings.serializer()).screenings
+    }
+
+    internal suspend fun createTicket(screening: TicketScreening, codes: List<String>) {
+        val entry = screening.normalized()
+        require(entry.isValid() && codes.size in 1..MAX_TICKET_CODES && codes.all(::validTicketQr))
+        val payload = TicketCreation(entry.title, entry.city, entry.cinema, entry.screeningDate,
+            entry.screeningTime, codes, entry.tmdbId)
+        val ticketJson = kotlinx.serialization.json.Json(api.json) { explicitNulls = true; encodeDefaults = true }
+        ticketRequest("", TicketChange.serializer(), "POST", ticketJson.encodeToString(payload))
+    }
+
+    internal suspend fun addTicketCodes(id: String, codes: List<String>) {
+        require(codes.size in 1..MAX_TICKET_CODES && codes.all(::validTicketQr))
+        ticketRequest("/${ticketId(id)}/qr-codes", TicketChange.serializer(), "POST",
+            api.json.encodeToString(TicketCodes(codes)))
+    }
+
+    internal suspend fun updateTicket(id: String, screening: TicketScreening) {
+        val entry = screening.normalized()
+        require(entry.isValid())
+        // Explicit null clears an earlier catalog association when editing manually.
+        val payload = kotlinx.serialization.json.buildJsonObject {
+            put("title", kotlinx.serialization.json.JsonPrimitive(entry.title))
+            put("city", kotlinx.serialization.json.JsonPrimitive(entry.city))
+            put("cinema", kotlinx.serialization.json.JsonPrimitive(entry.cinema))
+            put("screeningDate", kotlinx.serialization.json.JsonPrimitive(entry.screeningDate))
+            put("screeningTime", kotlinx.serialization.json.JsonPrimitive(entry.screeningTime))
+            put("tmdbId", entry.tmdbId?.let { kotlinx.serialization.json.JsonPrimitive(it) }
+                ?: kotlinx.serialization.json.JsonNull)
+        }
+        ticketRequest("/${ticketId(id)}", TicketChange.serializer(), "PATCH", payload.toString())
+    }
+
+    internal suspend fun deleteTicket(id: String) =
+        ticketRequest("/${ticketId(id)}", TicketRemoval.serializer(), "DELETE")
+
+    private fun ticketId(value: String) = java.util.UUID.fromString(value).toString()
+
+    fun clearEmailAction() = mutableState.update { it.copy(pendingEmailAction = null) }
+
+    suspend fun requestPasswordReset(email: String) = api.requestPasswordReset(email)
+
+    suspend fun completeEmailAction(action: IncomingRoute.EmailAction, password: String) {
+        api.finishEmailAction(action, password)
+        if (mutableState.value.pendingEmailAction == action) clearEmailAction()
+        if (mutableState.value.isSignedIn) restoreAccount()
+    }
+
+    suspend fun changePassword(current: String, replacement: String) {
+        val token = sessions.read() ?: error("Sign in again to change your password.")
+        val generation = accountGeneration
+        val next = api.changePassword(token, current, replacement)
+        check(generation == accountGeneration) { "Your account changed. Sign in again." }
+        sessions.save(next)
+    }
+
     suspend fun giveaway() = api.giveaway()
     suspend fun enterGiveaway(email: String) = api.enterGiveaway(email)
 
@@ -388,12 +507,13 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
                 loadShowtimes()
                 loadCinematheques()
             }
-            is IncomingRoute.PublicCode, IncomingRoute.Giveaway -> Unit
+            is IncomingRoute.PublicCode, IncomingRoute.Giveaway, IncomingRoute.Tickets -> Unit
             is IncomingRoute.CityShowtimes -> {
                 selectCity(route.city)
                 selectTab(AppTab.SHOWTIMES)
             }
             is IncomingRoute.Cinema -> loadCinema(route.id)
+            is IncomingRoute.EmailAction -> mutableState.update { it.copy(pendingEmailAction = route) }
             is IncomingRoute.Delete -> acceptDeletionLink(route.token)
         }
     }

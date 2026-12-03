@@ -9,10 +9,12 @@ sealed interface IncomingRoute {
     data class Tab(val tab: AppTab) : IncomingRoute
     data class Catalog(val soon: Boolean) : IncomingRoute
     data class Movie(val movieCode: String, val city: String? = null, val date: LocalDate? = null, val filterMask: Int? = null, val excludedCinemaIds: List<String> = emptyList()) : IncomingRoute
+    data object Tickets : IncomingRoute
     data object Giveaway : IncomingRoute
     data class PublicCode(val code: String) : IncomingRoute
     data class CityShowtimes(val city: String) : IncomingRoute
     data class Cinema(val id: String) : IncomingRoute
+    data class EmailAction(val reset: Boolean, val token: String) : IncomingRoute
     data class Delete(val token: String) : IncomingRoute
 }
 
@@ -89,6 +91,12 @@ fun parseIncomingLink(uri: URI, fallbackCity: String): IncomingRoute? {
     if (uri.scheme != "https" || uri.host != BuildConfig.APP_LINK_HOST || uri.userInfo != null || uri.port != -1) return null
     val query = decodeForm(uri.rawQuery)
     if (query.containsKey("no_universal_links")) return null
+    if (uri.rawQuery == null && uri.rawFragment == null) {
+        val raw = uri.rawPath.orEmpty()
+        if (raw.matches(Regex("/r[A-Za-z0-9_-]{16,256}"))) return IncomingRoute.EmailAction(true, raw.drop(2))
+        if (raw.matches(Regex("/e[A-Za-z0-9._-]{24,4094}"))) return IncomingRoute.EmailAction(false, raw.drop(2))
+        if (raw.matches(Regex("/d[A-Za-z0-9_-]{16,256}"))) return IncomingRoute.Delete(raw.drop(2))
+    }
     val path = uri.path.orEmpty().let {
         if (it == "/he") "/" else if (it.startsWith("/he/")) it.removePrefix("/he") else it
     }
@@ -107,10 +115,10 @@ fun parseIncomingLink(uri: URI, fallbackCity: String): IncomingRoute? {
         "/soons" -> return IncomingRoute.Catalog(soon = true)
         "/showtimes" -> return IncomingRoute.Tab(AppTab.SHOWTIMES)
         "/cinematheques" -> return IncomingRoute.Tab(AppTab.CINEMATHEQUES)
-        "/user" -> return IncomingRoute.Tab(AppTab.YOU)
+        "/user" -> return if (query["tab"] == "tickets") IncomingRoute.Tickets else IncomingRoute.Tab(AppTab.YOU)
     }
     val segments = path.trim('/').split('/')
-    if (segments.size == 2 && segments[0] == "c" && CinemaIdentities.byId(segments[1]) != null) return IncomingRoute.Cinema(segments[1])
+    if (segments.size == 2 && segments[0] in setOf("c", "__cinema") && CinemaIdentities.byId(segments[1]) != null) return IncomingRoute.Cinema(segments[1])
     if (segments.size == 2 && segments[0] == "showtimes") {
         val city = ALL_CITIES.firstOrNull { citySlug(it) == segments[1] } ?: return null
         return IncomingRoute.CityShowtimes(city)

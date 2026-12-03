@@ -91,6 +91,18 @@ class DeepLinkContractTest {
         }
     }
 
+    @Test fun secureEmailActionsRequireAnExactPathOnTheConfiguredHost() {
+        val host = BuildConfig.APP_LINK_HOST
+        val token = "a_1234567890-1234567890"
+        fun parse(path: String) = parseIncomingLink(URI("https://$host$path"), "Jerusalem")
+        assertEquals(IncomingRoute.EmailAction(true, token), parse("/r$token"))
+        assertEquals(IncomingRoute.Delete(token), parse("/d$token"))
+        assertEquals(IncomingRoute.EmailAction(false, "$token.jwt"), parse("/e$token.jwt"))
+        assertNull(parse("/r$token?redirect=https://example.com"))
+        assertNull(parse("/r$token#fragment"))
+        assertNull(parse("/r%61${token.drop(1)}"))
+    }
+
     private fun contractVectorFile(): File {
         var directory: File? = File(requireNotNull(System.getProperty("user.dir"))).canonicalFile
         while (directory != null) {

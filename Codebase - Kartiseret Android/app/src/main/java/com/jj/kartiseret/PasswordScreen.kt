@@ -1,0 +1,97 @@
+package com.jj.kartiseret
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+internal enum class PasswordMode { REQUEST, CHANGE, EMAIL_ACTION }
+
+@Composable
+internal fun PasswordActionScreen(action: IncomingRoute.EmailAction?, mode: PasswordMode, vm: KartiseretViewModel, back: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var email by remember { mutableStateOf("") }
+    var current by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var done by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val reset = action?.reset == true
+    val usesPassword = reset || mode == PasswordMode.CHANGE
+    val title = when (mode) {
+        PasswordMode.REQUEST -> "Request password reset"
+        PasswordMode.CHANGE -> "Change password"
+        PasswordMode.EMAIL_ACTION -> if (reset) "Set a new password" else "Verify email"
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        TextButton(onClick = back, enabled = !busy) { Text("Back") }
+        Text(title, style = MaterialTheme.typography.headlineSmall)
+        if (done) {
+            Text(when (mode) {
+                PasswordMode.REQUEST -> "If the account exists, check your email for a reset link."
+                PasswordMode.CHANGE -> "Your password was changed."
+                PasswordMode.EMAIL_ACTION -> if (reset) "Your password was reset. Sign in with the new password." else "Your email was verified."
+            })
+        } else if (mode == PasswordMode.EMAIL_ACTION && action == null) {
+            Text("Open the link from your email to continue.")
+        } else {
+            if (mode == PasswordMode.REQUEST) {
+                OutlinedTextField(email, { email = it }, label = { Text("Email address") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth())
+            }
+            if (mode == PasswordMode.CHANGE) PasswordInput("Current password", current, !busy) { current = it }
+            if (usesPassword) {
+                PasswordInput("New password", password, !busy) { password = it }
+                PasswordInput("Confirm password", confirmation, !busy) { confirmation = it }
+            }
+            val valid = when (mode) {
+                PasswordMode.REQUEST -> '@' in email
+                PasswordMode.CHANGE -> current.isNotBlank() && password.length >= 8 && password == confirmation
+                PasswordMode.EMAIL_ACTION -> !reset || (password.length >= 8 && password == confirmation)
+            }
+            Button(enabled = valid && !busy, onClick = {
+                busy = true
+                error = null
+                scope.launch {
+                    try {
+                        when (mode) {
+                            PasswordMode.REQUEST -> vm.requestPasswordReset(email)
+                            PasswordMode.CHANGE -> vm.changePassword(current, password)
+                            PasswordMode.EMAIL_ACTION -> vm.completeEmailAction(requireNotNull(action), password)
+                        }
+                        done = true
+                        current = ""
+                        password = ""
+                        confirmation = ""
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        error = (failure as? ApiException)?.message ?: "Could not complete this account request."
+                    } finally {
+                        busy = false
+                    }
+                }
+            }) { Text(if (busy) "Working…" else "Continue") }
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        }
+    }
+}
+
+@Composable
+private fun PasswordInput(label: String, value: String, enabled: Boolean, update: (String) -> Unit) {
+    OutlinedTextField(value, update, label = { Text(label) }, singleLine = true,
+        enabled = enabled, modifier = Modifier.fillMaxWidth(),
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+}

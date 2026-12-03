@@ -20,7 +20,8 @@ import kotlinx.serialization.Serializable
     val imdbRating: Double? = null, val rtAudienceRating: Double? = null, val rtAudienceVotes: Double? = null,
     val rtCriticRating: Double? = null, val rtCriticVotes: Double? = null, val lbId: String? = null,
     val lbRating: Double? = null, val lbVotes: Double? = null, val tmdbRating: Double? = null,
-    val tmdbVotes: Double? = null, val runtimeMinutes: Int? = null, val publicRouteCode: String? = null
+    val tmdbVotes: Double? = null, val runtimeMinutes: Int? = null, val publicRouteCode: String? = null,
+    val hebrewTitle: String? = null, val hebrewPosterSrc: String? = null
 )
 @Serializable data class City(val name: String, val altSpellings: List<String> = emptyList(), val latitude: Double? = null, val longitude: Double? = null, val neighboringCities: List<String> = emptyList())
 @Serializable data class Theater(val city: City? = null, val chain: String = "", val address: String = "", val theaterName: String = "", val location: String = "", val lat: Double? = null, val lng: Double? = null)

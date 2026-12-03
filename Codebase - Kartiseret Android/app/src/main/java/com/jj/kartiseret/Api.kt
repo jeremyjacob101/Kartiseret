@@ -114,6 +114,29 @@ class KartiseretApi(private val base: String = BuildConfig.API_BASE_URL) {
         return response.headers.entries.firstOrNull { it.key.equals("set-auth-token", true) }?.value?.takeIf(String::isNotBlank)
             ?: throw ApiException(response.status, "The server did not return a session token.")
     }
+    suspend fun requestPasswordReset(email: String) {
+        val redirect = "$origin/reset-password"
+        request("/api/auth/request-password-reset", method = "POST",
+            body = "{\"email\":${quote(email.trim())},\"redirectTo\":${quote(redirect)}}")
+    }
+
+    suspend fun finishEmailAction(action: IncomingRoute.EmailAction, newPassword: String) {
+        if (action.reset) {
+            request("/api/auth/reset-password", method = "POST",
+                body = "{\"token\":${quote(action.token)},\"newPassword\":${quote(newPassword)}}")
+        } else {
+            request("/api/auth/verify-email?token=${enc(action.token)}")
+        }
+    }
+
+    suspend fun changePassword(token: String, current: String, replacement: String): String {
+        val body = "{\"currentPassword\":${quote(current)},\"newPassword\":${quote(replacement)},\"revokeOtherSessions\":true}"
+        val response = request("/api/auth/change-password", token, method = "POST", body = body)
+        return header(response, "set-auth-token")?.takeIf(String::isNotBlank)
+            ?: json.parseToJsonElement(response.body).let { (it as? kotlinx.serialization.json.JsonObject)?.get("token") as? kotlinx.serialization.json.JsonPrimitive }?.takeUnless { it is kotlinx.serialization.json.JsonNull }?.content?.takeIf(String::isNotBlank)
+            ?: throw ApiException(response.status, "Password changed. Sign in again to restore your session.")
+    }
+
     suspend fun account(token: String) = data<AccountData>("/api/v1/account", token).first
     suspend fun initializePreferences(token: String, city: String, userId: String) = data<Preferences>("/api/v1/preferences/initialize", token, userId, "POST", "{\"fallbackLocation\":${quote(city)}}").first
     suspend fun savePreferences(token: String, userId: String, patch: String) = data<Preferences>("/api/v1/preferences", token, userId, "PATCH", patch).first

@@ -54,5 +54,11 @@ The staging API URL and staging link host can point at an existing environment; 
 
 - Account bearer tokens are encrypted with AES-GCM; the key is stored in Android Keystore. API requests use only the configured HTTPS origin and do not follow redirects.
 - Fixture mode has a separate app ID and manifest overlay that removes Internet permission. It never falls back to production data or sends account requests.
-- Google credentials are obtained with Credential Manager. Email signup/sign-in use the Better Auth endpoints. Apple sign-in and password reset open the configured website.
+- Google credentials are obtained with Credential Manager. Email signup/sign-in use the Better Auth endpoints. Password reset requests, secure reset links, password changes, and email verification use native screens. Apple sign-in opens the configured website.
 - Showtime sharing uses the same route-code, date, filter-mask, and cinema identity contract as the iOS/web app. The canonical cinema identity table is generated from `packages/contracts/src/cinema-identities.ts` with `tools/generate_cinema_identities.py`.
+
+### My Tickets and giveaway
+
+My Tickets uses the existing authenticated ticket-pass API. It can import QR images, attach multiple admissions to a booking, and display saved QR codes in the app. Verify these flows with a test account and test QR images on the configured staging server. The giveaway uses the same campaign and entry endpoints as iOS and needs no additional Android configuration.
+
+Google Wallet issuance and Android push delivery have no configuration in this build. The Android app needs integrations for both before issuer or Firebase settings will enable them.
