@@ -1,5 +1,7 @@
 package com.jj.kartiseret
 
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -34,7 +36,7 @@ internal fun PasswordActionScreen(action: IncomingRoute.EmailAction?, mode: Pass
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        TextButton(onClick = back, enabled = !busy) { Text("Back") }
+        TextButton(onClick = back, enabled = !busy) { Text(stringResource(R.string.copy_back)) }
         Text(title, style = MaterialTheme.typography.headlineSmall)
         if (done) {
             Text(when (mode) {
@@ -46,7 +48,7 @@ internal fun PasswordActionScreen(action: IncomingRoute.EmailAction?, mode: Pass
             Text("Open the link from your email to continue.")
         } else {
             if (mode == PasswordMode.REQUEST) {
-                OutlinedTextField(email, { email = it }, label = { Text("Email address") },
+                OutlinedTextField(email, { email = it }, label = { Text(stringResource(R.string.copy_email_address)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                     singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth())
             }
@@ -94,4 +96,66 @@ private fun PasswordInput(label: String, value: String, enabled: Boolean, update
         enabled = enabled, modifier = Modifier.fillMaxWidth(),
         visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+}
+
+@Composable
+internal fun LinkedMethods(vm: KartiseretViewModel, googleEnabled: Boolean) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var methods by remember { mutableStateOf<List<LinkedSignInMethod>>(emptyList()) }
+    var busy by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var pendingUnlink by remember { mutableStateOf<LinkedSignInMethod?>(null) }
+
+    suspend fun refresh(operation: suspend () -> Unit = {}) {
+        busy = true
+        error = null
+        try {
+            operation()
+            methods = vm.linkedMethods()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            error = (failure as? ApiException)?.message ?: "Could not update your sign-in methods."
+        } finally {
+            busy = false
+        }
+    }
+
+    LaunchedEffect(vm) { refresh() }
+    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    error?.let {
+        Text(it, color = MaterialTheme.colorScheme.error)
+        TextButton(enabled = !busy, onClick = { scope.launch { refresh() } }) { Text("Reload sign-in methods") }
+    }
+    methods.forEach { method ->
+        val label = when (method.providerId) {
+            "credential" -> "Email and password"
+            "google" -> "Google"
+            "apple" -> "Apple"
+            else -> method.providerId
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, modifier = Modifier.padding(vertical = 12.dp))
+            if (method.providerId != "credential" && methods.size > 1) {
+                TextButton(enabled = !busy, onClick = { pendingUnlink = method }) { Text(stringResource(R.string.copy_unlink)) }
+            }
+        }
+    }
+    if (googleEnabled && BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank() && methods.none { it.providerId == "google" }) {
+        OutlinedButton(enabled = !busy, onClick = {
+            scope.launch { refresh { vm.linkGoogle(requestGoogleIdToken(context)) } }
+        }) { Text("Link Google account") }
+    }
+    pendingUnlink?.let { method ->
+        AlertDialog(onDismissRequest = { pendingUnlink = null }, title = { Text("Unlink this sign-in method?") },
+            text = { Text("Use one of your remaining sign-in methods to access Kartiseret.") },
+            dismissButton = { TextButton(onClick = { pendingUnlink = null }) { Text(stringResource(R.string.copy_cancel)) } },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingUnlink = null
+                    scope.launch { refresh { vm.unlinkMethod(method.id) } }
+                }) { Text(stringResource(R.string.copy_unlink)) }
+            })
+    }
 }

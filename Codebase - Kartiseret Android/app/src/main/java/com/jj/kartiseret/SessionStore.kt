@@ -11,9 +11,9 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /** Stores only AES-GCM ciphertext in app-private preferences. The key never leaves Android Keystore. */
-class SessionStore(context: Context) {
-    private val preferences = context.getSharedPreferences("kartiseret_secure_session", Context.MODE_PRIVATE)
-    private val alias = "com.jj.kartiseret.session.${BuildConfig.APPLICATION_ID}"
+class SessionStore(context: Context, namespace: String = "session") {
+    private val preferences = context.getSharedPreferences("kartiseret_secure_$namespace", Context.MODE_PRIVATE)
+    private val alias = "com.jj.kartiseret.$namespace.${BuildConfig.APPLICATION_ID}"
 
     fun read(): String? = runCatching {
         val iv = preferences.getString("iv", null)?.let { Base64.decode(it, Base64.NO_WRAP) } ?: return null

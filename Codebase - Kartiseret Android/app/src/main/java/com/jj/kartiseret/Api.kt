@@ -114,6 +114,18 @@ class KartiseretApi(private val base: String = BuildConfig.API_BASE_URL) {
         return response.headers.entries.firstOrNull { it.key.equals("set-auth-token", true) }?.value?.takeIf(String::isNotBlank)
             ?: throw ApiException(response.status, "The server did not return a session token.")
     }
+    internal suspend fun linkedMethods(token: String): List<LinkedSignInMethod> =
+        json.decodeFromString(request("/api/auth/list-accounts", token).body)
+
+    internal suspend fun linkGoogle(token: String, credential: String) {
+        request("/api/auth/link-social", token, method = "POST",
+            body = "{\"provider\":\"google\",\"idToken\":{\"token\":${quote(credential)}}}")
+    }
+
+    internal suspend fun unlinkMethod(token: String, id: String) {
+        request("/api/auth/unlink-account", token, method = "POST", body = "{\"accountId\":${quote(id)}}")
+    }
+
     suspend fun requestPasswordReset(email: String) {
         val redirect = "$origin/reset-password"
         request("/api/auth/request-password-reset", method = "POST",

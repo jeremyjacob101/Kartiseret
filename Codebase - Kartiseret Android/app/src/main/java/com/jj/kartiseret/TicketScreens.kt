@@ -1,5 +1,7 @@
 package com.jj.kartiseret
 
+import androidx.compose.ui.res.stringResource
+
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -38,33 +40,39 @@ private suspend fun <T> ticketAttempt(onError: (String) -> Unit, block: suspend 
 @Composable
 internal fun MyTicketsScreen(vm: KartiseretViewModel, userId: String?, city: String, onBack: () -> Unit) {
     key(userId) {
-        if (userId == null) {
+        if (userId == null && vm.cachedTickets().isEmpty()) {
             Column(Modifier.padding(20.dp)) {
-                TextButton(onClick = onBack) { Text("Back") }
+                TextButton(onClick = onBack) { Text(stringResource(R.string.copy_back)) }
                 Text("Sign in to open My Tickets.")
             }
         } else {
-            SignedInTickets(vm, city, onBack)
+            SignedInTickets(vm, city, userId != null, onBack)
         }
     }
 }
 
 @Composable
-private fun SignedInTickets(vm: KartiseretViewModel, city: String, onBack: () -> Unit) {
+private fun SignedInTickets(vm: KartiseretViewModel, city: String, signedIn: Boolean, onBack: () -> Unit) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var tickets by remember { mutableStateOf<List<SavedTicket>>(emptyList()) }
+    var tickets by remember { mutableStateOf(vm.cachedTickets()) }
     var selected by remember { mutableStateOf<SavedTicket?>(null) }
     var editing by remember { mutableStateOf(false) }
     var addingCodes by remember { mutableStateOf(false) }
     var confirmingDelete by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
+    var online by remember { mutableStateOf(false) }
     var revision by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(revision) {
         busy = true
         error = null
-        ticketAttempt({ error = it }) { vm.tickets() }?.let { tickets = it }
+        online = false
+        if (signedIn) {
+            ticketAttempt({ error = it }) { vm.tickets() }?.let { tickets = it; online = true }
+        }
+        if (!online) tickets = vm.cachedTickets()
         busy = false
     }
 
@@ -77,8 +85,9 @@ private fun SignedInTickets(vm: KartiseretViewModel, city: String, onBack: () ->
                 selected != null -> selected = null
                 else -> onBack()
             }
-        }) { Text("Back") }
+        }) { Text(stringResource(R.string.copy_back)) }
         Text(selected?.title ?: "My Tickets", style = MaterialTheme.typography.headlineSmall)
+        if (!busy && !online && tickets.isNotEmpty()) Text(stringResource(R.string.copy_showing_saved_tickets_from_this_device))
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         val current = selected
@@ -112,23 +121,35 @@ private fun SignedInTickets(vm: KartiseretViewModel, city: String, onBack: () ->
                 current.qrCodes.forEachIndexed { index, admission ->
                     Text("Admission ${index + 1} of ${current.qrCodes.size}")
                     TicketQrImage(admission.qrMessage)
+                    if (online) OutlinedButton(enabled = !busy, onClick = {
+                        busy = true
+                        error = null
+                        scope.launch {
+                            ticketAttempt({ error = it }) {
+                                val url = vm.googleWalletPass(current.id, admission.id)
+                                androidx.browser.customtabs.CustomTabsIntent.Builder().build()
+                                    .launchUrl(context, Uri.parse(url))
+                            }
+                            busy = false
+                        }
+                    }) { Text(stringResource(R.string.copy_add_to_google_wallet)) }
                 }
-                OutlinedButton(enabled = !busy, onClick = { editing = true }) { Text("Edit screening") }
+                OutlinedButton(enabled = !busy && online, onClick = { editing = true }) { Text(stringResource(R.string.copy_edit_screening)) }
                 if (current.qrCodes.size < MAX_TICKET_CODES) {
-                    OutlinedButton(enabled = !busy, onClick = { addingCodes = true }) { Text("Add admission QR codes") }
+                    OutlinedButton(enabled = !busy && online, onClick = { addingCodes = true }) { Text("Add admission QR codes") }
                 }
-                TextButton(enabled = !busy, onClick = { confirmingDelete = true }) { Text("Delete booking") }
+                TextButton(enabled = !busy && online, onClick = { confirmingDelete = true }) { Text(stringResource(R.string.copy_delete_booking)) }
             }
             else -> {
-                Button(enabled = !busy, onClick = { editing = true }) { Text("Add booking") }
-                if (!busy && tickets.isEmpty() && error == null) Text("No saved tickets yet.")
-                if (error != null) TextButton(enabled = !busy, onClick = { revision++ }) { Text("Reload tickets") }
+                Button(enabled = !busy && online, onClick = { editing = true }) { Text(stringResource(R.string.copy_add_booking)) }
+                if (!busy && tickets.isEmpty() && error == null) Text(stringResource(R.string.copy_no_saved_tickets_yet))
+                if (!online && signedIn) TextButton(enabled = !busy, onClick = { revision++ }) { Text(stringResource(R.string.copy_reload_tickets)) }
                 tickets.forEach { ticket ->
                     OutlinedButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
                         busy = true
                         error = null
                         scope.launch {
-                            selected = ticketAttempt({ error = it }) { vm.ticket(ticket.id) }
+                            selected = ticket
                             busy = false
                         }
                     }) {
@@ -147,7 +168,7 @@ private fun SignedInTickets(vm: KartiseretViewModel, city: String, onBack: () ->
             onDismissRequest = { confirmingDelete = false },
             title = { Text("Delete this booking?") },
             text = { Text("All its admission codes will be removed from My Tickets.") },
-            dismissButton = { TextButton(onClick = { confirmingDelete = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmingDelete = false }) { Text(stringResource(R.string.copy_cancel)) } },
             confirmButton = {
                 TextButton(onClick = {
                     confirmingDelete = false
@@ -160,7 +181,7 @@ private fun SignedInTickets(vm: KartiseretViewModel, city: String, onBack: () ->
                         }
                         busy = false
                     }
-                }) { Text("Delete") }
+                }) { Text(stringResource(R.string.copy_delete)) }
             }
         )
     }
@@ -211,6 +232,16 @@ private fun TicketEditor(
             importing = false
         }
     }
+    val scanner = remember(context) {
+        com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(context,
+            com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions.Builder()
+                .setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE)
+                .enableAutoZoom().build())
+    }
+    val onScanned by rememberUpdatedState<(String?) -> Unit> { message ->
+        importing = false
+        if (message == null) onError("The scanner did not return readable QR text.") else addCode(message)
+    }
     if (!addingCodes) {
         if (current == null) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -222,7 +253,7 @@ private fun TicketEditor(
                         else { screening = recent; onError("") }
                         importing = false
                     }
-                }) { Text("Use recent screening") }
+                }) { Text(stringResource(R.string.copy_use_recent_screening)) }
                 TextButton(enabled = !busy && !importing && screening.city.isNotBlank() &&
                     runCatching { java.time.LocalDate.parse(screening.screeningDate) }.isSuccess, onClick = {
                     importing = true
@@ -235,7 +266,7 @@ private fun TicketEditor(
                         }
                         importing = false
                     }
-                }) { Text("Find screenings") }
+                }) { Text(stringResource(R.string.copy_find_screenings)) }
             }
             if (choices.isNotEmpty()) AlertDialog(
                 onDismissRequest = { choices = emptyList() },
@@ -249,7 +280,7 @@ private fun TicketEditor(
                         }
                     }
                 },
-                confirmButton = { TextButton(onClick = { choices = emptyList() }) { Text("Cancel") } }
+                confirmButton = { TextButton(onClick = { choices = emptyList() }) { Text(stringResource(R.string.copy_cancel)) } }
             )
         }
         TicketField("Film", screening.title, !busy) { screening = screening.copy(title = it, tmdbId = null) }
@@ -260,11 +291,21 @@ private fun TicketEditor(
     }
     if (needsCodes) {
         OutlinedButton(enabled = !busy && !importing && codes.size < maximum, onClick = {
+            importing = true
+            scanner.startScan()
+                .addOnSuccessListener { onScanned(it.rawValue) }
+                .addOnCanceledListener { importing = false }
+                .addOnFailureListener {
+                    importing = false
+                    onError("Camera scanning is unavailable. You can import a QR image instead.")
+                }
+        }) { Text(stringResource(R.string.copy_scan_with_camera)) }
+        OutlinedButton(enabled = !busy && !importing && codes.size < maximum, onClick = {
             picker.launch("image/*")
-        }) { Text("Import QR from image") }
+        }) { Text(stringResource(R.string.copy_import_qr_from_image)) }
         TicketField("QR text", pasted, !busy && !importing && codes.size < maximum) { pasted = it }
         TextButton(enabled = !busy && !importing && pasted.isNotEmpty() && codes.size < maximum,
-            onClick = { addCode(pasted) }) { Text("Add QR text") }
+            onClick = { addCode(pasted) }) { Text(stringResource(R.string.copy_add_qr_text)) }
         codes.forEachIndexed { index, code ->
             key(code) {
                 TextButton(enabled = !busy && !importing, onClick = { codes = codes.filterNot { it == code } }) {
@@ -275,7 +316,7 @@ private fun TicketEditor(
     }
     Button(enabled = !busy && !importing && (addingCodes || screening.isValid()) &&
         (!needsCodes || codes.isNotEmpty()) && pasted.isEmpty(), onClick = { onSave(screening, codes) }) {
-        Text("Save")
+        Text(stringResource(R.string.copy_save))
     }
 }
 

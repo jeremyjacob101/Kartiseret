@@ -1,5 +1,7 @@
 package com.jj.kartiseret
 
+import androidx.compose.ui.res.stringResource
+
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -238,16 +240,16 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
         loading = false
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ScreenHeader("Launch giveaway", back = onBack)
+        ScreenHeader(stringResource(R.string.copy_launch_giveaway), back = onBack)
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when {
                 loading -> CircularProgressIndicator()
                 campaign == null -> ErrorCard("Could not load the giveaway.") { retry++ }
-                result == "accepted" -> Text("Your entry has been received.")
-                campaign?.status == "upcoming" -> Text("Entries will open soon.")
-                campaign?.status != "active" || result == "closed" -> Text("Entries are closed.")
+                result == "accepted" -> Text(stringResource(R.string.copy_your_entry_has_been_received))
+                campaign?.status == "upcoming" -> Text(stringResource(R.string.copy_entries_will_open_soon))
+                campaign?.status != "active" || result == "closed" -> Text(stringResource(R.string.copy_entries_are_closed))
                 else -> {
-                    OutlinedTextField(email, { email = it; result = null }, label = { Text("Email address") },
+                    OutlinedTextField(email, { email = it; result = null }, label = { Text(stringResource(R.string.copy_email_address)) },
                         singleLine = true, enabled = !submitting, modifier = Modifier.fillMaxWidth())
                     Button(enabled = email.isNotBlank() && !submitting, onClick = {
                         submitting = true
@@ -257,7 +259,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
                         }
                     }) { Text(if (submitting) "Submitting…" else "Enter giveaway") }
                     when (result) {
-                        "invalid" -> Text("Enter a valid email address.")
+                        "invalid" -> Text(stringResource(R.string.copy_enter_a_valid_email_address))
                         "limited" -> Text("Too many attempts. Try again later.")
                         "error" -> Text("Could not submit your entry. Try again.")
                     }
@@ -276,18 +278,18 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 18.dp)) {
         item {
             Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(raised, canvas))).padding(horizontal = 22.dp, vertical = 24.dp)) {
-                Text("ISRAELI CINEMA, ALL IN ONE PLACE", color = violet, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                Text(stringResource(R.string.copy_israeli_cinema_all_in_one_place), color = violet, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
                 Spacer(Modifier.height(8.dp)); Text("Find your next\nnight at the movies.", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold, lineHeight = 37.sp)
                 Spacer(Modifier.height(8.dp)); Text("${state.selectedCity}  ·  Films, showtimes, and local cinemas", color = secondaryText, fontSize = 14.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 14.dp)) {
-                    Button(onClick = { openCatalog("now") }) { Text("Now Playing") }
-                    OutlinedButton(onClick = { openCatalog("soon") }) { Text("Coming Soon") }
+                    Button(onClick = { openCatalog("now") }) { Text(stringResource(R.string.copy_now_playing)) }
+                    OutlinedButton(onClick = { openCatalog("soon") }) { Text(stringResource(R.string.copy_coming_soon)) }
                 }
             }
         }
         if (query.isBlank() && campaign?.status == "active" && campaign?.announcementEnabled == true) item {
             TextButton(onClick = openGiveaway, modifier = Modifier.padding(horizontal = 16.dp)) {
-                Text("Enter the launch giveaway")
+                Text(stringResource(R.string.copy_enter_the_launch_giveaway))
             }
         }
         if (query.isBlank() && state.featured?.highlights?.isNotEmpty() == true) item { FeaturedShelf(state, openMovie) }
@@ -296,7 +298,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
         state.pendingMovieLinkError?.let { message -> item {
             Column {
                 InlineMessage(message, isError = true)
-                TextButton(onClick = vm::retryPendingMovieLink, modifier = Modifier.padding(start = 10.dp)) { Text("Try again") }
+                TextButton(onClick = vm::retryPendingMovieLink, modifier = Modifier.padding(start = 10.dp)) { Text(stringResource(R.string.copy_try_again)) }
             }
         } }
         if (query.isNotBlank()) {
@@ -377,7 +379,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
 @Composable private fun MovieScreen(state: KartiseretState, vm: KartiseretViewModel, onBack: () -> Unit, openShowtimes: () -> Unit, openAccount: () -> Unit) {
     val context = LocalContext.current
     val movie = state.selectedMovie
-    if (movie == null) { Column { ScreenHeader("Film", back = onBack); LoadingLine("Loading film details…") }; return }
+    if (movie == null) { Column { ScreenHeader(stringResource(R.string.copy_film), back = onBack); LoadingLine("Loading film details…") }; return }
     val isNowPlaying = state.nowPlaying.any { it.tmdbId == movie.tmdbId }
     val isSoon = !isNowPlaying && (state.comingSoon.any { it.tmdbId == movie.tmdbId } || movie.releaseDate != null)
     val rows = state.showtimes.filter { it.tmdbId == movie.tmdbId && it.screeningCity == state.selectedCity && it.dateOfShowing == state.selectedDate && matchesRowPreferences(it, state.preferences.showtimePreferences) && isUpcoming(it) }
@@ -398,8 +400,8 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
                 Ratings(movie, state.preferences.ratingSources)
                 movie.releaseDate?.let { Text("Release date · $it", color = secondaryText, modifier = Modifier.padding(top = 12.dp)) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 16.dp)) {
-                    if (!isSoon) Button(onClick = openShowtimes) { Text("Showtimes") }
-                    movie.trailerKey?.let { OutlinedButton(onClick = { openExternal(context, "https://www.youtube.com/watch?v=$it") }) { Icon(Icons.Default.PlayArrow, null); Text("Trailer") } }
+                    if (!isSoon) Button(onClick = openShowtimes) { Text(stringResource(R.string.copy_showtimes)) }
+                    movie.trailerKey?.let { OutlinedButton(onClick = { openExternal(context, "https://www.youtube.com/watch?v=$it") }) { Icon(Icons.Default.PlayArrow, null); Text(stringResource(R.string.copy_trailer)) } }
                 }
                 if (!isSoon && !hasAlert) OutlinedButton(onClick = { if (state.isSignedIn) vm.createTicketAlert(movie) else openAccount() }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Icon(Icons.Default.NotificationsActive, null); Spacer(Modifier.width(6.dp)); Text(if (state.isSignedIn) "Alert me when tickets are available" else "Sign in to create a ticket alert") }
                 if (isSoon && !hasWatch) OutlinedButton(onClick = { if (state.isSignedIn) vm.createWatch(movie) else openAccount() }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Icon(Icons.Default.Event, null); Spacer(Modifier.width(6.dp)); Text(if (state.isSignedIn) "Watch release date" else "Sign in to watch release date") }
@@ -437,7 +439,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     var choosingDate by rememberSaveable { mutableStateOf(false) }
     var cityQuery by rememberSaveable { mutableStateOf("") }
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Showtimes", "${state.selectedCity} · ${state.selectedDate}", action = {
+        ScreenHeader(stringResource(R.string.copy_showtimes), "${state.selectedCity} · ${state.selectedDate}", action = {
             IconButton(onClick = { showingFilters = true }) { Icon(Icons.Default.FilterList, "Filter screenings") }
         })
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -483,8 +485,8 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
         LaunchedEffect(choosingDate) { if (choosingDate && !picker.isShowing) picker.show() }
     }
     if (choosingCity) AlertDialog(onDismissRequest = { choosingCity = false }, title = { Text("Choose a city") }, text = {
-        Column(Modifier.heightIn(max = 520.dp)) { OutlinedTextField(cityQuery, { cityQuery = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Search cities") }); LazyColumn { items(ALL_CITIES.filter { it.contains(cityQuery, true) }) { city -> ListItem(headlineContent = { Text(city) }, modifier = Modifier.clickable { vm.selectCity(city); choosingCity = false }) } } }
-    }, confirmButton = { TextButton(onClick = { choosingCity = false }) { Text("Done") } })
+        Column(Modifier.heightIn(max = 520.dp)) { OutlinedTextField(cityQuery, { cityQuery = it }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.copy_search_cities)) }); LazyColumn { items(ALL_CITIES.filter { it.contains(cityQuery, true) }) { city -> ListItem(headlineContent = { Text(city) }, modifier = Modifier.clickable { vm.selectCity(city); choosingCity = false }) } } }
+    }, confirmButton = { TextButton(onClick = { choosingCity = false }) { Text(stringResource(R.string.copy_done)) } })
     if (showingFilters) ShowtimeFilterDialog(state, vm) { showingFilters = false }
 }
 
@@ -504,7 +506,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
 @Composable private fun ShowtimeFilterDialog(state: KartiseretState, vm: KartiseretViewModel, onDismiss: () -> Unit) {
     val selected = state.preferences.showtimePreferences.screeningFilters.unchecked
     var unchecked by remember(state.preferences.showtimePreferences) { mutableStateOf(selected) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Showtime filters") }, text = {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.copy_showtime_filters)) }, text = {
         LazyColumn(Modifier.heightIn(max = 520.dp)) {
             FILTER_OPTIONS.forEach { (group, options) ->
                 item { Text(group.displayFilterName(), Modifier.padding(top = 12.dp), color = violet, fontWeight = FontWeight.Bold) }
@@ -514,13 +516,13 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
                 }
             }
         }
-    }, confirmButton = { TextButton(onClick = { vm.saveShowtimeFilters(unchecked); onDismiss() }) { Text("Save") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+    }, confirmButton = { TextButton(onClick = { vm.saveShowtimeFilters(unchecked); onDismiss() }) { Text(stringResource(R.string.copy_save)) } }, dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.copy_cancel)) } })
 }
 
 @Composable private fun CinemathequesScreen(state: KartiseretState, vm: KartiseretViewModel, openMovie: (Movie) -> Unit, openCinema: (String) -> Unit) {
     val context = LocalContext.current
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Cinematheques", "Two-week cinema schedule")
+        ScreenHeader(stringResource(R.string.copy_cinematheques), "Two-week cinema schedule")
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             val today = KartiseretApi.cinemaDay()
             (0..13).forEach { index -> val day = today.plusDays(index.toLong()); FilterChip(selected = day.toString() == state.selectedDate, onClick = { vm.setDate(day) }, label = { Text(day.format(DateTimeFormatter.ofPattern("EEE d"))) }) }
@@ -550,7 +552,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
                 Text(page.address, color = secondaryText)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 10.dp)) {
-                    OutlinedButton(onClick = { openExternal(context, page.mapUrl) }) { Icon(Icons.Default.Map, null); Text("Map") }
+                    OutlinedButton(onClick = { openExternal(context, page.mapUrl) }) { Icon(Icons.Default.Map, null); Text(stringResource(R.string.copy_map)) }
                     Text("${page.latitude}, ${page.longitude}", color = secondaryText, modifier = Modifier.align(Alignment.CenterVertically), fontSize = 12.sp)
                 }
             }
@@ -558,7 +560,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
                 Row(Modifier.fillMaxWidth().clickable { openMovie(item.movie) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     MovieArtwork(item.movie.localizedPoster(), item.movie.localizedTitle(), Modifier.size(56.dp, 82.dp).clip(RoundedCornerShape(8.dp)).background(surface))
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text(item.movie.localizedTitle(), color = Color.White, fontWeight = FontWeight.Bold); Text("${item.screening.dateOfShowing} · ${item.screening.showtime}", color = secondaryText); Text(item.screening.screeningTech, color = violet, fontSize = 12.sp) }
-                    (item.screening.englishHref ?: item.screening.hebrewHref)?.let { TextButton(onClick = { openExternal(context, it); vm.rememberTicketScreening(item.movie, item.screening) }) { Text("Tickets") } }
+                    (item.screening.englishHref ?: item.screening.hebrewHref)?.let { TextButton(onClick = { openExternal(context, it); vm.rememberTicketScreening(item.movie, item.screening) }) { Text(stringResource(R.string.copy_tickets)) } }
                 }
                 HorizontalDivider(color = surface)
             } }
@@ -570,7 +572,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     val url = row.englishHref ?: row.hebrewHref
     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { Text(row.cinema, color = Color.White, fontWeight = FontWeight.SemiBold); Text("${row.showtime} · ${row.screeningTech} · ${row.screeningType}", color = secondaryText, fontSize = 12.sp) }
-        if (url != null) TextButton(onClick = { onTicket(url) }) { Text("Tickets") }
+        if (url != null) TextButton(onClick = { onTicket(url) }) { Text(stringResource(R.string.copy_tickets)) }
     }
 }
 
@@ -584,7 +586,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     var busy by rememberSaveable { mutableStateOf(false) }
     var message by rememberSaveable { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
-        ScreenHeader("Your Kartiseret", state.user?.email ?: "Your account and preferences")
+        ScreenHeader(stringResource(R.string.copy_your_kartiseret), state.user?.email ?: "Your account and preferences")
         state.accountError?.let { InlineMessage(it, isError = !it.startsWith("Check your email") && it != "Account deleted.") }
         if (state.accountLoading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = violet)
         val identity = state.user
@@ -595,10 +597,11 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
             SectionCard("Guest preferences", "Choose your cinema city") { CitySelector(state, vm) }
         } else if (identity == null) {
             Column(Modifier.padding(horizontal = 18.dp)) {
+                if (vm.cachedTickets().isNotEmpty()) TextButton(onClick = { navigate("tickets") }) { Text("Open saved tickets") }
                 Text("Sign in to sync your preferences and manage ticket alerts.", color = secondaryText, modifier = Modifier.padding(vertical = 8.dp))
-                if (isSignup) OutlinedTextField(name, { name = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
-                OutlinedTextField(email, { email = it }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text("Email") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), singleLine = true)
-                OutlinedTextField(password, { password = it }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text("Password") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), singleLine = true)
+                if (isSignup) OutlinedTextField(name, { name = it }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.copy_name)) }, singleLine = true)
+                OutlinedTextField(email, { email = it }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text(stringResource(R.string.copy_email)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), singleLine = true)
+                OutlinedTextField(password, { password = it }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text(stringResource(R.string.copy_password)) }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), singleLine = true)
                 Button(onClick = {
                     if (busy) return@Button
                     busy = true; message = null
@@ -623,7 +626,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
                     }
                 }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) { Text("Continue with Google") }
                 OutlinedButton(onClick = { openWeb("${BuildConfig.API_BASE_URL.trimEnd('/')}/user") }, modifier = Modifier.fillMaxWidth().padding(top = 7.dp)) { Text("Continue with Apple on the website") }
-                TextButton(onClick = { navigate("password-reset") }) { Text("Forgot password?") }
+                TextButton(onClick = { navigate("password-reset") }) { Text(stringResource(R.string.copy_forgot_password)) }
                 if (message != null) Text(message!!, Modifier.padding(vertical = 8.dp), color = if (message!!.startsWith("Check your email")) violet else secondaryText)
             }
             SectionCard("Guest preferences", "Choose your cinema city") { CitySelector(state, vm) }
@@ -640,7 +643,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
                 AccountLink("Coming Soon watches", "${state.watches.size} films watched", Icons.Default.Event) { navigate("watches") }
                 AccountLink("Letterboxd sources", "${state.letterboxdSources.size} lists connected", Icons.Default.Bookmarks) { navigate("letterboxd") }
                 AccountLink("Account security", "Password, sign-in methods, and account deletion", Icons.Default.Security) { navigate("security") }
-                OutlinedButton(onClick = { vm.signOut() }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) { Icon(Icons.AutoMirrored.Filled.Logout, null); Spacer(Modifier.width(7.dp)); Text("Sign out") }
+                OutlinedButton(onClick = { vm.signOut() }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) { Icon(Icons.AutoMirrored.Filled.Logout, null); Spacer(Modifier.width(7.dp)); Text(stringResource(R.string.copy_sign_out)) }
             }
         }
     }
@@ -651,11 +654,11 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     val sources = listOf("imdbRating", "rtAudienceRating", "rtCriticRating", "lbRating", "tmdbRating")
     val labels = mapOf("imdbRating" to "IMDb", "rtAudienceRating" to "Rotten Tomatoes Audience", "rtCriticRating" to "Rotten Tomatoes Critics", "lbRating" to "Letterboxd", "tmdbRating" to "TMDb")
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Preferences", "Syncs with your Kartiseret account", onBack)
+        ScreenHeader(stringResource(R.string.copy_preferences), "Syncs with your Kartiseret account", onBack)
         LazyColumn(contentPadding = PaddingValues(bottom = 20.dp)) {
             item { SectionCard("Default city", "Used for showtimes and ticket alerts") { CitySelector(state, vm) } }
             item { SectionCard("Ratings", "Choose the rating sources shown on film cards") { sources.forEach { key -> Row(Modifier.fillMaxWidth().clickable { val next = state.preferences.ratingSources.toMutableList().also { if (key in it) it.remove(key) else it.add(key) }; vm.savePreference("ratingSources", vm.api.json.encodeToString(next)) }.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) { Checkbox(key in state.preferences.ratingSources, { checked -> val next = state.preferences.ratingSources.toMutableList().also { if (checked) it.add(key) else it.remove(key) }; vm.savePreference("ratingSources", vm.api.json.encodeToString(next)) }); Text(labels.getValue(key), color = Color.White) } } } }
-            item { SectionCard("Catalog", "Hide films from earlier release years in New Releases") { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text("Hide Re-Releases", Modifier.weight(1f), color = Color.White); Switch(state.preferences.hideReReleases, { vm.savePreference("hideReReleases", it.toString()) }) } } }
+            item { SectionCard("Catalog", "Hide films from earlier release years in New Releases") { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text(stringResource(R.string.copy_hide_re_releases), Modifier.weight(1f), color = Color.White); Switch(state.preferences.hideReReleases, { vm.savePreference("hideReReleases", it.toString()) }) } } }
             item { SectionCard("Accent color", "Choose the accent used across Kartiseret") { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) { listOf("#e269ba", "#ed4c57", "#d97f3a", "#bebe2d", "#63ae3d", "#3caa8e", "#69b0e2", "#4375d9", "#a66ae3").forEach { hex -> val color = Color(android.graphics.Color.parseColor(hex)); Box(Modifier.size(36.dp).clip(CircleShape).background(color).clickable { vm.savePreference("siteColor", vm.api.json.encodeToString(hex)) }, contentAlignment = Alignment.Center) { if (state.preferences.siteColor.equals(hex, true)) Icon(Icons.Default.Check, null, tint = Color.White) } } } } }
             item { SectionCard("Showtime filters", "Filters apply to showtimes on this device and your account") { ShowtimeFilterEditor(state, vm) } }
             item { SectionCard("Cinema exclusions", "Hide venues from the showtimes and cinematheque lists") { CinemaExclusionEditor(state, vm) } }
@@ -719,8 +722,8 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(if (followDefaults) AlertCriteriaOverride() else AlertCriteriaOverride(cities, mode, filters)) }) { Text("Save") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        confirmButton = { TextButton(onClick = { onSave(if (followDefaults) AlertCriteriaOverride() else AlertCriteriaOverride(cities, mode, filters)) }) { Text(stringResource(R.string.copy_save)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.copy_cancel)) } }
     )
 }
 
@@ -728,7 +731,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     var criteria by remember(state.ticketAlertPreferences) { mutableStateOf(state.ticketAlertPreferences) }
     var selectedAlert by remember { mutableStateOf<TicketAlert?>(null) }
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Ticket alerts", "Get email when tickets appear", onBack)
+        ScreenHeader(stringResource(R.string.copy_ticket_alerts), "Get email when tickets appear", onBack)
         LazyColumn(contentPadding = PaddingValues(bottom = 20.dp)) {
             item { SectionCard("Default alert cities", "Film alerts follow this city list unless a film overrides it") {
                 Row { FilterChip(criteria.cities == null, { criteria = criteria.copy(cities = null); vm.saveAlertPreferences(criteria) }, label = { Text("Use my default city") }) }
@@ -743,7 +746,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
             if (state.ticketAlerts.isEmpty()) item { EmptyCard("No ticket alerts", "Open a film and add an alert when you want to see it.") {} }
             items(state.ticketAlerts, key = TicketAlert::tmdbId) { alert ->
                 val movie = state.allMovies.firstOrNull { it.tmdbId == alert.tmdbId }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(alert.deliveryTitle ?: movie?.localizedTitle() ?: "Film ${alert.tmdbId}", color = Color.White, fontWeight = FontWeight.SemiBold); Text(alert.notifiedAt?.let { "Alert sent" } ?: "Waiting for tickets", color = secondaryText, fontSize = 12.sp) }; TextButton(onClick = { selectedAlert = alert }) { Text("Showtimes") }; TextButton(onClick = { vm.removeTicketAlert(alert.tmdbId) }) { Text("Remove") } }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(alert.deliveryTitle ?: movie?.localizedTitle() ?: "Film ${alert.tmdbId}", color = Color.White, fontWeight = FontWeight.SemiBold); Text(alert.notifiedAt?.let { "Alert sent" } ?: "Waiting for tickets", color = secondaryText, fontSize = 12.sp) }; TextButton(onClick = { selectedAlert = alert }) { Text(stringResource(R.string.copy_showtimes)) }; TextButton(onClick = { vm.removeTicketAlert(alert.tmdbId) }) { Text(stringResource(R.string.copy_remove)) } }
                 HorizontalDivider(color = surface)
             }
         }
@@ -771,8 +774,8 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
             ?.sortedWith(compareBy(Screening::dateOfShowing, { KartiseretApi.sortShowtime(it.showtime) }))
         loading = false
     }
-    AlertDialog(onDismissRequest = close, title = { Text("Matching showtimes") },
-        confirmButton = { TextButton(onClick = close) { Text("Close") } },
+    AlertDialog(onDismissRequest = close, title = { Text(stringResource(R.string.copy_matching_showtimes)) },
+        confirmButton = { TextButton(onClick = close) { Text(stringResource(R.string.copy_close)) } },
         text = {
             val rows = screenings
             when {
@@ -808,7 +811,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
         ScreenHeader("Coming Soon watches", "Email when a release date changes", onBack)
         if (state.watches.isEmpty()) EmptyCard("No films watched", "Open a Coming Soon film and add a release date watch.") {}
         else LazyColumn { items(state.watches, key = ComingSoonWatch::tmdbId) { watch ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) { MovieArtwork(posterImageUrl(watch.posterPath), watch.title, Modifier.size(50.dp, 74.dp).clip(RoundedCornerShape(7.dp)).background(surface)); Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text(watch.title, color = Color.White, fontWeight = FontWeight.Bold); Text(watch.comingSoonDate?.let { "Release date · $it" } ?: "Watching release date", color = secondaryText, fontSize = 12.sp); if (watch.notifiedAt != null) Text("Update email sent", color = violet, fontSize = 11.sp) }; TextButton(onClick = { vm.deleteWatch(watch.tmdbId) }) { Text("Remove") } }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) { MovieArtwork(posterImageUrl(watch.posterPath), watch.title, Modifier.size(50.dp, 74.dp).clip(RoundedCornerShape(7.dp)).background(surface)); Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text(watch.title, color = Color.White, fontWeight = FontWeight.Bold); Text(watch.comingSoonDate?.let { "Release date · $it" } ?: "Watching release date", color = secondaryText, fontSize = 12.sp); if (watch.notifiedAt != null) Text("Update email sent", color = violet, fontSize = 11.sp) }; TextButton(onClick = { vm.deleteWatch(watch.tmdbId) }) { Text(stringResource(R.string.copy_remove)) } }
             HorizontalDivider(color = surface)
         } }
     }
@@ -822,7 +825,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
         Text("Use a public Letterboxd watchlist or list URL.", Modifier.padding(horizontal = 18.dp, vertical = 5.dp), color = secondaryText, fontSize = 12.sp)
         if (state.letterboxdSources.isEmpty()) EmptyCard("No sources added", "Films matched to the catalogs appear in Coming Soon watches.") {}
         else LazyColumn { items(state.letterboxdSources, key = LetterboxdSource::id) { source ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(source.sourceUrl, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis); Text("${source.matchedFilmCount} matched of ${source.filmCount} films", color = secondaryText, fontSize = 12.sp); source.lastSyncError?.let { Text(it, color = Color(0xffff8a80), fontSize = 11.sp) } }; TextButton(onClick = { vm.deleteLetterboxdSource(source.id) }) { Text("Remove") } }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(source.sourceUrl, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis); Text("${source.matchedFilmCount} matched of ${source.filmCount} films", color = secondaryText, fontSize = 12.sp); source.lastSyncError?.let { Text(it, color = Color(0xffff8a80), fontSize = 11.sp) } }; TextButton(onClick = { vm.deleteLetterboxdSource(source.id) }) { Text(stringResource(R.string.copy_remove)) } }
             HorizontalDivider(color = surface)
         } }
     }
@@ -830,12 +833,14 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
 
 @Composable private fun SecurityScreen(state: KartiseretState, vm: KartiseretViewModel, onBack: () -> Unit, openWeb: (String) -> Unit, openPassword: (String) -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ScreenHeader("Account security", "Sign-in methods and account access", onBack)
+        ScreenHeader(stringResource(R.string.copy_account_security), "Sign-in methods and account access", onBack)
         SectionCard("Sign-in methods", "Use the same account you use on seret.site") {
-            Text("Email and password sign-in are available in the app. Apple sign-in and linking Google or Apple to an existing account are managed securely on the website.", color = secondaryText)
+            state.user?.id?.let { id ->
+                key(id) { LinkedMethods(vm, "google" in state.providers) }
+            }
             OutlinedButton(onClick = { openWeb("${BuildConfig.API_BASE_URL.trimEnd('/')}/user") }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) { Text("Manage sign-in methods on website") }
-            OutlinedButton(onClick = { openPassword("password-change") }, enabled = state.isSignedIn) { Text("Change password") }
-            OutlinedButton(onClick = { openPassword("password-reset") }) { Text("Request password reset") }
+            OutlinedButton(onClick = { openPassword("password-change") }, enabled = state.isSignedIn) { Text(stringResource(R.string.copy_change_password)) }
+            OutlinedButton(onClick = { openPassword("password-reset") }) { Text(stringResource(R.string.copy_request_password_reset)) }
         }
         SectionCard("Delete account", "This removes your Kartiseret account and saved account data") {
             Text("Kartiseret sends a confirmation email. Deletion only happens after you open its confirmation link and confirm here.", color = secondaryText)
@@ -849,7 +854,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
 @Composable private fun DeleteConfirmationScreen(state: KartiseretState, vm: KartiseretViewModel, onBack: () -> Unit) {
     var confirm by rememberSaveable(state.pendingDeletionToken) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ScreenHeader("Delete account", "Confirmation required", onBack)
+        ScreenHeader(stringResource(R.string.copy_delete_account), "Confirmation required", onBack)
         SectionCard("Review deletion", "Deleting your Kartiseret account is permanent") {
             Text("This removes your account profile, saved preferences, ticket alerts, Coming Soon watches, and Letterboxd sources. It will not cancel any cinema bookings made with a cinema.", color = secondaryText)
             Spacer(Modifier.height(12.dp))
@@ -869,7 +874,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
         title = { Text("Delete your account permanently?") },
         text = { Text("This cannot be undone. Your Kartiseret account and saved account data will be deleted.") },
         confirmButton = { TextButton(onClick = { confirm = false; vm.confirmAccountDeletion() }, colors = ButtonDefaults.textButtonColors(contentColor = Color(0xffffb4ab))) { Text("Delete permanently") } },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.copy_cancel)) } }
     )
 }
 
@@ -881,10 +886,10 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     }
     if (expanded) AlertDialog(
         onDismissRequest = { expanded = false },
-        title = { Text("Default city") },
+        title = { Text(stringResource(R.string.copy_default_city)) },
         text = {
             Column(Modifier.heightIn(max = 520.dp)) {
-                OutlinedTextField(filter, { filter = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Search cities") }, singleLine = true)
+                OutlinedTextField(filter, { filter = it }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.copy_search_cities)) }, singleLine = true)
                 LazyColumn {
                     items(ALL_CITIES.filter { it.contains(filter, ignoreCase = true) }) { city ->
                         ListItem(headlineContent = { Text(city) }, leadingContent = { if (city == state.selectedCity) Icon(Icons.Default.Check, null, tint = violet) }, modifier = Modifier.clickable { vm.selectCity(city); expanded = false })
@@ -892,7 +897,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { expanded = false }) { Text("Close") } }
+        confirmButton = { TextButton(onClick = { expanded = false }) { Text(stringResource(R.string.copy_close)) } }
     )
 }
 
@@ -933,7 +938,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     Column(Modifier.fillMaxWidth().padding(14.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xff51231f)).padding(14.dp)) {
         Text("Could not refresh Kartiseret", color = Color(0xffffb4ab), fontWeight = FontWeight.Bold)
         Text(message, color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
-        TextButton(onClick = retry) { Text("Try again") }
+        TextButton(onClick = retry) { Text(stringResource(R.string.copy_try_again)) }
     }
 }
 
@@ -967,7 +972,7 @@ private fun share(context: android.content.Context, url: String) {
     runCatching { context.startActivity(chooser) }
 }
 
-private suspend fun requestGoogleIdToken(context: android.content.Context): String {
+internal suspend fun requestGoogleIdToken(context: android.content.Context): String {
     val option = GetGoogleIdOption.Builder()
         .setServerClientId(BuildConfig.GOOGLE_WEB_CLIENT_ID)
         .setFilterByAuthorizedAccounts(false)

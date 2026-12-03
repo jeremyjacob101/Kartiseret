@@ -67,6 +67,7 @@ enum class AppTab { DISCOVER, SHOWTIMES, CINEMATHEQUES, YOU }
 class KartiseretViewModel(application: Application) : AndroidViewModel(application) {
     val api = KartiseretApi()
     private val sessions = SessionStore(application)
+    private val offlineTickets = SessionStore(application, "offline_tickets")
     private val guest = application.getSharedPreferences("kartiseret_guest", 0)
     private fun guestPreferences(): Preferences = guest.getString("preferences", null)?.let { runCatching { api.json.decodeFromString<Preferences>(it) }.getOrNull() }
         ?: Preferences(location = guest.getString("city", DEFAULT_LOCATION) ?: DEFAULT_LOCATION)
@@ -227,7 +228,7 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
             if (error is kotlinx.coroutines.CancellationException) throw error
             if (generation != accountGeneration) return@onFailure
             if ((error as? ApiException)?.status == 401) {
-                sessions.clear()
+                sessions.clear(); offlineTickets.clear()
                 accountGeneration++
                 mutableState.update {
                     it.copy(user = null, displayRules = emptyList(), ticketAlerts = emptyList(),
@@ -339,14 +340,14 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         val session = sessions.read(); val confirmation = mutableState.value.pendingDeletionToken
         if (session == null || confirmation == null) { mutableState.update { it.copy(accountError = "Sign in again before confirming deletion.") }; return@launch }
         runCatching { api.confirmDeletion(session, confirmation) }.onSuccess {
-            sessions.clear(); accountGeneration++
+            sessions.clear(); offlineTickets.clear(); accountGeneration++
             mutableState.update { it.copy(user = null, pendingDeletionToken = null, preferences = Preferences(location = it.selectedCity), ticketAlerts = emptyList(), watches = emptyList(), letterboxdSources = emptyList(), displayRules = emptyList(), accountError = "Account deleted.") }
         }.onFailure { e -> mutableState.update { it.copy(accountError = e.message) } }
     }
     fun signOut() = viewModelScope.launch {
         val token = sessions.read(); accountGeneration++
         runCatching { token?.let { api.signOut(it) } }
-        sessions.clear()
+        sessions.clear(); offlineTickets.clear()
         val prefs = guestPreferences()
         mutableState.update { it.copy(user = null, preferences = prefs, selectedCity = prefs.location, displayRules = emptyList(), ticketAlerts = emptyList(), watches = emptyList(), letterboxdSources = emptyList(), accountError = null) }
     }
@@ -423,8 +424,38 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    internal suspend fun tickets() = ticketRequest("", TicketList.serializer()).tickets
+    internal fun cachedTickets(): List<SavedTicket> {
+        val token = sessions.read() ?: return emptyList()
+        return offlineTickets.read()?.let { value ->
+            runCatching { api.json.decodeFromString<OfflineTicketSnapshot>(value) }.getOrNull()
+        }?.takeIf { it.sessionHash == ticketSessionHash(token) }?.tickets.orEmpty()
+    }
+
+    internal suspend fun tickets(): List<SavedTicket> {
+        val token = sessions.read() ?: error("Sign in to use My Tickets.")
+        val result = try {
+            ticketRequest("/offline-cache", TicketList.serializer()).tickets
+        } catch (failure: ApiException) {
+            if (failure.status in setOf(401, 403, 409) && sessions.read() == token) offlineTickets.clear()
+            throw failure
+        }
+        if (sessions.read() == token) runCatching {
+            offlineTickets.save(api.json.encodeToString(OfflineTicketSnapshot(ticketSessionHash(token), result)))
+        }
+        return result
+    }
+
     internal suspend fun ticket(id: String) = ticketRequest("/${ticketId(id)}/family", TicketChange.serializer()).ticket
+    internal suspend fun googleWalletPass(id: String, admissionId: String): String {
+        val pass = ticketRequest("/${ticketId(id)}/codes/${ticketId(admissionId)}/google-wallet",
+            GoogleWalletPass.serializer(), "POST", "{}")
+        val url = java.net.URI(pass.saveUrl)
+        require(url.scheme == "https" && url.host == "pay.google.com" && url.port == -1 &&
+            url.userInfo == null && url.rawQuery == null && url.rawFragment == null &&
+            url.rawPath.matches(Regex("/gp/v/save/[A-Za-z0-9_.-]+")))
+        return pass.saveUrl
+    }
+
     internal suspend fun recentTicketScreening() = ticketRequest("/recent-screening", RecentTicketScreening.serializer()).screening
     internal suspend fun listedTicketScreenings(city: String, date: String): List<TicketScreening> {
         val query = "city=${java.net.URLEncoder.encode(city, Charsets.UTF_8.name())}&date=${LocalDate.parse(date)}"
@@ -438,12 +469,14 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
             entry.screeningTime, codes, entry.tmdbId)
         val ticketJson = kotlinx.serialization.json.Json(api.json) { explicitNulls = true; encodeDefaults = true }
         ticketRequest("", TicketChange.serializer(), "POST", ticketJson.encodeToString(payload))
+        offlineTickets.clear()
     }
 
     internal suspend fun addTicketCodes(id: String, codes: List<String>) {
         require(codes.size in 1..MAX_TICKET_CODES && codes.all(::validTicketQr))
         ticketRequest("/${ticketId(id)}/qr-codes", TicketChange.serializer(), "POST",
             api.json.encodeToString(TicketCodes(codes)))
+        offlineTickets.clear()
     }
 
     internal suspend fun updateTicket(id: String, screening: TicketScreening) {
@@ -460,12 +493,26 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
                 ?: kotlinx.serialization.json.JsonNull)
         }
         ticketRequest("/${ticketId(id)}", TicketChange.serializer(), "PATCH", payload.toString())
+        offlineTickets.clear()
     }
 
     internal suspend fun deleteTicket(id: String) =
-        ticketRequest("/${ticketId(id)}", TicketRemoval.serializer(), "DELETE")
+        ticketRequest("/${ticketId(id)}", TicketRemoval.serializer(), "DELETE").also { offlineTickets.clear() }
 
     private fun ticketId(value: String) = java.util.UUID.fromString(value).toString()
+
+    private suspend fun <T> accountSecurityRequest(operation: suspend (String) -> T): T {
+        check(mutableState.value.isSignedIn) { "Sign in again to manage your sign-in methods." }
+        val token = sessions.read() ?: error("Sign in again to manage your sign-in methods.")
+        val generation = accountGeneration
+        val result = operation(token)
+        check(generation == accountGeneration) { "Your account changed." }
+        return result
+    }
+
+    internal suspend fun linkedMethods() = accountSecurityRequest(api::linkedMethods)
+    internal suspend fun linkGoogle(credential: String) = accountSecurityRequest { api.linkGoogle(it, credential) }
+    internal suspend fun unlinkMethod(id: String) = accountSecurityRequest { api.unlinkMethod(it, id) }
 
     fun clearEmailAction() = mutableState.update { it.copy(pendingEmailAction = null) }
 
@@ -482,6 +529,7 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         val generation = accountGeneration
         val next = api.changePassword(token, current, replacement)
         check(generation == accountGeneration) { "Your account changed. Sign in again." }
+        offlineTickets.clear()
         sessions.save(next)
     }
 

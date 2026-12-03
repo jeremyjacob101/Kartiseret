@@ -56,3 +56,14 @@ internal fun validTicketQr(message: String): Boolean =
         '\uFFFD' !in message && '\u0000' !in message
 
 internal const val MAX_TICKET_CODES = 10
+
+@Serializable internal data class OfflineTicketSnapshot(
+    val sessionHash: String,
+    val tickets: List<SavedTicket>
+)
+
+internal fun ticketSessionHash(token: String): String =
+    java.security.MessageDigest.getInstance("SHA-256").digest(token.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
+
+@Serializable internal data class GoogleWalletPass(val saveUrl: String)

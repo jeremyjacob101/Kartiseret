@@ -66,3 +66,5 @@ import kotlinx.serialization.Serializable
 const val DEFAULT_LOCATION = "Jerusalem"
 val ALL_CITIES = listOf("Afula", "Ashdod", "Ashkelon", "Ayalon", "Bat Yam", "Beer Sheva", "Carmiel", "Chadera", "Even Yehuda", "Givatayim", "Glilot", "Haifa", "Herziliya", "Jerusalem", "Kfar Saba", "Kiryat Bialik", "Kiryat Ono", "Modiin", "Nahariya", "Netanya", "Omer", "Petach Tikvah", "Raanana", "Ramat Hasharon", "Rehovot", "Rishon Letzion", "Tel Aviv", "Zichron Yaakov", "Holon")
 val FILTER_OPTIONS = mapOf("showType" to listOf("Regular", "VIP", "VIP Light", "Upgrade", "Prime", "Lounge", "Premium", "Not Just Cinema"), "screenFormat" to listOf("2D", "3D"), "screeningTech" to listOf("Standard", "HFR", "IMAX", "Atmos", "ONYX", "ScreenX", "4DX", "Infinity Vision"), "dubLanguage" to listOf("Original", "Hebrew", "French"))
+
+@Serializable internal data class LinkedSignInMethod(val id: String, val providerId: String)

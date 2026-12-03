@@ -61,4 +61,18 @@ The staging API URL and staging link host can point at an existing environment; 
 
 My Tickets uses the existing authenticated ticket-pass API. It can import QR images, attach multiple admissions to a booking, and display saved QR codes in the app. Verify these flows with a test account and test QR images on the configured staging server. The giveaway uses the same campaign and entry endpoints as iOS and needs no additional Android configuration.
 
-Google Wallet issuance and Android push delivery have no configuration in this build. The Android app needs integrations for both before issuer or Firebase settings will enable them.
+Camera scanning uses Google Play services. Image import remains available if the scanner module or camera is unavailable. After My Tickets syncs, it keeps an encrypted, read-only snapshot for the current session. Signing out clears that snapshot.
+
+#### Google Wallet
+
+Create a Google Wallet issuer account, enable Google Wallet API, authorize a Google Cloud service account in the issuer console, and create a Generic Pass class for Kartiseret admissions. Configure these variables on the **server** that handles the Android API:
+
+| Environment variable | Value |
+| --- | --- |
+| `GOOGLE_WALLET_CLASS_ID` | Full Generic Pass class ID, such as `123456789.kartiseret`. |
+| `GOOGLE_WALLET_SERVICE_ACCOUNT_EMAIL` | Authorized service account email. |
+| `GOOGLE_WALLET_PRIVATE_KEY` | Service account PEM signing key. Keep it in the server secret store. |
+
+Use an issuer test account to open My Tickets, select a saved admission, and complete the Google Wallet handoff. The server signs a separate pass for each admission. No Wallet secret belongs in Gradle or the APK.
+
+Android push delivery needs backend support for Android devices and is not enabled by this configuration.
