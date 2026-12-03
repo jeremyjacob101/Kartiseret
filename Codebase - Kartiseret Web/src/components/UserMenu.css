@@ -419,7 +419,7 @@
   border: 1px solid color-mix(in srgb, var(--main-app-color) 85%, #fff);
   border-radius: 11px;
   background: var(--main-app-color);
-  color: var(--auth-accent-foreground, #fff);
+  color: var(--accent-foreground);
   padding: 11px 14px;
   font: inherit;
   font-size: 0.9rem;

@@ -523,6 +523,24 @@ test("saved showtime defaults survive reload while temporary filters reset on le
   expect(preferenceWrites).toBe(0);
 });
 
+test("the appearance language selector and ticket date stay visible at large text sizes", async ({
+  page,
+}) => {
+  await login(page);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+  await page.getByRole("button", { name: "Appearance", exact: true }).click();
+  await expectTextInsideViewport(
+    page.getByRole("combobox", { name: "Site language" }),
+  );
+
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.getByRole("button", { name: "My Tickets", exact: true }).click();
+  await expectTextInsideViewport(
+    page.getByLabel("Show date (Israel time)", { exact: true }),
+  );
+});
+
 test("Hebrew account settings translate each tab and its expanded controls", async ({
   page,
 }) => {

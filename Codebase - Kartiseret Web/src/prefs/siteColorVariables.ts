@@ -1,5 +1,5 @@
 // Kept self-contained so Vite can embed the same calculation in the first-paint script.
-export function getNavbarColorVariables(
+export function getSiteColorVariables(
   siteColor: string,
 ): Record<string, string> {
   const muted = "#5d5469";
@@ -19,6 +19,17 @@ export function getNavbarColorVariables(
           : ((channel + 0.055) / 1.055) ** 2.4;
       return sum + linear * [0.2126, 0.7152, 0.0722][index]!;
     }, 0);
+  const accentLuminance = luminance(channels);
+  const whiteContrast = 1.05 / (accentLuminance + 0.05);
+  const darkForeground = [33, 27, 39];
+  const darkContrast =
+    (accentLuminance + 0.05) / (luminance(darkForeground) + 0.05);
+  const dark = darkContrast >= 4.5 ? toHex(darkForeground) : "#000000";
+  const darkCandidateContrast =
+    darkContrast >= 4.5 ? darkContrast : (accentLuminance + 0.05) / 0.05;
+  const accentForeground =
+    whiteContrast >= darkCandidateContrast ? "#ffffff" : dark;
+
   const minimumSurface = luminance(gray(shadeGap)) * 4.5 + 0.175;
   let background = channels;
   // Very dark custom accents need a lighter navbar surface to allow two dark,
@@ -38,6 +49,7 @@ export function getNavbarColorVariables(
 
   const useExistingMuted = contrast([93, 84, 105]) >= 4.5;
   return {
+    "--accent-foreground": accentForeground,
     "--navbar-surface": toHex(background),
     "--navbar-current-weight": useExistingMuted ? "650" : "750",
     "--navbar-current-foreground": toHex(

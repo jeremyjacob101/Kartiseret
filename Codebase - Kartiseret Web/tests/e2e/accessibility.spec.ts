@@ -634,3 +634,57 @@ test("Hebrew filters fit at a phone width and page text stays in bounds", async 
     expect(offscreen, path).toEqual([]);
   }
 });
+
+test("email verification and cinema titles reflow on a narrow phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  for (const verified of [true, false]) {
+    await page.route(
+      "**/api/auth/verify-email?*",
+      (route) => route.fulfill({ json: { status: verified } }),
+      { times: 1 },
+    );
+    await page.goto(`/e${"a".repeat(32)}`);
+    await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+    await expect(page).toHaveTitle("Email verification · Kartiseret");
+    const main = page.getByRole("main");
+    await expect(
+      main.getByRole("heading", {
+        name: verified
+          ? "Email verified"
+          : "This email link is invalid or expired",
+      }),
+    ).toBeVisible();
+    await expect(main.getByRole("status")).toHaveText(
+      verified
+        ? "Your Kartiseret email address is confirmed."
+        : "Request a new verification email and try again.",
+    );
+    const next = main.getByRole("link", { name: "Continue to Kartiseret" });
+    await expect(next).toBeInViewport({ ratio: 0.99 });
+    await page.keyboard.press("Tab");
+    await expect(next).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL("/");
+  }
+  await page.goto("/cinemas/planet-cinema-jerusalem");
+  await expect(
+    page.locator(".cinema-page-shell .cinema-page-state"),
+  ).toHaveCount(0);
+  await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+  const heading = page.getByRole("heading", {
+    level: 1,
+    name: "Planet Cinema Jerusalem",
+  });
+  await expect(heading).toBeVisible();
+  expect(
+    await heading.evaluate((element) => {
+      const text = document.createRange();
+      text.selectNodeContents(element);
+      return [...text.getClientRects()].every(
+        (rect) => rect.left >= 0 && rect.right <= innerWidth,
+      );
+    }),
+  ).toBe(true);
+});

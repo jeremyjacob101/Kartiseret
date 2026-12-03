@@ -1,4 +1,4 @@
-import { getNavbarColorVariables } from "../src/prefs/navbarColors.js";
+import { getSiteColorVariables } from "../src/prefs/siteColorVariables.js";
 import { defineConfig, loadEnv, type ViteDevServer } from "vite";
 import { dirname, resolve } from "node:path";
 import react from "@vitejs/plugin-react";
@@ -22,7 +22,7 @@ export default defineConfig(({ mode }) => {
           return html.replace(
             "/* NAVBAR_PALETTE */",
             () =>
-              `var navbarColors = (${getNavbarColorVariables.toString()})(color || "#a66ae3");
+              `var navbarColors = (${getSiteColorVariables.toString()})(color || "#a66ae3");
 Object.entries(navbarColors).forEach(function(entry) { root.style.setProperty(entry[0], entry[1]); });`,
           );
         },

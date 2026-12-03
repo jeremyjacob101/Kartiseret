@@ -16,6 +16,7 @@
   -moz-osx-font-smoothing: grayscale;
   --app-bg: #212121;
   --main-app-color: #a66ae3;
+  --accent-foreground: #211b27;
   --surface: var(--main-app-color);
   --surface-strong: rgba(245, 239, 251, 0.96);
   --border: var(--main-app-color);

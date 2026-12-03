@@ -1,5 +1,5 @@
+import { getSiteColorVariables } from "../../src/prefs/siteColorVariables";
 import { SITE_COLOR_OPTIONS } from "@kartiseret/contracts/preferences";
-import { getNavbarColorVariables } from "../../src/prefs/navbarColors";
 import { describe, expect, it } from "vitest";
 
 function luminance(hex: string) {
@@ -17,7 +17,7 @@ function luminance(hex: string) {
   );
 }
 
-describe("navbar colors", () => {
+describe("site color contrast", () => {
   it.each([
     ...SITE_COLOR_OPTIONS.map((option) => option.value),
     "#000000",
@@ -28,7 +28,7 @@ describe("navbar colors", () => {
   ])("keeps both labels readable and the selected label darker for %s", (
     accent,
   ) => {
-    const colors = getNavbarColorVariables(accent);
+    const colors = getSiteColorVariables(accent);
     const background = luminance(colors["--navbar-surface"]!);
     const selected = luminance(colors["--navbar-current-foreground"]!);
     const unselected = luminance(colors["--navbar-inactive-foreground"]!);
@@ -39,8 +39,22 @@ describe("navbar colors", () => {
     expect(selected).toBeLessThan(unselected);
   });
 
+  it.each([
+    ...SITE_COLOR_OPTIONS.map((option) => option.value),
+    "#000000",
+    "#757575",
+    "#777777",
+    "#ffffff",
+  ])("keeps text readable directly on accent %s", (accent) => {
+    const foreground = getSiteColorVariables(accent)["--accent-foreground"]!;
+    const [dark, light] = [luminance(accent), luminance(foreground)].sort(
+      (first, second) => first - second,
+    );
+    expect((light! + 0.05) / (dark! + 0.05)).toBeGreaterThanOrEqual(4.5);
+  });
+
   it("keeps the existing selected color and surface when contrast permits", () => {
-    expect(getNavbarColorVariables("#69b0e2")).toMatchObject({
+    expect(getSiteColorVariables("#69b0e2")).toMatchObject({
       "--navbar-surface": "#69b0e2",
       "--navbar-current-foreground": "#212121",
     });

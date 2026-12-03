@@ -119,11 +119,12 @@ struct CinemathequesView: View {
                             Text(String(date.suffix(5)).replacingOccurrences(of: "-", with: "/"))
                                 .font(.caption2.monospacedDigit())
                         }
-                        .foregroundStyle(selectedDate == date ? .white : BrandStyle.secondary)
+                        .foregroundStyle(selectedDate == date ? BrandStyle.background : BrandStyle.secondary)
                         .padding(.horizontal, 12).padding(.vertical, 9)
                         .background(selectedDate == date ? BrandStyle.accent : BrandStyle.surface, in: RoundedRectangle(cornerRadius: 12))
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(selectedDate == date ? .isSelected : [])
                     .accessibilityIdentifier("cinematheques.date.\(date)")
                 }
             }

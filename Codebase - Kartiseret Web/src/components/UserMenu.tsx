@@ -1,5 +1,5 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH } from "@kartiseret/contracts/private-data";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Apple, ArrowUpRight, Clapperboard, User, X } from "lucide-react";
 import { usePublicRouteLocation } from "../routing/PublicRouteLocation";
 import { Link, useNavigate } from "react-router";
@@ -69,26 +69,6 @@ function getAuthErrorMessage(code?: string | null, message?: string | null) {
   return (
     message ?? "The account request could not be completed. Please try again."
   );
-}
-
-function getAccentForegroundColor(): string {
-  if (typeof document === "undefined") return "#fff";
-  const value = getComputedStyle(document.documentElement)
-    .getPropertyValue("--main-app-color")
-    .trim();
-  const match = /^#?([\da-f]{6})$/i.exec(value);
-  if (!match?.[1]) return "#fff";
-  const channels = [0, 2, 4].map(
-    (offset) => Number.parseInt(match[1]!.slice(offset, offset + 2), 16) / 255,
-  );
-  const luminance = channels.reduce((sum, channel, index) => {
-    const linear =
-      channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-    return sum + linear * [0.2126, 0.7152, 0.0722][index]!;
-  }, 0);
-  const whiteContrast = 1.05 / (luminance + 0.05);
-  const darkContrast = (luminance + 0.05) / (0.012 + 0.05);
-  return whiteContrast >= darkContrast ? "#fff" : "#211b27";
 }
 
 export function UserMenu() {
@@ -375,11 +355,6 @@ export function UserMenu() {
             <div
               ref={dialogRef}
               className="user-menu-dialog"
-              style={
-                {
-                  "--auth-accent-foreground": getAccentForegroundColor(),
-                } as CSSProperties
-              }
               role="dialog"
               aria-modal="true"
               aria-labelledby="user-menu-dialog-title"

@@ -32,11 +32,7 @@ struct CatalogView: View {
         ScrollView {
             VStack(spacing: 16) {
                 if mode == .nowPlaying && !account.preferences.hideReReleases {
-                    Picker("Release category", selection: $category) {
-                        ForEach(ShowtimeLogic.ReleaseCategory.allCases) { item in Text(item.title).tag(item) }
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("catalog.releaseCategory")
+                    ReleaseCategoryPicker(selection: $category, identifier: "catalog.releaseCategory")
                 }
                 if snapshot != nil {
                     if let message = store.catalogErrors[mode] {

@@ -131,13 +131,17 @@
 
 .wallet-ticket-form-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, max(12em, calc((100% - 13px) / 2))), 1fr)
+  );
   gap: 13px;
   margin-top: 17px;
 }
 
 .wallet-ticket-form-grid label {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   min-width: 0;
   color: var(--prefs-secondary);
@@ -147,6 +151,8 @@
 
 .wallet-ticket-form-grid input {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   min-height: 42px;
   box-sizing: border-box;
   border: 1px solid var(--prefs-divider);

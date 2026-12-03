@@ -380,3 +380,58 @@ struct InlineError: View {
         .background(BrandStyle.surface, in: RoundedRectangle(cornerRadius: 12))
     }
 }
+
+struct ReleaseCategoryPicker: View {
+    @Binding var selection: ShowtimeLogic.ReleaseCategory
+    let identifier: String
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(spacing: 8) {
+                    ForEach(ShowtimeLogic.ReleaseCategory.allCases) { category in
+                        let isSelected = selection == category
+                        Button {
+                            selection = category
+                        } label: {
+                            HStack(spacing: 12) {
+                                Text(LocalizedStringKey(category.title))
+                                    .font(.body.weight(.semibold))
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 0)
+                                if isSelected {
+                                    Image(systemName: "checkmark")
+                                        .accessibilityHidden(true)
+                                }
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .frame(minHeight: 44, alignment: .leading)
+                            .foregroundStyle(.white)
+                            .background(
+                                isSelected ? BrandStyle.raised : BrandStyle.surface,
+                                in: RoundedRectangle(cornerRadius: 12)
+                            )
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                        .accessibilityIdentifier("\(identifier).\(category.rawValue)")
+                    }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Release category")
+            } else {
+                Picker("Release category", selection: $selection) {
+                    ForEach(ShowtimeLogic.ReleaseCategory.allCases) { category in
+                        Text(LocalizedStringKey(category.title)).tag(category)
+                    }
+                }
+                .pickerStyle(.segmented)
+            }
+        }
+        .accessibilityIdentifier(identifier)
+    }
+}

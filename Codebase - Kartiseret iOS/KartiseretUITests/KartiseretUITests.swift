@@ -241,6 +241,16 @@ final class KartiseretUITests: XCTestCase {
         let app = launchFixture()
         app.tabBars.buttons["Cinematheques"].tap()
 
+        let dateButtons = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "cinematheques.date."))
+        let today = dateButtons.element(boundBy: 0)
+        let tomorrow = dateButtons.element(boundBy: 1)
+        XCTAssertTrue(today.waitForExistence(timeout: 5))
+        XCTAssertTrue(today.isSelected)
+        tomorrow.tap()
+        XCTAssertFalse(today.isSelected)
+        XCTAssertTrue(tomorrow.isSelected)
+        today.tap()
+
         let cinema = app.buttons["cinematheques.cinema.smBcm2HtRvQA"]
         XCTAssertTrue(cinema.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Fixture Feature"].exists)
@@ -301,6 +311,16 @@ final class KartiseretUITests: XCTestCase {
         XCTAssertFalse(app.buttons["day.previous"].isEnabled)
         XCTAssertTrue(app.buttons["day.next"].isEnabled)
 
+        let current = app.buttons["New Releases"]
+        let rereleases = app.buttons["Re-Releases"]
+        XCTAssertTrue(current.exists)
+        XCTAssertTrue(current.isSelected)
+        assertHorizontallyContained(rereleases, in: app)
+        XCTAssertGreaterThanOrEqual(rereleases.frame.height, 44)
+        rereleases.tap()
+        XCTAssertTrue(rereleases.isSelected)
+        current.tap()
+
         let booking = app.buttons["booking.9100001.1830"]
         for _ in 0..<4 where !booking.isHittable { app.swipeUp() }
         XCTAssertTrue(booking.isHittable)
@@ -317,6 +337,12 @@ final class KartiseretUITests: XCTestCase {
         for _ in 0..<4 where !catalog.isHittable { app.swipeUp() }
         XCTAssertTrue(catalog.isHittable)
         catalog.tap()
+
+        let firstCategory = app.buttons["New Releases"]
+        for _ in 0..<4 where !firstCategory.isHittable { app.swipeUp() }
+        XCTAssertTrue(firstCategory.isHittable)
+        XCTAssertTrue(firstCategory.isSelected)
+        XCTAssertGreaterThanOrEqual(firstCategory.frame.height, 44)
 
         let movie = app.buttons["movie.9100001"]
         for _ in 0..<4 where !movie.isHittable { app.swipeUp() }
@@ -362,6 +388,27 @@ final class KartiseretUITests: XCTestCase {
         XCTAssertTrue(booking.waitForExistence(timeout: 5))
         XCTAssertTrue(booking.label.hasPrefix("כרטיסים"), booking.label)
         XCTAssertTrue(booking.label.contains("18:30"), booking.label)
+    }
+
+    func testSignInFieldsKeepTheirNamesAtLargestTextSize() {
+        let app = launchFixture(largestText: true)
+        app.tabBars.buttons["You"].tap()
+        let signIn = app.buttons["account.signIn"]
+        for _ in 0..<3 where !signIn.isHittable { app.swipeUp() }
+        XCTAssertTrue(signIn.isHittable)
+        signIn.tap()
+
+        let email = app.textFields["auth.email"]
+        let password = app.secureTextFields["auth.password"]
+        XCTAssertTrue(email.waitForExistence(timeout: 5))
+        XCTAssertEqual(email.label, "Email")
+        XCTAssertEqual(password.label, "Password")
+        assertHorizontallyContained(email, in: app)
+        assertHorizontallyContained(password, in: app)
+        email.tap()
+        email.typeText("example@example.test")
+        XCTAssertEqual(email.label, "Email")
+        XCTAssertEqual(email.value as? String, "example@example.test")
     }
 
     private func launchFixture(largestText: Bool = false) -> XCUIApplication {

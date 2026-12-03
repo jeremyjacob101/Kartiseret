@@ -1,7 +1,7 @@
 import { isIndexableNamedPagePath, isReservedRouteSegment } from "@kartiseret/contracts/public-routes";
 import { getCinemaIdentityFromPath } from "@kartiseret/contracts/cinema-identities";
 import type { PrivatePageDisplay } from "@kartiseret/contracts/public-render";
-import { getNavbarColorVariables } from "../../src/prefs/navbarColors.js";
+import { getSiteColorVariables } from "../../src/prefs/siteColorVariables.js";
 import { stripHebrewRoutePrefix } from "../../src/i18n/localeRouting.js";
 import { appLanguageSchema } from "@kartiseret/contracts/preferences";
 
@@ -157,7 +157,7 @@ export function injectRenderedApplication(
       ? languageHtml.replace(
           /<html\b/,
           `<html data-initial-site-color="${siteColor}" style="--main-app-color:${siteColor};${Object.entries(
-            getNavbarColorVariables(siteColor),
+            getSiteColorVariables(siteColor),
           )
             .map(([name, value]) => `${name}:${value}`)
             .join(";")}"`,

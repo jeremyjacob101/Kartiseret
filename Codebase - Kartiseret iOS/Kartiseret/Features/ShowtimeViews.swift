@@ -270,13 +270,7 @@ struct ShowtimesView: View {
     @ViewBuilder
     private var releaseCategoryPicker: some View {
         if !account.preferences.hideReReleases {
-            Picker("Release category", selection: $selectedCategory) {
-                ForEach(ShowtimeLogic.ReleaseCategory.allCases) { category in
-                    Text(category.title).tag(category)
-                }
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("showtimes.releaseCategory")
+            ReleaseCategoryPicker(selection: $selectedCategory, identifier: "showtimes.releaseCategory")
         }
     }
 }
