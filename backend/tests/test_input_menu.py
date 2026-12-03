@@ -178,12 +178,16 @@ class InputMenuTests(TestCase):
         keys = [Keys.RIGHT, Keys.RIGHT] + [Keys.SPACE, Keys.RIGHT] * 3 + [Keys.SPACE, Keys.ENTER]
         self.assertEqual(self._select_mode(keys), ("combined", {"scrape", "dataflow", "alerts", "maintenance"}))
 
-    def test_selecting_test_push_builds_only_the_one_device_test(self):
+    def test_keyboard_can_run_live_iphone_push_as_the_only_selected_stage(self):
+        keys = [Keys.RIGHT] * 4 + [Keys.SPACE, Keys.ENTER] + [Keys.RIGHT] * 4 + [Keys.SPACE, Keys.ENTER]
         with patch.object(inputMenu, "Live", _FakeLive), patch.object(
-            inputMenu, "read_key", side_effect=[Keys.LEFT, Keys.SPACE, Keys.ENTER]
+            inputMenu, "read_key", side_effect=keys
         ):
-            plan, _header = inputMenu.choose_run_plan()
-        self.assertEqual(plan, [("test", "iphone")])
+            plan, header = inputMenu.choose_run_plan()
+        self.assertEqual(_decode_plan(_serialize_plan(plan)), [("alert", "iphone")])
+        output = StringIO()
+        Console(file=output, width=120).print(header)
+        self.assertIn("Send iPhone push alerts", output.getvalue())
 
     def test_empty_runner_selection_completes_without_reopening_menu(self):
         with patch.object(

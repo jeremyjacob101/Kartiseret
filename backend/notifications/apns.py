@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
 from dataclasses import dataclass
 import base64
 import json
@@ -29,13 +28,12 @@ class APNSConfig:
     private_key: bytes
 
     @classmethod
-    def from_environment(cls, environ: Mapping[str, str] | None = None) -> "APNSConfig":
-        environ = os.environ if environ is None else environ
-        key_id = environ.get("APNS_KEY_ID", "").strip()
-        team_id = environ.get("APNS_TEAM_ID", "").strip()
-        bundle_id = environ.get("APNS_BUNDLE_ID", "").strip()
+    def from_environment(cls) -> "APNSConfig":
+        key_id = os.environ.get("APNS_KEY_ID", "").strip()
+        team_id = os.environ.get("APNS_TEAM_ID", "").strip()
+        bundle_id = os.environ.get("APNS_BUNDLE_ID", "").strip()
         encoded_key = "".join(
-            environ.get("APNS_PRIVATE_KEY_BASE64", "").split()
+            os.environ.get("APNS_PRIVATE_KEY_BASE64", "").split()
         )
         if not all((key_id, team_id, bundle_id, encoded_key)):
             raise RuntimeError(

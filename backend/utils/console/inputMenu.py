@@ -17,7 +17,6 @@ from backend.config.registry import DATAFLOW_REGISTRY, POST_STAGE_DATAFLOW_CLASS
 
 _ALL_VALUE = "all"
 _NONE_VALUE = "none"
-_TEST_PUSH_VALUE = "test_iphone_push"
 
 
 @dataclass(frozen=True)
@@ -86,7 +85,7 @@ def _panel(title: str, body: RenderableType) -> Panel:
 
 
 def _enabled_selectable(items: List[_MenuItem]) -> List[_MenuItem]:
-    return [it for it in items if it.enabled and it.value not in {_ALL_VALUE, _NONE_VALUE, _TEST_PUSH_VALUE}]
+    return [it for it in items if it.enabled and it.value not in {_ALL_VALUE, _NONE_VALUE}]
 
 
 def _enabled_selectable_values(items: List[_MenuItem]) -> Set[str]:
@@ -197,7 +196,6 @@ def _select_mode_and_groups(console: Console) -> Tuple[str, Set[str]]:
         _MenuItem("Dataflow", "dataflow"),
         _MenuItem("Alerts", "alerts"),
         _MenuItem("Maintenance", "maintenance"),
-        _MenuItem("Test iPhone push", _TEST_PUSH_VALUE),
     ]
     all_modes = _enabled_selectable_values(top)
     selected: Set[str] = set()
@@ -232,12 +230,12 @@ def _select_mode_and_groups(console: Console) -> Tuple[str, Set[str]]:
                 if value == _ALL_VALUE:
                     selected = set() if selected == all_modes else set(all_modes)
                     everything_selected = bool(selected)
-                elif value in {_NONE_VALUE, _TEST_PUSH_VALUE}:
+                elif value == _NONE_VALUE:
                     everything_selected = False
                     selected = {value}
                 else:
                     everything_selected = False
-                    selected.difference_update({_NONE_VALUE, _TEST_PUSH_VALUE})
+                    selected.discard(_NONE_VALUE)
                     if value in selected:
                         selected.remove(value)
                     else:
@@ -246,8 +244,6 @@ def _select_mode_and_groups(console: Console) -> Tuple[str, Set[str]]:
             if is_enter(key):
                 if everything_selected:
                     return "everything", set()
-                if _TEST_PUSH_VALUE in selected:
-                    return "test_iphone_push", set()
                 if _NONE_VALUE in selected or not selected:
                     return "none", set()
                 return "combined", set(selected)
@@ -446,9 +442,6 @@ def choose_run_plan() -> Tuple[List[Tuple], Panel]:
         if mode == "none":
             plan: List[Tuple[str, str, Optional[List[type]]]] = []
             return plan, _plan_header(plan)
-        if mode == "test_iphone_push":
-            plan = [("test", "iphone")]
-            return plan, _panel("Run Plan", Text("Send a test push to one production iPhone"))
 
         plan: List[Tuple[str, str, Optional[List[type]]]] = []
         restart_selection = False
