@@ -8,7 +8,6 @@ import { tmdbIdSchema } from "@kartiseret/contracts/runtime";
 import {
   artworkWidths,
   isKartiseretArtworkOrigin,
-  legacyPosterWidths,
   resolveArtworkDeliveryOrigin,
 } from "../artwork/delivery.js";
 import { createSocialPreviewFingerprint } from "../social-preview.js";
@@ -191,7 +190,6 @@ function artworkDelivery(
   value: string,
   deliveryOrigin: string | undefined,
   hasOwnSource: boolean,
-  expandedPosterVariants: boolean,
 ) {
   const match =
     /^(https?:\/\/[^/]+)?\/api\/images\/v1\/(poster|backdrop)\/([a-f0-9]{64})\/(\d+)\.webp$/.exec(
@@ -201,11 +199,7 @@ function artworkDelivery(
 
   const [, storedOrigin, kind, hash, storedWidth] = match;
   const widths =
-    kind === "poster"
-      ? expandedPosterVariants
-        ? artworkWidths.poster
-        : legacyPosterWidths
-      : artworkWidths.backdrop;
+    kind === "poster" ? artworkWidths.poster : artworkWidths.backdrop;
   const direct =
     deliveryOrigin &&
     isKartiseretArtworkOrigin(storedOrigin) &&
@@ -224,7 +218,6 @@ function mapSourceMovie(
   row: SourceMovie,
   movieCode: string | undefined,
   deliveryOrigin: string | undefined,
-  expandedPosterVariants: boolean,
 ): Movie {
   const title = stripEdgeDoubleQuotes(normalizeText(row.englishTitle)).trim();
   const imageSrc =
@@ -234,19 +227,16 @@ function mapSourceMovie(
     imageSrc,
     deliveryOrigin,
     Boolean(row.enPoster?.trim()),
-    expandedPosterVariants,
   );
   const hebrewPoster = artworkDelivery(
     row.hePoster?.trim() ?? "",
     deliveryOrigin,
     true,
-    expandedPosterVariants,
   );
   const backdrop = artworkDelivery(
     backdropSrc,
     deliveryOrigin,
     Boolean(row.backdrop?.trim()),
-    expandedPosterVariants,
   );
   const trailerKey = normalizeText(row.enTrailer ?? "");
   const genres = parseGenres(row.genres);
@@ -373,7 +363,6 @@ function mapSourceComingSoonMovie(
   row: z.infer<typeof sourceComingSoonMovieSchema>,
   movieCode: string | undefined,
   deliveryOrigin: string | undefined,
-  expandedPosterVariants: boolean,
 ): Movie {
   const title = normalizeText(row.englishTitle)
     .replace(/^"+|"+$/g, "")
@@ -385,19 +374,16 @@ function mapSourceComingSoonMovie(
     imageSrc,
     deliveryOrigin,
     Boolean(row.enPoster?.trim()),
-    expandedPosterVariants,
   );
   const hebrewPoster = artworkDelivery(
     row.hePoster?.trim() ?? "",
     deliveryOrigin,
     true,
-    expandedPosterVariants,
   );
   const backdrop = artworkDelivery(
     backdropSrc,
     deliveryOrigin,
     Boolean(row.backdrop?.trim()),
-    expandedPosterVariants,
   );
   const parsedYear =
     row.releaseYear !== null && row.releaseYear > 0 ? row.releaseYear : 0;
@@ -481,7 +467,6 @@ export function toNowPlayingMovie(
       parsed.data,
       movieCode,
       resolveArtworkDeliveryOrigin(environment),
-      environment.ARTWORK_EXPANDED_POSTER_VARIANTS === "true",
     );
   } catch (error) {
     if (error instanceof CatalogDataIntegrityError) {
@@ -519,7 +504,6 @@ export function toComingSoonMovie(
       parsed.data,
       movieCode,
       resolveArtworkDeliveryOrigin(environment),
-      environment.ARTWORK_EXPANDED_POSTER_VARIANTS === "true",
     );
   } catch (error) {
     if (error instanceof CatalogDataIntegrityError) {

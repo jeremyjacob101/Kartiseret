@@ -118,6 +118,15 @@ class ArtworkStorage:
             raise ValueError("Invalid cinema artwork source")
         return self._store_image("poster", url, url, require_portrait=True)
 
+    def _head_object(self, key):
+        try:
+            return self.client.head_object(Bucket=self.bucket, Key=key)
+        except Exception as error:
+            response = getattr(error, "response", {})
+            if str(response.get("Error", {}).get("Code", "")) not in {"404", "NoSuchKey", "NotFound"}:
+                raise
+            return None
+
     def _store_image(self, kind, source_path, download_url, *, require_portrait=False):
         digest = sha256(source_path.encode("utf-8")).hexdigest()
         prefix = f"artwork/{PROCESSING_VERSION}/{kind}/{digest}"
@@ -125,17 +134,18 @@ class ArtworkStorage:
         urls = tuple((width, self.image_url(kind, source_path, width)) for width in widths)
         # A manifest is uploaded last; its existence proves the full set was uploaded.
         manifest = f"{prefix}/complete"
-        try:
-            existing = self.client.head_object(Bucket=self.bucket, Key=manifest)
+        existing = self._head_object(manifest)
+        primary_width = 342 if kind == "poster" else 1280
+        if existing is not None:
             if kind == "poster" and existing.get("Metadata", {}).get("expanded-poster-widths") != "1":
-                urls = tuple((width, url) for width, url in urls if width in LEGACY_POSTER_WIDTHS)
-            primary_width = 342 if kind == "poster" else 1280
+                missing = [
+                    width for width in EXTRA_POSTER_WIDTHS
+                    if self._head_object(f"{prefix}/{width}.webp") is None
+                ]
+                if missing:
+                    self.backfill_poster_variants(digest, missing)
+                self._write_manifest(manifest, kind, source_path)
             return ArtworkResult(source_path, dict(urls)[primary_width], urls)
-        except Exception as error:
-            response = getattr(error, "response", {})
-            code = str(response.get("Error", {}).get("Code", ""))
-            if code not in {"404", "NoSuchKey", "NotFound"}:
-                raise
 
         response = self.session.get(
             download_url,
@@ -167,16 +177,18 @@ class ArtworkStorage:
             image = oriented.convert("RGBA" if "A" in oriented.getbands() else "RGB")
             for width in widths:
                 self._put_variant(prefix, width, image)
+        self._write_manifest(manifest, kind, source_path)
+        return ArtworkResult(source_path, dict(urls)[primary_width], urls)
+
+    def _write_manifest(self, key, kind, source_path):
         self.client.put_object(
             Bucket=self.bucket,
-            Key=manifest,
-            Body=json.dumps({"source_path": source_path, "widths": widths}).encode(),
+            Key=key,
+            Body=json.dumps({"source_path": source_path, "widths": VARIANTS[kind]}).encode(),
             ContentType="application/json",
             CacheControl="no-store",
             Metadata={"expanded-poster-widths": "1"} if kind == "poster" else {},
         )
-        primary_width = 342 if kind == "poster" else 1280
-        return ArtworkResult(source_path, dict(urls)[primary_width], urls)
 
     def _put_variant(self, prefix, width, image):
         self.client.put_object(

@@ -141,32 +141,24 @@ describe("toNowPlayingMovie", () => {
     const backdropBase = `${origin}/artwork/v1/backdrop/${"b".repeat(64)}`;
     expect(movie).toMatchObject({
       imageSrc: `${posterBase}/342.webp`,
-      imageSrcSet: `${posterBase}/185.webp 185w, ${posterBase}/342.webp 342w, ${posterBase}/780.webp 780w`,
+      imageSrcSet: `${posterBase}/185.webp 185w, ${posterBase}/240.webp 240w, ${posterBase}/300.webp 300w, ${posterBase}/342.webp 342w, ${posterBase}/780.webp 780w`,
       backdropSrc: `${backdropBase}/1280.webp`,
       backdropSrcSet: `${backdropBase}/780.webp 780w, ${backdropBase}/1280.webp 1280w`,
       socialPreviewFingerprint: fingerprint,
     });
   });
 
-  it("advertises intermediate widths only when enabled for the bucket", () => {
+  it("advertises intermediate widths for both localized posters", () => {
     const hePoster = posterPath.replace("a".repeat(64), "c".repeat(64));
-    const row = {
-      ...record,
-      enPoster: posterPath,
-      hePoster,
-      backdrop: backdropPath,
-    };
-    const before = toNowPlayingMovie(row, undefined, productionDelivery);
-    const after = toNowPlayingMovie(row, undefined, {
-      ...productionDelivery,
-      ARTWORK_EXPANDED_POSTER_VARIANTS: "true",
-    });
-    expect(before.imageSrcSet).not.toContain("240.webp");
-    expect(before.hebrewPosterSrcSet).not.toContain("300.webp");
-    expect(after.imageSrcSet).toContain("240.webp 240w");
-    expect(after.hebrewPosterSrcSet).toContain("300.webp 300w");
-    expect(after.imageSrc).toBe(before.imageSrc);
-    expect(after.backdropSrcSet).toBe(before.backdropSrcSet);
+    const movie = toNowPlayingMovie(
+      { ...record, enPoster: posterPath, hePoster, backdrop: backdropPath },
+      undefined,
+      productionDelivery,
+    );
+    expect(movie.imageSrcSet).toContain("240.webp 240w");
+    expect(movie.hebrewPosterSrcSet).toContain("300.webp 300w");
+    expect(movie.imageSrc).toMatch(/342[.]webp$/);
+    expect(movie.backdropSrcSet).not.toContain("300.webp");
   });
 
   it.each([

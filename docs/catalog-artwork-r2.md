@@ -97,14 +97,14 @@ uv run --locked -m backend.dataflow.backfill_catalog_artwork --target developmen
 
 New posters get 240 px and 300 px WebPs in addition to the original widths. Existing object keys and catalog URLs stay stable. The dedicated backfill copies only missing widths for referenced posters, including Hebrew posters, using the stored 780 px WebP as its input. It can resume after a partial batch and does not update catalog rows.
 
-Update the dataflow and shared cleanup to this version before adding the new objects. Then run the following against development:
+Run the backfill from this version before deploying the web change. Use this version or newer for subsequent dataflow and cleanup runs.
 
 ```sh
 uv run --locked -m backend.dataflow.backfill_catalog_artwork --target development --poster-variants
 uv run --locked -m backend.dataflow.backfill_catalog_artwork --target development --poster-variants --apply --limit 25
 ```
 
-Repeat the apply command until a dry run reports `remaining_posters: 0`. Only then set the server-side `ARTWORK_EXPANDED_POSTER_VARIANTS=true` in that Vercel environment and redeploy. Verify a preview at standard desktop and mobile densities before repeating for production with `--allow-production` on the apply commands. Clearing the flag and redeploying restores the original advertised widths while leaving the files available.
+Repeat the apply command until a dry run reports `remaining_posters: 0`. Repeat for production with `--allow-production` on the apply commands, then deploy. Verify that the deployed catalog advertises the new widths and the image domain serves them.
 
 The shared cleanup applies a 30-day grace period to unreferenced artwork and social preview cards. It scans all catalog tables, retains shared variants and completion markers, and refuses deletion if reference data or object listings are incomplete or malformed. Cleanup and pipeline writers coordinate through one target-specific D1 lease; the lease is the cross-host lock. Daily automation starts in dry-run mode until the environment is explicitly enabled after candidate review:
 

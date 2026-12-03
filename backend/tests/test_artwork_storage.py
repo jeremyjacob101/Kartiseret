@@ -24,12 +24,15 @@ class ArtworkStorageTests(unittest.TestCase):
         self.client.put_object.assert_not_called()
         self.assertEqual(self.client.head_object.call_count, 1)
 
-    def test_legacy_manifest_only_claims_original_variants(self):
-        self.client.head_object.return_value = {"Metadata": {}}
-        result = self.storage.store("poster", "/abc.jpg")
-        self.assertEqual([width for width, _ in result.variants], [185, 342, 780])
+    def test_legacy_manifest_fills_missing_width_before_reuse(self):
+        self.client.head_object.side_effect = [{"Metadata": {}}, {}, Missing()]
+        with patch.object(self.storage, "backfill_poster_variants") as upgrade:
+            result = self.storage.store("poster", "/abc.jpg")
+        prefix = result.url.rsplit("/", 1)[0]
+        upgrade.assert_called_once_with(prefix.rsplit("/", 1)[1], [300])
+        self.assertEqual([width for width, _ in result.variants], [185, 240, 300, 342, 780])
         self.session.get.assert_not_called()
-        self.client.put_object.assert_not_called()
+        self.assertTrue(self.client.put_object.call_args.kwargs["Key"].endswith("/complete"))
 
     def test_backfills_only_missing_width_from_largest_existing_webp(self):
         from PIL import Image
