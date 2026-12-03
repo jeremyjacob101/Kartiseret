@@ -290,7 +290,7 @@ class RunnerTargetSelectionTests(TestCase):
         ), patch.object(
             runner,
             "_select_plan",
-            side_effect=lambda: order.append("plan") or ([], None),
+            side_effect=lambda: order.append("plan") or ([("alert", "iphone")], None),
         ), patch(
             "backend.config.job_supervisor.run_managed_process", return_value=SimpleNamespace(exit_code=0)
         ) as process:
@@ -305,7 +305,7 @@ class RunnerTargetSelectionTests(TestCase):
     def test_cli_target_overrides_scheduled_production_default(self):
         environment = {**self.profiles, "JJ_INTEL_MAC_DAILY_RUN": "true"}
         with patch.dict(os.environ, environment, clear=True), patch.object(
-            runner, "_select_plan", return_value=([], None)
+            runner, "_select_plan", return_value=(None, None)
         ), patch(
             "backend.config.job_supervisor.run_managed_process", return_value=SimpleNamespace(exit_code=0)
         ) as process:

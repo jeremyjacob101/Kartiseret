@@ -4,7 +4,10 @@ from unittest.mock import patch
 
 from rich.console import Console
 
-from backend.config.registry import DATAFLOW_REGISTRY, REGISTRY, registered_post_stage_dataflows
+from backend.config.pipeline_options import ALERT_OPTIONS, MAINTENANCE_OPTIONS
+from backend.config.registry import DATAFLOW_REGISTRY, POST_STAGE_DATAFLOW_CLASS_NAMES, REGISTRY
+from backend.config.runner import _serialize_plan
+from backend.config.runner_worker import _decode_plan
 from backend.utils.console import inputMenu
 from backend.utils.console.utils.readchar import Keys
 
@@ -61,7 +64,7 @@ class InputMenuTests(TestCase):
         mode, selected = self._select_mode(
             [Keys.SPACE, Keys.RIGHT, Keys.RIGHT, Keys.SPACE, Keys.ENTER]
         )
-        self.assertEqual((mode, selected), ("combined", {"dataflow", "alerts"}))
+        self.assertEqual((mode, selected), ("combined", {"dataflow", "alerts", "maintenance"}))
 
         mode, selected = self._select_mode(
             [Keys.RIGHT, Keys.SPACE, Keys.ENTER]
@@ -140,30 +143,47 @@ class InputMenuTests(TestCase):
         self.assertEqual(len(plan), 2)
         self.assertEqual([entry[0] for entry in plan], ["cinema", "dataflow"])
 
-    def test_everything_includes_all_registered_work_and_alert_dispatchers(self):
+    def test_everything_includes_each_selectable_pipeline_part(self):
         with patch.object(inputMenu, "_select_mode_and_groups", return_value=("everything", set())):
             plan, _header = inputMenu.choose_run_plan()
 
-        self.assertEqual(len(plan), len(REGISTRY) + len(DATAFLOW_REGISTRY) + 1)
+        self.assertEqual(len(plan), len(REGISTRY) + len(DATAFLOW_REGISTRY) + len(ALERT_OPTIONS) + len(MAINTENANCE_OPTIONS))
         self.assertEqual(
             sum(len(entry[2]) for entry in plan if entry[0] == "cinema"),
             sum(map(len, REGISTRY.values())),
         )
-        alerts = [entry for entry in plan if len(entry) == 3 and entry[1] == "alerts"]
-        self.assertEqual(alerts, [("dataflow", "alerts", [cls for _key, cls in registered_post_stage_dataflows()])])
+        self.assertEqual({entry[1] for entry in plan if entry[0] == "alert"}, set(ALERT_OPTIONS))
+        self.assertEqual({entry[1] for entry in plan if entry[0] == "maintenance"}, set(MAINTENANCE_OPTIONS))
+        self.assertEqual(
+            {key: stages for kind, key, stages in (entry for entry in plan if entry[0] == "dataflow")},
+            {key: [cls for cls in stages if cls.__name__ not in POST_STAGE_DATAFLOW_CLASS_NAMES]
+             for key, stages in DATAFLOW_REGISTRY.items()},
+        )
+        self.assertEqual(_decode_plan(_serialize_plan(plan)), plan)
 
-    def test_alert_mode_selects_unique_registered_post_stage_dispatchers(self):
-        alert_classes = [cls for _key, cls in registered_post_stage_dataflows()]
-        with patch.object(
-            inputMenu, "_select_mode_and_groups", return_value=("combined", {"alerts"})
-        ), patch.object(
-            inputMenu, "_select_registry_items", return_value=(alert_classes, False)
-        ) as select_items:
+    def test_keyboard_can_select_iphone_push_and_deselect_social_previews(self):
+        keys = (
+            [Keys.RIGHT] * 4 + [Keys.SPACE, Keys.RIGHT, Keys.SPACE, Keys.ENTER]
+            + [Keys.RIGHT] * 4 + [Keys.SPACE, Keys.ENTER]
+            + [Keys.SPACE, Keys.RIGHT, Keys.RIGHT, Keys.SPACE, Keys.ENTER]
+        )
+        with patch.object(inputMenu, "Live", _FakeLive), patch.object(
+            inputMenu, "read_key", side_effect=keys
+        ):
             plan, _header = inputMenu.choose_run_plan()
 
-        self.assertEqual(select_items.call_args.args[2], alert_classes)
-        self.assertEqual(len(alert_classes), len(set(alert_classes)))
-        self.assertEqual(plan, [("dataflow", "alerts", alert_classes)])
+        self.assertEqual(plan, [("alert", "iphone"), ("maintenance", "homepage_lineup"), ("maintenance", "shared_cleanup")])
+
+    def test_manually_selecting_all_categories_allows_customization(self):
+        keys = [Keys.RIGHT, Keys.RIGHT] + [Keys.SPACE, Keys.RIGHT] * 3 + [Keys.SPACE, Keys.ENTER]
+        self.assertEqual(self._select_mode(keys), ("combined", {"scrape", "dataflow", "alerts", "maintenance"}))
+
+    def test_selecting_test_push_builds_only_the_one_device_test(self):
+        with patch.object(inputMenu, "Live", _FakeLive), patch.object(
+            inputMenu, "read_key", side_effect=[Keys.LEFT, Keys.SPACE, Keys.ENTER]
+        ):
+            plan, _header = inputMenu.choose_run_plan()
+        self.assertEqual(plan, [("test", "iphone")])
 
     def test_empty_runner_selection_completes_without_reopening_menu(self):
         with patch.object(
@@ -189,4 +209,4 @@ class InputMenuTests(TestCase):
         ), patch.object(inputMenu, "_select_registry_items", return_value=(None, True)):
             plan, _header = inputMenu.choose_run_plan()
 
-        self.assertEqual(len(plan), len(REGISTRY) + len(DATAFLOW_REGISTRY) + 1)
+        self.assertEqual(len(plan), len(REGISTRY) + len(DATAFLOW_REGISTRY) + len(ALERT_OPTIONS) + len(MAINTENANCE_OPTIONS))

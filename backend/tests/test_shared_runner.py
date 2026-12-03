@@ -51,6 +51,59 @@ class SharedRunnerTests(TestCase):
         scrape.assert_not_called()
         update.assert_not_called()
 
+    def test_explicit_iphone_only_plan_does_not_run_scrapers_or_other_work(self):
+        with (
+            patch("backend.config.runners._run_scheduled_scrapes") as scrape,
+            patch("backend.config.runners._run_shared_updates") as update,
+            patch("backend.config.runners.runGroup", return_value=True) as run_group,
+            patch("backend.dataflow.social_previews.refresh_configured_social_previews") as previews,
+            patch("backend.dataflow.homepage_featured.refresh_configured_homepage_lineup") as lineup,
+            redirect_stdout(StringIO()),
+        ):
+            self.assertTrue(runPlan(1, [("alert", "iphone")], explicit_selection=True))
+
+        scrape.assert_not_called()
+        update.assert_not_called()
+        previews.assert_not_called()
+        lineup.assert_not_called()
+        run_group.assert_called_once()
+        self.assertEqual(run_group.call_args.args, ("dataflow", "alerts", 1))
+        self.assertEqual(run_group.call_args.kwargs["alert_options"], {"iphone"})
+
+    def test_explicit_preview_and_lineup_refreshes_can_run_independently(self):
+        for key in ("social_previews", "homepage_lineup"):
+            with (
+                self.subTest(key=key),
+                patch("backend.config.runners.runGroup") as run_group,
+                patch("backend.dataflow.social_previews.refresh_configured_social_previews", return_value=None) as previews,
+                patch("backend.dataflow.homepage_featured.refresh_configured_homepage_lineup", return_value=None) as lineup,
+                redirect_stdout(StringIO()),
+            ):
+                self.assertTrue(runPlan(1, [("maintenance", key)], explicit_selection=True))
+                self.assertEqual(previews.call_count, int(key == "social_previews"))
+                self.assertEqual(lineup.call_count, int(key == "homepage_lineup"))
+                run_group.assert_not_called()
+
+    def test_explicit_catalog_update_does_not_run_unticked_refreshes(self):
+        update = DATAFLOW_REGISTRY["nowPlayingData"][2]
+        publication = Mock()
+
+        def run_update(entries, _run_id, context, **_kwargs):
+            context.publications["nowplayings"] = publication
+            return {cls: True for _key, cls in entries}
+
+        with (
+            patch("backend.config.runners._run_shared_updates", side_effect=run_update),
+            patch("backend.dataflow.social_previews.refresh_configured_social_previews") as previews,
+            patch("backend.dataflow.homepage_featured.refresh_configured_homepage_lineup") as lineup,
+            redirect_stdout(StringIO()),
+        ):
+            self.assertTrue(runPlan(1, [("dataflow", "nowPlayingData", [update])], explicit_selection=True))
+
+        publication.commit.assert_called_once()
+        previews.assert_not_called()
+        lineup.assert_not_called()
+
     def test_empty_plan_is_a_successful_no_op(self):
         with patch("backend.config.runners._run_scheduled_scrapes") as scrape, patch(
             "backend.config.runners._run_shared_updates"

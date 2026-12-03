@@ -256,7 +256,7 @@ os.write(int(os.environ['KARTISERET_JOB_CONTROL_FD']), (json.dumps(event) + '\\n
 
     def test_worker_exits_nonzero_after_any_pipeline_step_fails(self):
         class FakeRunLogSession:
-            def __init__(self, on_allocated=None):
+            def __init__(self, on_allocated=None, *, run_daily_cleanup=True):
                 self.run_id = 41
                 self.on_allocated = on_allocated
 
@@ -277,11 +277,12 @@ os.write(int(os.environ['KARTISERET_JOB_CONTROL_FD']), (json.dumps(event) + '\\n
         with patch.dict(os.environ, {"KARTISERET_RUN_PLAN_JSON": "[]"}), patch(
             "backend.config.runners.runPlan", return_value=False
         ), patch("backend.utils.log.artifact_logging.setup_logging"), patch(
-            "backend.utils.log.run_logging.RunLogSession", FakeRunLogSession
-        ), patch("backend.config.runner_worker.report_event") as report_event:
+            "backend.utils.log.run_logging.RunLogSession", side_effect=FakeRunLogSession
+        ) as session, patch("backend.config.runner_worker.report_event") as report_event:
             exit_code = runner_worker.main()
 
         self.assertEqual(exit_code, 1)
+        self.assertFalse(session.call_args.kwargs["run_daily_cleanup"])
         report_event.assert_has_calls([
             call("run_id", run_id=41),
             call("run_complete", successful=False),

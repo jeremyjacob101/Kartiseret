@@ -12,6 +12,8 @@ from rich.table import Table
 
 from backend.utils.console.progressBars import RunResult, RichRunUI
 from backend.config.registry import DATAFLOW_REGISTRY, POST_STAGE_DATAFLOW_CLASS_NAMES, REGISTRY
+from backend.config.pipeline_options import MAINTENANCE_OPTIONS
+from backend.notifications.movie_alerts import MovieNotificationDispatcher
 from backend.scraping.BaseCinema import BaseCinema
 from backend.utils.log.artifact_logging import artifactPrinting
 from backend.utils.log.r2_budget import R2BudgetError, R2BudgetExceeded
@@ -553,9 +555,11 @@ def _stage_for_dataflow_class(cls: type) -> str | None:
     return None
 
 
-def runGroup(kind: str, key: str, run_id: int, *, classes_override: list[type] | None = None, class_keys: dict[type, str] | None = None, ui_parent: Live | None = None, header_renderable: RenderableType | None = None, console: Console | None = None, mode_override: str | None = None, max_workers_override: int | None = None, request_context: DataflowRequestContext | None = None, return_results: bool = False) -> bool | dict[type, bool]:
+def runGroup(kind: str, key: str, run_id: int, *, classes_override: list[type] | None = None, class_keys: dict[type, str] | None = None, ui_parent: Live | None = None, header_renderable: RenderableType | None = None, console: Console | None = None, mode_override: str | None = None, max_workers_override: int | None = None, request_context: DataflowRequestContext | None = None, return_results: bool = False, alert_options: frozenset[str] | None = None) -> bool | dict[type, bool]:
     spec_dict = {"cinema": cinemaDictionary, "dataflow": dataflowDictionary}.get(kind)
     spec = SimpleNamespace(**spec_dict)
+    if alert_options is not None:
+        spec.make_instance = lambda cls, _key, run_id, _context: cls(run_id=run_id, selected_work=alert_options)
     spec.mode = mode_override or spec.mode
     if spec.mode == "parallel":
         spec.total_strategy = "max"
@@ -715,7 +719,7 @@ def runGroup(kind: str, key: str, run_id: int, *, classes_override: list[type] |
         return ({cls: next((r.ok for r in results if r.name == cls.__name__), False) for cls in classes} if return_results else (all(r.ok for r in results) if results else True))
 
 
-def runPlan(run_id: int, plan: list[tuple[str, str]], header_renderable: RenderableType | None = None) -> bool:
+def runPlan(run_id: int, plan: list[tuple], header_renderable: RenderableType | None = None, *, explicit_selection: bool = False) -> bool:
     console = Console(theme=Theme({"progress.elapsed": "bold #9c27f5"}))
     header_renderable = header_renderable or Panel(Text("Running…", style="bold"), title="Run Plan", border_style="grey37")
     console.print(header_renderable)
@@ -727,6 +731,8 @@ def runPlan(run_id: int, plan: list[tuple[str, str]], header_renderable: Rendera
     scrape_items: list[tuple[str, type]] = []
     seen_scrapers: set[type] = set()
     flow_selections: dict[str, dict[str, list[type]]] = {}
+    alert_options = frozenset(entry[1] for entry in plan if entry[0] == "alert")
+    maintenance_options = {entry[1] for entry in plan if entry[0] == "maintenance"}
 
     for entry in plan:
         if len(entry) == 2:
@@ -752,7 +758,7 @@ def runPlan(run_id: int, plan: list[tuple[str, str]], header_renderable: Rendera
                 selected[stage].append(cls)
 
     has_flow_work = any(any(classes for classes in stages.values()) for stages in flow_selections.values())
-    if not scrape_items and not has_flow_work:
+    if not scrape_items and not has_flow_work and not alert_options and not maintenance_options:
         console.print(Panel.fit(Text("Nothing selected.", style="red"), border_style="grey37"))
         return True
 
@@ -857,12 +863,12 @@ def runPlan(run_id: int, plan: list[tuple[str, str]], header_renderable: Rendera
                         overall_ok = False
             console.print()
 
-        if catalog_publication_committed:
+        if "social_previews" in maintenance_options or (not explicit_selection and catalog_publication_committed):
             from backend.dataflow.social_previews import refresh_configured_social_previews
 
             preview_stats = run_timed_stage(
                 "SocialPreviewRefresh",
-                "Refresh social preview images",
+                MAINTENANCE_OPTIONS["social_previews"],
                 refresh_configured_social_previews,
                 console,
                 record_when=lambda value: isinstance(value, dict) and not value.get("failed"),
@@ -892,12 +898,12 @@ def runPlan(run_id: int, plan: list[tuple[str, str]], header_renderable: Rendera
                     console,
                     status="failed" if preview_stats.get("failed") else None,
                 )
-        if homepage_catalog_committed:
+        if "homepage_lineup" in maintenance_options or (not explicit_selection and homepage_catalog_committed):
             from backend.dataflow.homepage_featured import refresh_configured_homepage_lineup
 
             lineup_stats = run_timed_stage(
                 "HomepageFeaturedRefresh",
-                "Refresh homepage weekly lineup",
+                MAINTENANCE_OPTIONS["homepage_lineup"],
                 refresh_configured_homepage_lineup,
                 console,
                 record_when=lambda value: value is not None,
@@ -946,45 +952,55 @@ def runPlan(run_id: int, plan: list[tuple[str, str]], header_renderable: Rendera
         selected_updates = {
             key for key, stages in flow_selections.items() if stages["update"]
         }
+        dispatchers = [
+            (category, dispatcher, None)
+            for category, stages in flow_selections.items()
+            for dispatcher in stages["post"]
+        ]
+        if alert_options:
+            dispatchers.insert(0, ("alerts", MovieNotificationDispatcher, alert_options))
         dispatched = set()
-        for category, stages in flow_selections.items():
-            for dispatcher in stages["post"]:
-                if dispatcher in dispatched:
-                    continue
-                dispatched.add(dispatcher)
-                label, required_updates = dispatcher_labels.get(
-                    dispatcher.__name__, ("Notifications", {})
-                )
-                failed_updates = [
-                    update_label
-                    for update_category, update_label in required_updates.items()
-                    if update_category in selected_updates
-                    and update_category in failed_categories
-                ]
-                if failed_updates:
-                    console.print(
-                        Panel.fit(
-                            Text(
-                                f"Skipped {label}: "
-                                + ", ".join(failed_updates)
-                                + " failed",
-                                style="yellow",
-                            ),
-                            border_style="grey37",
-                        )
-                    )
-                    continue
+        for category, dispatcher, selected_work in dispatchers:
+            if dispatcher in dispatched:
+                continue
+            dispatched.add(dispatcher)
+            label, required_updates = dispatcher_labels.get(
+                dispatcher.__name__, ("Notifications", {})
+            )
+            failed_updates = [
+                update_label
+                for update_category, update_label in required_updates.items()
+                if update_category in selected_updates
+                and update_category in failed_categories
+            ]
+            if failed_updates:
                 console.print(
-                    Panel.fit(Text(label, style="grey70"), border_style="grey37")
+                    Panel.fit(
+                        Text(
+                            f"Skipped {label}: "
+                            + ", ".join(failed_updates)
+                            + " failed",
+                            style="yellow",
+                        ),
+                        border_style="grey37",
+                    )
                 )
-                dispatch_ok = runGroup(
-                    "dataflow",
-                    category,
-                    run_id,
-                    classes_override=[dispatcher],
-                    console=console,
-                )
-                overall_ok = overall_ok and bool(dispatch_ok)
+                if selected_work and "letterboxd" in selected_work:
+                    selected_work = frozenset({"letterboxd"})
+                else:
+                    continue
+            console.print(
+                Panel.fit(Text(label, style="grey70"), border_style="grey37")
+            )
+            dispatch_ok = runGroup(
+                "dataflow",
+                category,
+                run_id,
+                classes_override=[dispatcher],
+                console=console,
+                **({"alert_options": selected_work} if selected_work is not None else {}),
+            )
+            overall_ok = overall_ok and bool(dispatch_ok)
         return overall_ok
     finally:
         request_context.close()

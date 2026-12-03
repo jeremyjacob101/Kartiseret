@@ -11,11 +11,13 @@ from rich.live import Live
 from rich.text import Text
 
 from backend.utils.console.utils.readchar import read_key, is_back, is_enter, is_left, is_quit, is_right, is_space
-from backend.config.registry import DATAFLOW_REGISTRY, REGISTRY, registered_post_stage_dataflows
+from backend.config.pipeline_options import ALERT_OPTIONS, MAINTENANCE_OPTIONS
+from backend.config.registry import DATAFLOW_REGISTRY, POST_STAGE_DATAFLOW_CLASS_NAMES, REGISTRY, registered_post_stage_dataflows
 
 
 _ALL_VALUE = "all"
 _NONE_VALUE = "none"
+_TEST_PUSH_VALUE = "test_iphone_push"
 
 
 @dataclass(frozen=True)
@@ -84,7 +86,7 @@ def _panel(title: str, body: RenderableType) -> Panel:
 
 
 def _enabled_selectable(items: List[_MenuItem]) -> List[_MenuItem]:
-    return [it for it in items if it.enabled and it.value not in {_ALL_VALUE, _NONE_VALUE}]
+    return [it for it in items if it.enabled and it.value not in {_ALL_VALUE, _NONE_VALUE, _TEST_PUSH_VALUE}]
 
 
 def _enabled_selectable_values(items: List[_MenuItem]) -> Set[str]:
@@ -134,10 +136,15 @@ def _plan_header(plan: List[Tuple[str, str, Optional[List[type]]]]) -> Panel:
     selected_scrapes = []
     selected_dataflows = []
     selected_alerts = []
+    selected_maintenance = []
     for entry in plan:
         kind, key = entry[:2]
         classes_override = entry[2] if len(entry) > 2 else None
-        if kind == "cinema":
+        if kind == "alert":
+            selected_alerts.append(ALERT_OPTIONS[key])
+        elif kind == "maintenance":
+            selected_maintenance.append(MAINTENANCE_OPTIONS[key])
+        elif kind == "cinema":
             count = len(classes_override) if classes_override is not None else len(REGISTRY.get(key, []))
             selected_scrapes.append(f"{scrape_labels.get(key, key)} ({count})")
         elif kind == "dataflow":
@@ -176,6 +183,8 @@ def _plan_header(plan: List[Tuple[str, str, Optional[List[type]]]]) -> Panel:
         lines.append(f"- Dataflow: {'; '.join(selected_dataflows)}\n", style="white")
     if selected_alerts:
         lines.append(f"- Alerts: {', '.join(selected_alerts)}\n", style="white")
+    if selected_maintenance:
+        lines.append(f"- Maintenance: {', '.join(selected_maintenance)}\n", style="white")
 
     return Panel(lines, title="Run Plan", border_style="grey37")
 
@@ -187,9 +196,13 @@ def _select_mode_and_groups(console: Console) -> Tuple[str, Set[str]]:
         _MenuItem("Scrape", "scrape"),
         _MenuItem("Dataflow", "dataflow"),
         _MenuItem("Alerts", "alerts"),
+        _MenuItem("Maintenance", "maintenance"),
+        _MenuItem("Test iPhone push", _TEST_PUSH_VALUE),
     ]
+    all_modes = _enabled_selectable_values(top)
     selected: Set[str] = set()
     idx = 0
+    everything_selected = False
 
     def render() -> Panel:
         body = Group(
@@ -206,6 +219,7 @@ def _select_mode_and_groups(console: Console) -> Tuple[str, Set[str]]:
                 raise KeyboardInterrupt
             if is_back(key):
                 selected.clear()
+                everything_selected = False
                 continue
             if is_left(key):
                 idx = _move_index(top, idx, -1)
@@ -216,21 +230,24 @@ def _select_mode_and_groups(console: Console) -> Tuple[str, Set[str]]:
             if is_space(key):
                 value = top[idx].value
                 if value == _ALL_VALUE:
-                    all_modes = {"scrape", "dataflow", "alerts"}
-                    selected = set() if selected == all_modes else all_modes
-                elif value == _NONE_VALUE:
-                    selected.clear()
-                    selected.add(_NONE_VALUE)
+                    selected = set() if selected == all_modes else set(all_modes)
+                    everything_selected = bool(selected)
+                elif value in {_NONE_VALUE, _TEST_PUSH_VALUE}:
+                    everything_selected = False
+                    selected = {value}
                 else:
-                    selected.discard(_NONE_VALUE)
+                    everything_selected = False
+                    selected.difference_update({_NONE_VALUE, _TEST_PUSH_VALUE})
                     if value in selected:
                         selected.remove(value)
                     else:
                         selected.add(value)
                 continue
             if is_enter(key):
-                if selected == {"scrape", "dataflow", "alerts"}:
+                if everything_selected:
                     return "everything", set()
+                if _TEST_PUSH_VALUE in selected:
+                    return "test_iphone_push", set()
                 if _NONE_VALUE in selected or not selected:
                     return "none", set()
                 return "combined", set(selected)
@@ -307,9 +324,9 @@ def _select_registry_items(console: Console, title: str, classes: List[type]) ->
                 return picked, False
 
 
-def _select_group_items(console: Console, title: str, groups: List[str]) -> Tuple[Set[str], bool]:
+def _select_group_items(console: Console, title: str, groups: List[str], *, labels: Dict[str, str] | None = None) -> Tuple[Set[str], bool]:
     items = [_MenuItem("All", _ALL_VALUE), _MenuItem("None", _NONE_VALUE)] + [
-        _MenuItem(group, group) for group in groups
+        _MenuItem((labels or {}).get(group, group), group) for group in groups
     ]
     idx = 0
     selected: Set[str] = set()
@@ -396,6 +413,14 @@ def choose_run_plan() -> Tuple[List[Tuple], Panel]:
     SCRAPE_KEY_BY_GROUP = {"Soons": "allSoons", "Theques": "allTheques", "Showtimes": "allShowtimes"}
     DATAFLOW_KEY_BY_GROUP = {"Soons": "comingSoonsData", "Showtimes": "nowPlayingData", "Theques": "cinemathequeData"}
     ORDER = ["Soons", "Showtimes", "Theques"]
+    catalog_stages = {
+        key: [cls for cls in classes if cls.__name__ not in POST_STAGE_DATAFLOW_CLASS_NAMES]
+        for key, classes in DATAFLOW_REGISTRY.items()
+    }
+    standalone_options = (
+        ("alerts", "alert", "Alerts", ALERT_OPTIONS),
+        ("maintenance", "maintenance", "Maintenance", MAINTENANCE_OPTIONS),
+    )
 
     while True:
         mode, selected_modes = _select_mode_and_groups(console)
@@ -411,20 +436,19 @@ def choose_run_plan() -> Tuple[List[Tuple], Panel]:
             for group in ["Soons", "Showtimes", "Theques"]:
                 df_key = DATAFLOW_KEY_BY_GROUP.get(group)
                 if df_key:
-                    plan.append(("dataflow", df_key, list(DATAFLOW_REGISTRY.get(df_key, []))))
+                    plan.append(("dataflow", df_key, catalog_stages[df_key]))
 
-            alert_items = registered_post_stage_dataflows()
-            if alert_items:
-                plan.append(("dataflow", "alerts", [cls for _key, cls in alert_items]))
+            for _, kind, _, options in standalone_options:
+                plan.extend((kind, key) for key in options)
 
             return plan, _plan_header(plan)
 
         if mode == "none":
             plan: List[Tuple[str, str, Optional[List[type]]]] = []
             return plan, _plan_header(plan)
-
-        if mode == "combined":
-            selected_modes = selected_modes & {"scrape", "dataflow", "alerts"}
+        if mode == "test_iphone_push":
+            plan = [("test", "iphone")]
+            return plan, _panel("Run Plan", Text("Send a test push to one production iPhone"))
 
         plan: List[Tuple[str, str, Optional[List[type]]]] = []
         restart_selection = False
@@ -462,24 +486,18 @@ def choose_run_plan() -> Tuple[List[Tuple], Panel]:
             for group in (ORDER if not restart_selection else []):
                 if group not in dataflow_groups:
                     continue
-                if not pick_for_group("dataflow", group, DATAFLOW_KEY_BY_GROUP, DATAFLOW_REGISTRY, "Dataflow"):
+                if not pick_for_group("dataflow", group, DATAFLOW_KEY_BY_GROUP, catalog_stages, "Dataflow"):
                     restart_selection = True
                     break
 
-        if not restart_selection and "alerts" in selected_modes:
-            alert_items = registered_post_stage_dataflows()
-            picked, backed = _select_registry_items(
-                console,
-                "Alerts",
-                [cls for _key, cls in alert_items],
-            )
+        for mode_key, kind, title, options in standalone_options:
+            if restart_selection or mode_key not in selected_modes:
+                continue
+            picked, backed = _select_group_items(console, title, list(options), labels=options)
             if backed:
                 restart_selection = True
-            else:
-                selected = set(picked or [])
-                selected_alerts = [cls for _key, cls in alert_items if cls in selected]
-                if selected_alerts:
-                    plan.append(("dataflow", "alerts", selected_alerts))
+                break
+            plan.extend((kind, key) for key in options if key in picked)
 
         if restart_selection:
             continue
