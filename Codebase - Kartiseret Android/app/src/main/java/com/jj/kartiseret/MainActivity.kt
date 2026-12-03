@@ -105,14 +105,16 @@ private fun KartiseretApp(incoming: IncomingLinkIntent?) {
         val uri = incoming?.uri ?: return@LaunchedEffect
         val link = runCatching { java.net.URI(uri.toString()) }.getOrNull() ?: return@LaunchedEffect
         if (link.host == BuildConfig.APP_LINK_HOST) {
-            vm.setLink(link)
-            val route = parseIncomingLink(link, state.selectedCity)
+            val route = vm.resolveLink(link)
+            route?.let(vm::applyLink)
             when (route) {
                 is IncomingRoute.Tab -> nav.navigate(route.tab.route()) { launchSingleTop = true }
                 is IncomingRoute.Catalog -> nav.navigate("catalog/${if (route.soon) "soon" else "now"}") { launchSingleTop = true }
                 is IncomingRoute.Movie -> {
                     nav.navigate("discover") { popUpTo("discover") { inclusive = false }; launchSingleTop = true }
                 }
+                is IncomingRoute.CityShowtimes -> nav.navigate("showtimes") { launchSingleTop = true }
+                is IncomingRoute.PublicCode -> Unit
                 is IncomingRoute.Cinema -> nav.navigate("cinema/${Uri.encode(route.id)}")
                 is IncomingRoute.Delete -> nav.navigate("account/delete")
                 null -> android.widget.Toast.makeText(context, "This Kartiseret link is available on the website.", android.widget.Toast.LENGTH_SHORT).show()
@@ -307,6 +309,7 @@ private val AppTab.label get() = when (this) { AppTab.DISCOVER -> "Discover"; Ap
     val hasAlert = state.ticketAlerts.any { it.tmdbId == movie.tmdbId }
     val hasWatch = state.watches.any { it.tmdbId == movie.tmdbId }
     val sharePath = movie.movieCode?.let { MovieShareCodec.encode(it, state.selectedCity, runCatching { LocalDate.parse(state.selectedDate) }.getOrNull() ?: KartiseretApi.cinemaDay(), KartiseretApi.cinemaDay(), state.preferences.showtimePreferences.screeningFilters.unchecked, state.preferences.showtimePreferences.excludedCinemaIds) }
+        ?: movie.publicRouteCode?.takeIf { it.matches(Regex("[a-z0-9]{8}")) }?.let { "/$it" }
     var editingAlert by rememberSaveable(movie.tmdbId) { mutableStateOf(false) }
     val hideBackdrop = state.displayRules.firstOrNull { it.tmdbId == movie.tmdbId }?.hideBackdrop == true
     Column(Modifier.fillMaxSize()) {

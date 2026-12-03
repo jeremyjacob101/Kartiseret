@@ -349,8 +349,24 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
 
     fun isMovieVisible(movie: Movie): Boolean = mutableState.value.displayRules.firstOrNull { it.tmdbId == movie.tmdbId }?.treatment != "remove"
 
-    fun setLink(uri: java.net.URI) {
-        val route = parseIncomingLink(uri, mutableState.value.selectedCity) ?: return
+    suspend fun resolveLink(uri: java.net.URI): IncomingRoute? {
+        val snapshot = mutableState.value
+        val route = parseIncomingLink(uri, snapshot.selectedCity)
+        if (route !is IncomingRoute.PublicCode) return route
+        snapshot.allMovies.firstOrNull { it.publicRouteCode == route.code }?.movieCode?.let {
+            return IncomingRoute.Movie(it)
+        }
+        if (BuildConfig.FLAVOR == "fixture") return null
+        return try {
+            parseResolvedPublicLink(api.resolvePublicRoute(route.code), snapshot.selectedCity)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun applyLink(route: IncomingRoute) {
         when (route) {
             is IncomingRoute.Tab -> selectTab(route.tab)
             is IncomingRoute.Catalog -> selectTab(AppTab.DISCOVER)
@@ -368,6 +384,11 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
                 saveGuestPreferences(mutableState.value.preferences)
                 loadShowtimes()
                 loadCinematheques()
+            }
+            is IncomingRoute.PublicCode -> Unit
+            is IncomingRoute.CityShowtimes -> {
+                selectCity(route.city)
+                selectTab(AppTab.SHOWTIMES)
             }
             is IncomingRoute.Cinema -> loadCinema(route.id)
             is IncomingRoute.Delete -> acceptDeletionLink(route.token)

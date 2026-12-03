@@ -65,6 +65,11 @@ class KartiseretApi(private val base: String = BuildConfig.API_BASE_URL) {
         val (payload, response) = data<Catalog>(if (soon) "/api/v1/catalog/coming-soon" else "/api/v1/catalog/now-playing")
         return CatalogResult(payload, header(response, "X-Kartiseret-Publication"))
     }
+    suspend fun resolvePublicRoute(code: String): String {
+        require(code.matches(Regex("[a-z0-9]{8}")))
+        return data<PublicRouteResolution>("/api/v1/public-routes/$code").first.renderPath
+    }
+
     suspend fun featured() = data<HomepageFeatured>("/api/v1/homepage/featured").first
     suspend fun theaters() = data<Theaters>("/api/v1/theaters").first
     suspend fun showtimes(city: String, start: String, end: String, movieId: String? = null, revision: String? = null): Pair<Showtimes, String?> {

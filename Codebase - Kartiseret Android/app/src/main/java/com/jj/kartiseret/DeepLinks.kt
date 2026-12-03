@@ -9,6 +9,8 @@ sealed interface IncomingRoute {
     data class Tab(val tab: AppTab) : IncomingRoute
     data class Catalog(val soon: Boolean) : IncomingRoute
     data class Movie(val movieCode: String, val city: String? = null, val date: LocalDate? = null, val filterMask: Int? = null, val excludedCinemaIds: List<String> = emptyList()) : IncomingRoute
+    data class PublicCode(val code: String) : IncomingRoute
+    data class CityShowtimes(val city: String) : IncomingRoute
     data class Cinema(val id: String) : IncomingRoute
     data class Delete(val token: String) : IncomingRoute
 }
@@ -86,7 +88,9 @@ fun parseIncomingLink(uri: URI, fallbackCity: String): IncomingRoute? {
     if (uri.scheme != "https" || uri.host != BuildConfig.APP_LINK_HOST || uri.userInfo != null || uri.port != -1) return null
     val query = decodeForm(uri.rawQuery)
     if (query.containsKey("no_universal_links")) return null
-    val path = uri.path.orEmpty()
+    val path = uri.path.orEmpty().let {
+        if (it == "/he") "/" else if (it.startsWith("/he/")) it.removePrefix("/he") else it
+    }
     if (path == "/confirm-account-deletion") {
         val fragment = uri.rawFragment ?: return null
         if (fragment.length > 8192) return null
@@ -105,12 +109,31 @@ fun parseIncomingLink(uri: URI, fallbackCity: String): IncomingRoute? {
     }
     val segments = path.trim('/').split('/')
     if (segments.size == 2 && segments[0] == "c" && CinemaIdentities.byId(segments[1]) != null) return IncomingRoute.Cinema(segments[1])
+    if (segments.size == 2 && segments[0] == "showtimes") {
+        val city = ALL_CITIES.firstOrNull { citySlug(it) == segments[1] } ?: return null
+        return IncomingRoute.CityShowtimes(city)
+    }
     if (segments.size != 1) return null
+    if (segments[0].matches(Regex("[a-z0-9]{8}"))) return IncomingRoute.PublicCode(segments[0])
     val explicitDate = query["date"]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
     val parsed = MovieShareCodec.decode(segments[0], fallbackCity, explicitDate ?: KartiseretApi.cinemaDay()) ?: return null
     if (explicitDate != null && parsed.date != null && parsed.date != explicitDate) return null
     val excluded = query["excludeCinemas"]?.takeIf { it.length <= 2000 }?.split(',')?.filter { CinemaIdentities.byId(it) != null }?.distinct().orEmpty()
     return parsed.copy(date = explicitDate ?: parsed.date, excludedCinemaIds = excluded)
+}
+
+private fun citySlug(city: String) = city.lowercase(java.util.Locale.ROOT)
+    .replace(Regex("[^a-z0-9]+"), "-").trim('-')
+
+internal fun parseResolvedPublicLink(path: String, fallbackCity: String): IncomingRoute? {
+    if (!path.startsWith("/") || path.startsWith("//") || path.any(Char::isISOControl)) return null
+    val uri = runCatching { URI("https://${BuildConfig.APP_LINK_HOST}$path") }.getOrNull() ?: return null
+    if (uri.rawFragment != null) return null
+    return when (val route = parseIncomingLink(uri, fallbackCity)) {
+        is IncomingRoute.Movie, is IncomingRoute.Cinema, is IncomingRoute.CityShowtimes,
+        is IncomingRoute.Catalog, is IncomingRoute.Tab -> route
+        else -> null
+    }
 }
 
 private fun decodeForm(value: String?): Map<String, String> {

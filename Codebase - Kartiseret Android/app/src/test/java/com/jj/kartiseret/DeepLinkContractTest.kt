@@ -77,6 +77,14 @@ class DeepLinkContractTest {
         assertEquals(IncomingRoute.Catalog(soon = true), parseIncomingLink(URI("https://${BuildConfig.APP_LINK_HOST}/soons"), "Jerusalem"))
     }
 
+    @Test fun resolvesPublicPathsWithoutFollowingExternalOrRecursiveRoutes() {
+        assertEquals(IncomingRoute.CityShowtimes("Tel Aviv"), parseResolvedPublicLink("/he/showtimes/tel-aviv", "Jerusalem"))
+        assertEquals(IncomingRoute.Movie("Ab1"), parseResolvedPublicLink("/Ab1", "Jerusalem"))
+        assertNull(parseResolvedPublicLink("/abc12345", "Jerusalem"))
+        assertNull(parseResolvedPublicLink("//example.com/Ab1", "Jerusalem"))
+        assertNull(parseResolvedPublicLink("/confirm-account-deletion#token=abc", "Jerusalem"))
+    }
+
     private fun contractVectorFile(): File {
         var directory: File? = File(requireNotNull(System.getProperty("user.dir"))).canonicalFile
         while (directory != null) {
