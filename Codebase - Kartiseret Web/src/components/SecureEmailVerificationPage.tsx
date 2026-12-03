@@ -1,7 +1,6 @@
 import { localizePathname } from "../i18n/localeRouting";
 import { useEffect, useState } from "react";
 import { useLocale } from "../i18n/locale";
-import { Link } from "react-router";
 import "./SecureEmailVerificationPage.css";
 
 type VerificationState = "checking" | "verified" | "invalid";
@@ -72,12 +71,12 @@ export function SecureEmailVerificationPage({ token }: { token: string }) {
         {message}
       </p>
       {state !== "checking" ? (
-        <Link
+        <a
           className="email-verification-link"
-          to={localizePathname("/", language)}
+          href={localizePathname("/", language)}
         >
           {t("Continue to Kartiseret")}
-        </Link>
+        </a>
       ) : null}
     </main>
   );

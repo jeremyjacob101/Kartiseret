@@ -688,3 +688,28 @@ test("email verification and cinema titles reflow on a narrow phone", async ({
     }),
   ).toBe(true);
 });
+
+test("email verification returns to the Hebrew homepage from a localized link", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.route("**/api/auth/verify-email?*", (route) =>
+    route.fulfill({ json: { status: true } }));
+  await page.goto(`/he/e${"a".repeat(32)}`);
+  await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+  await expect(
+    page.getByRole("heading", { name: "כתובת הדוא״ל אומתה" }),
+  ).toBeVisible();
+  const next = page.getByRole("link", { name: "המשך לסרטרט" });
+  await expect(next).toHaveAttribute("href", "/he");
+  await expect(next).toBeInViewport({ ratio: 0.99 });
+  await page.keyboard.press("Tab");
+  await expect(next).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/he");
+  await expect(
+    page
+      .getByRole("main")
+      .getByRole("heading", { name: "סרטים חדשים", exact: true }),
+  ).toBeVisible();
+});
