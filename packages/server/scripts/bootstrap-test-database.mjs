@@ -127,6 +127,19 @@ try {
           VALUES ('00000000-0000-4000-8000-0000000000e1',9300005,'Date fixture',now(),'2027-01-01');
       `);
     }
+    if (migration.endsWith("_restrict_movie_push_to_production_apns.sql")) {
+      await client.query(`
+        INSERT INTO app_auth.users(id,name,email,email_verified)
+          VALUES ('00000000-0000-4000-8000-0000000000e2','Push migration fixture','push-migration@example.test',true);
+        INSERT INTO public.apns_devices(id,user_id,device_token,environment) VALUES
+          ('00000000-0000-4000-8000-0000000000e3','00000000-0000-4000-8000-0000000000e2',repeat('ae',32),'development'),
+          ('00000000-0000-4000-8000-0000000000e4','00000000-0000-4000-8000-0000000000e2',repeat('be',32),'production');
+        INSERT INTO public.movie_notification_deliveries(id,user_id,events,email_status,push_status,delivery_mode)
+          VALUES ('00000000-0000-4000-8000-0000000000e5','00000000-0000-4000-8000-0000000000e2','[]','sent','pending','both');
+        INSERT INTO public.movie_notification_push_deliveries(delivery_id,device_id,next_attempt_at)
+          VALUES ('00000000-0000-4000-8000-0000000000e5','00000000-0000-4000-8000-0000000000e3',now());
+      `);
+    }
     if (
       migration.endsWith("_postgres_atomic_publication.sql") ||
       migration.endsWith("_publication_input_versions.sql") ||
