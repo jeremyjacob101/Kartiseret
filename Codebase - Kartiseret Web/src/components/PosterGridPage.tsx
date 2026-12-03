@@ -4,6 +4,7 @@ import type { HomepageMovieHighlight } from "@kartiseret/contracts/homepage-feat
 import { tmdbIdSchema } from "@kartiseret/contracts/runtime";
 import { MoviePosterArtwork } from "./MoviePosterArtwork";
 import { localizePathname } from "../i18n/localeRouting";
+import { useModalFocus } from "../hooks/useModalFocus";
 import { type Movie } from "../data/movieCatalog";
 import { useLocale } from "../i18n/locale";
 import { Pencil } from "lucide-react";
@@ -86,6 +87,9 @@ export function PosterGridPage({
 }: PosterGridPageProps) {
   const { language, movieTitle, t } = useLocale();
   const gridRef = useRef<HTMLDivElement | null>(null);
+  const gridSectionRef = useRef<HTMLElement>(null);
+  const editorRef = useRef<HTMLDivElement>(null);
+  const editorTriggerRef = useRef<HTMLButtonElement>(null);
   const [columnCount, setColumnCount] = useState(1);
   const [editingMovie, setEditingMovie] = useState<Movie | null>(null);
   const [selectedTmdbId, setSelectedTmdbId] = useState("");
@@ -94,6 +98,16 @@ export function PosterGridPage({
   const [isSaving, setIsSaving] = useState(false);
   const [saveComplete, setSaveComplete] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+
+  useModalFocus(
+    Boolean(editingMovie),
+    editorRef,
+    editorTriggerRef,
+    () => {
+      if (!isSaving && !isRefreshing) setEditingMovie(null);
+    },
+    gridSectionRef,
+  );
   const [highlightingMovie, setHighlightingMovie] = useState<Movie | null>(
     null,
   );
@@ -104,8 +118,19 @@ export function PosterGridPage({
   const [highlightPriority, setHighlightPriority] = useState(
     homepageFeatureRating,
   );
+  const highlightDialogRef = useRef<HTMLFormElement>(null);
+  const highlightTriggerRef = useRef<HTMLButtonElement>(null);
   const [highlightError, setHighlightError] = useState<string | null>(null);
   const [highlightSaving, setHighlightSaving] = useState(false);
+  useModalFocus(
+    Boolean(highlightingMovie),
+    highlightDialogRef,
+    highlightTriggerRef,
+    () => {
+      if (!highlightSaving) setHighlightingMovie(null);
+    },
+    gridSectionRef,
+  );
   const posterEntries = useMemo(
     () =>
       movies.map((movie, index) => ({
@@ -221,8 +246,13 @@ export function PosterGridPage({
   };
 
   return (
-    <section className="poster-grid-page" aria-label={title}>
-      <h1 className="poster-grid-page-heading section-title">{title}</h1>
+    <section
+      ref={gridSectionRef}
+      className="poster-grid-page"
+      aria-label={title}
+      tabIndex={-1}
+    >
+      <h3 className="poster-grid-page-heading section-title">{title}</h3>
       <div ref={gridRef} className="poster-grid-page-grid" aria-label={title}>
         {posterEntries.map(({ movie, rowIndex }) => (
           <div
@@ -244,6 +274,7 @@ export function PosterGridPage({
                   onClick={(event) => {
                     event.preventDefault();
                     event.stopPropagation();
+                    editorTriggerRef.current = event.currentTarget;
                     setEditingMovie(movie);
                     setSelectedTmdbId(movie.tmdbId);
                     setManualTmdbId("");
@@ -261,6 +292,7 @@ export function PosterGridPage({
                   onClick={(event) => {
                     event.preventDefault();
                     event.stopPropagation();
+                    highlightTriggerRef.current = event.currentTarget;
                     openHighlightEditor(movie);
                   }}
                 >
@@ -280,6 +312,7 @@ export function PosterGridPage({
             {movie.publicRouteCode ? (
               <a
                 className="poster-grid-page-tile-link"
+                data-catalog-poster={movie.tmdbId}
                 href={localizePathname(`/${movie.publicRouteCode}`, language)}
                 aria-label={
                   language === "he"
@@ -318,6 +351,7 @@ export function PosterGridPage({
             ) : (
               <button
                 className="poster-grid-page-tile-link poster-grid-page-tile-button"
+                data-catalog-poster={movie.tmdbId}
                 type="button"
                 aria-label={`${t("Open in scroller view")} ${movieTitle(movie)}`}
                 onClick={() => onPosterSelect(movie)}
@@ -350,6 +384,8 @@ export function PosterGridPage({
           }}
         >
           <form
+            ref={highlightDialogRef}
+            tabIndex={-1}
             className="poster-grid-edit-modal homepage-feature-edit-form"
             role="dialog"
             aria-modal="true"
@@ -477,6 +513,8 @@ export function PosterGridPage({
           }}
         >
           <div
+            ref={editorRef}
+            tabIndex={-1}
             className="poster-grid-edit-modal"
             role="dialog"
             aria-modal="true"
@@ -489,7 +527,11 @@ export function PosterGridPage({
             <p className="poster-grid-edit-subtitle">
               {movieTitle(editingMovie)}
             </p>
-            <div className="poster-grid-edit-options" role="radiogroup">
+            <div
+              className="poster-grid-edit-options"
+              role="radiogroup"
+              aria-label={t("Choose a poster")}
+            >
               {editOptions.map((option) => (
                 <label
                   key={option.tmdbId}
@@ -502,6 +544,12 @@ export function PosterGridPage({
                     name="tmdb-option"
                     value={option.tmdbId}
                     checked={selectedTmdbId === option.tmdbId}
+                    onFocus={(event) => {
+                      event.currentTarget.closest("label")?.scrollIntoView?.({
+                        block: "nearest",
+                        inline: "nearest",
+                      });
+                    }}
                     onChange={(event) => {
                       setSelectedTmdbId(event.target.value);
                       setManualTmdbId("");
@@ -511,7 +559,7 @@ export function PosterGridPage({
                     title={option.title}
                     tmdbId={option.tmdbId}
                     imageSrc={option.posterUrl ?? undefined}
-                    alt={option.title}
+                    alt=""
                     className="poster-grid-edit-option-image"
                     fallbackClassName="poster-grid-edit-option-image"
                     loading="lazy"
@@ -539,7 +587,11 @@ export function PosterGridPage({
                 placeholder="e.g. 693134"
               />
             </label>
-            {error ? <p className="poster-grid-edit-error">{error}</p> : null}
+            {error ? (
+              <p className="poster-grid-edit-error" role="alert">
+                {error}
+              </p>
+            ) : null}
             {saveComplete ? (
               <div className="poster-grid-edit-actions">
                 <button

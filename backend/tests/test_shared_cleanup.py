@@ -528,6 +528,24 @@ class SharedCleanupTests(unittest.TestCase):
         check.assert_called_once_with(lease_token="held")
         old_entries.assert_not_called()
 
+    def test_unselected_daily_cleanup_still_checks_storage(self):
+        with (
+            patch.object(self.store, "check_storage", return_value={"size": 123}) as check,
+            patch.object(self.store, "renew_run_lease"),
+            patch.object(self.store, "mark_cleanup_attempt") as mark,
+            patch("backend.utils.supabase.clear_old_entries.clear_old_entries") as clear_old,
+            patch("backend.dataflow.utils.ArtworkStorage.ArtworkStorage.from_environment", return_value=object()),
+        ):
+            result = shared_cleanup.run_shared_cleanup(
+                self.store, lease_token="held", target="development", apply=True, run_daily_cleanup=False,
+            )
+
+        self.assertEqual(result["skipped"], "daily cleanup not selected")
+        self.assertFalse(result["supabase_storage"]["blocked"])
+        check.assert_called_once_with(lease_token="held")
+        mark.assert_not_called()
+        clear_old.assert_not_called()
+
     def test_size_pressure_bypasses_daily_marker_and_runs_escalating_retention(self):
         from backend.utils.supabase.storage_guard import DATABASE_HIGH_WATER_BYTES
 

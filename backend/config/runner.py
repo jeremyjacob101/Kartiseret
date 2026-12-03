@@ -71,6 +71,9 @@ def main(argv: list[str] | None = None) -> int:
         load_dotenv(PROJECT_ROOT / ".env")
         target, selected_environment = _select_target(args.target)
         plan, header = _select_plan()
+        if plan == []:
+            print("Nothing selected.")
+            return 0
         environment = {
             **selected_environment,
             "KARTISERET_RUN_SHOW_PLAN_HEADER": "true" if header is not None else "false",

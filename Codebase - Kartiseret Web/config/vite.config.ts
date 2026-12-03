@@ -1,3 +1,4 @@
+import { getSiteColorVariables } from "../src/prefs/siteColorVariables.js";
 import { defineConfig, loadEnv, type ViteDevServer } from "vite";
 import { dirname, resolve } from "node:path";
 import react from "@vitejs/plugin-react";
@@ -15,6 +16,17 @@ export default defineConfig(({ mode }) => {
     envDir: repoRoot,
     plugins: [
       react(),
+      {
+        name: "navbar-first-paint",
+        transformIndexHtml(html: string) {
+          return html.replace(
+            "/* NAVBAR_PALETTE */",
+            () =>
+              `var navbarColors = (${getSiteColorVariables.toString()})(color || "#a66ae3");
+Object.entries(navbarColors).forEach(function(entry) { root.style.setProperty(entry[0], entry[1]); });`,
+          );
+        },
+      },
       {
         name: "canonical-index",
         configureServer(server: ViteDevServer) {

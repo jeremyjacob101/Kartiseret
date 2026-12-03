@@ -29,7 +29,7 @@ def _clear_current_run_context(run_id: int) -> None:
         CURRENT_RUN_STORE = None
 
 
-def allocate_run_id(on_allocated: Callable[[int], None] | None = None) -> int:
+def allocate_run_id(on_allocated: Callable[[int], None] | None = None, *, run_daily_cleanup: bool = True) -> int:
     target = os.environ.get("KARTISERET_TARGET", "").strip()
     from backend.config.target_environment import resolve_target_environment
 
@@ -107,7 +107,7 @@ def allocate_run_id(on_allocated: Callable[[int], None] | None = None) -> int:
         d1_started = True
         from backend.utils.log.shared_cleanup import run_pipeline_preflight
 
-        run_pipeline_preflight(storage, lease_token=lease_token)
+        run_pipeline_preflight(storage, lease_token=lease_token, run_daily_cleanup=run_daily_cleanup)
     except Exception as error:
         if inserted and new_id is not None:
             if d1_started:
@@ -157,12 +157,13 @@ def allocate_run_id(on_allocated: Callable[[int], None] | None = None) -> int:
 
 
 class RunLogSession:
-    def __init__(self, on_allocated: Callable[[int], None] | None = None) -> None:
+    def __init__(self, on_allocated: Callable[[int], None] | None = None, *, run_daily_cleanup: bool = True) -> None:
         self.run_id: int | None = None
         self._start_time: float = 0.0
         self._selected_runners: list[dict[str, Any]] = []
         self._successful: bool = True
         self._on_allocated = on_allocated
+        self._run_daily_cleanup = run_daily_cleanup
         self._storage: RunArtifactStore | None = None
         self._error_type: str | None = None
         self._lease_released = False
@@ -175,7 +176,7 @@ class RunLogSession:
             self._start_time = float(os.environ.get("KARTISERET_JOB_STARTED_MONOTONIC", time.monotonic()))
         except (TypeError, ValueError):
             self._start_time = time.monotonic()
-        self.run_id = allocate_run_id(on_allocated=self._on_allocated)
+        self.run_id = allocate_run_id(on_allocated=self._on_allocated, run_daily_cleanup=self._run_daily_cleanup)
         self._storage = CURRENT_RUN_STORE
         self._lease_token = CURRENT_RUN_LEASE_TOKEN
         self._selected_runners = []

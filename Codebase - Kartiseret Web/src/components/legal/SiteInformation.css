@@ -214,3 +214,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.site-info-header h1,
+.site-info-index a {
+  overflow-wrap: anywhere;
+}

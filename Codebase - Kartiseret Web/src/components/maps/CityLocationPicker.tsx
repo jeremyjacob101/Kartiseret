@@ -1,6 +1,6 @@
 import { Map as MapLibreMap, Marker, NavigationControl, Popup, setWorkerUrl } from "maplibre-gl";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Clapperboard, List, Search } from "lucide-react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { useQuery } from "@tanstack/react-query";
@@ -44,6 +44,7 @@ export function CityLocationPicker({
   const { cityName, language, t } = useLocale();
   const [query, setQuery] = useState("");
   const [isCityListOpen, setIsCityListOpen] = useState(false);
+  const [focusedCity, setFocusedCity] = useState<AppLocation | null>(null);
   const [optimisticLocation, setOptimisticLocation] =
     useState<AppLocation | null>(null);
   const [mapControlMessage, setMapControlMessage] = useState<string | null>(
@@ -54,6 +55,7 @@ export function CityLocationPicker({
     select: selectTheaters,
   });
   const [isBaseMapReady, setIsBaseMapReady] = useState(false);
+  const cityListButtonRef = useRef<HTMLButtonElement>(null);
   const cityListWrapRef = useRef<HTMLDivElement | null>(null);
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -407,6 +409,15 @@ export function CityLocationPicker({
     );
   }, [cityEntries, cityName, displayedCurrentLocation]);
 
+  useLayoutEffect(() => {
+    if (!isCityListOpen) return;
+    const list = cityListWrapRef.current;
+    (
+      list?.querySelector<HTMLButtonElement>('[aria-selected="true"]') ??
+      list?.querySelector<HTMLButtonElement>('[role="option"]')
+    )?.focus();
+  }, [isCityListOpen]);
+
   useEffect(() => {
     if (!isCityListOpen) {
       return;
@@ -418,19 +429,10 @@ export function CityLocationPicker({
       }
     }
 
-    function handleDocumentKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setIsCityListOpen(false);
-      }
-    }
-
     document.addEventListener("mousedown", handleDocumentMouseDown);
-    document.addEventListener("keydown", handleDocumentKeyDown);
 
-    return () => {
+    return () =>
       document.removeEventListener("mousedown", handleDocumentMouseDown);
-      document.removeEventListener("keydown", handleDocumentKeyDown);
-    };
   }, [isCityListOpen]);
 
   useEffect(() => {
@@ -1033,15 +1035,26 @@ export function CityLocationPicker({
         ) : null}
 
         <div className="theater-map-search-row theater-map-search-row--overlay">
-          <div className="theater-map-city-list-wrap" ref={cityListWrapRef}>
+          <div
+            className="theater-map-city-list-wrap"
+            ref={cityListWrapRef}
+            onKeyDown={(event) => {
+              if (!isCityListOpen || event.key !== "Escape") return;
+              event.preventDefault();
+              setIsCityListOpen(false);
+              cityListButtonRef.current?.focus();
+            }}
+          >
             <button
               type="button"
+              ref={cityListButtonRef}
               className="theater-map-search-action-button theater-map-city-list-button"
               aria-expanded={isCityListOpen}
               aria-haspopup="listbox"
               aria-label={t("Open city list")}
               disabled={!isTheaterMapDataReady}
               onClick={() => {
+                setFocusedCity(null);
                 setIsCityListOpen((current) => !current);
               }}
             >
@@ -1053,6 +1066,30 @@ export function CityLocationPicker({
                 className="theater-map-city-list-panel"
                 role="listbox"
                 aria-label={t("Select a city")}
+                onKeyDown={(event) => {
+                  if (
+                    !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)
+                  )
+                    return;
+                  const options = Array.from(
+                    event.currentTarget.querySelectorAll<HTMLButtonElement>(
+                      '[role="option"]',
+                    ),
+                  );
+                  if (!options.length) return;
+                  const current = options.indexOf(
+                    document.activeElement as HTMLButtonElement,
+                  );
+                  const step = event.key === "ArrowUp" ? -1 : 1;
+                  const next =
+                    event.key === "Home"
+                      ? 0
+                      : event.key === "End"
+                        ? options.length - 1
+                        : (current + step + options.length) % options.length;
+                  event.preventDefault();
+                  options[next]?.focus();
+                }}
               >
                 {availableCityLocations.map((location) => {
                   const isSelected =
@@ -1064,6 +1101,14 @@ export function CityLocationPicker({
                       type="button"
                       role="option"
                       aria-selected={isSelected}
+                      tabIndex={
+                        (focusedCity ??
+                          optimisticLocation ??
+                          currentLocation) === location
+                          ? 0
+                          : -1
+                      }
+                      onFocus={() => setFocusedCity(location)}
                       className={`theater-map-city-list-option${
                         isSelected ? " is-selected" : ""
                       }`}
@@ -1071,12 +1116,14 @@ export function CityLocationPicker({
                         setIsCityListOpen(false);
 
                         if (location === currentLocationRef.current) {
+                          cityListButtonRef.current?.focus();
                           focusLocation(location, {
                             clearSearch: searchQueryRef.current.length > 0,
                           });
                           return;
                         }
 
+                        if (!onClose) cityListButtonRef.current?.focus();
                         void handleLocationSelect(location, {
                           clearSearch: searchQueryRef.current.length > 0,
                         });

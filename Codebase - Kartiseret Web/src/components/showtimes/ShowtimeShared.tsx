@@ -1,12 +1,13 @@
 import { type Movie, type ShowtimeEntry, type TheaterShowtimes } from "../../data/movieCatalog";
 import { getDubBadge, getScreeningTypeBadgeLabel, type MetricDisplay } from "./showtimeUtils";
+import { type CSSProperties, type MouseEventHandler, type RefObject, useRef } from "react";
 import { useUserPreferencesStore } from "../../stores/userPreferencesStore";
 import { getShowtimeBookingLink } from "../../data/showtimeBookingLink";
 import { recordWalletShowtimeClick } from "../../data/walletTickets";
 import { recordTicketLinkClick } from "../../data/ticketLinkClicks";
 import { getTheaterTheme, type TheaterTheme } from "./theaterTheme";
 import { getShowtimeTechLabel } from "./showtimeTechLabels";
-import { type CSSProperties, useEffect } from "react";
+import { useModalFocus } from "../../hooks/useModalFocus";
 import { ShowtimeBadges } from "./ShowtimeBadges";
 import { useLocale } from "../../i18n/locale";
 import { createPortal } from "react-dom";
@@ -116,7 +117,7 @@ type MovieMetricsRowProps = {
   movie: Movie;
   metrics: readonly MetricDisplay[];
   trailerEmbedUrl: string | null;
-  onTrailerClick?: () => void;
+  onTrailerClick?: MouseEventHandler<HTMLButtonElement>;
   className?: string;
 };
 
@@ -164,11 +165,7 @@ export function MovieMetricsRow({
       {hasMetrics ? (
         <div className="details-metrics">
           {metrics.map((metric) => (
-            <div
-              key={metric.key}
-              className="details-metric"
-              aria-label={metric.ariaLabel}
-            >
+            <div key={metric.key} className="details-metric">
               <div className="details-metric-marker">
                 {metric.href ? (
                   <a
@@ -194,7 +191,10 @@ export function MovieMetricsRow({
                   />
                 )}
               </div>
-              <strong>{metric.value}</strong>
+              <strong>
+                <span className="visually-hidden">{metric.ariaLabel}</span>
+                <span aria-hidden="true">{metric.value}</span>
+              </strong>
             </div>
           ))}
         </div>
@@ -207,6 +207,7 @@ type MovieTrailerModalProps = {
   movieTitle: string;
   embedUrl: string | null;
   isOpen: boolean;
+  triggerRef?: RefObject<HTMLElement | null>;
   onClose: () => void;
 };
 
@@ -214,32 +215,15 @@ export function MovieTrailerModal({
   movieTitle,
   embedUrl,
   isOpen,
+  triggerRef,
   onClose,
 }: MovieTrailerModalProps) {
   const { t } = useLocale();
   const trailerLabel = `${movieTitle} ${t("trailer")}`;
 
-  useEffect(() => {
-    if (!isOpen || !embedUrl) {
-      return;
-    }
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        onClose();
-      }
-    };
-
-    window.addEventListener("keydown", handleEscape);
-
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", handleEscape);
-    };
-  }, [embedUrl, isOpen, onClose]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useModalFocus(isOpen && Boolean(embedUrl), dialogRef, triggerRef, onClose);
 
   if (!(isOpen && embedUrl) || typeof document === "undefined") {
     return null;
@@ -256,6 +240,8 @@ export function MovieTrailerModal({
       }}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         className="movie-trailer-modal-dialog"
         role="dialog"
         aria-modal="true"
@@ -263,6 +249,7 @@ export function MovieTrailerModal({
       >
         <button
           type="button"
+          ref={closeRef}
           className="movie-trailer-modal-close"
           aria-label={t("Close trailer")}
           onClick={onClose}
@@ -279,6 +266,13 @@ export function MovieTrailerModal({
             referrerPolicy="strict-origin-when-cross-origin"
           />
         </div>
+        {/* The embedded player handles its own Tab events. Catch focus as it exits. */}
+        <span
+          className="visually-hidden"
+          data-modal-focus-guard=""
+          tabIndex={0}
+          onFocus={() => closeRef.current?.focus()}
+        />
       </div>
     </div>,
     document.body,

@@ -20,7 +20,7 @@ class RunnerDependencyTests(TestCase):
         ), patch.object(
             runner,
             "_select_plan",
-            side_effect=lambda: order.append("plan") or ([], None),
+            side_effect=lambda: order.append("plan") or ([("alert", "iphone")], None),
         ), patch(
             "backend.config.job_supervisor.run_managed_process",
             side_effect=lambda command, **_kwargs: order.append(("worker", command))
@@ -45,7 +45,7 @@ class RunnerDependencyTests(TestCase):
             "dotenv.load_dotenv"
         ), patch.object(
             runner, "_select_target", return_value=("development", {})
-        ), patch.object(runner, "_select_plan", return_value=([], None)), patch(
+        ), patch.object(runner, "_select_plan", return_value=([("alert", "iphone")], None)), patch(
             "backend.config.job_supervisor.run_managed_process",
             return_value=SimpleNamespace(exit_code=23, run_id=None),
         ):

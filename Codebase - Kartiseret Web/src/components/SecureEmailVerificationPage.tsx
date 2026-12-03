@@ -1,12 +1,22 @@
+import { localizePathname } from "../i18n/localeRouting";
 import { useEffect, useState } from "react";
 import { useLocale } from "../i18n/locale";
-import { Link } from "react-router";
+import "./SecureEmailVerificationPage.css";
 
 type VerificationState = "checking" | "verified" | "invalid";
 
 export function SecureEmailVerificationPage({ token }: { token: string }) {
-  const { t } = useLocale();
+  const { language, t } = useLocale();
   const [state, setState] = useState<VerificationState>("checking");
+
+  const pageTitle = `${t("Email verification")} · ${t("Kartiseret")}`;
+  useEffect(() => {
+    const previousTitle = document.title;
+    document.title = pageTitle;
+    return () => {
+      document.title = previousTitle;
+    };
+  }, [pageTitle]);
 
   useEffect(() => {
     let active = true;
@@ -35,26 +45,39 @@ export function SecureEmailVerificationPage({ token }: { token: string }) {
     };
   }, [token]);
 
+  const heading =
+    state === "checking"
+      ? t("Checking your email link…")
+      : state === "verified"
+        ? t("Email verified")
+        : t("This email link is invalid or expired");
+  const message =
+    state === "checking"
+      ? t("Please keep this page open for a moment.")
+      : state === "verified"
+        ? t("Your Kartiseret email address is confirmed.")
+        : t("Request a new verification email and try again.");
+
   return (
-    <section className="page-panel" aria-label={t("Email verification")}>
+    <main
+      className="email-verification-page"
+      aria-labelledby="email-verification-title"
+    >
       <p className="section-kicker">{t("Account security")}</p>
-      <h1 className="section-title">
-        {state === "checking"
-          ? t("Checking your email link…")
-          : state === "verified"
-            ? t("Email verified")
-            : t("This email link is invalid or expired")}
+      <h1 id="email-verification-title" className="section-title">
+        {heading}
       </h1>
-      {state === "verified" ? (
-        <p>{t("Your Kartiseret email address is confirmed.")}</p>
-      ) : state === "invalid" ? (
-        <p>{t("Request a new verification email and try again.")}</p>
-      ) : (
-        <p role="status">{t("Please keep this page open for a moment.")}</p>
-      )}
+      <p className="email-verification-status" role="status">
+        {message}
+      </p>
       {state !== "checking" ? (
-        <Link to="/">{t("Continue to Kartiseret")}</Link>
+        <a
+          className="email-verification-link"
+          href={localizePathname("/", language)}
+        >
+          {t("Continue to Kartiseret")}
+        </a>
       ) : null}
-    </section>
+    </main>
   );
 }

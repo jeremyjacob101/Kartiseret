@@ -525,6 +525,7 @@ def run_shared_cleanup(
     apply: bool,
     now: datetime | None = None,
     force: bool = False,
+    run_daily_cleanup: bool = True,
 ) -> dict[str, object]:
     """Run all target-scoped cleanup in a stable order under one D1 lease."""
     if target not in {"development", "production"}:
@@ -563,6 +564,9 @@ def run_shared_cleanup(
         "blocked": supabase_size >= DATABASE_HIGH_WATER_BYTES,
     }
     if not force and supabase_size < DATABASE_HIGH_WATER_BYTES:
+        if not run_daily_cleanup:
+            report["skipped"] = "daily cleanup not selected"
+            return report
         if state.get("last_successful_cleanup_day") == day:
             report["skipped"] = "already-cleaned-today"
             return report
@@ -595,8 +599,8 @@ def run_shared_cleanup(
     return report
 
 
-def run_pipeline_preflight(store: RunArtifactStore, *, lease_token: str) -> dict:
-    """Run daily cleanup before a scrape/dataflow/Everything/realtime run."""
+def run_pipeline_preflight(store: RunArtifactStore, *, lease_token: str, run_daily_cleanup: bool = True) -> dict:
+    """Check storage capacity and run routine cleanup when selected."""
     from backend.utils.log.r2_budget import initialize_job_budget
 
     initialize_job_budget()
@@ -612,7 +616,9 @@ def run_pipeline_preflight(store: RunArtifactStore, *, lease_token: str) -> dict
     console = Console()
 
     def preflight() -> dict:
-        result = run_shared_cleanup(store, lease_token=lease_token, target=target, apply=apply)
+        result = run_shared_cleanup(
+            store, lease_token=lease_token, target=target, apply=apply, run_daily_cleanup=run_daily_cleanup
+        )
         supabase = result.get("supabase_storage")
         if isinstance(supabase, dict) and supabase.get("blocked"):
             from backend.utils.supabase.storage_guard import SupabaseStorageGuardError

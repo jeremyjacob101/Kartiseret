@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from backend.utils.console.stage_progress import progress_items
 from backend.cinema_names import canonical_cinema_name
+from backend.config.pipeline_options import ALERT_OPTIONS
 
 from collections import defaultdict
 from dataclasses import dataclass
@@ -872,6 +873,7 @@ class MovieNotificationDispatcher(LetterboxdSourceDispatcher):
         now_factory=None,
         delivery_id_factory=uuid4,
         request_context=None,
+        selected_work=frozenset(ALERT_OPTIONS),
     ):
         config = config or TicketAlertConfig.from_environment()
         if repository is None:
@@ -899,11 +901,18 @@ class MovieNotificationDispatcher(LetterboxdSourceDispatcher):
         )
         self.apns_client = apns_client
         self.fcm_client = None
+        self.selected_work = selected_work
 
     def dispatch(self):
         now = _jerusalem_now(self.now_factory())
-        synced, failed = self._sync_sources(self.repository.load_sources(), now)
-        active = self._match_unresolved_films()
+        synced = failed = 0
+        if "letterboxd" in self.selected_work:
+            synced, failed = self._sync_sources(self.repository.load_sources(), now)
+            active = self._match_unresolved_films()
+        else:
+            active = self.repository.load_active_source_films()
+        if self.selected_work.isdisjoint({"email", "iphone"}):
+            return MovieNotificationSummary(synced, failed, 0, 0)
         tickets, dates = self.repository.load_watches()
         ticket_pairs = {(r["user_id"], int(r["tmdb_id"])) for r in tickets}
         date_pairs = {(r["user_id"], int(r["tmdb_id"])) for r in dates}
@@ -981,6 +990,18 @@ class MovieNotificationDispatcher(LetterboxdSourceDispatcher):
                 email_status = batch.get("email_status", "pending")
                 push_status = batch.get("push_status", "not_requested")
                 delivery_mode = batch.get("delivery_mode", "email")
+                send_email = (
+                    "email" in self.selected_work
+                    and email_status == "pending"
+                    and delivery_mode in ("email", "both")
+                )
+                send_push = (
+                    "iphone" in self.selected_work
+                    and push_status == "pending"
+                    and delivery_mode in ("iphone", "both")
+                )
+                if not send_email and not send_push:
+                    continue
                 batch_notified = False
                 batch_movie_ids = sorted(
                     {
@@ -992,7 +1013,7 @@ class MovieNotificationDispatcher(LetterboxdSourceDispatcher):
                 batch_movie_codes = self.repository.load_movie_codes(batch_movie_ids)
                 batch_public_route_paths: dict[str, Any] | None = None
 
-                if email_status == "pending" and delivery_mode in ("email", "both"):
+                if send_email:
                     try:
                         snapshot = batch.get("email_snapshot")
                         if snapshot is None:
@@ -1077,11 +1098,7 @@ class MovieNotificationDispatcher(LetterboxdSourceDispatcher):
                 pending_push_reader = getattr(
                     self.repository, "pending_push_deliveries", None
                 )
-                if (
-                    push_status == "pending"
-                    and delivery_mode in ("iphone", "both")
-                    and callable(pending_push_reader)
-                ):
+                if send_push and callable(pending_push_reader):
                     push_deliveries = pending_push_reader(batch)
                     if push_deliveries:
                         if batch_public_route_paths is None:

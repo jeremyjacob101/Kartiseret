@@ -2,6 +2,7 @@ from backend.utils.console.stage_progress import work_progress
 from copy import deepcopy
 from datetime import datetime
 from unittest import TestCase
+from unittest.mock import Mock, patch
 
 from backend.notifications.movie_alerts import (
     MovieNotificationDispatcher,
@@ -192,7 +193,7 @@ def ticket(city="Jerusalem", day="2026-10-22", **kwargs):
 
 
 class MovieNotificationTests(TestCase):
-    def dispatcher(self, repo, http=None):
+    def dispatcher(self, repo, http=None, **kwargs):
         return MovieNotificationDispatcher(
             repository=repo,
             http_client=http or FakeLetterboxdAndResend(),
@@ -205,12 +206,55 @@ class MovieNotificationTests(TestCase):
             ),
             now_factory=lambda: NOW,
             delivery_id_factory=lambda: f"batch-{len(repo.deliveries)}",
+            **kwargs,
         )
 
     def watch(self, repo, *, date=False):
         (repo.dates if date else repo.tickets).append(
             {"user_id": "alice", "tmdb_id": 101}
         )
+
+    def test_iphone_only_uses_the_live_push_path_without_attempting_email(self):
+        repo = Repository(showtimes=[ticket()])
+        self.watch(repo)
+        original_claim = repo.claim
+
+        def claim(user, delivery_id):
+            batch = original_claim(user, delivery_id)
+            states = {"delivery_mode": "both", "email_status": "pending", "push_status": "pending"}
+            repo.deliveries[delivery_id].update(states)
+            return {**batch, **states}
+
+        repo.claim = claim
+        repo.pending_push_deliveries = Mock(return_value=[{"id": "push-1"}])
+        repo.start_push = Mock(return_value={"device_token": "ab" * 32, "environment": "production"})
+        repo.complete_push = Mock()
+        apns_client = Mock()
+        apns_client.send.return_value = "apns-id"
+        dispatcher = self.dispatcher(repo, selected_work=frozenset({"iphone"}), apns_client=apns_client)
+        payload = {"aps": {"alert": "Movie alert"}}
+
+        with (
+            patch.object(repo, "load_sources") as source_sync,
+            patch.object(repo, "attempt") as email_attempt,
+            patch("backend.notifications.movie_alerts.create_movie_notification_public_route_paths", return_value={}),
+            patch("backend.notifications.movie_alerts.render_movie_notification_push", return_value=payload),
+        ):
+            result = dispatcher.dispatch()
+
+        source_sync.assert_not_called()
+        email_attempt.assert_not_called()
+        apns_client.send.assert_called_once_with("ab" * 32, "production", payload)
+        repo.complete_push.assert_called_once_with("push-1", "apns-id")
+        self.assertEqual(repo.deliveries["batch-0"]["email_status"], "pending")
+        self.assertEqual((result.emails_sent, result.pushes_sent), (0, 1))
+
+    def test_letterboxd_sync_only_does_not_claim_or_collect_notification_batches(self):
+        repo = Repository()
+        with patch.object(repo, "load_watches") as load_watches, patch.object(repo, "claim") as claim:
+            self.dispatcher(repo, selected_work=frozenset({"letterboxd"})).dispatch()
+        load_watches.assert_not_called()
+        claim.assert_not_called()
 
     def test_push_digest_links_to_one_movie_or_the_showtimes_list(self):
         single = render_movie_notification_push(

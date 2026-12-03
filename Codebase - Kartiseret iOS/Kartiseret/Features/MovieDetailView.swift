@@ -15,6 +15,8 @@ private struct MovieTicketAlertLookup: Hashable {
 
 struct MovieDetailView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     let route: MovieRoute
 
     @Environment(AppStore.self) private var store
@@ -241,32 +243,30 @@ struct MovieDetailView: View {
 
     private func header(_ movie: Movie, onViewShowtimes: @escaping (SharedShowtimeLinkContext) -> Void) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            ZStack(alignment: .bottomLeading) {
-                backdrop(movie)
-                LinearGradient(colors: [.clear, BrandStyle.background.opacity(0.95)], startPoint: .center, endPoint: .bottom)
-                HStack(alignment: .bottom, spacing: 14) {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 14) {
+                    headerCopy(movie)
                     MovieArtwork(movie: movie, width: 104, height: 152)
-                        .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(route.mode == .nowPlaying ? "NOW PLAYING" : "COMING SOON")
-                            .font(.caption.weight(.bold)).tracking(1.3).foregroundStyle(BrandStyle.accent)
-                        Text(movie.title(in: locale)).font(.title2.weight(.bold)).foregroundStyle(.white)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .lineLimit(3)
-                            .minimumScaleFactor(0.8)
-                            .accessibilityIdentifier("movie.details.title")
-                        Text(metadata(for: movie).joined(separator: " · ")).font(.subheadline).foregroundStyle(BrandStyle.secondary)
-                        if route.mode == .comingSoon, let releaseDate = movie.releaseDate {
-                            Label(releaseDate, systemImage: "calendar").font(.caption.weight(.medium)).foregroundStyle(.white)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.bottom, 4)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(14)
+                .background(BrandStyle.raised, in: RoundedRectangle(cornerRadius: 20))
+            } else {
+                ZStack(alignment: .bottomLeading) {
+                    backdrop(movie)
+                    LinearGradient(colors: [.clear, BrandStyle.background.opacity(0.95)], startPoint: .center, endPoint: .bottom)
+                    HStack(alignment: .bottom, spacing: 14) {
+                        MovieArtwork(movie: movie, width: 104, height: 152)
+                            .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
+                        headerCopy(movie)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.bottom, 4)
+                    }
+                    .padding(14)
+                }
+                .frame(height: 248)
+                .clipShape(RoundedRectangle(cornerRadius: 20))
             }
-            .frame(height: 248)
-            .clipShape(RoundedRectangle(cornerRadius: 20))
 
             if !movie.genres.isEmpty {
                 FlowChips(items: movie.genres)
@@ -276,6 +276,22 @@ struct MovieDetailView: View {
             actions(for: movie, onViewShowtimes: onViewShowtimes)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func headerCopy(_ movie: Movie) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(route.mode == .nowPlaying ? "NOW PLAYING" : "COMING SOON")
+                .font(.caption.weight(.bold)).tracking(1.3).foregroundStyle(BrandStyle.accent)
+            Text(movie.title(in: locale)).font(.title2.weight(.bold)).foregroundStyle(.white)
+                .fixedSize(horizontal: false, vertical: true)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 3)
+                .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.8)
+                .accessibilityIdentifier("movie.details.title")
+            Text(metadata(for: movie).joined(separator: " · ")).font(.subheadline).foregroundStyle(BrandStyle.secondary)
+            if route.mode == .comingSoon, let releaseDate = movie.releaseDate {
+                Label(releaseDate, systemImage: "calendar").font(.caption.weight(.medium)).foregroundStyle(.white)
+            }
+        }
     }
 
     @ViewBuilder

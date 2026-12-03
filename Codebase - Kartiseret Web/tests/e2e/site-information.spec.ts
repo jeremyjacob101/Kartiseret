@@ -145,12 +145,17 @@ for (const viewport of [
     ).toBeInViewport();
 
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    await expect(
-      page.getByRole("button", { name: "Go to homepage", exact: true }),
-    ).toHaveCount(0);
-    await expect(
-      page.getByRole("button", { name: "Go to top of home page" }),
-    ).toHaveCount(1);
+    const home = page.getByRole("banner").getByRole("link", { name: "Home" });
+    await expect(home).toHaveAttribute("href", "/");
+    if (viewport.width === 1280) {
+      const [newTab] = await Promise.all([
+        page.context().waitForEvent("page"),
+        home.click({ modifiers: ["ControlOrMeta"] }),
+      ]);
+      await expect(newTab).toHaveURL("/");
+      await expect(page).toHaveURL(`${supportPath}#showtime-corrections`);
+      await newTab.close();
+    }
     await expect(page.getByRole("navigation", { name: "Primary" })).toHaveCount(
       1,
     );

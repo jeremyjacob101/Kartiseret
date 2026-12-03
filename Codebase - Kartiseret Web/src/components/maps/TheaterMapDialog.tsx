@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { loadCityLocationPicker, preloadCityLocationPicker } from "./loadCityLocationPicker";
 import { useUserPreferencesStore } from "../../stores/userPreferencesStore";
 import { type AppLocation } from "../../prefs/definitions/locations";
+import { useModalFocus } from "../../hooks/useModalFocus";
 import { useShallow } from "zustand/react/shallow";
 import { useLocale } from "../../i18n/locale";
 import { createPortal } from "react-dom";
@@ -101,6 +102,7 @@ export function TheaterMapDialog({
   const [mapIconAnchor, setMapIconAnchor] = useState<HTMLButtonElement | null>(
     null,
   );
+  const dialogRef = useRef<HTMLDivElement>(null);
   const triggerButtonRef = useRef<HTMLButtonElement | null>(null);
   const triggerFlightOriginRef = useRef<HTMLSpanElement | null>(null);
   const pendingFlightOriginRef = useRef<FlightRect | null>(null);
@@ -286,27 +288,7 @@ export function TheaterMapDialog({
 
   useEffect(() => clearPinFlightAnimation, [clearPinFlightAnimation]);
 
-  useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    function handleEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        handleCloseDialog();
-      }
-    }
-
-    window.addEventListener("keydown", handleEscape);
-
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", handleEscape);
-    };
-  }, [handleCloseDialog, isOpen]);
+  useModalFocus(isOpen, dialogRef, triggerButtonRef, handleCloseDialog);
 
   const dialog = isOpen ? (
     <>
@@ -320,7 +302,10 @@ export function TheaterMapDialog({
       >
         <div
           className={`theater-map-dialog${isDialogVisible ? " is-visible" : ""}`}
+          ref={dialogRef}
+          tabIndex={-1}
           role="dialog"
+          aria-label={t("Select a city")}
           aria-modal="true"
         >
           <Suspense fallback={<CityLocationPickerLoading />}>

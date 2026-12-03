@@ -633,6 +633,8 @@ function MovieScrollerContent({
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
 
   const shellRef = useRef<HTMLDivElement | null>(null);
+  const detailOpenerRef = useRef<HTMLElement | null>(null);
+  const shouldFocusDetail = useRef(false);
   const detailStageRef = useRef<HTMLDivElement | null>(null);
   const posterRef = useRef<HTMLImageElement | null>(null);
   const ghostRef = useRef<HTMLImageElement | null>(null);
@@ -1449,6 +1451,15 @@ function MovieScrollerContent({
         return;
       }
 
+      const active = document.activeElement;
+      const keyboardOpener =
+        active instanceof HTMLElement &&
+        active.matches(":focus-visible") &&
+        shellRef.current?.contains(active)
+          ? active
+          : null;
+      detailOpenerRef.current = keyboardOpener;
+      shouldFocusDetail.current = Boolean(keyboardOpener);
       beginCollapsedMovieOpen(itemIndex, sourceRect, sourceOpacity);
     },
     [beginCollapsedMovieOpen],
@@ -2023,6 +2034,33 @@ function MovieScrollerContent({
     syncDetailViewportToFocusPosition,
   ]);
 
+  useLayoutEffect(() => {
+    if (
+      phase === "open" &&
+      (shouldFocusDetail.current || (onExitDetail && jumpRequest))
+    ) {
+      if (
+        !detailStageRef.current?.contains(document.activeElement) &&
+        document.activeElement === document.body
+      ) {
+        detailStageRef.current
+          ?.querySelector<HTMLElement>(".details-title")
+          ?.focus({ preventScroll: true });
+      }
+      shouldFocusDetail.current = false;
+    }
+
+    if (phase === "collapsed" && detailOpenerRef.current) {
+      const opener = detailOpenerRef.current;
+      detailOpenerRef.current = null;
+      if (document.activeElement === document.body) {
+        (opener.isConnected ? opener : getCollapsedScrollerElement())?.focus({
+          preventScroll: true,
+        });
+      }
+    }
+  }, [getCollapsedScrollerElement, jumpRequest, onExitDetail, phase]);
+
   useEffect(() => {
     if (!jumpRequest) {
       return;
@@ -2182,7 +2220,12 @@ function MovieScrollerContent({
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
+      if (
+        event.defaultPrevented ||
+        !(event.target instanceof Node) ||
+        !detailStageRef.current?.contains(event.target)
+      )
+        return;
 
       if (event.key === "Escape") {
         handleExitDetail();
@@ -2190,7 +2233,18 @@ function MovieScrollerContent({
       }
 
       const step = getHorizontalNavigationStep(event.key, language);
-      if (step === null) return;
+      if (
+        step === null ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        (event.target instanceof Element &&
+          event.target.closest(
+            "input, textarea, select, [contenteditable], [role='slider']",
+          ))
+      )
+        return;
       event.preventDefault();
       handleNavigateDetail(step);
     };
@@ -2268,6 +2322,7 @@ function MovieScrollerContent({
         className={["movie-scroller-detail-body", motionClassName]
           .filter(Boolean)
           .join(" ")}
+        inert={motionClassName.includes("leaving")}
         aria-hidden={motionClassName.includes("leaving") ? "true" : undefined}
       >
         {movie.backdropSrc ? (
@@ -2369,6 +2424,7 @@ function MovieScrollerContent({
     >
       <div
         className="movie-scroller-collapsed-layer"
+        inert={isDetailMounted}
         aria-hidden={isDetailMounted}
       >
         <MovieScrollerBase

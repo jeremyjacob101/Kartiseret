@@ -145,7 +145,7 @@ describe("MovieDetailsContent", () => {
       screen.getByRole("heading", { name: "Sample Movie" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Drama, Comedy")).toBeInTheDocument();
-    expect(screen.getAllByLabelText(/IMDb rating 8.3/)).toHaveLength(2);
+    expect(screen.getAllByText(/IMDb rating 8.3/)).toHaveLength(2);
     expect(screen.getByText("Cinema City")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /19:30 showtime/ }),
@@ -179,8 +179,11 @@ describe("MovieDetailsContent", () => {
       "src",
       "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0&modestbranding=1&playsinline=1&autoplay=1",
     );
-    fireEvent.keyDown(window, { key: "Escape" });
+    await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: "Watch Sample Movie trailer" })[0],
+    ).toHaveFocus();
 
     await user.click(screen.getByRole("radio", { name: /September 16, 2026/ }));
     expect(onPreferredShowtimeDateChange).toHaveBeenCalledWith("2026-09-16");

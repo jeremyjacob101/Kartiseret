@@ -6,8 +6,15 @@ struct CatalogView: View {
 
     @Environment(AppStore.self) private var store
     @Environment(AccountStore.self) private var account
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var category: ShowtimeLogic.ReleaseCategory = .newReleases
     @State private var query = ""
+
+    private var columns: [GridItem] {
+        typeSize.isAccessibilitySize
+            ? [GridItem(.flexible(), alignment: .leading)]
+            : [GridItem(.adaptive(minimum: 112, maximum: 190), spacing: 14)]
+    }
 
     private var snapshot: CatalogSnapshot? { store.catalogs[mode] }
 
@@ -25,11 +32,7 @@ struct CatalogView: View {
         ScrollView {
             VStack(spacing: 16) {
                 if mode == .nowPlaying && !account.preferences.hideReReleases {
-                    Picker("Release category", selection: $category) {
-                        ForEach(ShowtimeLogic.ReleaseCategory.allCases) { item in Text(item.title).tag(item) }
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("catalog.releaseCategory")
+                    ReleaseCategoryPicker(selection: $category, identifier: "catalog.releaseCategory")
                 }
                 if snapshot != nil {
                     if let message = store.catalogErrors[mode] {
@@ -38,7 +41,7 @@ struct CatalogView: View {
                     if visibleMovies.isEmpty {
                         EmptyState(title: query.isEmpty ? "No movies right now" : "No matching movies", message: query.isEmpty ? "Check back later for updates." : "Try another title or year.")
                     } else {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 112, maximum: 190), spacing: 14)], alignment: .leading, spacing: 20) {
+                        LazyVGrid(columns: columns, alignment: .leading, spacing: 20) {
                             ForEach(visibleMovies) { movie in
                                 NavigationLink(value: MovieRoute(mode: mode, movieID: movie.tmdbId)) {
                                     MoviePosterTile(movie: movie, mode: mode)
@@ -72,6 +75,7 @@ struct CatalogView: View {
 
 private struct MoviePosterTile: View {
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
     let movie: Movie
     let mode: CatalogMode
 
@@ -90,12 +94,9 @@ private struct MoviePosterTile: View {
                     }
                 }
             .aspectRatio(148 / 220, contentMode: .fit)
-            Text(movie.title(in: locale))
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
-                .lineLimit(2, reservesSpace: true)
+            .frame(maxWidth: typeSize.isAccessibilitySize ? 190 : nil)
+            MovieTileTitle(title: movie.title(in: locale), movieID: movie.tmdbId)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityIdentifier("movie.title.\(movie.tmdbId)")
             Text(movie.year > 0 ? String(movie.year) : "")
                 .font(.caption)
                 .foregroundStyle(BrandStyle.secondary)

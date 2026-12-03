@@ -157,13 +157,63 @@ describe.sequential("shared first availability notifications", () => {
     await admin.pool.query("delete from app_auth.users where id=$1", [user.id]);
     await Promise.all([admin.close(), runtime.close()]);
   });
+  it("blocks new development registrations and retires queued development pushes", async () => {
+    const workflows = new ProtectedWorkflows(
+      runtime.db,
+      new DrizzleCatalogRepository(runtime.db),
+    );
+    await expect(
+      workflows.registerPushDevice(user, {
+        token: "ab".repeat(32),
+        environment: "development",
+      }),
+    ).rejects.toThrow();
+    await expect(
+      workflows.registerPushDevice(user, {
+        token: "ab".repeat(32),
+        environment: "production",
+      }),
+    ).resolves.toEqual({ registered: true });
+
+    const migrated = await admin.pool.query(
+      `select device.environment, device.active, push.status as device_push_status,
+              push.next_attempt_at, delivery.status as delivery_status,
+              delivery.email_status, delivery.push_status
+       from public.apns_devices device
+       left join public.movie_notification_push_deliveries push on push.device_id = device.id
+       left join public.movie_notification_deliveries delivery on delivery.id = push.delivery_id
+       where device.user_id = $1 order by device.environment`,
+      ["00000000-0000-4000-8000-0000000000e2"],
+    );
+    expect(migrated.rows).toEqual([
+      {
+        environment: "development",
+        active: false,
+        device_push_status: "suppressed",
+        next_attempt_at: null,
+        delivery_status: "sent",
+        email_status: "sent",
+        push_status: "suppressed",
+      },
+      {
+        environment: "production",
+        active: true,
+        device_push_status: null,
+        next_attempt_at: null,
+        delivery_status: null,
+        email_status: null,
+        push_status: null,
+      },
+    ]);
+  });
+
   it("claims fresh email while an earlier digest is waiting for a push retry", async () => {
     await admin.pool.query(
       'insert into public."userPreferences"(user_id,notification_delivery) values($1,$2)',
       [user.id, "both"],
     );
     await admin.pool.query(
-      "insert into public.apns_devices(user_id,device_token,environment) values($1,$2,'development')",
+      "insert into public.apns_devices(user_id,device_token,environment) values($1,$2,'production')",
       [user.id, "ab".repeat(32)],
     );
     await queue([candidate("Jerusalem", "first_per_city")]);

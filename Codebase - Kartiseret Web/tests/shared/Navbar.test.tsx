@@ -81,8 +81,9 @@ describe("Navbar", () => {
     expect(screen.getByRole("link", { name: "Now Playing" })).toHaveClass(
       "topnav-link--active",
     );
-    fireEvent.click(
-      screen.getByRole("button", { name: "Go to top of home page" }),
+    expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute(
+      "href",
+      "/",
     );
     fireEvent.click(screen.getByRole("link", { name: "Now Playing" }));
     fireEvent.click(screen.getByRole("link", { name: "Coming Soon" }));
@@ -92,10 +93,16 @@ describe("Navbar", () => {
     expect(
       screen.queryByRole("button", { name: /settings/i }),
     ).not.toBeInTheDocument();
-    expect(callbacks.onHomeClick).toHaveBeenCalledOnce();
     expect(callbacks.onMoviesNavClick).toHaveBeenCalledOnce();
     expect(callbacks.onSoonsNavClick).toHaveBeenCalledOnce();
     expect(callbacks.onSearchOpen).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the homepage logo as a scroll-to-top button", () => {
+    renderNavbar("/");
+    expect(
+      screen.getByRole("button", { name: "Go to top of home page" }),
+    ).toBeInTheDocument();
   });
 
   it("ends the intro transition on schedule", () => {

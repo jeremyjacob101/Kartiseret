@@ -14,9 +14,9 @@
   position: relative;
   z-index: 20;
   width: 100%;
-  border: 2px solid var(--border);
+  border: 2px solid var(--navbar-surface, #a66ae3);
   border-radius: 20px;
-  background: var(--surface);
+  background: var(--navbar-surface, #a66ae3);
   backdrop-filter: blur(22px);
   overflow: visible;
   pointer-events: auto;
@@ -65,7 +65,7 @@
   height: var(--navbar-intro-core-size);
   border: 2px solid var(--border);
   border-radius: 999px;
-  background: var(--surface);
+  background: var(--navbar-surface, #a66ae3);
   backdrop-filter: blur(22px);
   transform: translate(-50%, -50%);
   animation: navbar-reveal-surface var(--navbar-reveal-duration)
@@ -236,7 +236,8 @@
   block-size: 0.82em;
   aspect-ratio: 920 / 755;
   background-color: currentColor;
-  -webkit-mask: url("/logos/kartiseret-hebrew-initial.svg") center / contain no-repeat;
+  -webkit-mask: url("/logos/kartiseret-hebrew-initial.svg") center / contain
+    no-repeat;
   mask: url("/logos/kartiseret-hebrew-initial.svg") center / contain no-repeat;
 }
 
@@ -247,7 +248,8 @@
   block-size: 0.67em;
   aspect-ratio: 364 / 64;
   background-color: currentColor;
-  -webkit-mask: url("/logos/kartiseret-hebrew-lettering.svg") center / contain no-repeat;
+  -webkit-mask: url("/logos/kartiseret-hebrew-lettering.svg") center / contain
+    no-repeat;
   mask: url("/logos/kartiseret-hebrew-lettering.svg") center / contain no-repeat;
 }
 
@@ -257,9 +259,10 @@
 
 .topnav {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
-  gap: 22px;
-  color: var(--text-muted);
+  gap: 8px 22px;
+  color: var(--navbar-inactive-foreground, #202020);
 }
 
 .topnav-link {
@@ -315,7 +318,15 @@ span.topnav-icon {
 }
 
 .topnav-link--active {
-  color: var(--text-main);
+  color: var(--navbar-current-foreground, #141414);
+  font-weight: var(--navbar-current-weight, 750);
+}
+
+.topnav-link:focus-visible {
+  outline: 2px solid #111;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px #fff;
+  border-radius: 3px;
 }
 
 .navbar-actions {
@@ -363,6 +374,7 @@ span.topnav-icon {
 
 .navbar-quick-preferences-panel label {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 5px;
   font-weight: 650;
 }
@@ -655,7 +667,6 @@ span.topnav-icon {
   html[data-device-type="desktop"] .topnav-link {
     min-width: 0;
     font-size: 1rem;
-    white-space: nowrap;
   }
 }
 
@@ -691,7 +702,7 @@ html[data-device-type="mobile"] .topnav {
 }
 
 html[data-device-type="mobile"] .topnav-link {
-  flex: 1 1 0;
+  flex: 1 0 min-content;
   min-width: 0;
   align-items: center;
   justify-content: flex-start;
@@ -708,10 +719,11 @@ html[data-device-type="mobile"] .topnav-label {
   margin-bottom: 0;
   line-height: 1.18;
   text-align: start;
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
 }
 
 html[data-device-type="mobile"] .navbar-actions {
+  position: relative;
   justify-content: center;
   gap: 10px;
 }
@@ -720,6 +732,20 @@ html[data-device-type="mobile"] .navbar-actions .movie-search-trigger,
 html[data-device-type="mobile"] .navbar-actions .location-menu-trigger {
   width: 44px;
   height: 44px;
+}
+
+html[data-device-type="mobile"] .navbar-quick-preferences {
+  position: static;
+}
+
+html[data-device-type="mobile"] .navbar-quick-preferences-panel {
+  inset-inline-end: auto;
+  left: 50%;
+  transform: translateX(-50%);
+  max-height: min(60dvh, 420px);
+  overflow: auto;
+  text-align: start;
+  overflow-wrap: anywhere;
 }
 
 html[data-device-type="mobile"] .movie-search-panel {
@@ -785,7 +811,6 @@ html[data-device-type="mobile"] .movie-search-results {
 
   html[data-device-type="mobile"] .topnav-label {
     text-align: center;
-    white-space: nowrap;
     overflow-wrap: normal;
   }
 }
@@ -797,7 +822,7 @@ html[data-device-type="mobile"] .movie-search-results {
   }
 
   html[data-device-type="mobile"] .brand {
-    font-size: 1.24rem;
+    font-size: min(1.24rem, 7vw);
   }
 
   html[data-device-type="mobile"] .brand-mark--lockup {
@@ -828,10 +853,6 @@ html[data-device-type="mobile"] .movie-search-results {
 }
 
 @media (max-width: 699px) {
-  html[data-device-type="mobile"] .navbar-actions {
-    position: relative;
-  }
-
   html[data-device-type="mobile"] .navbar-actions .movie-search {
     position: static;
   }
@@ -846,7 +867,7 @@ html[data-device-type="mobile"] .movie-search-results {
 @media (prefers-reduced-motion: reduce) {
   .navbar.is-intro {
     border-color: var(--border);
-    background: var(--surface);
+    background: var(--navbar-surface, #a66ae3);
     backdrop-filter: blur(22px);
   }
 
@@ -867,4 +888,22 @@ html[data-device-type="mobile"] .movie-search-results {
   .location-menu-trigger {
     transition: none;
   }
+}
+
+.brand-button[href] {
+  text-decoration: none;
+}
+
+.movie-search-result-list {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.navbar-actions
+  :is(.movie-search-trigger, .location-menu-trigger, .user-menu-trigger)
+  .app-accent-icon {
+  color: var(--navbar-icon-foreground, var(--main-app-color));
 }
