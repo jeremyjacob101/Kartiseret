@@ -239,6 +239,7 @@ export function MovieScrollerBase({
   });
   const [introPhase, setIntroPhase] = useState<IntroPhase>(() =>
     skipIntro ? "done" : getInitialIntroPhase());
+  const [focusedCardIndex, setFocusedCardIndex] = useState<number | null>(null);
   const shouldPlayIntroRef = useRef(introPhase !== "done");
   const introFallbackViewportWidth =
     typeof window === "undefined"
@@ -677,6 +678,29 @@ export function MovieScrollerBase({
     Math.max(waveRadius * 1.72, itemSpan * 3.2),
   );
 
+  // One copy per visible movie is exposed even when the shelf repeats a short lineup.
+  const accessibleCards = new Map<string, number>();
+  for (let i = visibleStart; movieCount > 0 && i <= visibleEnd; i += 1) {
+    const movie = allMovies[i % movieCount];
+    const current = accessibleCards.get(movie.tmdbId);
+    const distance = (index: number) =>
+      Math.abs(gap + index * itemSpan + cardWidth / 2 - focusTrackCenter);
+    if (current === undefined || distance(i) < distance(current)) {
+      accessibleCards.set(movie.tmdbId, i);
+    }
+  }
+  if (
+    movieCount > 0 &&
+    focusedCardIndex !== null &&
+    focusedCardIndex >= effectiveRange.start &&
+    focusedCardIndex <= effectiveRange.end
+  ) {
+    accessibleCards.set(
+      allMovies[focusedCardIndex % movieCount].tmdbId,
+      focusedCardIndex,
+    );
+  }
+
   const cards =
     movieCount === 0
       ? []
@@ -759,7 +783,8 @@ export function MovieScrollerBase({
             Boolean(onSelectMovie) &&
             introInteractive &&
             selectedItemIndex === null;
-          const isTabbable = isKeyboardInteractive && isVisible;
+          const isAccessibleCard = accessibleCards.get(movie.tmdbId) === i;
+          const isTabbable = isKeyboardInteractive && isAccessibleCard;
           const activateMovie = (target: HTMLElement) => {
             const rect = target.getBoundingClientRect();
 
@@ -883,6 +908,9 @@ export function MovieScrollerBase({
               renderedOpacity.toFixed(6),
             className,
             style,
+            "aria-hidden": !isAccessibleCard || undefined,
+            onFocus: () => setFocusedCardIndex(i),
+            onBlur: () => setFocusedCardIndex(null),
           };
 
           return movie.publicRouteCode ? (
@@ -891,7 +919,7 @@ export function MovieScrollerBase({
               {...cardData}
               href={localizePathname(`/${movie.publicRouteCode}`, language)}
               onClick={handleSelectMovie}
-              tabIndex={isKeyboardInteractive && isVisible ? 0 : -1}
+              tabIndex={isTabbable ? 0 : -1}
               aria-label={`${t("Open")} ${movieTitle(movie)} ${t("details")}`}
             >
               <span className="movie-scroller-card-content">{poster}</span>

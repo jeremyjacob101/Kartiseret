@@ -209,6 +209,25 @@ export function ShowtimeFilterMenu({
               className="showtime-filter-panel"
               role="dialog"
               tabIndex={-1}
+              onKeyDown={(event) => {
+                if (event.key !== "Tab" || event.defaultPrevented) return;
+                const panel = event.currentTarget;
+                const controls = panel.querySelectorAll<HTMLElement>(
+                  "button:not(:disabled), input:not(:disabled)",
+                );
+                const first = controls[0];
+                const last = controls[controls.length - 1];
+                if (
+                  !first ||
+                  (event.shiftKey
+                    ? event.target === panel || event.target === first
+                    : event.target === last)
+                ) {
+                  event.preventDefault();
+                  setIsOpen(false);
+                  triggerRef.current?.focus();
+                }
+              }}
               onBlur={(event) => {
                 if (
                   event.relatedTarget &&

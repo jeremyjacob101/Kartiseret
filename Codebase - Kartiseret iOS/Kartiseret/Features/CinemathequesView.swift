@@ -221,15 +221,17 @@ private struct CinemathequeMovieRow: View {
                         .accessibilityLabel(ShowtimeLogic.ticketAccessibilityLabel(
                             for: showtime,
                             cinemaName: showtime.cinema,
-                            movieTitle: movie.title,
-                            isBookable: true
+                            movieTitle: movie.title(in: locale),
+                            isBookable: true,
+                            locale: locale
                         ))
                     } else {
                         ShowtimeTicketCell(showtime: showtime, theme: .cinematheque)
                             .accessibilityLabel(ShowtimeLogic.ticketAccessibilityLabel(
                                 for: showtime,
                                 cinemaName: showtime.cinema,
-                                isBookable: false
+                                isBookable: false,
+                                locale: locale
                             ))
                     }
                 }
@@ -356,16 +358,18 @@ private struct CinemaScreeningRow: View {
                 .accessibilityLabel(ShowtimeLogic.ticketAccessibilityLabel(
                     for: entry.screening,
                     cinemaName: entry.screening.cinema,
-                    movieTitle: entry.movie.title,
-                    isBookable: true
+                    movieTitle: entry.movie.title(in: locale),
+                    isBookable: true,
+                    locale: locale
                 ))
             } else {
                 ShowtimeTicketCell(showtime: entry.screening, theme: ShowtimeTheme.forCinema(entry.screening.cinema))
                     .accessibilityLabel(ShowtimeLogic.ticketAccessibilityLabel(
                         for: entry.screening,
                         cinemaName: entry.screening.cinema,
-                        movieTitle: entry.movie.title,
-                        isBookable: false
+                        movieTitle: entry.movie.title(in: locale),
+                        isBookable: false,
+                        locale: locale
                     ))
             }
         }

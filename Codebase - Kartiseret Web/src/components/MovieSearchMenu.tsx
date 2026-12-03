@@ -107,20 +107,24 @@ export function MovieSearchMenu({
     }
 
     function handleEscape(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.key !== "Escape") return;
+      if (
+        event.defaultPrevented ||
+        event.key !== "Escape" ||
+        !menuRef.current?.contains(document.activeElement)
+      )
+        return;
+      event.preventDefault();
       setIsOpen(false);
-      if (menuRef.current?.contains(document.activeElement)) {
-        triggerRef.current?.focus();
-      }
+      triggerRef.current?.focus();
     }
 
     window.addEventListener("pointerdown", handleOutsidePointerDown);
-    window.addEventListener("keydown", handleEscape);
+    document.addEventListener("keydown", handleEscape);
 
     return () => {
       window.clearTimeout(focusTimer);
       window.removeEventListener("pointerdown", handleOutsidePointerDown);
-      window.removeEventListener("keydown", handleEscape);
+      document.removeEventListener("keydown", handleEscape);
     };
   }, [isOpen, onOpen]);
 
@@ -192,7 +196,17 @@ export function MovieSearchMenu({
   }
 
   return (
-    <div className="movie-search" ref={menuRef}>
+    <div
+      className="movie-search"
+      ref={menuRef}
+      onBlur={(event) => {
+        if (
+          event.relatedTarget &&
+          !event.currentTarget.contains(event.relatedTarget)
+        )
+          setIsOpen(false);
+      }}
+    >
       <button
         ref={triggerRef}
         type="button"

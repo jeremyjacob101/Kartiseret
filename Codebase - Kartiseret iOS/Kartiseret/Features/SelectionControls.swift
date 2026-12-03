@@ -36,7 +36,8 @@ struct SelectionControls: View {
             HStack(spacing: 4) {
                 Button { store.moveDay(by: -1) } label: {
                     Image(systemName: "chevron.left")
-                        .frame(width: needsRoom ? 44 : 30, height: needsRoom ? 44 : 36)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .disabled(store.selectedDay <= store.today)
                 .accessibilityLabel("Previous day")
@@ -54,7 +55,8 @@ struct SelectionControls: View {
 
                 Button { store.moveDay(by: 1) } label: {
                     Image(systemName: "chevron.right")
-                        .frame(width: needsRoom ? 44 : 30, height: needsRoom ? 44 : 36)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .disabled(store.selectedDay >= store.lastSelectableDay)
                 .accessibilityLabel("Next day")

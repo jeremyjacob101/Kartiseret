@@ -75,7 +75,8 @@ private struct ShowtimeRow: View {
                     .accessibilityLabel(ShowtimeLogic.ticketAccessibilityLabel(
                         for: showtime,
                         cinemaName: cinemaName,
-                        isBookable: true
+                        isBookable: true,
+                        locale: locale
                     ))
                     .accessibilityIdentifier("booking.\(showtime.tmdbId).\(showtime.displayTime.replacingOccurrences(of: ":", with: ""))")
                 } else {
@@ -83,7 +84,8 @@ private struct ShowtimeRow: View {
                         .accessibilityLabel(ShowtimeLogic.ticketAccessibilityLabel(
                             for: showtime,
                             cinemaName: cinemaName,
-                            isBookable: false
+                            isBookable: false,
+                            locale: locale
                         ))
                 }
             }

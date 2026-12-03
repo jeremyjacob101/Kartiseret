@@ -334,6 +334,36 @@ final class KartiseretUITests: XCTestCase {
         assertHorizontallyContained(detailTitle, in: app)
     }
 
+    func testDayArrowsHaveFullHitAreasAtStandardTextSize() {
+        let app = launchFixture()
+        app.tabBars.buttons["Showtimes"].tap()
+        let next = app.buttons["day.next"]
+        let previous = app.buttons["day.previous"]
+        let date = app.buttons["selectedDayButton"]
+        XCTAssertTrue(next.waitForExistence(timeout: 5))
+        XCTAssertGreaterThanOrEqual(next.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(next.frame.height, 44)
+        let originalDate = date.label
+        next.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.15)).tap()
+        XCTAssertNotEqual(date.label, originalDate)
+        XCTAssertGreaterThanOrEqual(previous.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(previous.frame.height, 44)
+        previous.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.15)).tap()
+        XCTAssertEqual(date.label, originalDate)
+    }
+
+    func testHebrewShowtimeUsesHebrewBookingAccessibilityLabel() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-FixtureMode", "-ResetPreferences", "-kartiseret.guest.language", "he"]
+        app.launch()
+        app.tabBars.buttons.element(boundBy: 1).tap()
+        let booking = app.buttons["booking.9100001.1830"]
+        for _ in 0..<3 where !booking.isHittable { app.swipeUp() }
+        XCTAssertTrue(booking.waitForExistence(timeout: 5))
+        XCTAssertTrue(booking.label.hasPrefix("כרטיסים"), booking.label)
+        XCTAssertTrue(booking.label.contains("18:30"), booking.label)
+    }
+
     private func launchFixture(largestText: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments += ["-FixtureMode", "-ResetPreferences"]

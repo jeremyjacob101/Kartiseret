@@ -2220,7 +2220,12 @@ function MovieScrollerContent({
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
+      if (
+        event.defaultPrevented ||
+        !(event.target instanceof Node) ||
+        !detailStageRef.current?.contains(event.target)
+      )
+        return;
 
       if (event.key === "Escape") {
         handleExitDetail();
@@ -2228,7 +2233,18 @@ function MovieScrollerContent({
       }
 
       const step = getHorizontalNavigationStep(event.key, language);
-      if (step === null) return;
+      if (
+        step === null ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        (event.target instanceof Element &&
+          event.target.closest(
+            "input, textarea, select, [contenteditable], [role='slider']",
+          ))
+      )
+        return;
       event.preventDefault();
       handleNavigateDetail(step);
     };

@@ -406,6 +406,137 @@ test("movie overlays close one layer at a time and restore their opener", async 
   await expect(title).toBeVisible();
 });
 
+test("search and filters own their keyboard interactions above a movie preview", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/movies");
+  const poster = page.getByRole("link", {
+    name: "Open Dev Catalog Film movie page",
+  });
+  await poster.focus();
+  await page.keyboard.press("Enter");
+  const previewTitle = page.getByRole("heading", {
+    name: "Dev Catalog Film",
+    exact: true,
+  });
+  await expect(previewTitle).toBeFocused();
+
+  const filter = page
+    .locator(".movie-scroller-detail-card")
+    .getByRole("button", { name: /Filter showtimes/ });
+  const panel = page.getByRole("dialog", { name: "Showtime filters" });
+  await filter.focus();
+  await page.keyboard.press("Enter");
+  await expect(panel).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(filter).toBeFocused();
+  await expect(panel).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  const firstFilter = panel
+    .getByRole("button", { name: "Exclude all", exact: true })
+    .first();
+  await expect(firstFilter).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(firstFilter).toBeFocused();
+  await expect(previewTitle).toBeVisible();
+  await panel
+    .locator("button:not(:disabled), input:not(:disabled)")
+    .last()
+    .focus();
+  await page.keyboard.press("Tab");
+  await expect(filter).toBeFocused();
+  await expect(panel).toHaveCount(0);
+
+  const search = page.getByRole("button", {
+    name: "Search movies",
+    exact: true,
+  });
+  await search.focus();
+  await page.keyboard.press("Enter");
+  const input = page.getByRole("searchbox", { name: "Search movies" });
+  await input.fill("Dev Catalog");
+  await input.evaluate((element: HTMLInputElement) =>
+    element.setSelectionRange(2, 2));
+  await page.keyboard.press("ArrowRight");
+  expect(
+    await input.evaluate((element: HTMLInputElement) => element.selectionStart),
+  ).toBe(3);
+  await expect(previewTitle).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(search).toBeFocused();
+  await expect(input).toHaveCount(0);
+  await expect(previewTitle).toBeVisible();
+});
+
+test("the homepage exposes each visible poster once even when the shelf loops", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const poster = page.getByRole("link", {
+    name: "Open Dev Catalog Film details",
+    exact: true,
+  });
+  await expect(poster).toHaveCount(1);
+  await expect(poster).toHaveAttribute("tabindex", "0");
+  await expect(
+    page.locator(
+      'a.movie-scroller-card[aria-label="Open Dev Catalog Film details"]',
+    ),
+  ).not.toHaveCount(1);
+  await poster.focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("heading", { name: "Dev Catalog Film", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(poster).toBeFocused();
+});
+
+test.describe("narrow navigation dialogs", () => {
+  test.use({
+    viewport: { width: 320, height: 680 },
+    isMobile: true,
+    hasTouch: true,
+    userAgent: devices["iPhone 13"].userAgent,
+  });
+
+  for (const language of ["en", "he"]) {
+    test(`${language} quick settings and sign-in stay on screen at 100% and 200% text`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      for (const size of [100, 200]) {
+        await page.goto(language === "he" ? "/he/movies" : "/movies");
+        await page.addStyleTag({
+          content: `html {font-size:${size}% !important}`,
+        });
+        const quick = page.locator(".navbar-quick-preferences summary");
+        await quick.click();
+        for (const control of [
+          page.locator(".navbar-quick-preferences-panel"),
+          ...(await page
+            .locator(".navbar-quick-preferences-panel select")
+            .all()),
+        ]) {
+          await expect(control).toBeInViewport({ ratio: 0.99 });
+        }
+        await page.keyboard.press("Escape");
+        const signIn = page.locator(".user-menu-trigger");
+        await signIn.click();
+        const dialog = page.locator(".user-menu-dialog");
+        const close = dialog.locator(".user-menu-close");
+        await expect(dialog).toBeVisible();
+        await expect(close).toBeInViewport({ ratio: 0.99 });
+        await close.click();
+        await expect(dialog).toHaveCount(0);
+      }
+    });
+  }
+});
+
 test("quick settings, movie search, and the city list expose their next keyboard step", async ({
   page,
 }) => {
