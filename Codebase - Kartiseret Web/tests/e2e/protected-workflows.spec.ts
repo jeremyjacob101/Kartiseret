@@ -4,7 +4,7 @@ import { Client } from "pg";
 let testClientIndex = 0;
 
 async function login(page: Page, email = "browser@example.test") {
-  await page.goto("/user");
+  await page.goto("/");
   await expect(page).toHaveURL("/");
   await page
     .getByRole("button", { name: "Sign up or log in", exact: true })
@@ -16,7 +16,7 @@ async function login(page: Page, email = "browser@example.test") {
   await page.getByRole("button", { name: "Log in", exact: true }).click();
   expect((await signedIn).status()).toBe(200);
   await expect(
-    page.getByRole("button", { name: `Signed in as ${email}` }),
+    page.getByRole("button", { name: "Open User Preferences" }),
   ).toBeVisible();
   await page
     .getByRole("button", { name: "Open User Preferences", exact: true })
@@ -44,6 +44,25 @@ test.beforeEach(async ({ page, context }, testInfo) => {
     });
   });
 });
+test("My Tickets opens and stays selected after refreshing its readable URL", async ({
+  page,
+}) => {
+  await login(page);
+  const tickets = page.getByRole("button", { name: "My Tickets", exact: true });
+  const importHeading = page.getByRole("heading", {
+    name: "Import a ticket screenshot",
+    exact: true,
+  });
+  await expect(tickets).toHaveAttribute("aria-pressed", "false");
+  await tickets.click();
+  await expect(tickets).toHaveAttribute("aria-pressed", "true");
+  await expect(importHeading).toBeVisible();
+  await expect(page).toHaveURL("/user?tab=tickets");
+  await page.reload();
+  await expect(tickets).toHaveAttribute("aria-pressed", "true");
+  await expect(importHeading).toBeVisible();
+});
+
 test("account settings, failed save rollback, alerts, refresh and logout use protected APIs", async ({
   page,
 }) => {
@@ -111,10 +130,7 @@ test("account settings, failed save rollback, alerts, refresh and logout use pro
       name: "Cancel ticket alert for Dev Coming Soon",
     }),
   ).toHaveCount(0);
-  await page
-    .getByRole("banner")
-    .getByRole("button", { name: "Signed in as browser@example.test" })
-    .click();
+  await page.getByRole("button", { name: "Account", exact: true }).click();
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Sign up or log in", exact: true }),
@@ -238,8 +254,12 @@ test("real signup verification, current-password change and signed-out one-time 
     expect(rows).toEqual([{ name: accountName }]);
     await page.goto(await captured("verification"));
     await expect(
-      page.getByText("Email confirmed. You can now log in."),
+      page.getByText("Your Kartiseret email address is confirmed."),
     ).toBeVisible();
+    await page.getByRole("link", { name: "Continue to Kartiseret" }).click();
+    await page
+      .getByRole("button", { name: "Sign up or log in", exact: true })
+      .click();
     await page.getByLabel("Email address", { exact: true }).fill(email);
     await page
       .getByLabel("Password", { exact: true })
@@ -249,7 +269,7 @@ test("real signup verification, current-password change and signed-out one-time 
     await page.getByRole("button", { name: "Log in", exact: true }).click();
     expect((await signedIn).status()).toBe(200);
     await expect(
-      page.getByRole("button", { name: `Signed in as ${email}` }),
+      page.getByRole("button", { name: "Open User Preferences" }),
     ).toBeVisible();
     await page.goto("/user");
     await page.reload();
@@ -273,10 +293,7 @@ test("real signup verification, current-password change and signed-out one-time 
     await expect(
       page.getByText("Password updated.", { exact: true }),
     ).toBeVisible();
-    await page
-      .getByRole("banner")
-      .getByRole("button", { name: `Signed in as ${email}` })
-      .click();
+    await page.getByRole("button", { name: "Account", exact: true }).click();
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
     await page
       .getByRole("button", { name: "Sign up or log in", exact: true })
@@ -318,7 +335,7 @@ test("real signup verification, current-password change and signed-out one-time 
       .getByRole("button", { name: "Update password", exact: true })
       .click();
     await expect(page.getByRole("alert")).toBeVisible();
-    await page.goto(`${origin}/reset-password?error=INVALID_TOKEN`);
+    await page.goto(`${origin}/reset-password`);
     await expect(
       page.getByRole("heading", {
         name: "This reset link is invalid or expired",
@@ -331,10 +348,25 @@ test("real signup verification, current-password change and signed-out one-time 
   }
 });
 
+test("account deletion confirmation opens from a legacy email link", async ({
+  page,
+}) => {
+  const token = "fixture-deletion-token";
+  await page.goto(`/confirm-account-deletion#token=${token}`);
+  await expect(page).toHaveURL(`/d${token}`);
+  await expect(
+    page.getByRole("heading", { name: "Delete your account?" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Sign in", exact: true }),
+  ).toBeVisible();
+});
+
 test("saved showtime defaults survive reload while temporary filters reset on leaving", async ({
   page,
 }) => {
   await login(page);
+  await page.getByRole("button", { name: "Showtimes", exact: true }).click();
   await page.getByText("My screening filters", { exact: true }).click();
   await page.getByText("Dubbing", { exact: true }).click();
   const hebrewDefault = page.getByRole("checkbox", {
@@ -374,4 +406,96 @@ test("saved showtime defaults survive reload while temporary filters reset on le
     page.getByRole("button", { name: /^Filter showtimes, 1 active/ }),
   ).toBeVisible();
   expect(preferenceWrites).toBe(0);
+});
+
+test("Hebrew account settings translate each tab and its expanded controls", async ({
+  page,
+}) => {
+  await login(page);
+  await page.getByRole("button", { name: "Appearance", exact: true }).click();
+  await page
+    .getByRole("combobox", { name: "Site language" })
+    .selectOption("he");
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await expect(page).toHaveURL(/\/he\//);
+  await expect(
+    page.getByRole("button", { name: "בחירת צבע האתר: כחול" }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "הקרנות", exact: true }).click();
+  await page.getByText("בתי הקולנוע שלי", { exact: true }).click();
+  const city = page.getByRole("combobox", { name: "עיר", exact: true });
+  await expect(city).toHaveValue("Jerusalem");
+  await expect(city.locator("option:checked")).toHaveText("ירושלים");
+  await expect(
+    page.getByRole("checkbox", { name: "סינמה סיטי ירושלים" }),
+  ).toBeVisible();
+  await page.getByText("מסנני ההקרנה שלי", { exact: true }).click();
+  await page.getByText("דיבוב", { exact: true }).click();
+  await expect(
+    page.getByRole("checkbox", { name: "צרפתית", exact: true }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "גילוי סרטים", exact: true }).click();
+  await expect(
+    page.getByRole("switch", { name: /הסתרת סרטים שהופצו מחדש/ }),
+  ).toBeVisible();
+  await page.getByText("תצוגת סרטים", { exact: true }).click();
+  await expect(
+    page.getByRole("searchbox", { name: "חיפוש לפי שם סרט" }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "התראות", exact: true }).click();
+  const delivery = page.getByRole("combobox", {
+    name: "קבלת התראות על סרטים דרך",
+  });
+  await expect(
+    delivery.getByRole("option", { name: "דוא״ל ו־iPhone" }),
+  ).toHaveAttribute("value", "both");
+  await page
+    .getByText("ערים, מצב התראות ומסנני הקרנה כברירת מחדל", { exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "שמירת תנאי ההתראה" }),
+  ).toBeVisible();
+  await page.getByText("מעקב אחר תאריכי יציאה", { exact: true }).click();
+  await expect(
+    page.getByRole("searchbox", { name: "חיפוש לפי שם סרט" }),
+  ).toBeVisible();
+  await page.getByText("מקורות מ־Letterboxd", { exact: true }).click();
+  await expect(page.getByLabel("כתובת ב־Letterboxd")).toBeVisible();
+
+  await page.getByRole("button", { name: "הכרטיסים שלי", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "ייבוא צילום מסך של כרטיס" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "שמירה ב״הכרטיסים שלי״" }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "חשבון", exact: true }).click();
+  await page.getByText("התחברות ואבטחה", { exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "אמצעי התחברות" }),
+  ).toBeVisible();
+  await expect(page.getByText("דוא״ל וסיסמה", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("עדכנו את הסיסמה המשמשת להתחברות לכרטיסרט."),
+  ).toBeVisible();
+  await page
+    .getByText("מחיקת חשבון", { exact: true })
+    .filter({ visible: true })
+    .click();
+  await page.getByRole("button", { name: "מחיקת חשבון", exact: true }).click();
+  const confirmation = page.getByRole("button", {
+    name: "שלחו לי קישור לאישור בדוא״ל",
+  });
+  await expect(confirmation).toBeDisabled();
+  await page.getByLabel("הקלידו DELETE לאישור").fill("DELETE");
+  await expect(confirmation).toBeEnabled();
+
+  await page.getByRole("button", { name: "מראה האתר", exact: true }).click();
+  await page.getByRole("combobox", { name: "שפת האתר" }).selectOption("en");
+  await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
+  await expect(page.getByRole("heading", { name: "Site color" })).toBeVisible();
 });

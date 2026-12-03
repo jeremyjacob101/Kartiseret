@@ -22,6 +22,11 @@ describe("theater map attribution control", () => {
       container.querySelector('a[href="https://www.openstreetmap.org/"]'),
     ).toHaveTextContent("OpenStreetMap");
 
+    const credits = container.querySelector(
+      ".theater-map-attribution-panel [dir=ltr]",
+    );
+    expect(credits).toHaveTextContent("© CARTO|© OpenStreetMap");
+
     button?.click();
     expect(container).not.toHaveClass("is-open");
     button?.click();

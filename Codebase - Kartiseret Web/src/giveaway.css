@@ -1,0 +1,42 @@
+.giveaway-page {
+  max-width: 36rem;
+  margin: clamp(2rem, 8vw, 6rem) auto;
+  padding-inline: 1.25rem;
+}
+
+.giveaway-page form {
+  display: grid;
+  gap: 0.75rem;
+  margin-block: 1.5rem;
+}
+
+.giveaway-page input,
+.giveaway-page button {
+  font: inherit;
+  border-radius: 0.6rem;
+  padding: 0.75rem 1rem;
+}
+
+.giveaway-page input {
+  min-inline-size: 0;
+  background: var(--surface-strong);
+  color: var(--text-main);
+  border: 1px solid var(--border);
+}
+
+.giveaway-page button {
+  background: #6934b5;
+  color: white;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.giveaway-announcement {
+  display: block;
+  margin: 1rem auto;
+  padding: 0.75rem 1rem;
+  text-align: center;
+  color: inherit;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+}

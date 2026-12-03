@@ -3,6 +3,7 @@ import { loadCityLocationPicker, preloadCityLocationPicker } from "./loadCityLoc
 import { useUserPreferencesStore } from "../../stores/userPreferencesStore";
 import { type AppLocation } from "../../prefs/definitions/locations";
 import { useShallow } from "zustand/react/shallow";
+import { useLocale } from "../../i18n/locale";
 import { createPortal } from "react-dom";
 import { MapPin } from "lucide-react";
 import "./TheaterMapDialog.css";
@@ -30,6 +31,7 @@ const CityLocationPicker = lazy(async () => {
 });
 
 function CityLocationPickerLoading() {
+  const { t } = useLocale();
   return (
     <div className="theater-map-panel theater-map-panel--loading" role="status">
       <div className="theater-map-loading-shell">
@@ -41,7 +43,7 @@ function CityLocationPickerLoading() {
         >
           <MapPin size={20} strokeWidth={2.75} />
         </button>
-        <p>Loading city map...</p>
+        <p>{t("Loading city map...")}</p>
       </div>
     </div>
   );
@@ -65,14 +67,13 @@ export function TheaterMapDialog({
   locationOverride,
   onLocationOverrideChange,
   triggerLabel,
-  triggerTabIndex,
 }: {
   className?: string;
   locationOverride?: AppLocation;
   onLocationOverrideChange?: (location: AppLocation) => Promise<boolean>;
   triggerLabel?: string;
-  triggerTabIndex?: number;
 }) {
+  const { cityName, t } = useLocale();
   const {
     location: preferenceLocation,
     syncing: preferenceSyncing,
@@ -145,9 +146,15 @@ export function TheaterMapDialog({
         return;
       }
 
-      setStatusMessage(`City set to ${nextLocation}.`);
+      setStatusMessage(`${t("City set to")} ${cityName(nextLocation)}.`);
     },
-    [locationOverride, onLocationOverrideChange, setLocationPreference],
+    [
+      cityName,
+      locationOverride,
+      onLocationOverrideChange,
+      setLocationPreference,
+      t,
+    ],
   );
 
   const finishCloseDialog = useCallback(() => {
@@ -319,7 +326,7 @@ export function TheaterMapDialog({
           <Suspense fallback={<CityLocationPickerLoading />}>
             <CityLocationPicker
               currentLocation={location}
-              feedbackMessage={error ?? statusMessage}
+              feedbackMessage={error ? t(error) : statusMessage}
               mapPinAnchorRef={setMapIconAnchor}
               onPickLocation={handleLocationPick}
               onClose={handleCloseDialog}
@@ -362,10 +369,9 @@ export function TheaterMapDialog({
         ]
           .filter(Boolean)
           .join(" ")}
-        tabIndex={triggerTabIndex}
         aria-haspopup="dialog"
         aria-expanded={isOpen && !isClosing}
-        aria-label={`Open city selector. Current city: ${location}`}
+        aria-label={`${t("Open city selector. Current city:")} ${cityName(location)}`}
         onFocus={preloadCityLocationPicker}
         onPointerDown={preloadCityLocationPicker}
         onPointerEnter={preloadCityLocationPicker}

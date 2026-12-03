@@ -1,4 +1,4 @@
-import { cases, encodedPath, makeBootstrap, renderPublicApplication } from "./ssrBuiltOutput.mjs";
+import { cases, legacyPathToCode, makeBootstrap, publicRouteFixtures, renderPublicApplication } from "./ssrBuiltOutput.mjs";
 import { DEFAULT_SHOWTIME_PREFERENCES } from "@kartiseret/contracts/showtime-preferences";
 import { getShowtimesCityFromPath } from "@kartiseret/contracts/showtime-routes";
 import { PUBLICATION_REVISION_HEADER } from "@kartiseret/contracts/public-data";
@@ -31,19 +31,24 @@ function escapeAttribute(value) {
     .replaceAll(">", "&gt;");
 }
 
-function pageTitle(pathname) {
-  const city = getShowtimesCityFromPath(pathname);
+function pageTitle(pathname, bootstrap) {
+  const renderPath = bootstrap.resolvedRoute?.renderPath ?? pathname;
+  const city = getShowtimesCityFromPath(renderPath);
   if (city) return `Movie showtimes in ${city} — Now Playing | Kartiseret`;
-  if (pathname.startsWith("/c/")) {
+  if (
+    renderPath.startsWith("/__cinema/") ||
+    renderPath.startsWith("/cinemas/")
+  ) {
     return `${cinemaIdentity.displayName} showtimes | Kartiseret`;
   }
-  if (pathname === "/movies") return "Movies showing in Israel | Kartiseret";
-  if (pathname === "/soons") return "Coming soon movies in Israel | Kartiseret";
-  if (pathname === "/showtimes")
+  if (renderPath === "/movies") return "Movies showing in Israel | Kartiseret";
+  if (renderPath === "/soons")
+    return "Coming soon movies in Israel | Kartiseret";
+  if (renderPath === "/showtimes")
     return "Movie showtimes in Israel — Now Playing | Kartiseret";
-  if (pathname === "/cinematheques")
+  if (renderPath === "/cinematheques")
     return "Cinematheque movie showtimes | Kartiseret";
-  if (pathname.startsWith("/Ab1"))
+  if (renderPath.startsWith("/Ab1"))
     return "SSR Test Movie showtimes | Kartiseret";
   return "Kartiseret — Movie showtimes across Israel";
 }
@@ -55,12 +60,13 @@ async function htmlFor(
   display,
 ) {
   const markup = await renderPublicApplication(bootstrap, 12_000, display);
-  const canonicalPath = pathname.startsWith("/Ab1") ? "/Ab1" : pathname;
+  const canonicalPath = pathname;
   const canonical = `https://seret.site${canonicalPath === "/" ? "/" : canonicalPath}`;
-  const title = pageTitle(pathname);
+  const title = pageTitle(pathname, bootstrap);
   const metadata = `<!-- SEO_META_START --><title>${title}</title><meta name="description" content="${title}" /><link rel="canonical" href="${escapeAttribute(canonical)}" /><meta name="robots" content="index, follow" /><!-- SEO_META_END -->`;
+  const renderPath = bootstrap.resolvedRoute?.renderPath ?? pathname;
   const initialPosters =
-    pathname === "/"
+    renderPath === "/"
       ? [
           bootstrap.catalogs.nowPlaying.movies.at(-1),
           ...bootstrap.catalogs.nowPlaying.movies.slice(0, 4),
@@ -82,13 +88,20 @@ async function htmlFor(
   const displayScript = display
     ? `<script id="kartiseret-display" type="application/json">${JSON.stringify(display)}</script>`
     : "";
-  const template = display
+  let template = display
     ? baseHtml.replace(
         "<html ",
         `<html data-initial-site-color="${display.preferences.siteColor}" style="--main-app-color:${display.preferences.siteColor}" `,
       )
     : baseHtml;
-  const html = template
+  if (bootstrap.language === "he") {
+    template = template.replace('<html lang="en"', '<html lang="he" dir="rtl"');
+  }
+  const homeIntroTemplate =
+    renderPath === "/"
+      ? template.replace(/<html\b/, '<html data-home-intro-route="true"')
+      : template;
+  const html = homeIntroTemplate
     .replace(/<!-- SEO_META_START -->[\s\S]*?<!-- SEO_META_END -->/, metadata)
     .replace("</head>", () => `${preloadTags}</head>`)
     .replace(
@@ -105,7 +118,40 @@ async function htmlFor(
 const server = createServer(async (request, response) => {
   try {
     const url = new URL(request.url ?? "/", "http://localhost");
+    if (url.pathname === "/_vercel/insights/script.js") {
+      response.writeHead(200, { "Content-Type": "application/javascript" });
+      response.end();
+      return;
+    }
     if (url.pathname.startsWith("/api/")) {
+      if (url.pathname === "/api/v1/public-routes/legacy") {
+        const path = url.searchParams.get("path") ?? "";
+        const code = legacyPathToCode.get(path);
+        if (code) {
+          response.writeHead(200, { "Content-Type": "application/json" });
+          response.end(
+            JSON.stringify({ data: { path: `/${code}` }, error: null }),
+          );
+          return;
+        }
+      }
+      const routeCode = /^\/api\/v1\/public-routes\/([a-z0-9]{8})$/.exec(
+        url.pathname,
+      )?.[1];
+      if (routeCode) {
+        const route = publicRouteFixtures.get(routeCode);
+        if (route) {
+          const { renderPath, ...publicRoute } = route;
+          response.writeHead(200, { "Content-Type": "application/json" });
+          response.end(
+            JSON.stringify({
+              data: { route: publicRoute, renderPath },
+              error: null,
+            }),
+          );
+          return;
+        }
+      }
       response.writeHead(404, { "Content-Type": "application/json" });
       response.end(
         JSON.stringify({
@@ -144,8 +190,23 @@ const server = createServer(async (request, response) => {
     }
 
     const pathname = decodeURIComponent(url.pathname);
-    const bootstrap = makeBootstrap(pathname);
-    if (pathname === "/" && url.searchParams.get("five-posters") === "1") {
+    const localizedRoute = pathname === "/he" || pathname.startsWith("/he/");
+    const logicalPath = localizedRoute
+      ? pathname === "/he"
+        ? "/"
+        : pathname.slice("/he".length)
+      : pathname;
+    if (!cases.some(([path]) => path === logicalPath)) {
+      response.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
+      response.end(
+        "<!doctype html><title>Not found</title><h1>Page not found</h1>",
+      );
+      return;
+    }
+    const bootstrap = makeBootstrap(logicalPath);
+    bootstrap.pathname = pathname;
+    if (localizedRoute) bootstrap.language = "he";
+    if (logicalPath === "/" && url.searchParams.get("five-posters") === "1") {
       const original = bootstrap.catalogs.nowPlaying.movies[0];
       bootstrap.catalogs.nowPlaying.movies = Array.from({ length: 5 }, (
         _,
@@ -173,8 +234,10 @@ const server = createServer(async (request, response) => {
             accountKey: "0".repeat(64),
             preferences: {
               location: "Tel Aviv",
+              language: "en",
               siteColor: "#69b0e2",
               hideReReleases: true,
+              notificationDelivery: "email",
               ratingSources: [],
               showtimePreferences: DEFAULT_SHOWTIME_PREFERENCES,
             },
@@ -229,10 +292,13 @@ try {
   );
   assert.doesNotMatch(await privateHomeResponse.text(), /href="\/Ab1"/);
   await privateHome
-    .locator('.movie-scroller-card[href="/Cd2"]')
+    .locator('.movie-scroller-card[href="/soon0000"]')
     .first()
     .waitFor();
-  assert.equal(await privateHome.locator('main a[href="/Ab1"]').count(), 0);
+  assert.equal(
+    await privateHome.locator('main a[href="/movie000"]').count(),
+    0,
+  );
   assert.equal(
     await privateHome.evaluate(() =>
       getComputedStyle(document.documentElement)
@@ -242,6 +308,265 @@ try {
   );
   assert.deepEqual(privateHomeErrors, []);
   await privateHome.close();
+
+  const hebrewPage = await browser.newPage({
+    reducedMotion: "reduce",
+    deviceScaleFactor: 3,
+  });
+  const hebrewPageErrors = [];
+  hebrewPage.on("pageerror", (error) => hebrewPageErrors.push(error.message));
+  hebrewPage.on("console", (message) => {
+    if (/hydration|did not match|server rendered/i.test(message.text())) {
+      hebrewPageErrors.push(message.text());
+    }
+  });
+  await hebrewPage.route("**/api/auth/get-session", (route) =>
+    route.fulfill({ status: 503, json: { error: "Offline session fixture" } }));
+  await hebrewPage.route("https://images.example.test/**", (route) =>
+    route.fulfill({ contentType: "image/svg+xml", body: posterFixture }));
+  const hebrewResponse = await hebrewPage.goto(`${baseUrl}/he`);
+  assert.equal(hebrewResponse?.status(), 200);
+  assert.equal(
+    await hebrewPage
+      .locator(".topnav-label", { hasText: "מוצגים כעת" })
+      .count(),
+    1,
+  );
+  assert.equal(
+    await hebrewPage
+      .evaluate(() => [
+        document.documentElement.lang,
+        document.documentElement.dir,
+      ])
+      .then((attributes) => attributes.join("/")),
+    "he/rtl",
+  );
+  const hebrewBrand = hebrewPage.locator(".brand-text--hebrew");
+  await expect(hebrewBrand).toHaveText("כרטיסרט");
+  const initial = hebrewBrand.locator(".brand-hebrew-initial");
+  await expect(initial).toHaveText("כ");
+  assert.match(
+    await initial.evaluate((element) => getComputedStyle(element).maskImage),
+    /kartiseret-hebrew-initial\.svg/,
+  );
+  assert.match(
+    await hebrewBrand
+      .locator(".brand-hebrew-lettering")
+      .evaluate((element) => getComputedStyle(element).maskImage),
+    /kartiseret-hebrew-lettering\.svg/,
+  );
+  if (screenshotDir) {
+    await hebrewPage.locator(".brand-button").screenshot({
+      path: join(screenshotDir, "hebrew-navbar-logo.png"),
+      scale: "device",
+    });
+  }
+  await expect(
+    hebrewPage.locator(".section-heading .section-title"),
+  ).toHaveText(["סרטים חדשים", "בקרוב", "הקרנות חוזרות"]);
+  await expect(hebrewPage.locator(".bottom-bar-credit")).toHaveText(
+    /©\d{4} כרטיסרט/,
+  );
+  await expect(hebrewPage.locator(".bottom-bar-credit bdi")).toHaveAttribute(
+    "dir",
+    "ltr",
+  );
+  const hebrewMoviesLink = hebrewPage.locator('a[href="/he/movies"]');
+  await expect(hebrewMoviesLink).toHaveCount(1);
+  await hebrewMoviesLink.click();
+  await hebrewPage.waitForURL(`${baseUrl}/he/movies`);
+  await expect(
+    hebrewPage.getByRole("link", {
+      name: "עמוד הסרט: SSR Test Movie",
+      exact: true,
+    }),
+  ).toHaveAttribute("href", "/he/movie000");
+  await hebrewPage.locator(".navbar-quick-preferences summary").click();
+  await hebrewPage
+    .locator(".navbar-quick-preferences select")
+    .first()
+    .selectOption("en");
+  await hebrewPage.waitForURL(`${baseUrl}/movies`);
+  await expect(
+    hebrewPage.locator(".topnav-label", { hasText: "Now Playing" }),
+  ).toHaveCount(1);
+  assert.equal(
+    await hebrewPage
+      .evaluate(() => [
+        document.documentElement.lang,
+        document.documentElement.dir,
+        localStorage.getItem("guest_language_v1"),
+      ])
+      .then((attributes) => attributes.join("/")),
+    "en/ltr/en",
+  );
+  assert.deepEqual(hebrewPageErrors, []);
+  await hebrewPage.close();
+
+  async function readPosterGeometry(path, direction) {
+    const page = await browser.newPage({
+      viewport: { width: 1512, height: 982 },
+      reducedMotion: "reduce",
+    });
+    try {
+      await page.route("https://images.example.test/**", (route) =>
+        route.fulfill({ contentType: "image/svg+xml", body: posterFixture }));
+      await page.goto(`${baseUrl}${path}?five-posters=1`);
+      await expect(page.locator("html")).toHaveAttribute("dir", direction);
+      const track = page.locator(".movie-scroller-collapsed").first();
+      await track.locator('[aria-label*="Opening poster 0"]').first().waitFor();
+      const geometry = await track.evaluate((element, rtl) => {
+        const trackRect = element.getBoundingClientRect();
+        const posters = [...element.querySelectorAll(".movie-scroller-card")]
+          .map((card) => {
+            const rect = card.getBoundingClientRect();
+            return {
+              index: Number(
+                card.getAttribute("data-movie-scroller-item-index"),
+              ),
+              offset: rtl
+                ? trackRect.right - rect.right
+                : rect.left - trackRect.left,
+              width: rect.width,
+              height: rect.height,
+              opacity: Number(
+                card.getAttribute("data-movie-scroller-positional-opacity"),
+              ),
+            };
+          })
+          .filter(
+            ({ offset, width }) =>
+              offset + width > 0 && offset < trackRect.width,
+          )
+          .sort((left, right) => left.offset - right.offset);
+        return { posters, trackWidth: trackRect.width };
+      }, direction === "rtl");
+      if (screenshotDir) {
+        await track.screenshot({
+          path: join(screenshotDir, `poster-focus-${direction}.png`),
+        });
+      }
+      const left = page
+        .locator(".movie-scroller-arrow-row")
+        .first()
+        .locator(".scroll-arrow--left");
+      const right = page
+        .locator(".movie-scroller-arrow-row")
+        .first()
+        .locator(".scroll-arrow--right");
+      assert.ok((await left.boundingBox()).x < (await right.boundingBox()).x);
+      const readScrollLeft = () =>
+        track.evaluate((element) => element.scrollLeft);
+      const start = await readScrollLeft();
+      await left.click();
+      await expect.poll(readScrollLeft).toBeLessThan(start - 10);
+      await right.click();
+      await expect.poll(readScrollLeft).toBeCloseTo(start, 0);
+      await track.press("ArrowRight");
+      await expect.poll(readScrollLeft).toBeGreaterThan(start + 10);
+      await track.press("ArrowLeft");
+      await expect.poll(readScrollLeft).toBeCloseTo(start, 0);
+      await track.hover();
+      await page.mouse.wheel(140, 0);
+      await expect.poll(readScrollLeft).toBeGreaterThan(start + 10);
+      await page.mouse.wheel(-140, 0);
+      await expect.poll(readScrollLeft).toBeCloseTo(start, 0);
+      return geometry;
+    } finally {
+      await page.close();
+    }
+  }
+
+  const ltr = await readPosterGeometry("/", "ltr");
+  const rtl = await readPosterGeometry("/he", "rtl");
+  assert.equal(ltr.trackWidth, rtl.trackWidth);
+  assert.ok(ltr.posters.length >= 3);
+  assert.ok(
+    ltr.posters.some(({ offset }) => offset < 0),
+    "Includes a clipped edge poster",
+  );
+  assert.deepEqual(
+    rtl.posters.map(({ index }) => index),
+    ltr.posters.map(({ index }) => index),
+    "The same cards are visible in mirrored order",
+  );
+  for (const [index, poster] of ltr.posters.entries()) {
+    const mirror = rtl.posters[index];
+    for (const property of ["offset", "width", "height"]) {
+      assert.ok(
+        Math.abs(poster[property] - mirror[property]) < 1,
+        `Poster ${poster.index} mirrors its ${property}`,
+      );
+    }
+    assert.ok(
+      Math.abs(poster.opacity - mirror.opacity) < 0.01,
+      `Poster ${poster.index} mirrors its fade`,
+    );
+  }
+
+  const touchPage = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    reducedMotion: "reduce",
+  });
+  try {
+    await touchPage.route("https://images.example.test/**", (route) =>
+      route.fulfill({ contentType: "image/svg+xml", body: posterFixture }));
+    await touchPage.goto(`${baseUrl}/he?five-posters=1`);
+    const track = touchPage.locator(".movie-scroller-collapsed").first();
+    await track.locator('[aria-label*="Opening poster 0"]').first().waitFor();
+    await track.scrollIntoViewIfNeeded();
+    await expect(track).toHaveAttribute("data-scroller-intro-phase", "done");
+    const { x, y } = await track.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return {
+        x: Math.round(rect.left + rect.width / 2),
+        y: Math.round(
+          (Math.max(rect.top, 0) + Math.min(rect.bottom, innerHeight)) / 2,
+        ),
+      };
+    });
+    assert.ok(
+      await track.evaluate(
+        (element, point) =>
+          element.contains(document.elementFromPoint(point.x, point.y)),
+        { x, y },
+      ),
+    );
+    const session = await touchPage.context().newCDPSession(touchPage);
+    const swipe = async (distance) => {
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x, y }],
+      });
+      try {
+        for (let step = 1; step <= 8; step += 1) {
+          await session.send("Input.dispatchTouchEvent", {
+            type: "touchMove",
+            touchPoints: [{ x: x + (distance * step) / 8, y }],
+          });
+        }
+        // Lift after the finger has stopped so momentum cannot affect the reverse swipe.
+        await touchPage.waitForTimeout(120);
+      } finally {
+        await session.send("Input.dispatchTouchEvent", {
+          type: "touchEnd",
+          touchPoints: [],
+        });
+      }
+    };
+    const readScrollLeft = () =>
+      track.evaluate((element) => element.scrollLeft);
+    const start = await readScrollLeft();
+    await swipe(120);
+    await expect.poll(readScrollLeft).toBeLessThan(start - 20);
+    const after = await readScrollLeft();
+    await swipe(-120);
+    await expect.poll(readScrollLeft).toBeGreaterThan(after + 20);
+  } finally {
+    await touchPage.close();
+  }
 
   const introPage = await browser.newPage({ reducedMotion: "no-preference" });
   let releaseLastPoster;
@@ -287,7 +612,7 @@ try {
     await noScriptPage.getByRole("heading", { name: "Now Playing" }).count(),
     1,
   );
-  assert.equal(await noScriptPage.locator('a[href="/Ab1"]').count(), 1);
+  assert.equal(await noScriptPage.locator('a[href="/movie000"]').count(), 1);
   if (screenshotDir) {
     await noScriptPage.screenshot({
       path: join(screenshotDir, "movies-desktop-without-javascript.png"),
@@ -334,6 +659,7 @@ try {
 
   const delayedHomePage = await browser.newPage({
     viewport: { width: 1280, height: 900 },
+    reducedMotion: "no-preference",
   });
   const delayedHomeErrors = [];
   let releaseHomeEntryScript;
@@ -599,7 +925,7 @@ try {
     await mobilePage.getByRole("heading", { name: "Now Playing" }).count(),
     1,
   );
-  assert.equal(await mobilePage.locator('a[href="/Ab1"]').count(), 1);
+  assert.equal(await mobilePage.locator('a[href="/movie000"]').count(), 1);
   if (screenshotDir) {
     await mobilePage.screenshot({
       path: join(screenshotDir, "movies-mobile-without-javascript.png"),
@@ -791,6 +1117,10 @@ try {
 
   await page.goto(`${baseUrl}/movies`, { waitUntil: "commit" });
   await desktopEntryScriptRequested;
+  const analyticsScript = page.locator(
+    'script[src="/_vercel/insights/script.js"]',
+  );
+  await expect(analyticsScript).toHaveCount(0);
   const root = page.locator("#root[data-ssr='true']");
   assert.equal(await root.count(), 1);
   const desktopHeading = page.getByRole("heading", { name: "Now Playing" });
@@ -802,7 +1132,7 @@ try {
   await desktopPoster.waitFor({ state: "visible" });
   const desktopPosterBeforeHydration = await desktopPoster.boundingBox();
   assert.ok(desktopPosterBeforeHydration);
-  assert.equal(await page.locator('a[href="/Ab1"]').count(), 1);
+  assert.equal(await page.locator('a[href="/movie000"]').count(), 1);
   if (screenshotDir) {
     await page.evaluate(
       () =>
@@ -832,6 +1162,7 @@ try {
   }
   releaseDesktopRouteChunk?.();
   await page.waitForLoadState("load");
+  await expect(analyticsScript).toHaveCount(1);
   await page.waitForTimeout(150);
   assert.equal(await desktopHeading.count(), 1);
   const desktopHeadingAfterHydration = await desktopHeading.boundingBox();
@@ -911,7 +1242,7 @@ try {
     await delayedApiPage.getByRole("heading", { name: "Now Playing" }).count(),
     1,
   );
-  assert.equal(await delayedApiPage.locator('a[href="/Ab1"]').count(), 1);
+  assert.equal(await delayedApiPage.locator('a[href="/movie000"]').count(), 1);
   assert.ok(
     delayedApiRequests.includes("/api/v1/catalog/now-playing"),
     "stale catalog data refetches",
@@ -925,7 +1256,7 @@ try {
     await delayedApiPage.getByRole("heading", { name: "Now Playing" }).count(),
     1,
   );
-  assert.equal(await delayedApiPage.locator('a[href="/Ab1"]').count(), 1);
+  assert.equal(await delayedApiPage.locator('a[href="/movie000"]').count(), 1);
   assert.deepEqual(delayedApiHydrationErrors, []);
   await delayedApiPage.close();
 
@@ -940,15 +1271,18 @@ try {
       .count(),
     1,
   );
-  assert.equal(await failedScriptPage.locator('a[href="/Ab1"]').count(), 1);
+  assert.equal(
+    await failedScriptPage.locator('a[href="/movie000"]').count(),
+    1,
+  );
   await failedScriptPage.close();
 
-  await page.goto(`${baseUrl}${encodedPath}`, { waitUntil: "load" });
-  assert.equal(new URL(page.url()).pathname, encodedPath);
+  await page.goto(`${baseUrl}/share000`, { waitUntil: "load" });
+  assert.equal(new URL(page.url()).pathname, "/share000");
   assert.equal(await page.locator('link[rel="canonical"]').count(), 1);
   assert.equal(
     await page.locator('link[rel="canonical"]').getAttribute("href"),
-    "https://seret.site/Ab1",
+    "https://seret.site/share000",
   );
   await page.close();
 
@@ -966,28 +1300,49 @@ try {
       .getAttribute("href"),
     "https://seret.site/showtimes/jerusalem",
   );
-  assert.equal(await cityShowtimesPage.locator('a[href="/Ab1"]').count(), 1);
+  assert.equal(
+    await cityShowtimesPage.locator('a[href="/movie000"]').count(),
+    1,
+  );
   await cityShowtimesPage.close();
 
+  const obsoleteCinemaPage = await browser.newPage({
+    javaScriptEnabled: false,
+  });
+  const obsoleteCinemaResponse = await obsoleteCinemaPage.goto(
+    `${baseUrl}/c/${cinemaIdentity.id}`,
+  );
+  assert.equal(obsoleteCinemaResponse?.status(), 404);
+  assert.equal(obsoleteCinemaPage.url(), `${baseUrl}/c/${cinemaIdentity.id}`);
+  await obsoleteCinemaPage.close();
+
   const cinemaPage = await browser.newPage({ javaScriptEnabled: false });
-  await cinemaPage.goto(`${baseUrl}/c/${cinemaIdentity.id}`);
+  await cinemaPage.goto(`${baseUrl}/cinemas/cinema-city-jerusalem`);
   assert.equal(
     await cinemaPage
       .getByRole("heading", { name: cinemaIdentity.displayName })
       .count(),
     1,
   );
-  assert.equal(await cinemaPage.locator('a[href="/Ab1"]').count(), 1);
+  assert.equal(await cinemaPage.locator('a[href="/movie000"]').count(), 1);
+  assert.equal(
+    await cinemaPage.locator('link[rel="canonical"]').getAttribute("href"),
+    "https://seret.site/cinemas/cinema-city-jerusalem",
+  );
   await cinemaPage.close();
 
   const hydratedPublicRouteCases = [
     ["/showtimes", "SSR Test Movie"],
     ["/showtimes/jerusalem", "SSR Test Movie"],
-    [`/c/${cinemaIdentity.id}`, cinemaIdentity.displayName],
+    ["/he/showtimes/jerusalem", "SSR Test Movie"],
+    ["/cinemas/cinema-city-jerusalem", cinemaIdentity.displayName],
   ];
+  let englishDateStrip;
   for (const [pathname, expectedContent] of hydratedPublicRouteCases) {
     const hydratedPage = await browser.newPage({ reducedMotion: "reduce" });
-    const { showtimeCity, publicationRevision } = makeBootstrap(pathname);
+    const isHebrew = pathname.startsWith("/he/");
+    const logicalPath = isHebrew ? pathname.slice("/he".length) : pathname;
+    const { showtimeCity, publicationRevision } = makeBootstrap(logicalPath);
     const nextShowtimeDate = showtimeCity
       ? addCalendarDays(showtimeCity.endDate, 1)
       : null;
@@ -1040,24 +1395,109 @@ try {
       .waitFor({ state: "visible" });
     await hydratedPage.waitForTimeout(100);
     assert.equal(
-      await hydratedPage.locator('a[href="/Ab1"]').count(),
+      await hydratedPage
+        .locator(`a[href="${isHebrew ? "/he" : ""}/movie000"]`)
+        .count(),
       1,
       `${pathname} retains its server-rendered movie link after hydration`,
     );
     if (nextShowtimeDate) {
-      const days = hydratedPage
-        .getByRole("radiogroup", { name: "Choose showtime day" })
-        .getByRole("radio");
+      const dayPicker = hydratedPage.getByRole("radiogroup", {
+        name: isHebrew ? "בחירת יום להקרנה" : "Choose showtime day",
+      });
+      const days = dayPicker.getByRole("radio");
+      const previousDate = hydratedPage.getByRole("button", {
+        name: isHebrew ? "התאריך הקודם" : "Previous showtime date",
+      });
+      const nextDate = hydratedPage.getByRole("button", {
+        name: isHebrew ? "התאריך הבא" : "Next showtime date",
+      });
+      const readDateStrip = () =>
+        dayPicker.evaluate((track) => {
+          const shell = track.closest(".showtime-day-picker-shell");
+          const center = (element) => {
+            const { left, width } = element.getBoundingClientRect();
+            return left + width / 2;
+          };
+          const origin = center(track.parentElement);
+          return [
+            track.querySelectorAll('[role="radio"]')[0],
+            track.querySelectorAll('[role="radio"]')[1],
+            track.querySelector(".showtime-day-button--edge-ghost-before"),
+            ...shell.querySelectorAll(".scroll-arrow"),
+          ].map((element) => center(element) - origin);
+        });
+      const expectCentered = (index) =>
+        expect
+          .poll(async () => {
+            const viewport = await dayPicker.locator("..").boundingBox();
+            const day = await days.nth(index).boundingBox();
+            return Math.abs(
+              day.x + day.width / 2 - viewport.x - viewport.width / 2,
+            );
+          })
+          .toBeLessThan(1);
+
+      await expect(days.first()).toHaveAttribute("aria-checked", "true");
+      await expect(previousDate).toBeDisabled();
+      await expectCentered(0);
+      if (pathname === "/showtimes/jerusalem") {
+        englishDateStrip = await readDateStrip();
+        assert.ok(englishDateStrip[1] > 0, "Later English dates extend right");
+      } else if (isHebrew) {
+        const hebrewDateStrip = await readDateStrip();
+        for (const [index, offset] of hebrewDateStrip.entries()) {
+          assert.ok(
+            Math.abs(offset + englishDateStrip[index]) < 1,
+            `Hebrew date strip element ${index} mirrors English`,
+          );
+        }
+      }
+
+      await nextDate.click();
+      await expect(days.nth(1)).toHaveAttribute("aria-checked", "true");
+      await expectCentered(1);
+      await previousDate.click();
+      await expect(days.first()).toHaveAttribute("aria-checked", "true");
+      await expectCentered(0);
+
+      if (logicalPath === "/showtimes/jerusalem") {
+        const { x, y, width, height } = await days.first().boundingBox();
+        await hydratedPage.mouse.move(x + width / 2, y + height / 2);
+        await hydratedPage.mouse.down();
+        await hydratedPage.mouse.move(
+          x + width / 2 + (isHebrew ? width : -width),
+          y + height / 2,
+          { steps: 8 },
+        );
+        await hydratedPage.waitForTimeout(120);
+        await hydratedPage.mouse.up();
+        await expect(days.nth(1)).toHaveAttribute("aria-checked", "true");
+        await expectCentered(1);
+        await days.nth(1).press(isHebrew ? "ArrowRight" : "ArrowLeft");
+        await expect(days.first()).toHaveAttribute("aria-checked", "true");
+        await expectCentered(0);
+
+        await hydratedPage.mouse.move(x + width / 2, y + height / 2);
+        await hydratedPage.mouse.wheel(isHebrew ? -width : width, 0);
+        await expect(days.nth(1)).toHaveAttribute("aria-checked", "true");
+        await expectCentered(1);
+        await hydratedPage.mouse.wheel(isHebrew ? width : -width, 0);
+        await expect(days.first()).toHaveAttribute("aria-checked", "true");
+        await expectCentered(0);
+      }
+
       await expect(days.nth(7)).toBeEnabled();
       for (let day = 0; day < 6; day += 1) {
-        await days.nth(day).press("ArrowRight");
+        await days.nth(day).press(isHebrew ? "ArrowLeft" : "ArrowRight");
+        await expect(days.nth(day + 1)).toHaveAttribute("aria-checked", "true");
       }
       await days.nth(7).click();
       await expect(days.nth(7)).toHaveAttribute("aria-checked", "true");
       await expect(
         hydratedPage
           .locator(`[data-showtime-date="${nextShowtimeDate}"]`)
-          .getByRole("link", { name: /23:59 showtime/ }),
+          .getByRole("link", { name: /23:59/ }),
       ).toBeVisible();
     }
     assert.deepEqual(

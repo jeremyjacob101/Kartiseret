@@ -1,8 +1,15 @@
+import { PublicRoutePathsProvider } from "../../src/routing/PublicRoutePathsProvider";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useDeviceStore } from "../../src/device/useDeviceType";
 import { Navbar } from "../../src/components/bars/Navbar";
 import { MemoryRouter } from "react-router";
+
+const routePaths = {
+  "/movies": "/movie123",
+  "/soons": "/soon1234",
+  "/showtimes": "/times123",
+};
 
 vi.mock("../../src/components/MovieSearchMenu", () => ({
   MovieSearchMenu: ({ onOpen }: { onOpen: () => void }) => (
@@ -23,17 +30,17 @@ vi.mock("../../src/components/UserMenu", () => ({
 function renderNavbar(path = "/movies") {
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <Navbar
-        catalogReady
-        searchCollections={[]}
-        settingsDisabled={false}
-        onHomeClick={vi.fn()}
-        onMoviesNavClick={vi.fn()}
-        onSearchOpen={vi.fn()}
-        onSelectResult={vi.fn()}
-        onSettingsClick={vi.fn()}
-        onSoonsNavClick={vi.fn()}
-      />
+      <PublicRoutePathsProvider paths={routePaths}>
+        <Navbar
+          catalogReady
+          searchCollections={[]}
+          onHomeClick={vi.fn()}
+          onMoviesNavClick={vi.fn()}
+          onSearchOpen={vi.fn()}
+          onSelectResult={vi.fn()}
+          onSoonsNavClick={vi.fn()}
+        />
+      </PublicRoutePathsProvider>
     </MemoryRouter>,
   );
 }
@@ -56,18 +63,18 @@ describe("Navbar", () => {
       onHomeClick: vi.fn(),
       onMoviesNavClick: vi.fn(),
       onSearchOpen: vi.fn(),
-      onSettingsClick: vi.fn(),
       onSoonsNavClick: vi.fn(),
     };
     render(
       <MemoryRouter initialEntries={["/movies"]}>
-        <Navbar
-          catalogReady
-          searchCollections={[]}
-          settingsDisabled={false}
-          onSelectResult={vi.fn()}
-          {...callbacks}
-        />
+        <PublicRoutePathsProvider paths={routePaths}>
+          <Navbar
+            catalogReady
+            searchCollections={[]}
+            onSelectResult={vi.fn()}
+            {...callbacks}
+          />
+        </PublicRoutePathsProvider>
       </MemoryRouter>,
     );
 
@@ -81,43 +88,14 @@ describe("Navbar", () => {
     fireEvent.click(screen.getByRole("link", { name: "Coming Soon" }));
     fireEvent.click(screen.getByRole("link", { name: "All Showtimes" }));
     fireEvent.click(screen.getByRole("button", { name: "Open search" }));
-    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
 
+    expect(
+      screen.queryByRole("button", { name: /settings/i }),
+    ).not.toBeInTheDocument();
     expect(callbacks.onHomeClick).toHaveBeenCalledOnce();
     expect(callbacks.onMoviesNavClick).toHaveBeenCalledOnce();
     expect(callbacks.onSoonsNavClick).toHaveBeenCalledOnce();
     expect(callbacks.onSearchOpen).toHaveBeenCalledOnce();
-    expect(callbacks.onSettingsClick).toHaveBeenCalledOnce();
-  });
-
-  it("prevents settings interaction when no account is available", () => {
-    const onSettingsClick = vi.fn();
-    render(
-      <MemoryRouter>
-        <Navbar
-          catalogReady={false}
-          searchCollections={[]}
-          settingsDisabled
-          onHomeClick={vi.fn()}
-          onMoviesNavClick={vi.fn()}
-          onSearchOpen={vi.fn()}
-          onSelectResult={vi.fn()}
-          onSettingsClick={onSettingsClick}
-          onSoonsNavClick={vi.fn()}
-        />
-      </MemoryRouter>,
-    );
-
-    const button = screen.getByRole("button", {
-      name: "Settings require an account",
-    });
-    expect(button).toBeDisabled();
-    expect(button).toHaveAttribute(
-      "title",
-      "Sign up or log in to use settings",
-    );
-    fireEvent.click(button);
-    expect(onSettingsClick).not.toHaveBeenCalled();
   });
 
   it("ends the intro transition on schedule", () => {

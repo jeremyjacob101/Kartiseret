@@ -31,6 +31,7 @@ class MovieLand(BaseCinema):
             self.waitForVisible("#change-bg .bg-more-b")
             hebrew_name = self.element("#change-bg > div > div:nth-child(3) > div > div.col-12.col-sm-8.col-md-8.col-lg-9 > div > div > div.bg-more-b > span:nth-child(1)").text.strip()
             self.hebrew_titles.append(hebrew_name)
+            self.hebrew_poster_links.append(browser_poster(self.driver))
             self.english_titles.append(self.element("#change-bg > div > div:nth-child(3) > div > div.col-12.col-sm-8.col-md-8.col-lg-9 > div > div > div.bg-more-b > span:nth-child(3)").text.strip() or hebrew_name)
             self.original_languages.append(str(self.element(f"//*[@id='change-bg']/div/div[3]/div/div[2]/div/div/div[2]/span[16]").text.split(":", 1)[-1].strip()))
             release_year = self.element(f"//*[@id='change-bg']/div/div[3]/div/div[2]/div/div/div[2]/span[15]").text
@@ -88,6 +89,7 @@ class MovieLand(BaseCinema):
 
                                 self.english_title = self.english_titles[checking_film]
                                 self.hebrew_title = self.hebrew_titles[checking_film]
+                                self.hebrew_poster_link = self.hebrew_poster_links[checking_film]
                                 self.release_year = self.release_years[checking_film]
                                 self.rating = self.ratings[checking_film]
                                 self.original_language = self.original_languages[checking_film]
@@ -135,3 +137,4 @@ class MovieLand(BaseCinema):
                                     self.screening_type = "Upgrade" if self.lenElements(f"//*[@id='change-bg']/div[2]/div[1]/div/div/div/div[2]/div[4]/div[{film_index}]/div/div[3]/div[2]/div/div[2]/a[{screening_time}]/div/img", "vip") else "Regular"
 
                                     self.appendToGatheringInfo()
+from backend.scraping.utils.HebrewPoster import browser_poster

@@ -17,6 +17,8 @@
 	<string>$(GOOGLE_IOS_CLIENT_ID)</string>
 	<key>GIDServerClientID</key>
 	<string>$(GOOGLE_SERVER_CLIENT_ID)</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Use your location to find the nearest city with cinema listings.</string>
 	<key>KARTISERET_API_BASE_URL</key>
 	<string>https://seret.site</string>
 </dict>

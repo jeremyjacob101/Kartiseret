@@ -1,4 +1,8 @@
+import { isIndexableNamedPagePath, isReservedRouteSegment } from "@kartiseret/contracts/public-routes";
+import { getCinemaIdentityFromPath } from "@kartiseret/contracts/cinema-identities";
 import type { PrivatePageDisplay } from "@kartiseret/contracts/public-render";
+import { stripHebrewRoutePrefix } from "../../src/i18n/localeRouting.js";
+import { appLanguageSchema } from "@kartiseret/contracts/preferences";
 
 export const SITE_ORIGIN = "https://seret.site";
 
@@ -38,6 +42,7 @@ export type SeoPage = {
   openGraphPath?: string;
   imageUrl?: string;
   imageAlt?: string;
+  openGraphLocale?: string;
   jsonLd?: unknown;
   noindex?: boolean;
 };
@@ -68,7 +73,7 @@ export function injectSeoPage(html: string, page: SeoPage): string {
   ).toString();
   const imageUrl =
     safeHttpUrl(page.imageUrl) ??
-    `${SITE_ORIGIN}${page.canonicalPath === "/" ? "/og/home.jpg" : "/logos/kartiseret1.svg"}`;
+    `${SITE_ORIGIN}${stripHebrewRoutePrefix(page.canonicalPath) === "/" ? "/og/home.jpg" : "/logos/kartiseret1.svg"}`;
   const jsonLd =
     page.jsonLd === undefined
       ? ""
@@ -84,6 +89,7 @@ export function injectSeoPage(html: string, page: SeoPage): string {
 <meta property="og:image:secure_url" content="${escapeHtml(imageUrl)}" />
 <meta property="og:image:alt" content="${escapeHtml(page.imageAlt ?? page.title)}" />
 <meta property="og:url" content="${escapeHtml(openGraphUrl)}" />
+${page.openGraphLocale ? `<meta property="og:locale" content="${escapeHtml(page.openGraphLocale)}" />` : ""}
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Kartiseret" />
 <meta name="twitter:card" content="summary_large_image" />
@@ -134,18 +140,47 @@ export function injectRenderedApplication(
     ? `<script id="kartiseret-display" type="application/json">${escapeJsonLd(display)}</script>`
     : "";
   const siteColor = display?.preferences.siteColor;
+  const parsedLanguage = appLanguageSchema.safeParse(
+    bootstrapRecordLanguage(bootstrap),
+  );
+  const language = parsedLanguage.success ? parsedLanguage.data : "en";
+  const languageHtml = html.replace(/<html\b[^>]*\blang=["'][^"']*["'][^>]*>/, (
+    tag,
+  ) =>
+    tag
+      .replace(/\blang=["'][^"']*["']/, `lang="${language}"`)
+      .replace(/\sdir=["'][^"']*["']/, "")
+      .replace(/>$/, ` dir="${language === "he" ? "rtl" : "ltr"}">`));
   const themedHtml =
     siteColor && /^#[0-9a-f]{6}$/.test(siteColor)
-      ? html.replace(
+      ? languageHtml.replace(
           /<html\b/,
           `<html data-initial-site-color="${siteColor}" style="--main-app-color:${siteColor}"`,
         )
-      : html;
-  return themedHtml
+      : languageHtml;
+  const bootstrapRecord =
+    typeof bootstrap === "object" && bootstrap !== null
+      ? (bootstrap as {
+          pathname?: unknown;
+          resolvedRoute?: { renderPath?: unknown };
+        })
+      : null;
+  const homeIntroHtml =
+    (typeof bootstrapRecord?.pathname === "string" &&
+      stripHebrewRoutePrefix(bootstrapRecord.pathname) === "/") ||
+    bootstrapRecord?.resolvedRoute?.renderPath === "/"
+      ? themedHtml.replace(/<html\b/, '<html data-home-intro-route="true"')
+      : themedHtml;
+  return homeIntroHtml
     .replace(rootPattern, () => root)
     .replace("</head>", () => `${preloadTags}</head>`)
     .replace(/<!-- SEO_CONTENT_START -->[\s\S]*?<!-- SEO_CONTENT_END -->/, "")
     .replace("</body>", () => `${scripts}${displayScript}</body>`);
+}
+
+function bootstrapRecordLanguage(bootstrap: unknown): unknown {
+  if (typeof bootstrap !== "object" || bootstrap === null) return undefined;
+  return (bootstrap as { language?: unknown }).language;
 }
 
 export function xmlEscape(value: string): string {
@@ -160,7 +195,16 @@ export function xmlEscape(value: string): string {
 export function buildSitemapXml(paths: readonly string[]): string {
   const entries = [...new Set(paths)].map((path) => {
     const url = new URL(path, SITE_ORIGIN);
-    if (url.origin !== SITE_ORIGIN || url.search || url.hash) {
+    if (
+      url.origin !== SITE_ORIGIN ||
+      url.search ||
+      url.hash ||
+      !(
+        isIndexableNamedPagePath(path) ||
+        getCinemaIdentityFromPath(path) !== null ||
+        (/^\/[a-z0-9]{8}$/.test(path) && !isReservedRouteSegment(path.slice(1)))
+      )
+    ) {
       throw new Error("Sitemap paths must be canonical same-site paths.");
     }
     return `  <url><loc>${xmlEscape(url.toString())}</loc></url>`;

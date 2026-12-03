@@ -3,7 +3,9 @@ import { type CSSProperties, type FormEvent, useLayoutEffect, useMemo, useRef, u
 import type { HomepageMovieHighlight } from "@kartiseret/contracts/homepage-featured";
 import { tmdbIdSchema } from "@kartiseret/contracts/runtime";
 import { MoviePosterArtwork } from "./MoviePosterArtwork";
+import { localizePathname } from "../i18n/localeRouting";
 import { type Movie } from "../data/movieCatalog";
+import { useLocale } from "../i18n/locale";
 import { Pencil } from "lucide-react";
 import { Star } from "lucide-react";
 
@@ -82,6 +84,7 @@ export function PosterGridPage({
   onAdminSaveHomepageHighlight,
   onAdminRemoveHomepageHighlight,
 }: PosterGridPageProps) {
+  const { language, movieTitle, t } = useLocale();
   const gridRef = useRef<HTMLDivElement | null>(null);
   const [columnCount, setColumnCount] = useState(1);
   const [editingMovie, setEditingMovie] = useState<Movie | null>(null);
@@ -225,7 +228,7 @@ export function PosterGridPage({
           <div
             key={movie.tmdbId}
             className="poster-grid-page-tile"
-            title={movie.title}
+            title={movieTitle(movie)}
             style={
               {
                 "--poster-grid-row-index": rowIndex,
@@ -237,7 +240,7 @@ export function PosterGridPage({
                 <button
                   type="button"
                   className="poster-grid-edit-trigger"
-                  aria-label={`Edit mapping for ${movie.title}`}
+                  aria-label={`${t("Edit mapping for")} ${movieTitle(movie)}`}
                   onClick={(event) => {
                     event.preventDefault();
                     event.stopPropagation();
@@ -254,7 +257,7 @@ export function PosterGridPage({
                 <button
                   type="button"
                   className="poster-grid-highlight-trigger"
-                  aria-label={`${homepageHighlights.some((item) => item.tmdbId === movie.tmdbId && item.enabled) ? "Edit" : "Feature"} ${movie.title} on homepage`}
+                  aria-label={`${t(homepageHighlights.some((item) => item.tmdbId === movie.tmdbId && item.enabled) ? "Edit" : "Feature")} ${movieTitle(movie)} ${t("on homepage")}`}
                   onClick={(event) => {
                     event.preventDefault();
                     event.stopPropagation();
@@ -274,12 +277,16 @@ export function PosterGridPage({
                 </button>
               </>
             ) : null}
-            {movie.movieCode ? (
+            {movie.publicRouteCode ? (
               <a
                 className="poster-grid-page-tile-link"
-                href={`/${movie.movieCode}`}
-                aria-label={`Open ${movie.title} movie page`}
-                title={movie.title}
+                href={localizePathname(`/${movie.publicRouteCode}`, language)}
+                aria-label={
+                  language === "he"
+                    ? `${t("Movie page")}: ${movieTitle(movie)}`
+                    : `Open ${movieTitle(movie)} movie page`
+                }
+                title={movieTitle(movie)}
                 onClick={(event) => {
                   if (
                     event.button !== 0 ||
@@ -295,12 +302,14 @@ export function PosterGridPage({
                 }}
               >
                 <MoviePosterArtwork
-                  title={movie.title}
+                  title={movieTitle(movie)}
                   tmdbId={movie.tmdbId}
+                  hebrewPosterSrc={movie.hebrewPosterSrc}
+                  hebrewPosterSrcSet={movie.hebrewPosterSrcSet}
                   imageSrc={movie.imageSrc}
                   imageSrcSet={movie.imageSrcSet}
                   imageSizes="(max-width: 640px) 42vw, 210px"
-                  alt={movie.title}
+                  alt={movieTitle(movie)}
                   loading="lazy"
                   decoding="async"
                   className="poster-grid-page-image"
@@ -310,16 +319,18 @@ export function PosterGridPage({
               <button
                 className="poster-grid-page-tile-link poster-grid-page-tile-button"
                 type="button"
-                aria-label={`Open ${movie.title} in scroller view`}
+                aria-label={`${t("Open in scroller view")} ${movieTitle(movie)}`}
                 onClick={() => onPosterSelect(movie)}
               >
                 <MoviePosterArtwork
-                  title={movie.title}
+                  title={movieTitle(movie)}
                   tmdbId={movie.tmdbId}
+                  hebrewPosterSrc={movie.hebrewPosterSrc}
+                  hebrewPosterSrcSet={movie.hebrewPosterSrcSet}
                   imageSrc={movie.imageSrc}
                   imageSrcSet={movie.imageSrcSet}
                   imageSizes="(max-width: 640px) 42vw, 210px"
-                  alt={movie.title}
+                  alt={movieTitle(movie)}
                   loading="lazy"
                   decoding="async"
                   className="poster-grid-page-image"
@@ -352,7 +363,7 @@ export function PosterGridPage({
               Feature on homepage
             </h2>
             <p className="poster-grid-edit-subtitle">
-              {highlightingMovie.title}
+              {movieTitle(highlightingMovie)}
             </p>
             <div className="homepage-promo-date-row">
               <label>
@@ -469,13 +480,15 @@ export function PosterGridPage({
             className="poster-grid-edit-modal"
             role="dialog"
             aria-modal="true"
-            aria-label={`Edit ${editingMovie.title}`}
+            aria-label={`${t("Edit")} ${movieTitle(editingMovie)}`}
             onClick={(event) => {
               event.stopPropagation();
             }}
           >
             <h2 className="poster-grid-edit-heading">Admin Edit</h2>
-            <p className="poster-grid-edit-subtitle">{editingMovie.title}</p>
+            <p className="poster-grid-edit-subtitle">
+              {movieTitle(editingMovie)}
+            </p>
             <div className="poster-grid-edit-options" role="radiogroup">
               {editOptions.map((option) => (
                 <label

@@ -1,10 +1,15 @@
 import { useMovieDisplayPreferences } from "../contexts/MovieDisplayPreferencesContext";
 import { forwardRef, useCallback, useState } from "react";
+import { useLocale } from "../i18n/locale";
 
 type MoviePosterArtworkProps = {
   title: string;
   tmdbId?: string;
   imageSrc?: string;
+  hebrewPosterSrc?: string;
+  hebrewPosterSrcSet?: string;
+  width?: number;
+  height?: number;
   imageSrcSet?: string;
   imageSizes?: string;
   alt?: string;
@@ -31,6 +36,7 @@ type LoadingFallbackPosterImageProps = PosterFallbackProps & {
   resolvedImageSrc: string;
   resolvedImageSrcSet?: string;
   resolvedImageSizes: string;
+  onSourceError?: () => void;
   deferRequest: boolean;
   className?: string;
   loading?: "eager" | "lazy";
@@ -83,6 +89,7 @@ const LoadingFallbackPosterImage = forwardRef<
     resolvedImageSrc,
     resolvedImageSrcSet,
     resolvedImageSizes,
+    onSourceError,
     deferRequest,
     resolvedAlt,
     className,
@@ -146,6 +153,7 @@ const LoadingFallbackPosterImage = forwardRef<
         }}
         onError={() => {
           setImageStatus("error");
+          onSourceError?.();
         }}
       />
     </div>
@@ -160,6 +168,10 @@ export const MoviePosterArtwork = forwardRef<
     title,
     tmdbId,
     imageSrc,
+    hebrewPosterSrc,
+    hebrewPosterSrcSet,
+    width,
+    height,
     imageSrcSet,
     imageSizes,
     alt,
@@ -175,6 +187,16 @@ export const MoviePosterArtwork = forwardRef<
   },
   ref,
 ) {
+  const { language } = useLocale();
+  const [failedHebrewPoster, setFailedHebrewPoster] = useState<string>();
+  const hebrewPoster = hebrewPosterSrc?.trim();
+  const localizedPoster =
+    language === "he" && hebrewPoster !== failedHebrewPoster
+      ? hebrewPoster
+      : undefined;
+  const fallbackToEnglish = localizedPoster
+    ? () => setFailedHebrewPoster(localizedPoster)
+    : undefined;
   const displayPreferences = useMovieDisplayPreferences();
   const preference = tmdbId
     ? displayPreferences.preferencesById.get(tmdbId)
@@ -183,10 +205,11 @@ export const MoviePosterArtwork = forwardRef<
   const shouldUseStandardPoster = preference?.treatment === "standard";
   const resolvedImageSrc = shouldUseStandardPoster
     ? undefined
-    : imageSrc?.trim();
+    : localizedPoster || imageSrc?.trim();
   const resolvedAlt = alt ?? title;
   const resolvedImageSrcSet = resolvedImageSrc
-    ? imageSrcSet?.trim() || responsivePosterSrcSet(resolvedImageSrc)
+    ? (localizedPoster ? hebrewPosterSrcSet : imageSrcSet)?.trim() ||
+      responsivePosterSrcSet(resolvedImageSrc)
     : undefined;
   const resolvedImageSizes = imageSizes ?? "300px";
   const isDecorative = resolvedAlt.length === 0;
@@ -203,6 +226,7 @@ export const MoviePosterArtwork = forwardRef<
           resolvedImageSrc={resolvedImageSrc}
           resolvedImageSrcSet={resolvedImageSrcSet}
           resolvedImageSizes={resolvedImageSizes}
+          onSourceError={fallbackToEnglish}
           deferRequest={deferRequest}
           resolvedAlt={resolvedAlt}
           className={className}
@@ -220,6 +244,9 @@ export const MoviePosterArtwork = forwardRef<
     return (
       <img
         ref={ref}
+        width={width}
+        height={height}
+        onError={fallbackToEnglish}
         src={deferRequest ? undefined : resolvedImageSrc}
         srcSet={deferRequest ? undefined : resolvedImageSrcSet}
         sizes={resolvedImageSrcSet ? resolvedImageSizes : undefined}

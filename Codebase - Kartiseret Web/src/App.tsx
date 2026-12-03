@@ -3,19 +3,22 @@ import { loadAllShowtimesPageModule, loadCinemaPageModule, loadCinemathequesPage
 import { homepageAdminQueryOptions, homepageHighlightMutationOptions, removeHomepageHighlightMutationOptions, homepageFeaturedQueryOptions, type HomepageMovieHighlight } from "./data/homepageFeatured";
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEventHandler, type ReactNode } from "react";
 import { filterMoviesByReleaseCategory, getMovieReleaseCategory, MOVIE_RELEASE_CATEGORY_LABELS, type MovieReleaseCategory } from "./domain/movieRelease";
+import { getPublicRouteRenderPath, isReservedRouteSegment, publicRouteSchema } from "@kartiseret/contracts/public-routes";
 import { INTRO_LEADING_CARD_COUNT, INTRO_TARGET_CARD_COUNT } from "./components/scroller/MovieScrollerBase";
 import { getCinemathequeDateRange, nationwideCinemathequeQueryOptions } from "./data/cinemathequeCatalog";
 import { getShowtimesCityFromPath, getShowtimesCityPath } from "@kartiseret/contracts/showtime-routes";
 import { MovieScroller, type MovieScrollerJumpRequest } from "./components/scroller/MovieScroller";
-import { DeleteAccountConfirmationPage } from "./components/DeleteAccountConfirmationPage";
 import type { HomepageFeaturedResponse } from "@kartiseret/contracts/homepage-featured";
+import { SecureEmailVerificationPage } from "./components/SecureEmailVerificationPage";
 import { useMovieDisplayPreferences } from "./contexts/MovieDisplayPreferencesContext";
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import { preloadCityLocationPicker } from "./components/maps/loadCityLocationPicker";
 import { usePublicRouteComponents } from "./routing/PublicRouteComponentsContext.js";
+import { PublicRouteLocationProvider } from "./routing/PublicRouteLocationProvider";
 import { getCurrentRobotsDirectives, setSeoMetadata } from "./routing/seoMetadata";
 import { LetterboxdUnsubscribePage } from "./components/LetterboxdUnsubscribePage";
-import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import { HomepageFeaturedCarousel } from "./components/HomepageFeaturedCarousel";
+import { resolveLegacyEmailActionPath } from "./routing/legacyEmailActionRoute";
 import { ReleaseCategorySwitcher } from "./components/ReleaseCategorySwitcher";
 import type { ApplicationIdentity } from "@kartiseret/contracts/private-data";
 import { applyMovieDisplayPreferences } from "./data/movieDisplayPreferences";
@@ -24,15 +27,19 @@ import { backdropPreloader } from "./components/scroller/backdropPreloader";
 import { useUserPreferencesStore } from "./stores/userPreferencesStore";
 import { usePublicationRevision } from "./hooks/usePublicationRevision";
 import { type MovieSearchResult } from "./components/MovieSearchMenu";
-import { PasswordResetPage } from "./components/PasswordResetPage";
+import { MoviePosterArtwork } from "./components/MoviePosterArtwork";
+import { siteInformationPages } from "./routing/siteInformation";
 import { movieCodeSchema } from "@kartiseret/contracts/runtime";
-import { AttributionPage } from "./components/AttributionPage";
 import { adminStatusQueryOptions } from "./data/adminStatus";
 import { BottomBar } from "./components/bars/BottomBar";
 import { useDeviceStore } from "./device/useDeviceType";
+import { localizePathname } from "./i18n/localeRouting";
 import { PASSWORD_RESET_PATH } from "./lib/authRoutes";
 import { useShallow } from "zustand/react/shallow";
+import { getApiResponse } from "./data/apiClient";
 import { Navbar } from "./components/bars/Navbar";
+import { useLocale } from "./i18n/locale";
+import { z } from "zod";
 import "./index.css";
 
 const SCROLLER_CARD_WIDTH = 220;
@@ -40,22 +47,56 @@ const SCROLLER_CARD_HEIGHT = 330;
 const SCROLLER_GAP = 22;
 const SCROLLER_MAX_WIDTH = 1100;
 const SCROLLER_SLOT_MIN_HEIGHT = 420;
+const publicRouteResponseSchema = z.object({
+  data: z.object({
+    route: publicRouteSchema,
+    renderPath: z.string().min(1).max(2048),
+  }),
+  error: z.null(),
+});
+const legacyRouteResponseSchema = z.object({
+  data: z.object({ path: z.string().regex(/^\/[a-z0-9]{8}$/) }),
+  error: z.null(),
+});
 const MOBILE_SCROLLER_CARD_WIDTH = 160;
 const MOBILE_SCROLLER_CARD_HEIGHT = 240;
 const MOBILE_SCROLLER_GAP = 18;
 const MOBILE_SCROLLER_SLOT_MIN_HEIGHT = 300;
 const FIXED_APP_PATHS = new Set([
+  "/giveaway",
   "/",
   "/movies",
   "/showtimes",
   "/cinematheques",
   "/soons",
   "/user",
-  "/attribution",
+  ...siteInformationPages.map(({ path }) => path),
   PASSWORD_RESET_PATH,
   "/confirm-account-deletion",
   "/unsubscribe/letterboxd",
 ]);
+const GiveawayAnnouncement = lazy(() =>
+  import("./GiveawayAnnouncement").then(({ GiveawayAnnouncement }) => ({
+    default: GiveawayAnnouncement,
+  })));
+const GiveawayPage = lazy(() =>
+  import("./GiveawayPage").then(({ GiveawayPage }) => ({
+    default: GiveawayPage,
+  })));
+const SiteInformation = lazy(
+  () => import("./components/legal/SiteInformation"),
+);
+const PasswordResetPage = lazy(() =>
+  import("./components/PasswordResetPage").then(({ PasswordResetPage }) => ({
+    default: PasswordResetPage,
+  })));
+const DeleteAccountConfirmationPage = lazy(() =>
+  import("./components/DeleteAccountConfirmationPage").then(({
+    DeleteAccountConfirmationPage,
+  }) => ({
+    default: DeleteAccountConfirmationPage,
+  })));
+
 const CinemaPage = lazy(async () => {
   const module = await loadCinemaPageModule();
   return { default: module.CinemaPage };
@@ -167,6 +208,7 @@ type CatalogRouteProps = {
 };
 
 type HomeRouteProps = {
+  announcement?: ReactNode;
   catalogError: string | null;
   cardHeight: number;
   cardWidth: number;
@@ -189,32 +231,34 @@ type HomeRouteProps = {
 };
 
 function CatalogErrorNote({ message }: { message: string | null }) {
+  const { t } = useLocale();
   if (!message) {
     return null;
   }
 
   return (
     <p className="app-inline-note" role="status">
-      {message}
+      {t(message)}
     </p>
   );
 }
 
 function NotFoundRoute() {
+  const { t } = useLocale();
   useEffect(() => {
     setSeoMetadata({
-      title: "Page not found | Kartiseret",
-      description: "This Kartiseret page is not available.",
+      title: `${t("Page not found")} | Kartiseret`,
+      description: t("This page is not available."),
       canonicalPath: window.location.pathname,
       robots: "noindex, nofollow",
     });
-  }, []);
+  }, [t]);
 
   return (
     <section className="page-panel">
-      <h1>Page not found</h1>
-      <p>This page is not available.</p>
-      <a href="/">Return to Kartiseret</a>
+      <h1>{t("Page not found")}</h1>
+      <p>{t("This page is not available.")}</p>
+      <Link to="/">{t("Return to Kartiseret")}</Link>
     </section>
   );
 }
@@ -240,17 +284,26 @@ export function CatalogRoute({
   onAdminSaveHomepageHighlight = async () => undefined,
   onAdminRemoveHomepageHighlight = async () => undefined,
 }: CatalogRouteProps) {
-  const routeLabel = jumpMode === "nowPlaying" ? "Now Playing" : "Coming Soon";
-  const releaseLabel = MOVIE_RELEASE_CATEGORY_LABELS[releaseCategory];
+  const { language, t } = useLocale();
+  const routeLabel = t(
+    jumpMode === "nowPlaying" ? "Now Playing" : "Coming Soon",
+  );
+  const releaseLabel = t(MOVIE_RELEASE_CATEGORY_LABELS[releaseCategory]);
+  const emptyMessage =
+    language === "he"
+      ? releaseCategory === "reReleases"
+        ? "אין כרגע הקרנות חוזרות זמינות."
+        : "אין כרגע סרטים חדשים זמינים."
+      : `No ${MOVIE_RELEASE_CATEGORY_LABELS[releaseCategory].toLowerCase()} are currently available.`;
   const catalogContent =
     movies.length === 0 ? (
       <p className="catalog-empty-state" role="status">
-        No {releaseLabel.toLowerCase()} are currently available.
+        {emptyMessage}
       </p>
     ) : view === "grid" ? (
       <Suspense fallback={null}>
         <PosterGridPage
-          title={routeLabel + " " + releaseLabel}
+          title={`${routeLabel} ${releaseLabel}`}
           movies={movies}
           onPosterSelect={(movie) => {
             onPosterSelect(movie.tmdbId);
@@ -319,6 +372,8 @@ function HomePosterRow({
   movies: readonly Movie[];
   prioritize?: boolean;
 }) {
+  const { language, movieTitle } = useLocale();
+
   return (
     <ul className="home-poster-row">
       {movies.map((movie, index) => {
@@ -328,13 +383,18 @@ function HomePosterRow({
           prioritize &&
           (index < INTRO_TARGET_CARD_COUNT - INTRO_LEADING_CARD_COUNT ||
             index >= movies.length - INTRO_LEADING_CARD_COUNT);
+        const hasPoster =
+          movie.imageSrc || (language === "he" && movie.hebrewPosterSrc);
         const card = (
           <>
-            {movie.imageSrc ? (
-              <img
-                src={movie.imageSrc}
-                srcSet={movie.imageSrcSet}
-                sizes="(max-width: 699px) 160px, 220px"
+            {hasPoster ? (
+              <MoviePosterArtwork
+                title={movie.title}
+                imageSrc={movie.imageSrc}
+                imageSrcSet={movie.imageSrcSet}
+                hebrewPosterSrc={movie.hebrewPosterSrc}
+                hebrewPosterSrcSet={movie.hebrewPosterSrcSet}
+                imageSizes="(max-width: 699px) 160px, 220px"
                 width={220}
                 height={330}
                 alt=""
@@ -344,13 +404,15 @@ function HomePosterRow({
             ) : (
               <span className="home-poster-placeholder" />
             )}
-            <span className="home-poster-title">{movie.title}</span>
+            <span className="home-poster-title">{movieTitle(movie)}</span>
           </>
         );
         return (
           <li key={movie.tmdbId}>
-            {movie.movieCode ? (
-              <a href={`/${movie.movieCode}`}>{card}</a>
+            {movie.publicRouteCode ? (
+              <a href={localizePathname(`/${movie.publicRouteCode}`, language)}>
+                {card}
+              </a>
             ) : (
               card
             )}
@@ -362,6 +424,7 @@ function HomePosterRow({
 }
 
 export function HomeRoute({
+  announcement,
   catalogError,
   cardHeight,
   cardWidth,
@@ -380,12 +443,14 @@ export function HomeRoute({
   onAdminSaveHomepageHighlight = async () => undefined,
   onAdminRemoveHomepageHighlight = async () => undefined,
 }: HomeRouteProps) {
+  const { t } = useLocale();
   const skipLateIntro =
     typeof document !== "undefined" &&
     document.documentElement.dataset.homeIntro === "fallback";
   return (
-    <section className="scroller-panel" aria-label="Movie releases">
+    <section className="scroller-panel" aria-label={t("Movie releases")}>
       <CatalogErrorNote message={catalogError} />
+      {announcement}
       <HomepageFeaturedCarousel
         config={homepageFeaturedConfig}
         nowPlayingMovies={nowPlayingMovies}
@@ -397,8 +462,8 @@ export function HomeRoute({
         onAdminRemoveHomepageHighlight={onAdminRemoveHomepageHighlight}
       />
       <div className="section-heading">
-        <p className="section-kicker">Now Playing</p>
-        <h1 className="section-title">New Releases</h1>
+        <p className="section-kicker">{t("Now Playing")}</p>
+        <h1 className="section-title">{t("New Releases")}</h1>
       </div>
       <div
         className="scroller-slot"
@@ -421,13 +486,13 @@ export function HomeRoute({
           </ClientMounted>
         ) : nowPlayingReady ? (
           <p className="app-inline-note" role="status">
-            No new releases are currently available.
+            {t("No new releases are currently available.")}
           </p>
         ) : null}
       </div>
       <div className="section-heading">
-        <p className="section-kicker">To Be Released</p>
-        <h2 className="section-title">Coming Soon</h2>
+        <p className="section-kicker">{t("To Be Released")}</p>
+        <h2 className="section-title">{t("Coming Soon")}</h2>
       </div>
       <div
         className="scroller-slot"
@@ -448,15 +513,15 @@ export function HomeRoute({
           </ClientMounted>
         ) : comingSoonReady ? (
           <p className="app-inline-note" role="status">
-            No new releases are currently available.
+            {t("No new releases are currently available.")}
           </p>
         ) : null}
       </div>
       {hideReReleases ? null : (
         <>
           <div className="section-heading">
-            <p className="section-kicker">Now Playing</p>
-            <h2 className="section-title">Re-Releases</h2>
+            <p className="section-kicker">{t("Now Playing")}</p>
+            <h2 className="section-title">{t("Re-Releases")}</h2>
           </div>
           <div
             className="scroller-slot"
@@ -479,7 +544,7 @@ export function HomeRoute({
               </ClientMounted>
             ) : nowPlayingReady ? (
               <p className="app-inline-note" role="status">
-                No re-releases are currently available.
+                {t("No re-releases are currently available.")}
               </p>
             ) : null}
           </div>
@@ -521,15 +586,14 @@ function UserRoute({
   user: ApplicationIdentity | null;
   loading: boolean;
 }) {
+  const { t } = useLocale();
   if (!user && loading)
     return (
       <section className="page-panel">
-        <p role="status">Loading your account…</p>
+        <p role="status">{t("Loading your account…")}</p>
       </section>
     );
-  if (!user) {
-    return <Navigate to="/" replace />;
-  }
+  if (!user) return <Navigate to="/" replace />;
 
   return (
     <section className="page-panel">
@@ -542,13 +606,55 @@ function UserRoute({
 
 export function App() {
   const location = useLocation();
-  if (location.pathname === "/unsubscribe/letterboxd") {
-    return <LetterboxdUnsubscribePage />;
+  if (
+    location.pathname === "/unsubscribe/letterboxd" ||
+    location.pathname === "/confirm-account-deletion"
+  ) {
+    const currentOpaqueActionPath = resolveLegacyEmailActionPath(
+      location.pathname,
+      location.hash,
+    );
+    return currentOpaqueActionPath ? (
+      <Navigate to={currentOpaqueActionPath} replace />
+    ) : (
+      <Navigate to="/" replace />
+    );
+  }
+  const unsubscribeMatch = /^\/u([A-Za-z0-9_-]{43})$/.exec(location.pathname);
+  if (unsubscribeMatch?.[1]) {
+    return <LetterboxdUnsubscribePage token={unsubscribeMatch[1]} />;
+  }
+  const verificationMatch = /^\/e([A-Za-z0-9._-]{24,4094})$/.exec(
+    location.pathname,
+  );
+  if (verificationMatch?.[1]) {
+    return <SecureEmailVerificationPage token={verificationMatch[1]} />;
+  }
+  const resetMatch = /^\/r([A-Za-z0-9_-]{16,256})$/.exec(location.pathname);
+  if (resetMatch?.[1]) {
+    return (
+      <section className="page-panel">
+        <Suspense fallback={null}>
+          <PasswordResetPage resetToken={resetMatch[1]} />
+        </Suspense>
+      </section>
+    );
+  }
+  const deletionMatch = /^\/d([A-Za-z0-9_-]{16,256})$/.exec(location.pathname);
+  if (deletionMatch?.[1]) {
+    return (
+      <section className="page-panel">
+        <Suspense fallback={null}>
+          <DeleteAccountConfirmationPage confirmationToken={deletionMatch[1]} />
+        </Suspense>
+      </section>
+    );
   }
   return <MainApplication />;
 }
 
 function MainApplication() {
+  const { language, cityName, t } = useLocale();
   const { cinemaPage: StaticCinemaPage } = usePublicRouteComponents();
   const publicationRevision = usePublicationRevision();
   const displayPreferences = useMovieDisplayPreferences();
@@ -564,7 +670,34 @@ function MainApplication() {
         hideReReleases: state.preferences.hideReReleases,
       })),
     );
-  const pathname = routeLocation.pathname;
+  const routeCodeMatch = /^\/([a-z0-9]{8})$/.exec(routeLocation.pathname);
+  const candidateCode = routeCodeMatch?.[1];
+  const routeCode =
+    candidateCode && !isReservedRouteSegment(candidateCode)
+      ? candidateCode
+      : null;
+  const routeQuery = useQuery({
+    queryKey: ["public-route", routeCode],
+    queryFn: async () => {
+      if (!routeCode) throw new Error("The page code is missing.");
+      const response = await getApiResponse(
+        `/api/v1/public-routes/${routeCode}`,
+        publicRouteResponseSchema,
+      );
+      const renderPath = getPublicRouteRenderPath(response.data.route);
+      if (!renderPath)
+        throw new Error("The page code has an invalid destination.");
+      return { route: response.data.route, renderPath };
+    },
+    enabled: Boolean(routeCode),
+  });
+  const effectiveRoute = routeQuery.data?.renderPath;
+  const effectivePathname =
+    effectiveRoute?.split("?", 1)[0] ?? routeLocation.pathname;
+  const pathname = effectivePathname;
+  const informationPage = siteInformationPages.find(
+    ({ path }) => path === pathname,
+  );
   const generalShowtimesRobots = useRef(
     pathname === "/showtimes" && typeof document !== "undefined"
       ? getCurrentRobotsDirectives()
@@ -615,7 +748,7 @@ function MainApplication() {
     ) !== undefined;
   const shouldLoadCatalog =
     pathname !== "/user" &&
-    pathname !== "/attribution" &&
+    !informationPage &&
     pathname !== PASSWORD_RESET_PATH &&
     (!directMovieReady || cinemathequeSearchEnabled);
   const nowPlayingQuery = useQuery({
@@ -716,8 +849,6 @@ function MainApplication() {
     soonsDisplayReleaseCategory === "reReleases"
       ? comingSoonReReleaseMovies
       : comingSoonNewReleaseMovies;
-  const [miniNavPortalTarget, setMiniNavPortalTarget] =
-    useState<HTMLDivElement | null>(null);
   const nonCriticalPreloadStartedRef = useRef(false);
   const scrollerCardWidth = isMobile
     ? MOBILE_SCROLLER_CARD_WIDTH
@@ -733,9 +864,14 @@ function MainApplication() {
   useLayoutEffect(() => {
     if (pathname === "/") {
       setSeoMetadata({
-        title: "Kartiseret — Movie showtimes across Israel",
+        title:
+          language === "he"
+            ? "סרטים והקרנות בישראל | סרטרט"
+            : "Kartiseret — Movie showtimes across Israel",
         description:
-          "Find movie showtimes across Israeli cinemas in one place.",
+          language === "he"
+            ? "מציאת סרטים והקרנות בבתי קולנוע ברחבי ישראל."
+            : "Find movie showtimes across Israeli cinemas in one place.",
         canonicalPath: "/",
         jsonLd: {
           "@context": "https://schema.org",
@@ -767,11 +903,19 @@ function MainApplication() {
       const hasPublicMovies = catalogMovies.some((movie) => movie.movieCode);
       setSeoMetadata({
         title: isSoon
-          ? "Coming soon movies in Israel | Kartiseret"
-          : "Movies showing in Israel | Kartiseret",
+          ? language === "he"
+            ? "סרטים בקרוב בישראל | סרטרט"
+            : "Coming soon movies in Israel | Kartiseret"
+          : language === "he"
+            ? "סרטים שמוצגים כעת בישראל | סרטרט"
+            : "Movies showing in Israel | Kartiseret",
         description: isSoon
-          ? "Browse upcoming movie releases on Kartiseret."
-          : "Browse movies showing at cinemas across Israel.",
+          ? language === "he"
+            ? "עיון בסרטים שעומדים להגיע לבתי הקולנוע בישראל."
+            : "Browse upcoming movie releases on Kartiseret."
+          : language === "he"
+            ? "עיון בסרטים שמוקרנים כעת בבתי קולנוע ברחבי ישראל."
+            : "Browse movies showing at cinemas across Israel.",
         canonicalPath: pathname,
         robots:
           listingCodeStatus === "ready"
@@ -793,11 +937,19 @@ function MainApplication() {
       );
       setSeoMetadata({
         title: routeShowtimesCity
-          ? `Movie showtimes in ${routeShowtimesCity} — Now Playing | Kartiseret`
-          : "Movie showtimes in Israel — Now Playing | Kartiseret",
+          ? language === "he"
+            ? `הקרנות סרטים ב${cityName(routeShowtimesCity)} | סרטרט`
+            : `Movie showtimes in ${routeShowtimesCity} — Now Playing | Kartiseret`
+          : language === "he"
+            ? "הקרנות סרטים ברחבי ישראל | סרטרט"
+            : "Movie showtimes in Israel — Now Playing | Kartiseret",
         description: routeShowtimesCity
-          ? `Browse movies currently showing in ${routeShowtimesCity}, with local cinema times and booking links.`
-          : "Browse movies currently showing at cinemas across Israel, with showtimes and booking links.",
+          ? language === "he"
+            ? `לצפייה בסרטים שמוצגים כעת ב${cityName(routeShowtimesCity)}, עם מועדי הקרנה וקישורים לרכישת כרטיסים.`
+            : `Browse movies currently showing in ${routeShowtimesCity}, with local cinema times and booking links.`
+          : language === "he"
+            ? "לצפייה בסרטים שמוצגים כעת בבתי קולנוע ברחבי ישראל, עם זמני הקרנה וקישורים לרכישת כרטיסים."
+            : "Browse movies currently showing at cinemas across Israel, with showtimes and booking links.",
         canonicalPath: routeShowtimesCity
           ? getShowtimesCityPath(routeShowtimesCity)
           : "/showtimes",
@@ -811,19 +963,25 @@ function MainApplication() {
       });
       return;
     }
-    if (
-      pathname === "/user" ||
-      pathname === "/reset-password" ||
-      pathname === "/attribution"
-    ) {
+    if (informationPage) {
+      setSeoMetadata({
+        title: `${t("title" in informationPage ? informationPage.title : informationPage.label)} | Kartiseret`,
+        description:
+          language === "he"
+            ? "מידע על סרטרט, תמיכה ופרטי האתר."
+            : "Kartiseret support and site information.",
+        canonicalPath: pathname,
+        robots: "noindex, nofollow",
+      });
+      return;
+    }
+    if (pathname === "/user" || pathname === PASSWORD_RESET_PATH) {
       setSeoMetadata({
         title:
           pathname === "/user"
             ? "Account | Kartiseret"
-            : pathname === "/reset-password"
-              ? "Reset password | Kartiseret"
-              : "Attribution | Kartiseret",
-        description: "Kartiseret account and site information.",
+            : "Reset password | Kartiseret",
+        description: "Kartiseret account information.",
         canonicalPath: pathname,
         robots: "noindex, nofollow",
       });
@@ -831,6 +989,9 @@ function MainApplication() {
   }, [
     comingSoonQuery.data?.movies,
     comingSoonQuery.data?.movieCodesStatus,
+    informationPage,
+    language,
+    cityName,
     nowPlayingQuery.data?.movies,
     nowPlayingQuery.data?.movieCodesStatus,
     pathname,
@@ -840,6 +1001,7 @@ function MainApplication() {
     routeShowtimesCity,
     showtimeCityQuery.data,
     showtimesReady,
+    t,
   ]);
 
   useEffect(() => {
@@ -906,7 +1068,7 @@ function MainApplication() {
       isShowtimesPage ||
       pathname === "/cinematheques" ||
       pathname === "/user" ||
-      pathname === "/attribution" ||
+      informationPage ||
       pathname === PASSWORD_RESET_PATH ||
       isPotentialStandaloneMoviePath(pathname) ||
       !nowPlayingReady ||
@@ -955,6 +1117,7 @@ function MainApplication() {
       }
     };
   }, [
+    informationPage,
     comingSoonReady,
     nowPlayingReady,
     pathname,
@@ -1068,14 +1231,6 @@ function MainApplication() {
     setSoonsPageView("grid");
   }, []);
 
-  const handleSettingsClick = useCallback(() => {
-    if (!user || loading) {
-      return;
-    }
-
-    navigate("/user");
-  }, [loading, navigate, user]);
-
   const resetCatalogPage = useCallback((mode: MovieSearchMode) => {
     if (mode === "nowPlaying") {
       setMoviesPageView("grid");
@@ -1115,7 +1270,20 @@ function MainApplication() {
         return;
       }
       if (result.movieCode) {
-        navigate(`/${result.movieCode}`);
+        const movie = [
+          ...(nowPlayingQuery.data?.movies ?? []),
+          ...(comingSoonQuery.data?.movies ?? []),
+        ].find((candidate) => candidate.movieCode === result.movieCode);
+        if (movie?.publicRouteCode) {
+          navigate(`/${movie.publicRouteCode}`);
+        } else if (movie) {
+          void getApiResponse(
+            `/api/v1/public-routes/legacy?path=${encodeURIComponent(`/${movie.movieCode}`)}`,
+            legacyRouteResponseSchema,
+          )
+            .then((response) => navigate(response.data.path))
+            .catch(() => undefined);
+        }
         return;
       }
 
@@ -1131,7 +1299,14 @@ function MainApplication() {
         navigate(targetPath);
       }
     },
-    [handleReleaseCategoryChange, navigate, openCatalogMovie, pathname],
+    [
+      comingSoonQuery.data?.movies,
+      handleReleaseCategoryChange,
+      navigate,
+      nowPlayingQuery.data?.movies,
+      openCatalogMovie,
+      pathname,
+    ],
   );
 
   const handleMoviesNavClick = useCallback<
@@ -1168,7 +1343,7 @@ function MainApplication() {
     [resetCatalogPage],
   );
 
-  const handleFloatingHomeClick = useCallback(() => {
+  const handleHomeClick = useCallback(() => {
     if (pathname !== "/") {
       navigate("/");
     }
@@ -1202,223 +1377,283 @@ function MainApplication() {
   ];
 
   return (
-    <div className="app-shell">
-      <Navbar
-        catalogReady={catalogReady}
-        searchLoading={
-          cinemathequeSearchEnabled && cinemathequeSearchQuery.isFetching
-        }
-        cinemathequeUnavailable={
-          cinemathequeSearchEnabled && cinemathequeSearchQuery.isError
-        }
-        miniNavPortalTarget={miniNavPortalTarget}
-        searchCollections={searchCollections}
-        settingsDisabled={!user || loading}
-        onHomeClick={handleFloatingHomeClick}
-        onMoviesNavClick={handleMoviesNavClick}
-        onSearchOpen={handleSearchOpen}
-        onSelectResult={handleMovieSearchSelect}
-        onSettingsClick={handleSettingsClick}
-        onSoonsNavClick={handleSoonsNavClick}
-      />
+    <PublicRouteLocationProvider
+      renderPath={routeQuery.data?.renderPath ?? null}
+    >
+      <div className="app-shell">
+        <Navbar
+          catalogReady={catalogReady}
+          searchLoading={
+            cinemathequeSearchEnabled && cinemathequeSearchQuery.isFetching
+          }
+          cinemathequeUnavailable={
+            cinemathequeSearchEnabled && cinemathequeSearchQuery.isError
+          }
+          searchCollections={searchCollections}
+          onHomeClick={handleHomeClick}
+          onMoviesNavClick={handleMoviesNavClick}
+          onSearchOpen={handleSearchOpen}
+          onSelectResult={handleMovieSearchSelect}
+          onSoonsNavClick={handleSoonsNavClick}
+        />
 
-      <main
-        className={["app-main", isShowtimesPage ? "app-main--showtimes" : null]
-          .filter(Boolean)
-          .join(" ")}
-      >
-        <Routes>
-          <Route
-            path="/"
-            element={
-              <HomeRoute
-                catalogError={catalogError}
-                cardHeight={scrollerCardHeight}
-                cardWidth={scrollerCardWidth}
-                comingSoonReady={comingSoonReady}
-                comingSoonMovies={comingSoonNewReleaseMovies}
-                gap={scrollerGap}
-                nowPlayingReady={nowPlayingReady}
-                nowPlayingMovies={nowPlayingNewReleaseMovies}
-                nowPlayingReReleaseMovies={nowPlayingReReleaseMovies}
-                hideReReleases={hideReReleases}
-                scrollerSlotMinHeight={scrollerSlotMinHeight}
-                isAdmin={isAdmin}
-                userId={user?.id ?? null}
-                homepageFeaturedConfig={homepageFeaturedResponse?.data}
-                homepageHighlights={homepageHighlights}
-                onAdminSaveHomepageHighlight={saveHomepageHighlightFromUi}
-                onAdminRemoveHomepageHighlight={removeHomepageHighlightFromUi}
-              />
+        <main
+          className={[
+            "app-main",
+            isShowtimesPage ? "app-main--showtimes" : null,
+          ]
+            .filter(Boolean)
+            .join(" ")}
+        >
+          <Routes
+            location={
+              routeCode
+                ? (routeQuery.data?.renderPath ??
+                  (routeQuery.isError
+                    ? "/__route-not-found"
+                    : "/__route-loading"))
+                : routeLocation
             }
-          />
-          <Route
-            path="/movies"
-            element={
-              <section className="page-panel">
-                <CatalogErrorNote message={catalogError} />
-                {nowPlayingReady &&
-                nowPlayingQuery.data?.movieCodesStatus === "ready" ? (
-                  <CatalogRoute
-                    catalogMovieJumpRequest={catalogMovieJumpRequest}
-                    cardHeight={scrollerCardHeight}
-                    cardWidth={scrollerCardWidth}
-                    gap={scrollerGap}
-                    jumpMode="nowPlaying"
-                    movies={moviesPageMovies}
-                    onExitDetail={() => {
-                      resetCatalogPage("nowPlaying");
-                    }}
-                    onPosterSelect={(tmdbId) => {
-                      openCatalogMovie("nowPlaying", tmdbId);
-                    }}
-                    isAdmin={isAdmin}
-                    view={moviesPageView}
-                    onAdminSaveEdit={handleAdminSaveEdit}
-                    onRefreshRequested={handleAdminRefreshRequested}
-                    releaseCategory={moviesDisplayReleaseCategory}
-                    onReleaseCategoryChange={(category) => {
-                      handleReleaseCategoryChange("nowPlaying", category);
-                    }}
-                    showReleaseCategorySwitcher={!hideReReleases}
-                    scrollerSlotMinHeight={scrollerSlotMinHeight}
-                    homepageHighlights={homepageHighlights}
-                    onAdminSaveHomepageHighlight={saveHomepageHighlightFromUi}
-                    onAdminRemoveHomepageHighlight={
-                      removeHomepageHighlightFromUi
-                    }
-                  />
-                ) : nowPlayingReady ? (
-                  <p className="app-inline-note" role="status">
-                    Movie links are temporarily unavailable.
-                  </p>
-                ) : null}
-              </section>
-            }
-          />
-          <Route
-            path="/showtimes"
-            element={<ShowtimesRoute catalogError={catalogError} />}
-          />
-          <Route
-            path="/showtimes/:citySlug"
-            element={<ShowtimesRoute catalogError={catalogError} />}
-          />
-          <Route
-            path="/cinematheques"
-            element={
-              <section className="page-panel">
-                <CatalogErrorNote message={catalogError} />
+          >
+            <Route
+              path="/__route-loading"
+              element={
+                <p className="app-inline-note" role="status">
+                  {t("Loading page…")}
+                </p>
+              }
+            />
+            <Route
+              path="/giveaway"
+              element={
                 <Suspense fallback={null}>
-                  <CinemathequesPage />
+                  <GiveawayPage />
                 </Suspense>
-              </section>
-            }
-          />
-          <Route
-            path="/soons"
-            element={
-              <section className="page-panel">
-                <CatalogErrorNote message={catalogError} />
-                {comingSoonReady &&
-                comingSoonQuery.data?.movieCodesStatus === "ready" ? (
-                  <CatalogRoute
-                    catalogMovieJumpRequest={catalogMovieJumpRequest}
-                    cardHeight={scrollerCardHeight}
-                    cardWidth={scrollerCardWidth}
-                    gap={scrollerGap}
-                    jumpMode="comingSoon"
-                    movies={soonsPageMovies}
-                    onExitDetail={() => {
-                      resetCatalogPage("comingSoon");
-                    }}
-                    onPosterSelect={(tmdbId) => {
-                      openCatalogMovie("comingSoon", tmdbId);
-                    }}
-                    isAdmin={isAdmin}
-                    view={soonsPageView}
-                    onAdminSaveEdit={handleAdminSaveEdit}
-                    onRefreshRequested={handleAdminRefreshRequested}
-                    releaseCategory={soonsDisplayReleaseCategory}
-                    onReleaseCategoryChange={(category) => {
-                      handleReleaseCategoryChange("comingSoon", category);
-                    }}
-                    showReleaseCategorySwitcher={!hideReReleases}
-                    scrollerSlotMinHeight={scrollerSlotMinHeight}
-                    homepageHighlights={homepageHighlights}
-                    onAdminSaveHomepageHighlight={saveHomepageHighlightFromUi}
-                    onAdminRemoveHomepageHighlight={
-                      removeHomepageHighlightFromUi
-                    }
-                  />
-                ) : comingSoonReady ? (
-                  <p className="app-inline-note" role="status">
-                    Movie links are temporarily unavailable.
-                  </p>
-                ) : null}
-              </section>
-            }
-          />
-          <Route
-            path="/user"
-            element={<UserRoute user={user} loading={loading} />}
-          />
-          <Route
-            path={PASSWORD_RESET_PATH}
-            element={
-              <section className="page-panel">
-                <PasswordResetPage />
-              </section>
-            }
-          />
-          <Route
-            path="/confirm-account-deletion"
-            element={
-              <section className="page-panel">
-                <DeleteAccountConfirmationPage />
-              </section>
-            }
-          />
-          <Route
-            path="/attribution"
-            element={
-              <section className="page-panel">
-                <AttributionPage />
-              </section>
-            }
-          />
-          <Route
-            path="/c/:cinemaId"
-            element={
-              StaticCinemaPage ? (
-                <StaticCinemaPage />
-              ) : (
-                <Suspense
-                  fallback={<section className="page-panel" aria-busy="true" />}
-                >
-                  <CinemaPage />
-                </Suspense>
-              )
-            }
-          />
-          <Route
-            path="/:movieCode"
-            element={
-              <Suspense fallback={null}>
-                <MoviePage
+              }
+            />
+            <Route path="/__route-not-found" element={<NotFoundRoute />} />
+            <Route
+              path="/"
+              element={
+                <HomeRoute
+                  announcement={
+                    <Suspense fallback={null}>
+                      <GiveawayAnnouncement />
+                    </Suspense>
+                  }
                   catalogError={catalogError}
-                  catalogReady={directMovieReady || catalogReady}
-                  movieCodesReady={directMovieReady || movieCodesReady}
+                  cardHeight={scrollerCardHeight}
+                  cardWidth={scrollerCardWidth}
+                  comingSoonReady={comingSoonReady}
+                  comingSoonMovies={comingSoonNewReleaseMovies}
+                  gap={scrollerGap}
+                  nowPlayingReady={nowPlayingReady}
+                  nowPlayingMovies={nowPlayingNewReleaseMovies}
+                  nowPlayingReReleaseMovies={nowPlayingReReleaseMovies}
+                  hideReReleases={hideReReleases}
+                  scrollerSlotMinHeight={scrollerSlotMinHeight}
+                  isAdmin={isAdmin}
+                  userId={user?.id ?? null}
+                  homepageFeaturedConfig={homepageFeaturedResponse?.data}
+                  homepageHighlights={homepageHighlights}
+                  onAdminSaveHomepageHighlight={saveHomepageHighlightFromUi}
+                  onAdminRemoveHomepageHighlight={removeHomepageHighlightFromUi}
                 />
-              </Suspense>
-            }
-          />
-          <Route path="*" element={<NotFoundRoute />} />
-        </Routes>
-      </main>
+              }
+            />
+            <Route
+              path="/movies"
+              element={
+                <section className="page-panel">
+                  <CatalogErrorNote message={catalogError} />
+                  {nowPlayingReady &&
+                  nowPlayingQuery.data?.movieCodesStatus === "ready" ? (
+                    <CatalogRoute
+                      catalogMovieJumpRequest={catalogMovieJumpRequest}
+                      cardHeight={scrollerCardHeight}
+                      cardWidth={scrollerCardWidth}
+                      gap={scrollerGap}
+                      jumpMode="nowPlaying"
+                      movies={moviesPageMovies}
+                      onExitDetail={() => {
+                        resetCatalogPage("nowPlaying");
+                      }}
+                      onPosterSelect={(tmdbId) => {
+                        openCatalogMovie("nowPlaying", tmdbId);
+                      }}
+                      isAdmin={isAdmin}
+                      view={moviesPageView}
+                      onAdminSaveEdit={handleAdminSaveEdit}
+                      onRefreshRequested={handleAdminRefreshRequested}
+                      releaseCategory={moviesDisplayReleaseCategory}
+                      onReleaseCategoryChange={(category) => {
+                        handleReleaseCategoryChange("nowPlaying", category);
+                      }}
+                      showReleaseCategorySwitcher={!hideReReleases}
+                      scrollerSlotMinHeight={scrollerSlotMinHeight}
+                      homepageHighlights={homepageHighlights}
+                      onAdminSaveHomepageHighlight={saveHomepageHighlightFromUi}
+                      onAdminRemoveHomepageHighlight={
+                        removeHomepageHighlightFromUi
+                      }
+                    />
+                  ) : nowPlayingReady ? (
+                    <p className="app-inline-note" role="status">
+                      Movie links are temporarily unavailable.
+                    </p>
+                  ) : null}
+                </section>
+              }
+            />
+            <Route
+              path="/showtimes"
+              element={<ShowtimesRoute catalogError={catalogError} />}
+            />
+            <Route
+              path="/showtimes/:citySlug"
+              element={<ShowtimesRoute catalogError={catalogError} />}
+            />
+            <Route
+              path="/cinematheques"
+              element={
+                <section className="page-panel">
+                  <CatalogErrorNote message={catalogError} />
+                  <Suspense fallback={null}>
+                    <CinemathequesPage />
+                  </Suspense>
+                </section>
+              }
+            />
+            <Route
+              path="/soons"
+              element={
+                <section className="page-panel">
+                  <CatalogErrorNote message={catalogError} />
+                  {comingSoonReady &&
+                  comingSoonQuery.data?.movieCodesStatus === "ready" ? (
+                    <CatalogRoute
+                      catalogMovieJumpRequest={catalogMovieJumpRequest}
+                      cardHeight={scrollerCardHeight}
+                      cardWidth={scrollerCardWidth}
+                      gap={scrollerGap}
+                      jumpMode="comingSoon"
+                      movies={soonsPageMovies}
+                      onExitDetail={() => {
+                        resetCatalogPage("comingSoon");
+                      }}
+                      onPosterSelect={(tmdbId) => {
+                        openCatalogMovie("comingSoon", tmdbId);
+                      }}
+                      isAdmin={isAdmin}
+                      view={soonsPageView}
+                      onAdminSaveEdit={handleAdminSaveEdit}
+                      onRefreshRequested={handleAdminRefreshRequested}
+                      releaseCategory={soonsDisplayReleaseCategory}
+                      onReleaseCategoryChange={(category) => {
+                        handleReleaseCategoryChange("comingSoon", category);
+                      }}
+                      showReleaseCategorySwitcher={!hideReReleases}
+                      scrollerSlotMinHeight={scrollerSlotMinHeight}
+                      homepageHighlights={homepageHighlights}
+                      onAdminSaveHomepageHighlight={saveHomepageHighlightFromUi}
+                      onAdminRemoveHomepageHighlight={
+                        removeHomepageHighlightFromUi
+                      }
+                    />
+                  ) : comingSoonReady ? (
+                    <p className="app-inline-note" role="status">
+                      Movie links are temporarily unavailable.
+                    </p>
+                  ) : null}
+                </section>
+              }
+            />
+            <Route
+              path="/user"
+              element={<UserRoute user={user} loading={loading} />}
+            />
+            <Route
+              path={PASSWORD_RESET_PATH}
+              element={
+                <section className="page-panel">
+                  <Suspense fallback={null}>
+                    <PasswordResetPage />
+                  </Suspense>
+                </section>
+              }
+            />
+            <Route
+              path="/confirm-account-deletion"
+              element={
+                <section className="page-panel">
+                  <Suspense fallback={null}>
+                    <DeleteAccountConfirmationPage />
+                  </Suspense>
+                </section>
+              }
+            />
+            {siteInformationPages.map((page) => (
+              <Route
+                key={page.path}
+                path={page.path}
+                element={
+                  <Suspense fallback={null}>
+                    <SiteInformation page={page} />
+                  </Suspense>
+                }
+              />
+            ))}
+            <Route
+              path="/cinemas/:cinemaSlug"
+              element={
+                StaticCinemaPage ? (
+                  <StaticCinemaPage />
+                ) : (
+                  <Suspense
+                    fallback={
+                      <section className="page-panel" aria-busy="true" />
+                    }
+                  >
+                    <CinemaPage />
+                  </Suspense>
+                )
+              }
+            />
+            <Route
+              path="/__cinema/:cinemaId"
+              element={
+                StaticCinemaPage ? (
+                  <StaticCinemaPage />
+                ) : (
+                  <Suspense
+                    fallback={
+                      <section className="page-panel" aria-busy="true" />
+                    }
+                  >
+                    <CinemaPage />
+                  </Suspense>
+                )
+              }
+            />
+            <Route
+              path="/:movieCode"
+              element={
+                <Suspense fallback={null}>
+                  <MoviePage
+                    catalogError={catalogError}
+                    catalogReady={directMovieReady || catalogReady}
+                    movieCodesReady={directMovieReady || movieCodesReady}
+                    publicRoute={routeQuery.data?.route}
+                  />
+                </Suspense>
+              }
+            />
+            <Route path="*" element={<NotFoundRoute />} />
+          </Routes>
+        </main>
 
-      <div ref={setMiniNavPortalTarget} />
-      <BottomBar />
-    </div>
+        <BottomBar />
+      </div>
+    </PublicRouteLocationProvider>
   );
 }

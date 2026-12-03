@@ -58,7 +58,8 @@ export function buildCinemathequeShowtimesByDate(
     }
     entries.push({
       time: showtime.showtime,
-      href: showtime.englishHref ?? showtime.hebrewHref,
+      href: showtime.englishHref,
+      hebrewHref: showtime.hebrewHref,
       screeningTech: showtime.screeningTech,
       screeningType: showtime.screeningType,
       dubLanguage: showtime.dubLanguage,

@@ -1,4 +1,6 @@
+import { createGiveawayRouter } from "./giveaway.js";
 import { getProductionDataRuntime } from "./public-production.js";
+import { DrizzleTicketLinkClickWriter } from "./analytics/ticket-link-clicks.js";
 import { HomepageFeaturedService } from "./homepage/featured.js";
 import { BetterAuthIdentityVerifier } from "./protected/identity.js";
 import { toNodeHandler } from "better-auth/node";
@@ -15,6 +17,7 @@ import {
   type ProtectedRateLimitOptions,
 } from "./protected/router.js";
 import { PostgresProtectedRateLimitStore } from "./protected/rate-limit-store.js";
+import { PostgresPublicRouteRegistry } from "./page-routes.js";
 import { createR2ImageStore } from "./artwork/s3.js";
 import {
   createMovieNotificationUnsubscribeRouter,
@@ -27,7 +30,7 @@ type ProductionRuntime = ReturnType<typeof createProductionRuntime>;
 function createProductionRuntime(
   environment: Record<string, string | undefined>,
 ) {
-  const { selectedEnvironment, config, database, repository } =
+  const { selectedEnvironment, config, database, repository, publicRoutePool } =
     getProductionDataRuntime(environment);
   const authConfig = parseAuthEnvironment(selectedEnvironment);
   const auth = createApplicationAuth(database.pool, {
@@ -63,12 +66,27 @@ function createProductionRuntime(
     ),
     onDiagnostic: reportRateLimitDiagnostic,
   };
+  const createGiveawayRateLimitStore = () =>
+    new PostgresProtectedRateLimitStore(
+      database.pool,
+      authConfig.secret,
+      60_000,
+      reportRateLimitDiagnostic,
+    );
+  const giveawayRouter = createGiveawayRouter(database.pool, {
+    status: createGiveawayRateLimitStore(),
+    entries: createGiveawayRateLimitStore(),
+  });
+  const publicRoutes = new PostgresPublicRouteRegistry(publicRoutePool);
 
   return {
     config,
     artworkStore: createR2ImageStore(selectedEnvironment as NodeJS.ProcessEnv),
     repository,
+    ticketLinkClickWriter: new DrizzleTicketLinkClickWriter(database.db),
     homepageFeatures: new HomepageFeaturedService(database.db),
+    publicRoutes,
+    giveawayRouter,
     tmdbSearch: createTmdbSearchProvider(config.TMDB_API_KEY),
     workflows: new ProtectedWorkflows(database.db, repository),
     identityVerifier: new BetterAuthIdentityVerifier(auth),
@@ -80,6 +98,7 @@ function createProductionRuntime(
       database.pool,
       authConfig.internalSecret,
       {
+        publicRoutes,
         store: new PostgresProtectedRateLimitStore(
           database.pool,
           authConfig.secret,
@@ -146,6 +165,9 @@ export function createProductionApp(
     notificationUnsubscribeRouter: runtime.notificationUnsubscribeRouter,
     artworkStore: runtime.artworkStore,
     homepageFeatures: runtime.homepageFeatures,
+    publicRoutes: runtime.publicRoutes,
+    giveawayRouter: runtime.giveawayRouter,
+    ticketLinkClickWriter: runtime.ticketLinkClickWriter,
     logger: {
       error: (message, error) => {
         try {

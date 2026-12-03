@@ -59,11 +59,13 @@ struct CinemaDay: Codable, Hashable, Comparable, Sendable, CustomStringConvertib
 
     var description: String { isoDate }
 
-    var displayName: String {
+    var displayName: String { displayName(in: .current) }
+
+    func displayName(in locale: Locale) -> String {
         let formatter = DateFormatter()
         formatter.calendar = Self.calendar
         formatter.timeZone = Self.timeZone
-        formatter.locale = .current
+        formatter.locale = locale
         formatter.dateStyle = .medium
         formatter.timeStyle = .none
         return formatter.string(from: date)

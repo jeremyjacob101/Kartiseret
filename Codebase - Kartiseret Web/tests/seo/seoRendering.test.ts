@@ -49,6 +49,30 @@ describe("SEO HTML rendering", () => {
     expect(html).not.toContain("images.example.test");
   });
 
+  it("sets Hebrew document language and direction on localized renders", () => {
+    const html = injectRenderedApplication(
+      '<html lang="en"><head></head><body><div id="root"></div></body></html>',
+      "<main><h1>שלום</h1></main>",
+      { pathname: "/he/home0000", language: "he" },
+    );
+
+    expect(html).toContain('<html lang="he" dir="rtl"');
+    expect(html).toContain("<h1>שלום</h1>");
+  });
+
+  it("marks opaque homepage responses before the early motion bootstrap runs", () => {
+    const html = injectRenderedApplication(
+      '<html><head></head><body><div id="root"></div></body></html>',
+      "<main>Home</main>",
+      {
+        pathname: "/home0000",
+        resolvedRoute: { renderPath: "/" },
+      },
+    );
+
+    expect(html).toContain('<html data-home-intro-route="true">');
+  });
+
   it("preserves replacement tokens in database-derived metadata, markup, and bootstrap values", () => {
     const replacementTokens = "$&|$`|$'";
     const withMetadata = injectSeoPage(
@@ -72,11 +96,19 @@ describe("SEO HTML rendering", () => {
   });
 
   it("builds a deduplicated XML sitemap and rejects noncanonical URL variants", () => {
-    const xml = buildSitemapXml(["/", "/Ab3", "/Ab3"]);
+    const xml = buildSitemapXml([
+      "/",
+      "/showtimes/jerusalem",
+      "/ab3xy678",
+      "/ab3xy678",
+    ]);
     expect(xml).toContain('<?xml version="1.0" encoding="UTF-8"?>');
-    expect(xml.match(/<loc>/g)).toHaveLength(2);
-    expect(xml).toContain("https://seret.site/Ab3");
+    expect(xml.match(/<loc>/g)).toHaveLength(3);
+    expect(xml).toContain("https://seret.site/ab3xy678");
     expect(() => buildSitemapXml(["/Ab3?date=today"])).toThrow(/canonical/);
+    expect(xml).toContain("https://seret.site/showtimes/jerusalem");
+    expect(() => buildSitemapXml(["/user"])).toThrow(/canonical/);
+    expect(() => buildSitemapXml(["/showtimes/unknown"])).toThrow(/canonical/);
     expect(() => xmlEscape("A & B")).not.toContain("A & B");
     expect(xmlEscape("A & B")).toBe("A &amp; B");
   });
@@ -117,6 +149,21 @@ describe("SEO HTML rendering", () => {
     );
     expect(html).toContain(
       'name="twitter:image" content="https://seret.site/og/home.jpg"',
+    );
+  });
+
+  it("uses the homepage preview for the Hebrew homepage too", () => {
+    const html = injectSeoPage(
+      "<html><head><!-- SEO_META_START --><!-- SEO_META_END --></head><body><!-- SEO_CONTENT_START --><!-- SEO_CONTENT_END --></body></html>",
+      {
+        title: "סרטרט",
+        description: "הקרנות סרטים",
+        canonicalPath: "/he",
+      },
+    );
+
+    expect(html).toContain(
+      'property="og:image" content="https://seret.site/og/home.jpg"',
     );
   });
 });

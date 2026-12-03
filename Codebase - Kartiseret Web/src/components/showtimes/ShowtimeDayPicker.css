@@ -170,7 +170,7 @@ html[data-hardware-device-type="desktop"] .showtime-day-picker-shell > .scroll-a
 }
 
 .showtime-day-button--edge-ghost-before {
-  left: calc(
+  inset-inline-start: calc(
     var(--showtime-day-edge-padding) - var(--showtime-day-ghost-index) *
       var(--showtime-day-slot-width)
   );

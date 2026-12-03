@@ -8,6 +8,7 @@ from urllib.parse import urljoin
 from bs4 import BeautifulSoup
 import requests
 
+from backend.scraping.utils.HebrewPoster import movie_page_id, page_poster
 from backend.scraping.utils.InitializeBaseCinema import CHROME_USER_AGENT
 from backend.scraping.utils.ScrapeRequests import configure_scrape_session
 
@@ -19,6 +20,7 @@ def _text(element):
 def collect_hot_cinema(scraper):
     scraper._coverage = {
         'films_completed': 0,
+        'arabic_dub_cards_skipped': 0,
         'cinemas_completed': 0,
         'dates_completed': 0,
         'date_filter_dates_discovered': 0,
@@ -42,7 +44,13 @@ def collect_hot_cinema(scraper):
             raise ValueError('Hot Cinema film listing is missing or incomplete')
         scraper._coverage['films_expected'] = len(cards)
         metadata = {}
+        metadata_by_id = {}
         for card in cards:
+            title = card.parent.parent.find('h4', recursive=False)
+            if scraper.ARABIC_DUB_LABEL in _text(title):
+                scraper._coverage['arabic_dub_cards_skipped'] += 1
+                scraper._coverage['films_completed'] += 1
+                continue
             url = urljoin(scraper.URL, card['href'])
             page = BeautifulSoup(get(url).text, 'html.parser')
             block = page.select_one('.movie-page > .d-none.d-md-block .movie-details .left-side')
@@ -64,6 +72,8 @@ def collect_hot_cinema(scraper):
                 values = rows[1].select('.desc-text')
                 rating = _text(values[1]) if len(values) > 1 else None
             metadata[he] = (en, year, rating, runtime)
+            if film_id := movie_page_id(url):
+                metadata_by_id[film_id] = (*metadata[he], page_poster(page, url))
             scraper._coverage['films_completed'] += 1
 
         cinemas = {}
@@ -124,10 +134,14 @@ def collect_hot_cinema(scraper):
                     if not isinstance(raw_name, str):
                         raise ValueError('Hot Cinema event has no film name')
                     name = ' '.join(raw_name.split())
-                    if name not in metadata:
+                    if scraper.ARABIC_DUB_LABEL in name:
+                        continue
+                    details = metadata_by_id.get(str(movie.get("MovieId") or ""))
+                    if details is None and name not in metadata:
                         scraper._coverage['unlisted_films_skipped'] += 1
                         continue
-                    scraper.english_title, scraper.release_year, scraper.rating, scraper.runtime = metadata[name]
+                    details = details or (*metadata[name], None)
+                    scraper.english_title, scraper.release_year, scraper.rating, scraper.runtime, scraper.hebrew_poster_link = details
                     scraper.hebrew_title = name
                     if scraper.english_title == 'Comedy Bar' or scraper.hebrew_title == 'קומדי בר' or 'comedy bar' in scraper.english_title or 'Comedy Bar' in scraper.english_title:
                         continue
@@ -138,7 +152,7 @@ def collect_hot_cinema(scraper):
                     if 'מדובב לצרפתית' in scraper.hebrew_title:
                         scraper.dub_language = 'French'
                         scraper.hebrew_title = scraper.hebrew_title.split('מדובב לצרפתית', 1)[0].strip()
-                    if 'מדובב לרוסית' in scraper.hebrew_title or 'מדובב לערבית' in scraper.hebrew_title:
+                    if 'מדובב לרוסית' in scraper.hebrew_title:
                         continue
                     if scraper.hebrew_title.endswith(' אנגלית'):
                         scraper.hebrew_title = scraper.hebrew_title.removesuffix(' אנגלית').strip()

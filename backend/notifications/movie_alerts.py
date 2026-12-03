@@ -14,12 +14,14 @@ from dataclasses import dataclass
 from datetime import datetime
 from html import escape
 import os
+import re
 from typing import Any
 from urllib.parse import urlsplit
 from uuid import uuid4
 
 import requests
 from backend.utils.log.job_lease import create_client
+from backend.notifications.apns import APNSResponseError, ApplePushClient
 
 from backend.notifications.letterboxd_alerts import (
     COMING_SOON_TABLE,
@@ -31,13 +33,17 @@ from backend.notifications.letterboxd_alerts import (
 from backend.notifications.ticket_alerts import (
     CITY_CODE_BY_NAME,
     SHOWTIME_DAY_CUTOFF_MINUTES,
+    NoCanonicalEmail,
     RenderedEmail,
     TicketAlertConfig,
+    MOVIE_CODE_PATTERN,
+    PUBLIC_ROUTE_PATH_PATTERN,
     _friendly_date,
     _jerusalem_now,
     _text,
     resolve_ticket_alert_criteria,
-    build_movie_showtime_path,
+    create_public_route_link_paths,
+    movie_showtime_share_key,
     DEFAULT_SITE_URL,
     safe_site_url,
     send_resend_email,
@@ -214,6 +220,7 @@ def render_movie_notification_email(
     *,
     letterboxd_manage_url: str | None = None,
     one_click_unsubscribe_url: str | None = None,
+    public_route_paths: dict[tuple[str, str, str, int], str] | None = None,
 ) -> RenderedEmail:
     if not events:
         raise ValueError("A notification email must contain at least one film.")
@@ -277,12 +284,22 @@ def render_movie_notification_email(
                         f"at {payload['showtime']} · {canonical_cinema_name(payload['cinema'])}"
                     )
                     filter_mask = payload.get("filter_mask", 0)
-                    movie_path = build_movie_showtime_path(
-                        _text(payload.get("movie_code")) or fallback_movie_code,
-                        _text(payload.get("screening_city")),
-                        _text(payload.get("date_of_showing")),
-                        filter_mask if isinstance(filter_mask, int) and not isinstance(filter_mask, bool) else 0,
+                    movie_code = _text(payload.get("movie_code")) or fallback_movie_code
+                    city = _text(payload.get("screening_city"))
+                    showing_date = _text(payload.get("date_of_showing"))
+                    mask = filter_mask if isinstance(filter_mask, int) and not isinstance(filter_mask, bool) and 0 <= filter_mask < 2**21 else 0
+                    if public_route_paths is None:
+                        raise RuntimeError("Opaque movie notification destinations are required.")
+                    if not movie_code or not MOVIE_CODE_PATTERN.fullmatch(movie_code):
+                        raise RuntimeError("An opaque movie notification destination is unavailable.")
+                    movie_path = public_route_paths.get(
+                        movie_showtime_share_key(movie_code, city, showing_date, mask)
                     )
+                    if (
+                        not isinstance(movie_path, str)
+                        or not PUBLIC_ROUTE_PATH_PATTERN.fullmatch(movie_path)
+                    ):
+                        raise RuntimeError("An opaque movie notification destination is missing.")
                     movie_url = f"{destination_origin}{movie_path}"
                     details_html.append(
                         f'{escape(detail)} · <a href="{escape(movie_url, quote=True)}">View showtimes</a>'
@@ -310,12 +327,22 @@ def render_movie_notification_email(
             if kind == "showtime":
                 first_payload = payloads[0]
                 first_mask = first_payload.get("filter_mask", 0)
-                first_path = build_movie_showtime_path(
-                    _text(first_payload.get("movie_code")) or fallback_movie_code,
-                    _text(first_payload.get("screening_city")),
-                    _text(first_payload.get("date_of_showing")),
-                    first_mask if isinstance(first_mask, int) and not isinstance(first_mask, bool) else 0,
+                first_movie_code = _text(first_payload.get("movie_code")) or fallback_movie_code
+                first_city = _text(first_payload.get("screening_city"))
+                first_date = _text(first_payload.get("date_of_showing"))
+                first_mask_value = first_mask if isinstance(first_mask, int) and not isinstance(first_mask, bool) and 0 <= first_mask < 2**21 else 0
+                if public_route_paths is None:
+                    raise RuntimeError("Opaque movie notification destinations are required.")
+                if not first_movie_code or not MOVIE_CODE_PATTERN.fullmatch(first_movie_code):
+                    raise RuntimeError("An opaque movie notification destination is unavailable.")
+                first_path = public_route_paths.get(
+                    movie_showtime_share_key(first_movie_code, first_city, first_date, first_mask_value)
                 )
+                if (
+                    not isinstance(first_path, str)
+                    or not PUBLIC_ROUTE_PATH_PATTERN.fullmatch(first_path)
+                ):
+                    raise RuntimeError("An opaque movie notification destination is missing.")
                 first_movie_url = f"{destination_origin}{first_path}"
                 ticket_button = (
                     '<a href="'
@@ -435,6 +462,128 @@ def render_movie_notification_email(
     )
 
 
+def render_movie_notification_push(
+    events: list[dict[str, Any]],
+    site_url: str,
+    movie_codes: dict[int, str],
+    public_route_paths: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    movies: dict[int, dict[str, Any]] = {}
+    for event in events:
+        try:
+            tmdb_id = int(event["tmdb_id"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        movies.setdefault(tmdb_id, event)
+
+    site_origin = safe_site_url(site_url)
+    if len(movies) == 1:
+        tmdb_id, event = next(iter(movies.items()))
+        payload = event.get("event_payload") or {}
+        title = _text(payload.get("title")) or "A movie"
+        if event.get("event_type") == "showtime":
+            body = f"Tickets are now available for {title}."
+        else:
+            body = f"A release date is available for {title}."
+        payload = event.get("event_payload") or {}
+        movie_code = _text(payload.get("movie_code")) or movie_codes.get(tmdb_id)
+        if public_route_paths is None:
+            raise RuntimeError("Opaque movie notification destinations are required.")
+        if event.get("event_type") == "showtime":
+            raw_mask = payload.get("filter_mask", 0)
+            mask = raw_mask if isinstance(raw_mask, int) and not isinstance(raw_mask, bool) and 0 <= raw_mask < 2**21 else 0
+            route_path = public_route_paths.get("sharePaths", {}).get(
+                movie_showtime_share_key(
+                    movie_code or "",
+                    _text(payload.get("screening_city")),
+                    _text(payload.get("date_of_showing")),
+                    mask,
+                )
+            )
+            if route_path is None:
+                raise RuntimeError("An opaque showtime notification destination is missing.")
+            if not isinstance(route_path, str) or not PUBLIC_ROUTE_PATH_PATTERN.fullmatch(route_path):
+                raise RuntimeError("An opaque showtime notification destination is invalid.")
+        else:
+            route_path = public_route_paths.get("moviePaths", {}).get(movie_code)
+            route_path = route_path or public_route_paths.get("pagePaths", {}).get("/showtimes")
+            if route_path is None:
+                raise RuntimeError("An opaque movie notification destination is missing.")
+            if not isinstance(route_path, str) or not PUBLIC_ROUTE_PATH_PATTERN.fullmatch(route_path):
+                raise RuntimeError("An opaque movie notification destination is invalid.")
+        url = f"{site_origin}{route_path}"
+        alert_title = "New movie alert"
+    else:
+        body = f"New alerts are ready for {len(movies)} movies."
+        if public_route_paths is None:
+            raise RuntimeError("Opaque movie notification destinations are required.")
+        route_path = public_route_paths.get("pagePaths", {}).get("/showtimes")
+        if route_path is None:
+            raise RuntimeError("An opaque movie notification destination is missing.")
+        if not isinstance(route_path, str) or not PUBLIC_ROUTE_PATH_PATTERN.fullmatch(route_path):
+            raise RuntimeError("An opaque movie notification destination is invalid.")
+        url = f"{site_origin}{route_path}"
+        alert_title = "New movie alerts"
+
+    return {
+        "aps": {
+            "alert": {"title": alert_title, "body": body[:200]},
+            "sound": "default",
+        },
+        "url": url,
+    }
+
+
+def create_movie_notification_public_route_paths(
+    http_client: Any,
+    config: TicketAlertConfig,
+    events: list[dict[str, Any]],
+    movie_codes: dict[int, str],
+) -> dict[str, Any]:
+    codes: list[str] = []
+    shares: list[dict[str, Any]] = []
+    share_keys: list[tuple[str, str, str, int]] = []
+    for event in events:
+        try:
+            tmdb_id = int(event.get("tmdb_id", ""))
+        except (TypeError, ValueError):
+            continue
+        payload = event.get("event_payload") or {}
+        code = _text(payload.get("movie_code")) or movie_codes.get(tmdb_id, "")
+        if code and MOVIE_CODE_PATTERN.fullmatch(code):
+            codes.append(code)
+            if event.get("event_type") == "showtime":
+                city = _text(payload.get("screening_city"))
+                showing_date = _text(payload.get("date_of_showing"))
+                mask = payload.get("filter_mask", 0)
+                if not isinstance(mask, int) or isinstance(mask, bool) or not 0 <= mask < 2**21:
+                    mask = 0
+                shares.append({
+                    "movieCode": code,
+                    "city": city,
+                    "date": showing_date,
+                    "filterMask": mask,
+                    "excludedCinemaIds": [],
+                })
+                share_keys.append(movie_showtime_share_key(code, city, showing_date, mask))
+
+    unique_codes = list(dict.fromkeys(codes))
+    page_paths = ["/showtimes"]
+    links = create_public_route_link_paths(
+        http_client,
+        base_url=config.recipient_api_url,
+        internal_secret=config.internal_api_secret,
+        movie_codes=unique_codes,
+        page_paths=page_paths,
+        shares=shares,
+    )
+    return {
+        "moviePaths": dict(zip(unique_codes, links["moviePaths"], strict=True)),
+        "pagePaths": dict(zip(page_paths, links["pagePaths"], strict=True)),
+        "sharePaths": dict(zip(share_keys, links["sharePaths"], strict=True)),
+    }
+
+
 def create_movie_notification_unsubscribe_urls(
     http_client: Any,
     *,
@@ -513,7 +662,7 @@ def create_movie_notification_unsubscribe_urls(
         raise RuntimeError("Movie notification unsubscribe links were invalid.")
     origin = f"{site.scheme}://{site.netloc}"
     return (
-        f"{origin}/unsubscribe/letterboxd#token={manage_token}",
+        f"{origin}/u{manage_token}",
         f"{origin}/api/v1/unsubscribe/one-click/{one_click_token}",
     )
 
@@ -614,12 +763,20 @@ class SupabaseMovieNotificationRepository(SupabaseLetterboxdRepository):
         )
         return sorted({row["user_id"] for row in rows})
 
-    def claim(self, user, delivery_id):
+    def claim_batches(self, user, delivery_id):
         response = self.supabase.rpc(
             "claim_movie_notification_delivery",
             {"p_user": user, "p_delivery": delivery_id},
         ).execute()
-        rows = self._response_rows(response)
+        return self._response_rows(response)
+
+    def reconcile(self, batch):
+        rows = self._response_rows(
+            self.supabase.rpc(
+                "reconcile_movie_notification_delivery",
+                {"p_delivery": batch["id"]},
+            ).execute()
+        )
         return rows[0] if rows else None
 
     def attempt(self, batch, snapshot):
@@ -637,10 +794,60 @@ class SupabaseMovieNotificationRepository(SupabaseLetterboxdRepository):
             {"p_delivery": batch["id"], "p_resend_id": resend_id},
         ).execute()
 
+    def skip_email(self, batch, error):
+        self.supabase.table("movie_notification_deliveries").update(
+            {"email_status": "skipped", "last_error": str(error)}
+        ).eq("id", batch["id"]).eq("status", "pending").eq("email_status", "pending").execute()
+        self.reconcile(batch)
+
     def fail(self, batch, error):
         self.supabase.table("movie_notification_deliveries").update(
             {"last_error": str(error)[:2000]}
         ).eq("id", batch["id"]).eq("status", "pending").execute()
+
+    def pending_push_deliveries(self, batch):
+        return self._collect_pages(
+            lambda start, end: self.supabase.table(
+                "movie_notification_push_deliveries"
+            )
+            .select("id")
+            .eq("delivery_id", batch["id"])
+            .eq("status", "pending")
+            .order("created_at")
+            .range(start, end)
+        )
+
+    def start_push(self, push_delivery, payload):
+        rows = self._response_rows(
+            self.supabase.rpc(
+                "start_movie_notification_push_delivery",
+                {"p_push_delivery": push_delivery, "p_payload": payload},
+            ).execute()
+        )
+        return rows[0] if rows else None
+
+    def complete_push(self, push_delivery, apns_id):
+        self.supabase.rpc(
+            "complete_movie_notification_push_delivery",
+            {"p_push_delivery": push_delivery, "p_apns_id": apns_id},
+        ).execute()
+
+    def retry_push(self, push_delivery, error):
+        self.supabase.rpc(
+            "retry_movie_notification_push_delivery",
+            {"p_push_delivery": push_delivery, "p_error": str(error)[:2000]},
+        ).execute()
+
+    def resolve_push(self, push_delivery, resolution, error, deactivate_device=False):
+        self.supabase.rpc(
+            "resolve_movie_notification_push_delivery",
+            {
+                "p_push_delivery": push_delivery,
+                "p_resolution": resolution,
+                "p_error": str(error)[:2000],
+                "p_deactivate_device": deactivate_device,
+            },
+        ).execute()
 
 
 @dataclass(frozen=True)
@@ -649,6 +856,7 @@ class MovieNotificationSummary:
     sources_failed: int
     emails_sent: int
     events_notified: int
+    pushes_sent: int = 0
 
 
 class MovieNotificationDispatcher(LetterboxdSourceDispatcher):
@@ -659,6 +867,7 @@ class MovieNotificationDispatcher(LetterboxdSourceDispatcher):
         repository=None,
         http_client=requests,
         config=None,
+        apns_client=None,
         now_factory=None,
         delivery_id_factory=uuid4,
         request_context=None,
@@ -687,6 +896,7 @@ class MovieNotificationDispatcher(LetterboxdSourceDispatcher):
             delivery_id_factory=delivery_id_factory,
             request_context=request_context,
         )
+        self.apns_client = apns_client
 
     def dispatch(self):
         now = _jerusalem_now(self.now_factory())
@@ -756,95 +966,216 @@ class MovieNotificationDispatcher(LetterboxdSourceDispatcher):
         self.repository.clear_baseline(
             [row for row in active if row.get("needs_baseline") and row.get("tmdb_id")]
         )
-        sent = notified = 0
+        sent = pushes_sent = notified = 0
         failures = []
-        for user in progress_items(self.repository.pending_users(), "recipients"):
-            batch = self.repository.claim(user, str(self.delivery_id_factory()))
-            if batch is None:
-                continue
+        for user, batch in self._claimed_batches():
             try:
-                snapshot = batch.get("email_snapshot")
-                if snapshot is None:
-                    batch_movie_ids = sorted(
-                        {
-                            int(event["tmdb_id"])
-                            for event in batch["events"]
-                            if str(event.get("tmdb_id", "")).isdigit()
-                        }
-                    )
-                    batch_movie_codes = self.repository.load_movie_codes(
-                        batch_movie_ids
-                    )
-                    support_reader = getattr(
-                        self.repository, "letterboxd_supported_movies", None
-                    )
-                    supported_ids = (
-                        support_reader(user, batch_movie_ids)
-                        if callable(support_reader)
-                        else set()
-                    )
-                    unsubscribe_urls = None
-                    if supported_ids:
-                        unsubscribe_urls = create_movie_notification_unsubscribe_urls(
-                            self.http_client,
-                            base_url=self.config.recipient_api_url,
-                            internal_secret=self.config.internal_api_secret,
-                            site_url=self.config.site_url,
-                            user_id=user,
-                            delivery_id=batch["id"],
-                        )
-                    email = render_movie_notification_email(
-                        batch["events"],
-                        self.config.site_url,
-                        batch_movie_codes,
-                        **(
-                            {
-                                "letterboxd_manage_url": unsubscribe_urls[0],
-                                "one_click_unsubscribe_url": unsubscribe_urls[1],
-                            }
-                            if unsubscribe_urls is not None
-                            else {}
-                        ),
-                    )
-                    snapshot = {
-                        "subject": email.subject,
-                        "html": email.html,
-                        "text": email.text,
-                        "headers": email.headers,
-                        "recipient": self.repository.canonical_email(user),
-                        "from": self.config.from_email,
-                    }
-                snapshot = self.repository.attempt(batch, snapshot)
-                if snapshot is None:
+                reconcile = getattr(self.repository, "reconcile", None)
+                if callable(reconcile):
+                    batch = reconcile(batch) or batch
+                if batch.get("status") != "pending":
                     continue
-                email = RenderedEmail(
-                    snapshot["subject"],
-                    snapshot["html"],
-                    snapshot["text"],
-                    snapshot.get("headers") or {},
+
+                email_status = batch.get("email_status", "pending")
+                push_status = batch.get("push_status", "not_requested")
+                delivery_mode = batch.get("delivery_mode", "email")
+                batch_notified = False
+                batch_movie_ids = sorted(
+                    {
+                        int(event["tmdb_id"])
+                        for event in batch["events"]
+                        if str(event.get("tmdb_id", "")).isdigit()
+                    }
                 )
-                resend_id = send_resend_email(
-                    self.http_client,
-                    api_key=self.config.resend_api_key,
-                    from_email=snapshot["from"],
-                    to_email=snapshot["recipient"],
-                    delivery_id=batch["id"],
-                    email=email,
-                    idempotency_prefix="movie-notification",
+                batch_movie_codes = self.repository.load_movie_codes(batch_movie_ids)
+                batch_public_route_paths: dict[str, Any] | None = None
+
+                if email_status == "pending" and delivery_mode in ("email", "both"):
+                    try:
+                        snapshot = batch.get("email_snapshot")
+                        if snapshot is None:
+                            batch_public_route_paths = create_movie_notification_public_route_paths(
+                                self.http_client,
+                                self.config,
+                                batch["events"],
+                                batch_movie_codes,
+                            )
+                            recipient = self.repository.canonical_email(user)
+                            support_reader = getattr(
+                                self.repository,
+                                "letterboxd_supported_movies",
+                                None,
+                            )
+                            supported_ids = (
+                                support_reader(user, batch_movie_ids)
+                                if callable(support_reader)
+                                else set()
+                            )
+                            unsubscribe_urls = None
+                            if supported_ids:
+                                unsubscribe_urls = create_movie_notification_unsubscribe_urls(
+                                    self.http_client,
+                                    base_url=self.config.recipient_api_url,
+                                    internal_secret=self.config.internal_api_secret,
+                                    site_url=self.config.site_url,
+                                    user_id=user,
+                                    delivery_id=batch["id"],
+                                )
+                            email = render_movie_notification_email(
+                                batch["events"],
+                                self.config.site_url,
+                                batch_movie_codes,
+                                public_route_paths=batch_public_route_paths["sharePaths"],
+                                **(
+                                    {
+                                        "letterboxd_manage_url": unsubscribe_urls[0],
+                                        "one_click_unsubscribe_url": unsubscribe_urls[1],
+                                    }
+                                    if unsubscribe_urls is not None
+                                    else {}
+                                ),
+                            )
+                            snapshot = {
+                                "subject": email.subject,
+                                "html": email.html,
+                                "text": email.text,
+                                "headers": email.headers,
+                                "recipient": recipient,
+                                "from": self.config.from_email,
+                            }
+                        snapshot = self.repository.attempt(batch, snapshot)
+                        if snapshot is not None:
+                            email = RenderedEmail(
+                                snapshot["subject"],
+                                snapshot["html"],
+                                snapshot["text"],
+                                snapshot.get("headers") or {},
+                            )
+                            resend_id = send_resend_email(
+                                self.http_client,
+                                api_key=self.config.resend_api_key,
+                                from_email=snapshot["from"],
+                                to_email=snapshot["recipient"],
+                                delivery_id=batch["id"],
+                                email=email,
+                                idempotency_prefix="movie-notification",
+                            )
+                            self.repository.complete(batch, resend_id)
+                            sent += 1
+                            notified += len(batch["events"])
+                            batch_notified = True
+                    except NoCanonicalEmail as error:
+                        self.repository.skip_email(batch, error)
+                    except Exception as error:
+                        self.repository.fail(batch, error)
+                        failures.append(
+                            f"{batch['id']} email: {type(error).__name__}: {_text(error)}"
+                        )
+
+                pending_push_reader = getattr(
+                    self.repository, "pending_push_deliveries", None
                 )
-                self.repository.complete(batch, resend_id)
-                sent += 1
-                notified += len(batch["events"])
+                if (
+                    push_status == "pending"
+                    and delivery_mode in ("iphone", "both")
+                    and callable(pending_push_reader)
+                ):
+                    push_deliveries = pending_push_reader(batch)
+                    if push_deliveries:
+                        try:
+                            if self.apns_client is None:
+                                self.apns_client = ApplePushClient.from_environment()
+                        except Exception as error:
+                            failures.append(
+                                f"{batch['id']} push setup: {type(error).__name__}: {_text(error)}"
+                            )
+                            continue
+                        if batch_public_route_paths is None:
+                            batch_public_route_paths = create_movie_notification_public_route_paths(
+                                self.http_client,
+                                self.config,
+                                batch["events"],
+                                batch_movie_codes,
+                            )
+                        push_payload = render_movie_notification_push(
+                            batch["events"],
+                            self.config.site_url,
+                            batch_movie_codes,
+                            batch_public_route_paths,
+                        )
+                        for push_delivery in push_deliveries:
+                            push_id = push_delivery["id"]
+                            try:
+                                started = self.repository.start_push(push_id, push_payload)
+                                if started is None:
+                                    continue
+                                payload = started.get("payload_snapshot") or push_payload
+                                apns_id = self.apns_client.send(
+                                    started["device_token"],
+                                    started["environment"],
+                                    payload,
+                                )
+                                self.repository.complete_push(push_id, apns_id)
+                                pushes_sent += 1
+                                if not batch_notified:
+                                    notified += len(batch["events"])
+                                    batch_notified = True
+                            except APNSResponseError as error:
+                                message = str(error)
+                                if error.status_code in (403, 429) or error.status_code >= 500:
+                                    self.repository.retry_push(push_id, message)
+                                    failures.append(f"{push_id}: {message}")
+                                else:
+                                    invalid_token = error.reason in {
+                                        "BadDeviceToken",
+                                        "DeviceTokenNotForTopic",
+                                        "ExpiredToken",
+                                        "Unregistered",
+                                    }
+                                    self.repository.resolve_push(
+                                        push_id,
+                                        "suppressed",
+                                        message,
+                                        deactivate_device=invalid_token,
+                                    )
+                                    if not invalid_token:
+                                        failures.append(f"{push_id}: {message}")
+                            except Exception as error:
+                                self.repository.resolve_push(
+                                    push_id,
+                                    "uncertain",
+                                    f"{type(error).__name__}: {_text(error)}",
+                                )
+                                failures.append(
+                                    f"{push_id}: {type(error).__name__}: {_text(error)}"
+                                )
             except Exception as error:
                 self.repository.fail(batch, error)
                 failures.append(
                     f"{batch['id']}: {type(error).__name__}: {_text(error)}"
                 )
+        if self.apns_client is not None:
+            close = getattr(self.apns_client, "close", None)
+            if callable(close):
+                close()
+            self.apns_client = None
         if failures:
             raise RuntimeError(
                 "Movie notification delivery failed: " + " | ".join(failures)
             )
-        return MovieNotificationSummary(synced, failed, sent, notified)
+        return MovieNotificationSummary(synced, failed, sent, notified, pushes_sent)
+
+    def _claimed_batches(self):
+        for user in progress_items(self.repository.pending_users(), "recipients"):
+            delivery_id = str(self.delivery_id_factory())
+            claim_batches = getattr(self.repository, "claim_batches", None)
+            if claim_batches is None:
+                batch = self.repository.claim(user, delivery_id)
+                if batch is not None:
+                    yield user, batch
+            else:
+                for batch in claim_batches(user, delivery_id):
+                    yield user, batch
 
     def dataRun(self):
         result = self.dispatch()

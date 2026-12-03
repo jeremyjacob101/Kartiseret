@@ -20,7 +20,11 @@ vi.mock("../../src/lib/authClient", () => ({
 }));
 
 function PathLabel() {
-  return <output data-testid="path">{useLocation().pathname}</output>;
+  return (
+    <output data-testid="path">
+      {useLocation().pathname + useLocation().search}
+    </output>
+  );
 }
 
 function renderMenu(path = "/") {
@@ -99,6 +103,16 @@ describe("UserMenu", () => {
     const user = userEvent.setup();
     renderMenu();
     await user.click(screen.getByRole("button", { name: "Sign up or log in" }));
+    const forgotPassword = screen.getByRole("button", {
+      name: "Forgot password?",
+    });
+    const privacyNote = screen.getByText(
+      /Kartiseret uses the information you provide to sign you in/,
+    );
+    expect(forgotPassword.nextElementSibling).toBe(privacyNote);
+    expect(
+      screen.getByRole("link", { name: "Privacy Policy" }),
+    ).toHaveAttribute("href", "/privacy");
     await user.type(
       screen.getByLabelText("Email address"),
       "  USER@Example.COM ",
@@ -131,6 +145,14 @@ describe("UserMenu", () => {
       screen.queryByLabelText("Name", { exact: true }),
     ).not.toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: "Create account" }));
+    expect(
+      screen.getByRole("link", { name: "Privacy Policy" }),
+    ).toHaveAttribute("href", "/privacy");
+    expect(
+      screen.getByText(/Creating an account is optional/),
+    ).toHaveTextContent(
+      "You need an account to sync preferences and receive movie alerts.",
+    );
     const nameField = screen.getByLabelText("Name", { exact: true });
     expect(screen.getByLabelText("Password")).toHaveAttribute(
       "autocomplete",
@@ -169,6 +191,12 @@ describe("UserMenu", () => {
     await user.click(screen.getByRole("button", { name: "Sign up or log in" }));
     await user.click(screen.getByRole("button", { name: "Forgot password?" }));
     expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/uses the email address you enter/),
+    ).toHaveTextContent("to send a password reset link");
+    expect(
+      screen.getByRole("link", { name: "Privacy Policy" }),
+    ).toHaveAttribute("href", "/privacy");
 
     await user.type(
       screen.getByLabelText("Email address"),
@@ -188,31 +216,18 @@ describe("UserMenu", () => {
     ).toBeInTheDocument();
   });
 
-  it("routes authenticated users to preferences and keeps the panel on sign-out errors", async () => {
+  it("opens the Account tab directly for signed-in users", async () => {
     const user = userEvent.setup();
     useUserPreferencesStore.setState({
       user: { id: "user-a", email: "user@example.com" } as never,
     });
-    authMock.signOut.mockResolvedValue({
-      error: { message: "Session expired" },
-    });
     renderMenu();
 
     await user.click(
-      screen.getByRole("button", { name: "Signed in as user@example.com" }),
-    );
-    await user.click(
       screen.getByRole("button", { name: "Open User Preferences" }),
     );
-    expect(screen.getByTestId("path")).toHaveTextContent("/user");
+    expect(screen.getByTestId("path")).toHaveTextContent("/user?tab=account");
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
-
-    await user.click(
-      screen.getByRole("button", { name: "Signed in as user@example.com" }),
-    );
-    await user.click(screen.getByRole("button", { name: "Sign out" }));
-    expect(await screen.findByText("Session expired")).toBeInTheDocument();
-    expect(screen.getByRole("menu")).toBeInTheDocument();
   });
 
   it("shows only configured providers and starts Apple sign-in with a safe return URL", async () => {

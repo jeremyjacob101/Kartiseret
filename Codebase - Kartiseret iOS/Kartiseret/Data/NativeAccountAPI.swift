@@ -1,11 +1,33 @@
 import Foundation
 
+struct LinkedSignInMethod: Decodable, Identifiable, Sendable {
+    let id: String
+    let providerId: String
+}
+
+struct NativeProviderCredential: Sendable {
+    let provider: String
+    let identityToken: String
+    var nonce: String? = nil
+    var accessToken: String? = nil
+    var appleAuthorizationCode: String? = nil
+}
+
 struct AccountIdentity: Codable, Equatable, Sendable {
     let id: String
     let email: String?
 }
 
 struct AccountPreferences: Codable, Equatable, Sendable {
+    enum NotificationDelivery: String, Codable, CaseIterable, Sendable {
+        case email
+        case iphone
+        case both
+        case neither
+
+        var includesIPhone: Bool { self == .iphone || self == .both }
+    }
+
     struct FilterExclusions: Codable, Equatable, Sendable {
         var showType: [String] = []
         var screenFormat: [String] = []
@@ -25,8 +47,10 @@ struct AccountPreferences: Codable, Equatable, Sendable {
 
     var ratingSources: [String] = ["imdbRating", "rtAudienceRating", "rtCriticRating"]
     var location = "Jerusalem"
+    var language: String? = nil
     var siteColor = "#a66ae3"
     var hideReReleases = false
+    var notificationDelivery: NotificationDelivery = .email
     var showtimePreferences = Showtime()
 
     static let ratingSourceOptions = ["imdbRating", "rtAudienceRating", "rtCriticRating", "lbRating", "tmdbRating"]
@@ -40,6 +64,10 @@ struct AccountPreferences: Codable, Equatable, Sendable {
 struct AccountAPIEnvelope<Value: Decodable & Sendable>: Decodable, Sendable {
     let data: Value?
     let error: AccountAPIError?
+}
+
+struct PushDeviceStatus: Decodable, Sendable {
+    let registered: Bool
 }
 
 struct AccountAPIError: Decodable, Error, Sendable {
@@ -154,6 +182,13 @@ actor NativeAccountAPI {
         return result
     }
 
+    func loadLanguage(token: String, accountID: String) async throws -> String? {
+        let result: AccountPreferences = try await protectedRequest(
+            path: "/api/v1/preferences", token: token, accountID: accountID, method: "GET", body: nil
+        )
+        return result.language
+    }
+
     func savePreferences(token: String, accountID: String, patch: Data) async throws -> AccountPreferences {
         try await protectedRequest(path: "/api/v1/preferences", token: token, accountID: accountID, method: "PATCH", body: patch)
     }
@@ -175,6 +210,23 @@ actor NativeAccountAPI {
         return encoded
     }
 
+    func requestPrivateFile(token: String, accountID: String, path: String, contentType: String) async throws -> Data {
+        let response = try await send(
+            path: path,
+            method: "GET",
+            body: nil,
+            token: token,
+            accountID: accountID,
+            accept: contentType
+        )
+        try check(response)
+        guard response.header("content-type")?.lowercased().hasPrefix(contentType.lowercased()) == true,
+              !response.body.isEmpty else {
+            throw APIClientError.invalidResponse
+        }
+        return response.body
+    }
+
     func searchTitles(_ query: String) async throws -> [TitleSearchResult] {
         guard var components = URLComponents(url: baseURL.appending(path: "/api/v1/tmdb/search"), resolvingAgainstBaseURL: false) else { throw APIClientError.invalidURL }
         components.queryItems = [URLQueryItem(name: "query", value: query)]
@@ -186,6 +238,74 @@ actor NativeAccountAPI {
         catch { throw APIClientError.invalidResponse }
         if let error = envelope.error { throw error }
         return envelope.data?.titles ?? []
+    }
+
+    func linkedSignInMethods(token: String) async throws -> [LinkedSignInMethod] {
+        let response = try await send(path: "/api/auth/list-accounts", method: "GET", body: nil, token: token)
+        try check(response)
+        return try JSONDecoder().decode([LinkedSignInMethod].self, from: response.body)
+    }
+
+    func linkSignInMethod(_ credential: NativeProviderCredential, token: String) async throws {
+        var idToken = ["token": credential.identityToken]
+        idToken["nonce"] = credential.nonce
+        idToken["accessToken"] = credential.accessToken
+        var fields: [String: Any] = ["provider": credential.provider, "idToken": idToken]
+        if let code = credential.appleAuthorizationCode {
+            fields["additionalData"] = ["appleAuthorizationCode": code]
+        }
+        let response = try await send(path: "/api/auth/link-social", method: "POST",
+                                      body: try JSONSerialization.data(withJSONObject: fields), token: token)
+        try check(response)
+        try requireSuccess(response)
+    }
+
+    func unlinkSignInMethod(id: String, token: String) async throws {
+        let response = try await send(path: "/api/auth/unlink-account", method: "POST",
+                                      body: try jsonData(["accountId": id]), token: token)
+        try check(response)
+        try requireSuccess(response)
+    }
+
+    func changePassword(current: String, new: String, token: String) async throws -> String {
+        let body = try JSONSerialization.data(withJSONObject: [
+            "currentPassword": current, "newPassword": new, "revokeOtherSessions": true,
+        ] as [String: Any])
+        let response = try await send(path: "/api/auth/change-password", method: "POST", body: body, token: token)
+        try check(response)
+        return try sessionToken(from: response)
+    }
+
+    func requestPasswordReset(email: String) async throws {
+        let redirect = URL(string: "/reset-password", relativeTo: baseURL)?.absoluteURL
+        guard let redirect else { throw APIClientError.invalidURL }
+        let response = try await send(path: "/api/auth/request-password-reset", method: "POST",
+                                      body: try jsonData(["email": email, "redirectTo": redirect.absoluteString]))
+        try check(response)
+        try requireSuccess(response)
+    }
+
+    func resetPassword(new: String, confirmationToken: String) async throws {
+        let response = try await send(path: "/api/auth/reset-password", method: "POST",
+                                      body: try jsonData(["newPassword": new, "token": confirmationToken]))
+        try check(response)
+        try requireSuccess(response)
+    }
+
+    func verifyEmail(confirmationToken: String) async throws {
+        var query = URLComponents()
+        query.queryItems = [URLQueryItem(name: "token", value: confirmationToken)]
+        guard let encoded = query.percentEncodedQuery else { throw APIClientError.invalidURL }
+        let response = try await send(path: "/api/auth/verify-email?\(encoded)", method: "GET", body: nil)
+        try check(response)
+        try requireSuccess(response)
+    }
+
+    private func requireSuccess(_ response: APIHTTPResponse) throws {
+        struct Status: Decodable { let status: Bool }
+        guard try JSONDecoder().decode(Status.self, from: response.body).status else {
+            throw APIClientError.invalidResponse
+        }
     }
 
     func confirmAccountDeletion(sessionToken: String, confirmationToken: String) async throws -> Bool {
@@ -206,6 +326,36 @@ actor NativeAccountAPI {
         _ = try? await send(path: "/api/auth/sign-out", method: "POST", body: try? jsonData([String: String]()), token: token)
     }
 
+    func pushDeviceStatus(token: String, accountID: String, deviceToken: String) async throws -> PushDeviceStatus {
+        try await protectedRequest(
+            path: "/api/v1/push/devices/status?token=\(deviceToken)",
+            token: token,
+            accountID: accountID,
+            method: "GET",
+            body: nil
+        )
+    }
+
+    func registerPushDevice(token: String, accountID: String, deviceToken: String, environment: String) async throws -> PushDeviceStatus {
+        try await protectedRequest(
+            path: "/api/v1/push/devices/register",
+            token: token,
+            accountID: accountID,
+            method: "POST",
+            body: try jsonData(["token": deviceToken, "environment": environment])
+        )
+    }
+
+    func unregisterPushDevice(token: String, accountID: String, deviceToken: String) async throws -> PushDeviceStatus {
+        try await protectedRequest(
+            path: "/api/v1/push/devices/current",
+            token: token,
+            accountID: accountID,
+            method: "DELETE",
+            body: try jsonData(["token": deviceToken])
+        )
+    }
+
     private func protectedRequest<Value: Decodable & Sendable>(path: String, token: String, accountID: String? = nil, method: String, body: Data?) async throws -> Value {
         let response = try await send(path: path, method: method, body: body, token: token, accountID: accountID)
         try check(response)
@@ -217,9 +367,9 @@ actor NativeAccountAPI {
         return data
     }
 
-    private func send(path: String, method: String, body: Data?, token: String? = nil, accountID: String? = nil) async throws -> APIHTTPResponse {
+    private func send(path: String, method: String, body: Data?, token: String? = nil, accountID: String? = nil, accept: String = "application/json") async throws -> APIHTTPResponse {
         guard let url = URL(string: path, relativeTo: baseURL)?.absoluteURL else { throw APIClientError.invalidURL }
-        var headers = ["Origin": baseURL.originString]
+        var headers = ["Origin": baseURL.originString, "Accept": accept]
         if let token { headers["Authorization"] = "Bearer \(token)" }
         if let accountID { headers["X-Kartiseret-Account-Id"] = accountID }
         if body != nil {
@@ -247,9 +397,12 @@ actor NativeAccountAPI {
                 if authError.code == "OAUTH_LINK_ERROR", authError.message == "account not linked" {
                     throw APIClientError.remote(
                         code: "account_not_linked",
-                        message: "Sign in with your original method, then connect Apple or Google in User Preferences on the Kartiseret website.",
+                        message: "Sign in with your original method, then connect Apple or Google in Account Security.",
                         statusCode: response.statusCode
                     )
+                }
+                if response.statusCode != 401, let code = authError.code, let message = authError.message, !message.isEmpty {
+                    throw APIClientError.remote(code: code, message: message, statusCode: response.statusCode)
                 }
             }
             if response.statusCode == 401 { throw APIClientError.unauthorized }

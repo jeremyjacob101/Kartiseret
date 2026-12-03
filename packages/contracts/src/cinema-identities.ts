@@ -456,6 +456,23 @@ export function getCinemaIdentityById(id: string): CinemaIdentity | null {
   return CINEMA_IDENTITIES.find((identity) => identity.id === id) ?? null;
 }
 
+export function getCinemaPath(identity: CinemaIdentity): string {
+  const slug = normalizeCinemaKey(identity.displayName)
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+  return `/cinemas/${slug}`;
+}
+
+const cinemasByPath = new Map(
+  CINEMA_IDENTITIES.map((identity) => [getCinemaPath(identity), identity]),
+);
+
+export function getCinemaIdentityFromPath(
+  pathname: string,
+): CinemaIdentity | null {
+  return cinemasByPath.get(pathname) ?? null;
+}
+
 export function getCinemaIdentitiesForCity(city: string): CinemaIdentity[] {
   const normalizedCity = normalizeCinemaKey(city);
   return CINEMA_IDENTITIES.filter(

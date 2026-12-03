@@ -10,7 +10,7 @@
 
 <p align="center">
   <img alt="React 19.2.7" src="https://img.shields.io/badge/React-19.2.7-0F172A?style=for-the-badge&logo=react&logoColor=61DAFB">
-  <img alt="TypeScript 6.0.3" src="https://img.shields.io/badge/TypeScript-6.0.3-1D4ED8?style=for-the-badge&logo=typescript&logoColor=white">
+  <img alt="TypeScript 7.0.2" src="https://img.shields.io/badge/TypeScript-7.0.2-1D4ED8?style=for-the-badge&logo=typescript&logoColor=white">
   <img alt="Vite 8.1.4" src="https://img.shields.io/badge/Vite-8.1.4-111827?style=for-the-badge&logo=vite&logoColor=FBBF24">
   <img alt="Zustand 5" src="https://img.shields.io/badge/Zustand-5-433E38?style=for-the-badge">
   <img alt="TanStack Query 5" src="https://img.shields.io/badge/TanStack_Query-5-EF4444?style=for-the-badge">
@@ -72,7 +72,7 @@ Kartiseret currently spans two connected layers:
 
 ### Frontend Experience
 
-- Built as a client-side React 19.2.7 + TypeScript 6.0.3 SPA with Vite 8.1.4.
+- Built as a client-side React 19.2.7 + TypeScript 7.0.2 SPA with Vite 8.1.4.
 - Uses React Router for browser navigation and standalone movie/share routes.
 - Uses Zustand for shared synchronous client state, TanStack Query for remote server state, and focused React state for component-local interactions.
 - Styles are global CSS-driven, accent-color-driven, and motion-heavy rather than Tailwind-based.
@@ -329,7 +329,6 @@ The coordinated Production auth transition is complete; its migration, account c
 │   ├── public/
 │   │   └── docs/images/        README assets
 │   ├── index.html
-│   ├── eslint.config.js
 │   ├── tsconfig.json
 │   └── package.json
 ├── package.json                Root npm workspace and verification commands

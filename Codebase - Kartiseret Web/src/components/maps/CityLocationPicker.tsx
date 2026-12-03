@@ -8,6 +8,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { INITIAL_MAP_ZOOM, MAP_MAX_ZOOM, MAP_STYLE_URL, PRIMARY_CITY_COLLISION_PADDING, SECONDARY_CITIES, SELECTED_CITY_Z_INDEX, SINGLE_CITY_FOCUS_ZOOM, THEATER_DOT_COLORS, THEATER_MARKER_Z_INDEX, THEATER_POPUP_OFFSET, buildBounds, buildCityEntries, buildCityRevealConfig, chooseTheaterPopupAnchor, cityMatchesSearchQuery, configureBaseLabels, estimateCityBubbleSize, estimateSecondaryCityLabelSize, getCityLabelOpacity, getCityMarkerZIndex, getCityPriority, getFitPadding, getGeolocationErrorMessage, getInitialMapCenter, getMaxVisibleSecondaryCities, getNearestCityLocation, getSearchCityMarkerZIndex, getSecondaryCityCollisionPadding, getStartBounds, getTheaterPopupMaxWidth, isCityLabelRevealed, isMapAtStartingView, normalizeCitySearchQuery, normalizeTheaterChain, rectanglesOverlap, styleCityLabel, styleSecondaryCityLabel, styleTheaterDot, type CityMarkerState, type SecondaryCityMarkerState, type TheaterMarkerState } from "./cityLocationMapUtils";
 import { selectTheaters, theaterDataQueryOptions } from "../../data/theaters";
 import { type AppLocation } from "../../prefs/definitions/locations";
+import { useLocale } from "../../i18n/locale";
 
 const THEATER_MARKER_ICON = renderToStaticMarkup(
   <Clapperboard size={16} strokeWidth={2.5} />,
@@ -33,12 +34,14 @@ export type CityLocationPickerProps = {
 export function CityLocationPicker({
   className,
   currentLocation,
+  feedbackMessage,
   mapPinAnchorRef,
   onPickLocation,
   onClose,
   showMapPinButton = true,
   syncing = false,
 }: CityLocationPickerProps) {
+  const { cityName, language, t } = useLocale();
   const [query, setQuery] = useState("");
   const [isCityListOpen, setIsCityListOpen] = useState(false);
   const [optimisticLocation, setOptimisticLocation] =
@@ -341,9 +344,9 @@ export function CityLocationPicker({
   useEffect(() => {
     searchInputRef.current?.setAttribute(
       "aria-label",
-      "Search any city in your theater list",
+      t("Search any city in your theater list"),
     );
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     const focusFrame = window.requestAnimationFrame(() => {
@@ -396,8 +399,13 @@ export function CityLocationPicker({
   }, [showMapPinButton]);
 
   useEffect(() => {
-    mapActionControlRef.current?.setSelectedLocation(displayedCurrentLocation);
-  }, [displayedCurrentLocation]);
+    const cityEntry = cityEntries.find(
+      (entry) => entry.location === displayedCurrentLocation,
+    );
+    mapActionControlRef.current?.setSelectedLocation(
+      cityName(displayedCurrentLocation, cityEntry?.hebrewName),
+    );
+  }, [cityEntries, cityName, displayedCurrentLocation]);
 
   useEffect(() => {
     if (!isCityListOpen) {
@@ -518,6 +526,7 @@ export function CityLocationPicker({
       },
       selectedLocationLabel: currentLocationRef.current,
       showMapPinButton: showMapPinButtonRef.current,
+      translate: t,
     });
 
     mapRef.current = map;
@@ -526,17 +535,22 @@ export function CityLocationPicker({
     mapActionControl.setMapPinVisible(showMapPinButtonRef.current);
     map.dragRotate.disable();
     map.touchZoomRotate.disableRotation();
+    const primaryControlCorner = language === "he" ? "top-left" : "top-right";
+    const secondaryControlCorner = language === "he" ? "top-right" : "top-left";
     if (onCloseRef.current) {
       map.addControl(
         new TheaterMapCloseControl(() => {
           onCloseRef.current?.();
-        }),
-        "top-right",
+        }, t),
+        primaryControlCorner,
       );
     }
-    map.addControl(new NavigationControl({ showCompass: false }), "top-right");
-    map.addControl(mapActionControl, "top-right");
-    map.addControl(new TheaterMapAttributionControl(), "top-left");
+    map.addControl(
+      new NavigationControl({ showCompass: false }),
+      primaryControlCorner,
+    );
+    map.addControl(mapActionControl, primaryControlCorner);
+    map.addControl(new TheaterMapAttributionControl(t), secondaryControlCorner);
     let fitFrame = 0;
 
     function syncOverviewState() {
@@ -548,7 +562,7 @@ export function CityLocationPicker({
     }
 
     function handleLoad() {
-      configureBaseLabels(map);
+      configureBaseLabels(map, language);
       // `idle` waits for every CARTO tile, so it can keep the map in a loading
       // state for seconds on a slow connection. The loaded style is enough to
       // render and place our controls while tiles continue streaming in.
@@ -577,7 +591,7 @@ export function CityLocationPicker({
       map.remove();
       mapRef.current = null;
     };
-  }, [fitStartingView]);
+  }, [fitStartingView, language, t]);
 
   useEffect(() => {
     const currentMap = mapRef.current;
@@ -754,13 +768,17 @@ export function CityLocationPicker({
       for (const entry of cityEntries) {
         const revealZoom = entry.zoomLayer;
         const active = entry.location === currentLocationRef.current;
+        const localizedLocation = cityName(entry.location, entry.hebrewName);
         const element = document.createElement("button");
         element.type = "button";
         element.className = "theater-map-city-label";
-        element.setAttribute("aria-label", `Select ${entry.location}`);
+        element.setAttribute(
+          "aria-label",
+          `${t("Select")} ${localizedLocation}`,
+        );
         const surface = document.createElement("span");
         surface.className = "theater-map-city-label-surface";
-        surface.textContent = entry.location.toUpperCase();
+        surface.textContent = localizedLocation;
         element.append(surface);
         styleCityLabel(element, surface, {
           active,
@@ -804,7 +822,7 @@ export function CityLocationPicker({
         const element = document.createElement("span");
         element.className = "theater-map-secondary-city-label";
         element.style.zIndex = "20";
-        element.textContent = city.name;
+        element.textContent = t(city.name);
         element.dataset.minZoom = String(city.minZoom);
         styleSecondaryCityLabel(element, false);
         secondaryLabelElements.push({
@@ -828,15 +846,20 @@ export function CityLocationPicker({
         const element = document.createElement("button");
         element.type = "button";
         element.className = "theater-map-theater-dot";
+        const theaterName =
+          language === "he"
+            ? theater.hebrewName?.trim() || t(theater.theaterName)
+            : theater.theaterName;
+        const theaterAddress =
+          language === "he"
+            ? theater.hebrewAddress?.trim() || theater.address
+            : theater.address;
         element.style.zIndex = THEATER_MARKER_Z_INDEX;
         element.style.setProperty(
           "--theater-dot-color",
           THEATER_DOT_COLORS[normalizeTheaterChain(theater.chain)] ?? "#8c96a6",
         );
-        element.setAttribute(
-          "aria-label",
-          `${theater.theaterName}, ${theater.address}`,
-        );
+        element.setAttribute("aria-label", `${theaterName}, ${theaterAddress}`);
         element.dataset.lng = String(theater.lng);
         element.dataset.lat = String(theater.lat);
         const surface = document.createElement("span");
@@ -851,12 +874,12 @@ export function CityLocationPicker({
 
         const title = document.createElement("strong");
         title.className = "theater-map-theater-popup-title";
-        title.textContent = theater.theaterName;
+        title.textContent = theaterName;
         popupContent.appendChild(title);
 
         const address = document.createElement("span");
         address.className = "theater-map-theater-popup-link";
-        address.textContent = theater.address;
+        address.textContent = theaterAddress;
         popupContent.appendChild(address);
 
         const popup = new Popup({
@@ -877,13 +900,13 @@ export function CityLocationPicker({
           styleTheaterDot(element, true, true);
           popup.setMaxWidth(getTheaterPopupMaxWidth(map));
           popup.options.anchor = chooseTheaterPopupAnchor({
-            address: theater.address,
+            address: theaterAddress,
             currentElement: element,
             labelElements,
             map,
             secondaryLabelElements,
             theaterMarkers,
-            title: theater.theaterName,
+            title: theaterName,
           });
           popup.setLngLat([theater.lng, theater.lat]).addTo(map);
         });
@@ -899,13 +922,13 @@ export function CityLocationPicker({
           styleTheaterDot(element, true, true);
           popup.setMaxWidth(getTheaterPopupMaxWidth(map));
           popup.options.anchor = chooseTheaterPopupAnchor({
-            address: theater.address,
+            address: theaterAddress,
             currentElement: element,
             labelElements,
             map,
             secondaryLabelElements,
             theaterMarkers,
-            title: theater.theaterName,
+            title: theaterName,
           });
           popup.setLngLat([theater.lng, theater.lat]).addTo(map);
         });
@@ -977,8 +1000,11 @@ export function CityLocationPicker({
     cityEntryMap,
     cityEntries,
     cityRevealConfig,
+    cityName,
     handleLocationSelect,
     isBaseMapReady,
+    language,
+    t,
     theaters,
   ]);
 
@@ -996,13 +1022,13 @@ export function CityLocationPicker({
 
       <div className="theater-map-canvas-shell">
         <div className="theater-map-canvas" ref={mapContainerRef} />
-        {mapControlMessage ? (
+        {mapControlMessage || feedbackMessage ? (
           <div className="theater-map-control-message" aria-live="polite">
-            {mapControlMessage}
+            {t(mapControlMessage ?? feedbackMessage ?? "")}
           </div>
         ) : isBaseMapReady && !isTheaterMapDataReady ? (
           <div className="theater-map-control-message" aria-live="polite">
-            Loading theater locations...
+            {t("Loading theater locations...")}
           </div>
         ) : null}
 
@@ -1013,7 +1039,7 @@ export function CityLocationPicker({
               className="theater-map-search-action-button theater-map-city-list-button"
               aria-expanded={isCityListOpen}
               aria-haspopup="listbox"
-              aria-label="Open city list"
+              aria-label={t("Open city list")}
               disabled={!isTheaterMapDataReady}
               onClick={() => {
                 setIsCityListOpen((current) => !current);
@@ -1026,7 +1052,7 @@ export function CityLocationPicker({
               <div
                 className="theater-map-city-list-panel"
                 role="listbox"
-                aria-label="Select a city"
+                aria-label={t("Select a city")}
               >
                 {availableCityLocations.map((location) => {
                   const isSelected =
@@ -1056,7 +1082,10 @@ export function CityLocationPicker({
                         });
                       }}
                     >
-                      {location}
+                      {cityName(
+                        location,
+                        cityEntryMap.get(location)?.hebrewName,
+                      )}
                     </button>
                   );
                 })}
@@ -1065,7 +1094,10 @@ export function CityLocationPicker({
           </div>
 
           <div className="theater-map-current-chip theater-map-current-chip--search">
-            {displayedCurrentLocation}
+            {cityName(
+              displayedCurrentLocation,
+              cityEntryMap.get(displayedCurrentLocation)?.hebrewName,
+            )}
           </div>
 
           <label className="theater-map-search-field">
@@ -1112,13 +1144,13 @@ export function CityLocationPicker({
                     searchZoomOutTimeoutRef.current = null;
                   }, 120);
                 }}
-                placeholder="Search"
+                placeholder={t("Search")}
               />
               {query ? (
                 <button
                   type="button"
                   className="theater-map-search-clear"
-                  aria-label="Clear city search"
+                  aria-label={t("Clear city search")}
                   onClick={() => {
                     clearSearchQuery();
                   }}

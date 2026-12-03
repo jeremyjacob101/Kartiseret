@@ -37,6 +37,7 @@ beforeEach(async () => {
     user_id: "00000000-0000-4000-8000-000000000001",
     rating_sources: ["imdbRating"],
     location: "Jerusalem",
+    language: "en",
     site_color: "#a66ae3",
     hide_re_releases: false,
     showtime_preferences: DEFAULT_SHOWTIME_PREFERENCES,
@@ -59,8 +60,10 @@ beforeEach(async () => {
             "rtCriticRating",
           ],
           location: row?.location ?? "Haifa",
+          language: row?.language ?? "en",
           siteColor: row?.site_color ?? "#a66ae3",
           hideReReleases: row?.hide_re_releases ?? false,
+          notificationDelivery: "email",
           showtimePreferences:
             row?.showtime_preferences ?? DEFAULT_SHOWTIME_PREFERENCES,
         },
@@ -72,6 +75,7 @@ beforeEach(async () => {
         row = {
           user_id: fixtureUser.id,
           location: "Haifa",
+          language: "en",
           rating_sources: ["imdbRating", "rtAudienceRating", "rtCriticRating"],
           site_color: "#a66ae3",
           hide_re_releases: false,
@@ -89,6 +93,7 @@ beforeEach(async () => {
                 ratingSources: "rating_sources",
                 siteColor: "site_color",
                 location: "location",
+                language: "language",
                 hideReReleases: "hide_re_releases",
                 showtimePreferences: "showtime_preferences",
               }[key] ?? key]: value,
@@ -233,6 +238,31 @@ describe("preference synchronization protocol", () => {
       storeModule.useUserPreferencesStore.getState().preferences
         .showtimePreferences,
     ).toEqual(nextPreferences);
+  });
+
+  it("waits for the account language save to succeed before confirming it", async () => {
+    await initialize();
+    pauseSaves = true;
+    let result: boolean | undefined;
+    const save = storeModule.useUserPreferencesStore
+      .getState()
+      .saveLanguage("he")
+      .then((saved) => {
+        result = saved;
+      });
+
+    await vi.waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]?.body).toEqual({ language: "he" });
+    expect(result).toBeUndefined();
+    expect(
+      storeModule.useUserPreferencesStore.getState().preferences.language,
+    ).toBe("he");
+
+    writes[0]!.finish();
+    await save;
+
+    expect(result).toBe(true);
+    expect(row?.language).toBe("he");
   });
 
   it("keeps a pending preference save alive across session refresh", async () => {

@@ -3,9 +3,11 @@ import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
+  check,
   date,
   doublePrecision,
   foreignKey,
+  index,
   integer,
   jsonb,
   numeric,
@@ -38,6 +40,7 @@ const localTime = (name: string) => time(name, { precision: 6 });
 // application identity foreign keys.
 export const cities = pgTable("cities", {
   name: text("name").primaryKey(),
+  hebrewName: text("hebrew_name"),
   altSpellings: text("alt_spellings").array().notNull().default([]),
   zoomLayer: real("zoom_layer"),
   latitude: doublePrecision("latitude"),
@@ -99,6 +102,7 @@ export const allShowtimes = pgTable("allShowtimes", {
   cinema: text("cinema"),
   englishHref: text("english_href"),
   screeningType: text("screening_type"),
+  hebrewPosterLink: text("hebrew_poster_link"),
   hebrewTitle: text("hebrew_title"),
   hebrewHref: text("hebrew_href"),
   dubLanguage: text("dub_language"),
@@ -118,6 +122,7 @@ export const allSoons = pgTable("allSoons", {
   createdAt: instant("created_at")
     .notNull()
     .default(sql`(now() AT TIME ZONE 'Asia/Jerusalem'::text)`),
+  hebrewPosterLink: text("hebrew_poster_link"),
   hebrewTitle: text("hebrew_title"),
   englishTitle: text("english_title"),
   releaseDate: calendarDate("release_date"),
@@ -167,6 +172,7 @@ export const finalMovies = pgTable("finalMovies", {
     .default({}),
   popularity: doublePrecision("popularity"),
   englishTitle: text("english_title").notNull(),
+  hebrewTitle: text("hebrew_title"),
   releaseYear: bigint("release_year", { mode: "bigint" }),
   runtime: real("runtime"),
   tmdbId: integer("tmdb_id").primaryKey(),
@@ -174,6 +180,8 @@ export const finalMovies = pgTable("finalMovies", {
   imdbVotes: text("imdbVotes").default(""),
   rtAudienceRating: text("rtAudienceRating").default(""),
   enPoster: text("en_poster"),
+  hePoster: text("he_poster"),
+  hePosterSource: text("he_poster_source"),
   backdrop: text("backdrop"),
   socialPreviewFingerprint: text("social_preview_fingerprint"),
   imdbId: text("imdb_id"),
@@ -226,6 +234,8 @@ export const finalSoons = pgTable("finalSoons", {
   hebrewTitle: text("hebrew_title").notNull(),
   releaseDate: calendarDate("release_date").notNull(),
   enPoster: text("en_poster"),
+  hePoster: text("he_poster"),
+  hePosterSource: text("he_poster_source"),
   backdrop: text("backdrop"),
   socialPreviewFingerprint: text("social_preview_fingerprint"),
   tmdbId: integer("tmdb_id").notNull(),
@@ -329,10 +339,12 @@ export const tableSkips = pgTable("tableSkips", {
 export const theaters = pgTable("theaters", {
   chain: text("chain"),
   address: text("address"),
+  hebrewAddress: text("hebrew_address"),
   location: text("location").primaryKey(),
   latitude: doublePrecision("latitude"),
   longitude: doublePrecision("longitude"),
   theaterName: text("theater_name"),
+  hebrewName: text("hebrew_name"),
   cityName: text("city_name")
     .notNull()
     .references(() => cities.name, { onUpdate: "cascade" }),
@@ -439,6 +451,101 @@ export const userMovieDisplayPreferences = pgTable(
       name: "user_movie_display_preferences_pkey",
       columns: [table.userId, table.tmdbId],
     }),
+  ],
+);
+
+export const userWalletTickets = pgTable(
+  "user_wallet_tickets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => authUser.id, { onDelete: "cascade" }),
+    tmdbId: bigint("tmdb_id", { mode: "bigint" }),
+    title: text("title").notNull(),
+    city: text("city").notNull(),
+    cinema: text("cinema").notNull(),
+    screeningDate: calendarDate("screening_date").notNull(),
+    screeningTime: time("screening_time", { precision: 0 }).notNull(),
+    qrMessage: text("qr_message").notNull(),
+    reminderEnabled: boolean("reminder_enabled").notNull().default(false),
+    createdAt: instant("created_at").notNull().defaultNow(),
+    updatedAt: instant("updated_at").notNull().defaultNow(),
+  },
+  (table) => [
+    index("user_wallet_tickets_user_date_idx").on(
+      table.userId,
+      table.screeningDate,
+      table.screeningTime,
+    ),
+  ],
+);
+
+export const userWalletTicketQrCodes = pgTable(
+  "user_wallet_ticket_qr_codes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ticketId: uuid("ticket_id")
+      .notNull()
+      .references(() => userWalletTickets.id, { onDelete: "cascade" }),
+    position: smallint("position").notNull(),
+    qrMessage: text("qr_message").notNull(),
+    createdAt: instant("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    index("user_wallet_ticket_qr_codes_ticket_idx").on(
+      table.ticketId,
+      table.position,
+    ),
+    unique("user_wallet_ticket_qr_codes_ticket_position_key").on(
+      table.ticketId,
+      table.position,
+    ),
+    unique("user_wallet_ticket_qr_codes_ticket_message_key").on(
+      table.ticketId,
+      table.qrMessage,
+    ),
+  ],
+);
+
+export const userWalletRecentShowtimeClicks = pgTable(
+  "user_wallet_recent_showtime_clicks",
+  {
+    userId: uuid("user_id")
+      .primaryKey()
+      .references(() => authUser.id, { onDelete: "cascade" }),
+    tmdbId: bigint("tmdb_id", { mode: "bigint" }).notNull(),
+    title: text("title").notNull(),
+    city: text("city").notNull(),
+    cinema: text("cinema").notNull(),
+    screeningDate: calendarDate("screening_date").notNull(),
+    screeningTime: time("screening_time", { precision: 0 }).notNull(),
+    clickedAt: instant("clicked_at").notNull().defaultNow(),
+  },
+);
+
+export const ticketLinkClicks = pgTable(
+  "ticket_link_clicks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    clickedAt: instant("clicked_at").notNull().defaultNow(),
+    tmdbId: bigint("tmdb_id", { mode: "bigint" }),
+    title: text("title").notNull(),
+    city: text("city").notNull(),
+    cinema: text("cinema").notNull(),
+    screeningDate: calendarDate("screening_date").notNull(),
+    screeningTime: time("screening_time", { precision: 0 }).notNull(),
+    screeningTech: text("screening_tech"),
+    screeningType: text("screening_type"),
+    dubLanguage: text("dub_language"),
+  },
+  (table) => [
+    index("ticket_link_clicks_clicked_at_idx").on(table.clickedAt),
+    index("ticket_link_clicks_screening_idx").on(
+      table.screeningDate,
+      table.cinema,
+      table.screeningTime,
+    ),
   ],
 );
 
@@ -559,35 +666,87 @@ export const movieNotificationDeliveries = pgTable(
     notifiedAt: instant("notified_at"),
     resendEmailId: text("resend_email_id"),
     lastError: text("last_error"),
+    emailStatus: text("email_status").notNull().default("pending"),
+    pushStatus: text("push_status").notNull().default("not_requested"),
+    deliveryMode: text("delivery_mode").notNull().default("email"),
   },
 );
 
-export const userPreferences = pgTable("userPreferences", {
-  signupInitialized: boolean("signup_initialized").notNull().default(false),
-  // Identity references point to the app-owned auth schema.
+export const apnsDevices = pgTable("apns_devices", {
+  id: uuid("id").defaultRandom().primaryKey(),
   userId: uuid("user_id")
-    .primaryKey()
-    .references(() => authUser.id, { onDelete: "cascade" }),
-  ratingSources: text("rating_sources").array().notNull().default([]),
-  location: text("location"),
-  siteColor: text("site_color"),
-  hideReReleases: boolean("hide_re_releases").notNull().default(false),
-  showtimePreferences: jsonb("showtime_preferences")
-    .$type<ShowtimePreferences>()
     .notNull()
-    .default({
-      screeningFilters: {
-        version: 3,
-        unchecked: {
-          showType: [],
-          screenFormat: [],
-          screeningTech: [],
-          dubLanguage: [],
-        },
-      },
-      excludedCinemaIds: [],
-    }),
+    .references(() => authUser.id, { onDelete: "cascade" }),
+  deviceToken: text("device_token").unique(),
+  environment: text("environment").notNull(),
+  active: boolean("active").notNull().default(true),
+  createdAt: instant("created_at").notNull().defaultNow(),
+  updatedAt: instant("updated_at").notNull().defaultNow(),
 });
+
+export const movieNotificationPushDeliveries = pgTable(
+  "movie_notification_push_deliveries",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    deliveryId: uuid("delivery_id")
+      .notNull()
+      .references(() => movieNotificationDeliveries.id, {
+        onDelete: "cascade",
+      }),
+    deviceId: uuid("device_id").references(() => apnsDevices.id, {
+      onDelete: "set null",
+    }),
+    status: text("status").notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    firstAttemptAt: instant("first_attempt_at"),
+    lastAttemptAt: instant("last_attempt_at"),
+    nextAttemptAt: instant("next_attempt_at"),
+    payloadSnapshot: jsonb("payload_snapshot").$type<JsonValue>(),
+    apnsId: text("apns_id"),
+    lastError: text("last_error"),
+    createdAt: instant("created_at").notNull().defaultNow(),
+  },
+);
+
+export const userPreferences = pgTable(
+  "userPreferences",
+  {
+    signupInitialized: boolean("signup_initialized").notNull().default(false),
+    // Identity references point to the app-owned auth schema.
+    userId: uuid("user_id")
+      .primaryKey()
+      .references(() => authUser.id, { onDelete: "cascade" }),
+    ratingSources: text("rating_sources").array().notNull().default([]),
+    location: text("location"),
+    language: text("language").notNull().default("en"),
+    siteColor: text("site_color"),
+    hideReReleases: boolean("hide_re_releases").notNull().default(false),
+    notificationDelivery: text("notification_delivery")
+      .notNull()
+      .default("email"),
+    showtimePreferences: jsonb("showtime_preferences")
+      .$type<ShowtimePreferences>()
+      .notNull()
+      .default({
+        screeningFilters: {
+          version: 3,
+          unchecked: {
+            showType: [],
+            screenFormat: [],
+            screeningTech: [],
+            dubLanguage: [],
+          },
+        },
+        excludedCinemaIds: [],
+      }),
+  },
+  (table) => [
+    check(
+      "user_preferences_language_check",
+      sql`${table.language} in ('en', 'he')`,
+    ),
+  ],
+);
 
 export const utilAvgTime = pgTable("utilAvgTime", {
   name: text("name").primaryKey(),
@@ -642,6 +801,8 @@ export const utilRunLogs = pgTable("utilRunLogs", {
 export const applicationTables = {
   movieNotificationEvents,
   movieNotificationDeliveries,
+  apnsDevices,
+  movieNotificationPushDeliveries,
   cities,
   comingSoonDateWatches,
   letterboxdSources,
@@ -665,6 +826,10 @@ export const applicationTables = {
   ticketAlertPreferences,
   ticketAlertSubscriptions,
   userMovieDisplayPreferences,
+  userWalletTickets,
+  userWalletTicketQrCodes,
+  userWalletRecentShowtimeClicks,
+  ticketLinkClicks,
   userPreferences,
   utilAvgTime,
   utilRunLogs,

@@ -79,6 +79,7 @@ class InitializeBaseCinema:
         self.hebrew_titles = []
         self.english_hrefs = []
         self.hebrew_hrefs = []
+        self.hebrew_poster_links = []
         self.screening_types = []
         self.screening_techs = []
         self.original_languages = []
@@ -96,6 +97,7 @@ class InitializeBaseCinema:
         self.hebrew_title = None
         self.english_href = None
         self.hebrew_href = None
+        self.hebrew_poster_link = None
         self.screening_type = None
         self.screening_tech = None
         self.original_language = None
@@ -114,6 +116,7 @@ class InitializeBaseCinema:
             "hebrew_title": [],
             "english_href": [],
             "hebrew_href": [],
+            "hebrew_poster_link": [],
             "screening_type": [],
             "screening_tech": [],
             "original_language": [],

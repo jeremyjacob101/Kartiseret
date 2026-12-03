@@ -1,4 +1,4 @@
-import { addCalendarDays, encodeDateCode, encodeMovieRouteCode, getJerusalemCinemaDate } from "@kartiseret/contracts/showtime-links";
+import { addCalendarDays, encodeStructuredShowtimeShareCode, getJerusalemCinemaDate } from "@kartiseret/contracts/showtime-links";
 import { getCinemaIdentityById } from "@kartiseret/contracts/cinema-identities";
 import { test, expect, type Page } from "@playwright/test";
 import { Client } from "pg";
@@ -151,11 +151,12 @@ test("catalog API supports search and permanent short-code movie details", async
   await expect(
     page.getByRole("heading", { name: "Dev Catalog Film" }),
   ).toBeVisible();
-  await expect(page).toHaveURL(/\/D01/);
+  await expect(page).toHaveURL(/\/[a-z0-9]{8}$/);
+  const moviePageUrl = page.url();
   await expect(page.locator('link[rel="canonical"]')).toHaveCount(1);
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
     "href",
-    "https://seret.site/D01",
+    `https://seret.site${new URL(moviePageUrl).pathname}`,
   );
 
   expect(
@@ -174,7 +175,7 @@ test("catalog API supports search and permanent short-code movie details", async
     }),
   ).toBeVisible();
   await page.goForward();
-  await expect(page).toHaveURL(/\/D01/);
+  await expect(page).toHaveURL(moviePageUrl);
   await expect(
     page.getByRole("heading", { name: "Dev Catalog Film" }),
   ).toBeVisible();
@@ -182,6 +183,7 @@ test("catalog API supports search and permanent short-code movie details", async
   const shortLinkPage = await page.context().newPage();
   await blockExternalServices(shortLinkPage);
   await shortLinkPage.goto("/D01");
+  await expect(shortLinkPage).toHaveURL(/\/D01$/);
   await expect(
     shortLinkPage.getByRole("heading", { name: "Dev Catalog Film" }),
   ).toBeVisible();
@@ -214,7 +216,7 @@ test("nationwide cinematheque search leaves the existing cinema page unchanged",
   expect(nationwideParams.get("endDate")).toBeTruthy();
 
   await result.click();
-  await expect(page).toHaveURL(/\/cinematheques$/);
+  await expect(page).toHaveURL("/cinematheques");
   await expect(
     page.getByRole("heading", { name: "Cinematheque Showtimes" }),
   ).toBeVisible();
@@ -247,10 +249,7 @@ test("cinematheque showings appear after commercial cinemas in movie showtimes",
   let insertedPlanetTheater = false;
   await database.connect();
   try {
-    const dateResult = await database.query<{ date: string }>(
-      "SELECT to_char(CURRENT_DATE + 14, 'YYYY-MM-DD') AS date",
-    );
-    const fixtureDate = dateResult.rows[0]?.date;
+    const fixtureDate = addCalendarDays(getJerusalemCinemaDate(new Date()), 10);
     if (!fixtureDate) throw new Error("Could not calculate fixture date.");
 
     await database.query(
@@ -280,9 +279,23 @@ test("cinematheque showings appear after commercial cinemas in movie showtimes",
       await database.query(
         `INSERT INTO public."finalShowtimes"
           (tmdb_id, english_title, cinema, screening_city, date_of_showing,
-           showtime, english_href, screening_tech, screening_type)
-         VALUES ($1, $2, $3, 'Jerusalem', $4, $5, $6, '2D', 'Regular')`,
-        [tmdbId, title, cinema, fixtureDate, showtime, href],
+           showtime, english_href, hebrew_href, screening_tech, screening_type, dub_language)
+         VALUES ($1, $2, $3, 'Jerusalem', $4, $5, $6, $7, '2D', $8, $9)`,
+        [
+          tmdbId,
+          title,
+          cinema,
+          fixtureDate,
+          showtime,
+          href,
+          cinema === "Planet Cinema" ? `${href}-he` : null,
+          cinema === "Planet Cinema" ? "Premium" : "Regular",
+          cinema === "Planet Cinema"
+            ? "Hebrew"
+            : cinema === "Cinema City"
+              ? "French"
+              : null,
+        ],
       );
     }
 
@@ -327,6 +340,16 @@ test("cinematheque showings appear after commercial cinemas in movie showtimes",
       );
     }
 
+    const planetTheaterResult = await database.query(
+      `INSERT INTO public.theaters
+        (location, chain, address, latitude, longitude, theater_name, city_name)
+       VALUES ($1, 'Planet Cinema', '1 Test Cinema Street', 31.78, 35.2, $2, 'Jerusalem')
+       ON CONFLICT (location) DO NOTHING
+       RETURNING location`,
+      [planetCinema.locationKeys[0], planetCinema.displayName],
+    );
+    insertedPlanetTheater = planetTheaterResult.rowCount === 1;
+
     await page.goto("/movies");
     await page.getByRole("button", { name: "Search movies" }).click();
     await page.getByRole("searchbox", { name: "Search movies" }).fill(title);
@@ -351,7 +374,7 @@ test("cinematheque showings appear after commercial cinemas in movie showtimes",
       path: testInfo.outputPath("separate-search-mobile.png"),
     });
     await cinemathequeResult.click();
-    await expect(page).toHaveURL(/\/cinematheques$/);
+    await expect(page).toHaveURL("/cinematheques");
     await expect(
       page.getByRole("heading", { name: "Cinematheque Showtimes" }),
     ).toBeVisible();
@@ -360,7 +383,7 @@ test("cinematheque showings appear after commercial cinemas in movie showtimes",
     await page
       .getByRole("button", { name: `${title} Now Playing • 2026` })
       .click();
-    await expect(page).toHaveURL(new RegExp(`/${movieCode}`));
+    await expect(page).toHaveURL(/\/[a-z0-9]{8}$/);
     await expect(
       page.getByRole("heading", { name: title, exact: true }),
     ).toBeVisible();
@@ -377,6 +400,16 @@ test("cinematheque showings appear after commercial cinemas in movie showtimes",
         escapeRegularExpression(dateCalendarLabel(showtimeDate)),
       ),
     });
+    await expect(
+      page.getByRole("radiogroup", { name: "Choose showtime day" }),
+    ).toBeVisible();
+    if (!(await dateButton.count())) {
+      await page
+        .getByRole("radiogroup", { name: "Choose showtime day" })
+        .getByRole("radio")
+        .last()
+        .click();
+    }
     await expect(dateButton).toBeVisible();
     await dateButton.scrollIntoViewIfNeeded();
     await dateButton.click();
@@ -451,27 +484,26 @@ test("cinematheque showings appear after commercial cinemas in movie showtimes",
     ]);
 
     await page.goto(`/${movieCode}`);
+    await expect(page).toHaveURL(new RegExp(`/${movieCode}$`));
     await expect(
       page.getByRole("heading", { name: title, exact: true }),
     ).toBeVisible();
-    const movieDateButton = page.getByRole("radio", {
-      name: new RegExp(
-        escapeRegularExpression(dateCalendarLabel(showtimeDate)),
-      ),
+    const share = await page.request.post("/api/v1/public-routes/shares", {
+      data: { movieCode, city: "Jerusalem", date: showtimeDate, filterMask: 0 },
     });
-    await expect(movieDateButton).toBeVisible();
-    await movieDateButton.scrollIntoViewIfNeeded();
-    await movieDateButton.click();
+    expect(share.ok()).toBe(true);
+    const { data } = (await share.json()) as { data: { path: string } };
+    await page.goto(data.path);
     const detailsDayPanel = page.locator(".details-day-panel");
     await expect(detailsDayPanel).toHaveAttribute(
       "data-showtime-date",
       showtimeDate,
     );
     const detailVenueNames = detailsDayPanel.locator(
-      ".details-theater-name > span:last-child",
+      ".details-theater-name > :last-child",
     );
     await expect(detailVenueNames).toHaveText([
-      "Planet Cinema",
+      planetCinema.displayName,
       "Cinema City",
       "Lev Cinema",
       "Jerusalem Cinematheque",
@@ -489,15 +521,123 @@ test("cinematheque showings appear after commercial cinemas in movie showtimes",
       path: testInfo.outputPath("movie-detail-showtimes-desktop.png"),
     });
 
-    const planetTheaterResult = await database.query(
-      `INSERT INTO public.theaters
-        (location, chain, address, latitude, longitude, theater_name, city_name)
-       VALUES ($1, 'Planet Cinema', '1 Test Cinema Street', 31.78, 35.2, $2, 'Jerusalem')
-       ON CONFLICT (location) DO NOTHING
-       RETURNING location`,
-      [planetCinema.locationKeys[0], planetCinema.displayName],
+    await page.getByRole("button", { name: "Filter showtimes" }).click();
+    const cinemaFilters = page.getByRole("region", { name: "Cinema filters" });
+    await cinemaFilters.getByRole("button", { name: /Lev Cinema/ }).click();
+    await page.keyboard.press("Escape");
+    await expect(detailVenueNames).not.toContainText(["Lev Cinema"]);
+
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "share", {
+        configurable: true,
+        value: async (data: ShareData) =>
+          sessionStorage.setItem("shared-showtimes-url", data.url ?? ""),
+      });
+    });
+    await page.getByRole("button", { name: "Share these showtimes" }).click();
+    const sharedUrl = () =>
+      page.evaluate(() => sessionStorage.getItem("shared-showtimes-url") ?? "");
+    await expect.poll(sharedUrl).toMatch(/\/[a-z0-9]{8}$/);
+    const shared = new URL(await sharedUrl());
+    expect(shared.search).toBe("");
+    await page.goto(`/he${shared.pathname}`);
+    await expect(page.locator("html")).toHaveAttribute("lang", "he");
+    await expect(detailsDayPanel).toHaveAttribute(
+      "data-showtime-date",
+      showtimeDate,
     );
-    insertedPlanetTheater = planetTheaterResult.rowCount === 1;
+    await expect(detailVenueNames).toHaveCount(4);
+    await expect(
+      detailsDayPanel.locator(
+        'a[href="https://tickets.example/planet-cinema-he"]',
+      ),
+    ).toBeVisible();
+    await expect(
+      detailsDayPanel.locator('a[href="https://tickets.example/lev-cinema"]'),
+    ).toHaveCount(0);
+
+    await page.evaluate(() => {
+      localStorage.setItem("guest_language_v1", "he");
+      sessionStorage.removeItem("shared-showtimes-url");
+    });
+    await page.goto(shared.pathname);
+    await expect(page.locator("html")).toHaveAttribute("lang", "he");
+    expect(new URL(page.url()).pathname).toBe(shared.pathname);
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "share", {
+        configurable: true,
+        value: async (data: ShareData) =>
+          sessionStorage.setItem("shared-showtimes-url", data.url ?? ""),
+      });
+    });
+    await page.getByRole("button", { name: "שיתוף ההקרנות האלה" }).click();
+    await expect.poll(sharedUrl).toMatch(/\/he\/[a-z0-9]{8}$/);
+    await page.evaluate(() => localStorage.removeItem("guest_language_v1"));
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/he/showtimes");
+    await expect(page.locator(".brand-text--hebrew")).toHaveText("כרטיסרט");
+    await expect(page.locator(".brand")).toHaveCSS("opacity", "1");
+    await page
+      .locator(".brand")
+      .screenshot({ path: testInfo.outputPath("hebrew-navbar-wordmark.png") });
+    const hebrewDateLabel = new Intl.DateTimeFormat("he-IL", {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+      timeZone: "UTC",
+    }).format(new Date(`${showtimeDate}T12:00:00Z`));
+    const hebrewDay = page.getByRole("radio", {
+      name: new RegExp(escapeRegularExpression(hebrewDateLabel)),
+    });
+    if (!(await hebrewDay.count())) {
+      await page
+        .getByRole("radiogroup", { name: "בחירת יום להקרנה" })
+        .getByRole("radio")
+        .last()
+        .click();
+    }
+    await hebrewDay.press("Enter", { timeout: 5_000 });
+    await expect(hebrewDay).toHaveAttribute("aria-checked", "true");
+    await expect(venueNames.first()).toHaveText("פלאנט סינמה");
+    await expect(
+      movieRow.getByText("קומדיה, פשע, מתח", { exact: true }),
+    ).toBeVisible();
+    const premium = movieRow.getByRole("link", {
+      name: /פרימיום.*מדובב לעברית/,
+    });
+    const hebrewFlag = premium.locator('img[src="/flags/israel.svg"]');
+    const star = premium.locator(".details-time-pill-type-icon");
+    await expect(hebrewFlag).toBeVisible();
+    await expect(star).toBeVisible();
+    await expect(
+      movieRow.locator('img[src="/flags/france.svg"]'),
+    ).toBeVisible();
+    const positions = await premium.evaluate((card) => {
+      const flag = card
+        .querySelector(".details-time-pill-flag")
+        ?.getBoundingClientRect();
+      const star = card
+        .querySelector(".details-time-pill-type-icon")
+        ?.getBoundingClientRect();
+      const pill = card
+        .querySelector(".details-time-pill")
+        ?.getBoundingClientRect();
+      return flag && star && pill
+        ? {
+            flag: flag.x + flag.width / 2,
+            star: star.x + star.width / 2,
+            pill: (pill.left + pill.right) / 2,
+          }
+        : null;
+    });
+    expect(positions).not.toBeNull();
+    expect(positions!.star).toBeLessThan(positions!.pill);
+    expect(positions!.flag).toBeGreaterThan(positions!.pill);
+    await movieRow.screenshot({
+      path: testInfo.outputPath("hebrew-showtimes-badges.png"),
+    });
 
     await page.goto("/showtimes/jerusalem");
     await page
@@ -509,7 +649,9 @@ test("cinematheque showings appear after commercial cinemas in movie showtimes",
     });
     await expect(planetCinemaLink).toBeVisible();
     await planetCinemaLink.click();
-    await expect(page).toHaveURL(`/c/${planetCinema.id}`);
+    await expect(page).toHaveURL("/cinemas/planet-cinema-jerusalem");
+    await page.reload();
+    await expect(page).toHaveURL("/cinemas/planet-cinema-jerusalem");
     await expect(
       page.getByRole("heading", {
         name: "Planet Cinema Jerusalem showtimes",
@@ -537,6 +679,13 @@ test("cinematheque showings appear after commercial cinemas in movie showtimes",
     await expect(
       cinemaMovieRow.locator(".details-theater-name > span:last-child"),
     ).toHaveText(["Planet Cinema Jerusalem"]);
+
+    await page.goto("/he/cinematheques");
+    await expect(
+      page
+        .getByRole("heading", { name: "סינמטק ירושלים", exact: true })
+        .first(),
+    ).toBeVisible();
   } finally {
     await database.query(
       'DELETE FROM public."finalTheques" WHERE tmdb_id = $1',
@@ -579,6 +728,16 @@ test("showtimes browse a real city/date and the active filter changes results", 
   const dateButton = page.getByRole("radio", {
     name: new RegExp(escapeRegularExpression(dateCalendarLabel(fixtureDate))),
   });
+  await expect(
+    page.getByRole("radiogroup", { name: "Choose showtime day" }),
+  ).toBeVisible();
+  if (!(await dateButton.count())) {
+    await page
+      .getByRole("radiogroup", { name: "Choose showtime day" })
+      .getByRole("radio")
+      .last()
+      .click();
+  }
   await expect(dateButton).toBeVisible();
   await dateButton.scrollIntoViewIfNeeded();
   await dateButton.click();
@@ -644,31 +803,29 @@ test("an encoded Tel Aviv share link opens on mobile with targeted showtimes", a
 }) => {
   const requests = addApiRequestCapture(page);
   const fixtureDate = await getFixtureShowtimeDate(page, "Tel Aviv");
-  const dateCode = encodeDateCode(fixtureDate);
-  const routeCode = dateCode
-    ? encodeMovieRouteCode({
-        movieCode: "D01",
-        cityCode: "l",
-        dateCode,
-        filterMask: 0,
-        mode: "share",
-      })
-    : null;
+  const routeCode = encodeStructuredShowtimeShareCode({
+    movieCode: "D01",
+    city: "Tel Aviv",
+    date: fixtureDate,
+    filterMask: 0,
+  });
   expect(routeCode).toBeTruthy();
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/${routeCode}`);
+  const sharePath = new URL(page.url()).pathname;
+  expect(sharePath).toBe(`/${routeCode}`);
 
   await expect(
     page.getByRole("heading", { name: "Dev Catalog Film" }),
   ).toBeVisible();
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
     "href",
-    "https://seret.site/D01",
+    `https://seret.site${sharePath}`,
   );
   await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
     "content",
-    `https://seret.site/${routeCode}`,
+    `https://seret.site${sharePath}`,
   );
   await expect(
     page.getByLabel("Dev Catalog Film showtimes in Tel Aviv"),
@@ -695,15 +852,17 @@ test("a far-ahead movie link keeps repeated yesterday/tomorrow navigation workin
   const linkedDate = linkedShowing!.dateOfShowing;
   const yesterday = addCalendarDays(linkedDate, -1)!;
   const tomorrow = addCalendarDays(linkedDate, 1)!;
-  const routeCode = encodeMovieRouteCode({
+  const routeCode = encodeStructuredShowtimeShareCode({
     movieCode: "D01",
-    cityCode: "l",
-    dateCode: encodeDateCode(linkedDate)!,
+    city: "Tel Aviv",
+    date: linkedDate,
     filterMask: 45120,
-    mode: "share",
   })!;
 
   await page.goto(`/${routeCode}?date=${linkedDate}`);
+  const sharePath = new URL(page.url()).pathname;
+  expect(sharePath).toBe(`/${routeCode}`);
+  await expect.poll(() => new URL(page.url()).search).toBe("");
   await expect(
     page.getByRole("heading", { name: "Dev Catalog Film" }),
   ).toBeVisible();
@@ -747,14 +906,19 @@ test("a far-ahead movie link keeps repeated yesterday/tomorrow navigation workin
   await page.keyboard.press("Escape");
 
   for (const date of [yesterday, linkedDate, tomorrow, linkedDate, yesterday]) {
+    const expectedRouteCode = encodeStructuredShowtimeShareCode({
+      movieCode: "D01",
+      city: "Tel Aviv",
+      date,
+      filterMask: 45120,
+    })!;
     const dateButton = page.getByRole("radio", {
       name: new RegExp(escapeRegularExpression(dateCalendarLabel(date))),
     });
     await expect(dateButton).toBeVisible();
     await dateButton.click();
-    await expect
-      .poll(() => new URL(page.url()).searchParams.get("date"))
-      .toBe(date);
+    await expect(page).toHaveURL(new RegExp(`/${expectedRouteCode}$`));
+    expect(new URL(page.url()).search).toBe("");
     await expect(page.locator(".details-day-panel")).toHaveAttribute(
       "data-showtime-date",
       date,
@@ -789,15 +953,16 @@ test("a coming-soon movie with future screenings accepts the selected date route
   const linkedShowing = fixtureRows[0];
   expect(linkedShowing).toBeTruthy();
   const linkedDate = linkedShowing!.dateOfShowing;
-  const routeCode = encodeMovieRouteCode({
+  const routeCode = encodeStructuredShowtimeShareCode({
     movieCode: "D11",
-    cityCode: "l",
-    dateCode: encodeDateCode(linkedDate)!,
+    city: "Tel Aviv",
+    date: linkedDate,
     filterMask: 45120,
-    mode: "share",
   })!;
 
   await page.goto(`/${routeCode}?date=${linkedDate}`);
+  expect(new URL(page.url()).pathname).toBe(`/${routeCode}`);
+  await expect.poll(() => new URL(page.url()).search).toBe("");
   await expect(
     page.getByRole("heading", { name: "Dev Coming Soon" }),
   ).toBeVisible();

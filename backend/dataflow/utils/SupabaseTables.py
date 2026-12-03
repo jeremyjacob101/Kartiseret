@@ -236,6 +236,7 @@ class SupabaseTables:
         rich_cols = ["english_title", "hebrew_title", "release_date", "original_language", "release_year", "rating", "directed_by", "runtime"]
         return (
             1 if row.get("added") is True else 0,
+            bool(row.get("hebrew_poster_link")),
             self._filled_count(row, rich_cols),
             1 if has_directed_by else 0,
             1 if good_runtime else 0,
@@ -292,7 +293,7 @@ class SupabaseTables:
         )
 
     def _movie_prefer_key(self, row: dict):
-        rich_cols = ["tmdb_id", "imdb_id", "english_title", "release_year", "runtime", "en_poster", "backdrop", "en_trailer", "genres", "alt_options", "imdbRating", "imdbVotes", "rt_id", "rtAudienceRating", "rtAudienceVotes", "rtCriticRating", "rtCriticVotes", "lb_id", "lbRating", "lbVotes", "tmdbRating", "tmdbVotes"]
+        rich_cols = ["tmdb_id", "imdb_id", "english_title", "hebrew_title", "release_year", "runtime", "en_poster", "backdrop", "en_trailer", "genres", "alt_options", "imdbRating", "imdbVotes", "rt_id", "rtAudienceRating", "rtAudienceVotes", "rtCriticRating", "rtCriticVotes", "lb_id", "lbRating", "lbVotes", "tmdbRating", "tmdbVotes"]
         return (
             1 if row.get("added") is True else 0,
             1 if self._has_value(row.get("tmdb_id")) else 0,

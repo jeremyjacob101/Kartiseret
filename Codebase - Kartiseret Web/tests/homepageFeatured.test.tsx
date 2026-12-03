@@ -2,8 +2,10 @@ import type { HomepageFeaturedResponse } from "@kartiseret/contracts/homepage-fe
 import { HomepageFeaturedCarousel } from "../src/components/HomepageFeaturedCarousel";
 import { buildHomepageFeaturedSlides } from "../src/data/homepageFeaturedSlides";
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { translateHebrewText } from "../src/i18n/hebrewDictionary";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Movie } from "../src/data/movieCatalog";
+import { LocaleProvider } from "../src/i18n/locale";
 import { sampleMovie } from "./fixtures";
 
 function movie(
@@ -373,6 +375,43 @@ describe("homepage featured carousel", () => {
     fireEvent.pointerLeave(carousel);
     await act(async () => vi.advanceTimersByTime(5_000));
     expect(dots[0]).toHaveAttribute("aria-current", "true");
+  });
+
+  it("moves left to advance and right to go back in Hebrew", () => {
+    const { unmount } = render(
+      <LocaleProvider
+        initialLanguage="he"
+        initialHebrewTranslator={translateHebrewText}
+      >
+        <HomepageFeaturedCarousel
+          config={featuredConfig()}
+          nowPlayingMovies={[
+            movie("1", "One", "nowPlaying"),
+            movie("2", "Two", "nowPlaying"),
+          ]}
+          comingSoonMovies={[]}
+          isAdmin={false}
+          userId={null}
+          homepageHighlights={[]}
+          onAdminSaveHomepageHighlight={async () => undefined}
+          onAdminRemoveHomepageHighlight={async () => undefined}
+        />
+      </LocaleProvider>,
+    );
+    try {
+      const carousel = screen.getByRole("region", {
+        name: "סרטים מומלצים ומבצעי קולנוע",
+      });
+      expect(screen.getByRole("heading", { name: "One" })).toBeVisible();
+      fireEvent.keyDown(carousel, { key: "ArrowLeft" });
+      expect(screen.getByRole("heading", { name: "Two" })).toBeVisible();
+      fireEvent.keyDown(carousel, { key: "ArrowRight" });
+      expect(screen.getByRole("heading", { name: "One" })).toBeVisible();
+    } finally {
+      unmount();
+      document.documentElement.lang = "en";
+      document.documentElement.dir = "ltr";
+    }
   });
 
   it("lets admins edit a legacy highlight with a clamped rating", async () => {

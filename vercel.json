@@ -2,6 +2,12 @@
   "regions": ["fra1"],
   "headers": [
     {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "Content-Security-Policy", "value": "frame-ancestors 'none'" }
+      ]
+    },
+    {
       "source": "/.well-known/apple-app-site-association",
       "headers": [
         { "key": "Content-Type", "value": "application/json" },
@@ -14,7 +20,11 @@
     },
     {
       "source": "/reset-password",
-      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+        { "key": "Referrer-Policy", "value": "no-referrer" },
+        { "key": "Cache-Control", "value": "no-store" }
+      ]
     },
     {
       "source": "/confirm-account-deletion",
@@ -26,6 +36,22 @@
     },
     {
       "source": "/attribution",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
+    {
+      "source": "/support",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
+    {
+      "source": "/accessibility",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
+    {
+      "source": "/privacy",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
+    {
+      "source": "/terms",
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
     },
     {
@@ -51,11 +77,30 @@
   "outputDirectory": "Codebase - Kartiseret Web/dist",
   "functions": {
     "api/dispatch.ts": {
-      "includeFiles": "{Codebase - Kartiseret Web/dist/**,Codebase - Kartiseret Web/dist-ssr/**,Codebase - Kartiseret Web/server/og/assets/**,packages/**/dist/**}",
+      "includeFiles": "{Codebase - Kartiseret Web/dist/**,Codebase - Kartiseret Web/dist-ssr/**,Codebase - Kartiseret Web/server/og/assets/**,packages/**/dist/**,packages/server/assets/**}",
       "maxDuration": 30
     }
   },
   "routes": [
+    {
+      "src": "^/index\\.html$",
+      "has": [
+        {
+          "type": "header",
+          "key": "cookie",
+          "value": "(?:.*;\\s*)?(?:__Secure-)?kartiseret-(?:production|preview|development)\\.session_token=[^;]+(?:;.*)?"
+        }
+      ],
+      "dest": "/api/dispatch?__vercel_route=private-page&path=/index.html"
+    },
+    {
+      "src": "^/index\\.html$",
+      "dest": "/api/dispatch?__vercel_route=page&path=/index.html"
+    },
+    {
+      "src": "^/third-party-licenses\\.txt$",
+      "dest": "/api/dispatch?__vercel_route=page&path=/third-party-licenses.txt"
+    },
     {
       "src": "^/$",
       "has": [
@@ -78,6 +123,36 @@
       "destination": "/apple-app-site-association"
     },
     {
+      "source": "/he",
+      "has": [
+        {
+          "type": "header",
+          "key": "cookie",
+          "value": "(?:.*;\\s*)?(?:__Secure-)?kartiseret-(?:production|preview|development)\\.session_token=[^;]+(?:;.*)?"
+        }
+      ],
+      "destination": "/api/dispatch?__vercel_route=private-localized-page&path=/he"
+    },
+    {
+      "source": "/he",
+      "destination": "/api/dispatch?__vercel_route=localized-page&path=/he"
+    },
+    {
+      "source": "/he/:path*",
+      "has": [
+        {
+          "type": "header",
+          "key": "cookie",
+          "value": "(?:.*;\\s*)?(?:__Secure-)?kartiseret-(?:production|preview|development)\\.session_token=[^;]+(?:;.*)?"
+        }
+      ],
+      "destination": "/api/dispatch?__vercel_route=private-localized-page&path=/he/:path*"
+    },
+    {
+      "source": "/he/:path*",
+      "destination": "/api/dispatch?__vercel_route=localized-page&path=/he/:path*"
+    },
+    {
       "source": "/",
       "has": [
         {
@@ -93,15 +168,7 @@
       "destination": "/api/dispatch?__vercel_route=page&path=/"
     },
     {
-      "source": "/robots.txt",
-      "destination": "/api/dispatch?__vercel_route=robots"
-    },
-    {
-      "source": "/sitemap.xml",
-      "destination": "/api/dispatch?__vercel_route=sitemap"
-    },
-    {
-      "source": "/c/:cinemaId",
+      "source": "/index.html",
       "has": [
         {
           "type": "header",
@@ -109,11 +176,23 @@
           "value": "(?:.*;\\s*)?(?:__Secure-)?kartiseret-(?:production|preview|development)\\.session_token=[^;]+(?:;.*)?"
         }
       ],
-      "destination": "/api/dispatch?__vercel_route=private-cinema&cinemaId=:cinemaId"
+      "destination": "/api/dispatch?__vercel_route=private-page&path=/index.html"
     },
     {
-      "source": "/c/:cinemaId",
-      "destination": "/api/dispatch?__vercel_route=cinema&cinemaId=:cinemaId"
+      "source": "/index.html",
+      "destination": "/api/dispatch?__vercel_route=page&path=/index.html"
+    },
+    {
+      "source": "/third-party-licenses.txt",
+      "destination": "/api/dispatch?__vercel_route=page&path=/third-party-licenses.txt"
+    },
+    {
+      "source": "/robots.txt",
+      "destination": "/api/dispatch?__vercel_route=robots"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/dispatch?__vercel_route=sitemap"
     },
     {
       "source": "/movies",
@@ -161,6 +240,21 @@
       "destination": "/api/dispatch?__vercel_route=page&path=/showtimes/:citySlug"
     },
     {
+      "source": "/cinemas/:cinemaSlug",
+      "has": [
+        {
+          "type": "header",
+          "key": "cookie",
+          "value": "(?:.*;\\s*)?(?:__Secure-)?kartiseret-(?:production|preview|development)\\.session_token=[^;]+(?:;.*)?"
+        }
+      ],
+      "destination": "/api/dispatch?__vercel_route=private-page&path=/cinemas/:cinemaSlug"
+    },
+    {
+      "source": "/cinemas/:cinemaSlug",
+      "destination": "/api/dispatch?__vercel_route=page&path=/cinemas/:cinemaSlug"
+    },
+    {
       "source": "/soons",
       "has": [
         {
@@ -192,23 +286,70 @@
     },
     {
       "source": "/user",
-      "destination": "/index.html"
+      "destination": "/api/dispatch?__vercel_route=page&path=/user"
     },
     {
       "source": "/confirm-account-deletion",
-      "destination": "/index.html"
+      "destination": "/api/dispatch?__vercel_route=page&path=/confirm-account-deletion"
     },
     {
       "source": "/reset-password",
-      "destination": "/index.html"
+      "destination": "/api/dispatch?__vercel_route=page&path=/reset-password"
     },
     {
       "source": "/attribution",
-      "destination": "/index.html"
+      "destination": "/api/dispatch?__vercel_route=page&path=/attribution"
+    },
+    {
+      "source": "/giveaway",
+      "destination": "/api/dispatch?__vercel_route=page&path=/giveaway"
+    },
+    {
+      "source": "/support",
+      "destination": "/api/dispatch?__vercel_route=page&path=/support"
+    },
+    {
+      "source": "/accessibility",
+      "destination": "/api/dispatch?__vercel_route=page&path=/accessibility"
+    },
+    {
+      "source": "/privacy",
+      "destination": "/api/dispatch?__vercel_route=page&path=/privacy"
+    },
+    {
+      "source": "/terms",
+      "destination": "/api/dispatch?__vercel_route=page&path=/terms"
     },
     {
       "source": "/unsubscribe/letterboxd",
-      "destination": "/index.html"
+      "destination": "/api/dispatch?__vercel_route=page&path=/unsubscribe/letterboxd"
+    },
+    {
+      "source": "/api",
+      "destination": "/api/dispatch"
+    },
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/dispatch?__vercel_route=$1"
+    },
+    {
+      "source": "/:routeCode([a-z0-9]{8})",
+      "has": [
+        {
+          "type": "header",
+          "key": "cookie",
+          "value": "(?:.*;\\s*)?(?:__Secure-)?kartiseret-(?:production|preview|development)\\.session_token=[^;]+(?:;.*)?"
+        }
+      ],
+      "destination": "/api/dispatch?__vercel_route=private-route-code&code=:routeCode"
+    },
+    {
+      "source": "/:routeCode([a-z0-9]{8})",
+      "destination": "/api/dispatch?__vercel_route=route-code&code=:routeCode"
+    },
+    {
+      "source": "/:emailAction([erdu][A-Za-z0-9._-]{16,})",
+      "destination": "/api/dispatch?__vercel_route=email-action&code=:emailAction"
     },
     {
       "source": "/:routeCode([0-9A-Za-z]{3,10})",
@@ -219,19 +360,11 @@
           "value": "(?:.*;\\s*)?(?:__Secure-)?kartiseret-(?:production|preview|development)\\.session_token=[^;]+(?:;.*)?"
         }
       ],
-      "destination": "/api/dispatch?__vercel_route=private-movie&routeCode=:routeCode"
+      "destination": "/api/dispatch?__vercel_route=private-legacy-movie&routeCode=:routeCode"
     },
     {
       "source": "/:routeCode([0-9A-Za-z]{3,10})",
-      "destination": "/api/dispatch?__vercel_route=movie&routeCode=:routeCode"
-    },
-    {
-      "source": "/api",
-      "destination": "/api/dispatch"
-    },
-    {
-      "source": "/api/(.*)",
-      "destination": "/api/dispatch?__vercel_route=$1"
+      "destination": "/api/dispatch?__vercel_route=legacy-movie&routeCode=:routeCode"
     },
     {
       "source": "/(.*)",

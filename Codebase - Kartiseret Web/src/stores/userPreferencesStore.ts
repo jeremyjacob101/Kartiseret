@@ -3,6 +3,7 @@ import { DEFAULT_LOCATION, loadGuestLocation, locationPreferenceDefinition, type
 import { preferencesResponseSchema, applicationIdentitySchema, type ApplicationIdentity } from "@kartiseret/contracts/private-data";
 import { createContext, createElement, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ratingSourcesPreferenceDefinition, type RatingSource } from "../prefs/definitions/ratingSources";
+import { languagePreferenceDefinition, type AppLanguage } from "../prefs/definitions/language";
 import { hideReReleasesPreferenceDefinition } from "../prefs/definitions/hideReReleases";
 import { showtimePreferencesDefinition } from "../prefs/definitions/showtimePreferences";
 import { privateApiResponse, privateIdentityChanged } from "../data/privateApi";
@@ -19,6 +20,7 @@ initializeSiteColorTheme();
 const preferenceDefinitions = {
   ratingSources: ratingSourcesPreferenceDefinition,
   location: locationPreferenceDefinition,
+  language: languagePreferenceDefinition,
   siteColor: siteColorPreferenceDefinition,
   hideReReleases: hideReReleasesPreferenceDefinition,
   showtimePreferences: showtimePreferencesDefinition,
@@ -63,6 +65,7 @@ export type UserPreferencesStoreState = {
   preferenceOptions: UserPreferenceOptions;
   allSources: readonly RatingSource[];
   allLocations: readonly AppLocation[];
+  allLanguages: readonly AppLanguage[];
   allSiteColors: readonly SiteColorOption[];
   defaultSiteColor: SiteColor;
   loading: boolean;
@@ -72,6 +75,7 @@ export type UserPreferencesStoreState = {
   savePreference: SavePreference;
   saveSources: (sources: readonly RatingSource[]) => Promise<boolean>;
   saveLocation: (location: AppLocation) => Promise<boolean>;
+  saveLanguage: (language: AppLanguage) => Promise<boolean>;
   saveSiteColor: (siteColor: SiteColor) => Promise<boolean>;
   saveHideReReleases: (hide: boolean) => Promise<boolean>;
   saveShowtimePreferences: (
@@ -79,6 +83,7 @@ export type UserPreferencesStoreState = {
   ) => Promise<boolean>;
   resetSiteColor: () => Promise<boolean>;
   setLocationPreference: (location: AppLocation) => Promise<boolean>;
+  setLanguagePreference: (language: AppLanguage) => Promise<boolean>;
   retryPreferenceLoad: () => void;
 };
 
@@ -236,6 +241,9 @@ let activeUserId: string | null = null;
 let confirmedPreferences = initialPreferences;
 let queuedPreferenceSaves: QueuedPreferenceSaves = {};
 let savingPreferenceKeys = createPreferenceKeyRecord(() => false);
+let runningPreferenceSaves = createPreferenceKeyRecord<Promise<void> | null>(
+  () => null,
+);
 let saveGeneration = 0;
 let preferenceSyncGeneration = 0;
 let initializationStarted = false;
@@ -250,14 +258,32 @@ function resetPendingPreferenceSaves(): void {
   saveGeneration += 1;
   queuedPreferenceSaves = {};
   savingPreferenceKeys = createPreferenceKeyRecord(() => false);
+  runningPreferenceSaves = createPreferenceKeyRecord(() => null);
 }
 
-async function flushQueuedPreferenceSave(key: PreferenceKey): Promise<void> {
-  const requestUserId = activeUserId;
+function flushQueuedPreferenceSave(key: PreferenceKey): Promise<void> {
+  const runningSave = runningPreferenceSaves[key];
+  if (runningSave) return runningSave;
 
-  if (!requestUserId || savingPreferenceKeys[key]) {
-    return;
-  }
+  const requestUserId = activeUserId;
+  if (!requestUserId) return Promise.resolve();
+
+  const runningPromise = runQueuedPreferenceSave(key, requestUserId);
+  runningPreferenceSaves[key] = runningPromise;
+  const clearRunningPromise = () => {
+    if (runningPreferenceSaves[key] === runningPromise) {
+      runningPreferenceSaves[key] = null;
+    }
+  };
+  void runningPromise.then(clearRunningPromise, clearRunningPromise);
+  return runningPromise;
+}
+
+async function runQueuedPreferenceSave(
+  key: PreferenceKey,
+  requestUserId: string,
+): Promise<void> {
+  if (savingPreferenceKeys[key]) return;
 
   const generation = saveGeneration;
   savingPreferenceKeys[key] = true;
@@ -341,10 +367,6 @@ async function flushQueuedPreferenceSave(key: PreferenceKey): Promise<void> {
   } finally {
     if (saveGeneration === generation && activeUserId === requestUserId) {
       savingPreferenceKeys[key] = false;
-
-      if (queuedPreferenceSaves[key] !== undefined) {
-        void flushQueuedPreferenceSave(key);
-      }
     }
   }
 }
@@ -394,7 +416,16 @@ async function savePreferenceValue<Key extends PreferenceKey>(
       normalized,
     ),
   );
-  void flushQueuedPreferenceSave(key);
+  const savePromise = flushQueuedPreferenceSave(key);
+
+  if (key === "language") {
+    await savePromise;
+    return arePreferenceValuesEqual(
+      "language",
+      confirmedPreferences.language,
+      normalized as UserPreferences["language"],
+    );
+  }
 
   return true;
 }
@@ -406,6 +437,7 @@ const userPreferencesStore = create<UserPreferencesStoreState>()(() => ({
   preferenceOptions,
   allSources: preferenceOptions.ratingSources ?? [],
   allLocations: preferenceOptions.location ?? [],
+  allLanguages: preferenceOptions.language ?? [],
   allSiteColors: preferenceOptions.siteColor ?? [],
   defaultSiteColor: DEFAULT_SITE_COLOR,
   loading: true,
@@ -415,6 +447,7 @@ const userPreferencesStore = create<UserPreferencesStoreState>()(() => ({
   savePreference: savePreferenceValue as SavePreference,
   saveSources: (sources) => savePreferenceValue("ratingSources", [...sources]),
   saveLocation: (location) => savePreferenceValue("location", location),
+  saveLanguage: (language) => savePreferenceValue("language", language),
   saveSiteColor: (siteColor) => savePreferenceValue("siteColor", siteColor),
   saveHideReReleases: (hide) => savePreferenceValue("hideReReleases", hide),
   saveShowtimePreferences: (preferences) =>
@@ -422,6 +455,8 @@ const userPreferencesStore = create<UserPreferencesStoreState>()(() => ({
   resetSiteColor: () => savePreferenceValue("siteColor", DEFAULT_SITE_COLOR),
   setLocationPreference: (location) =>
     savePreferenceValue("location", location),
+  setLanguagePreference: (language) =>
+    savePreferenceValue("language", language),
   retryPreferenceLoad: () => {
     void syncPreferencesWithUser(activeUserId);
   },
@@ -485,6 +520,7 @@ export function preparePublicPagePreferenceState(
     preferenceOptions,
     allSources: preferenceOptions.ratingSources ?? [],
     allLocations: preferenceOptions.location ?? [],
+    allLanguages: preferenceOptions.language ?? [],
     allSiteColors: preferenceOptions.siteColor ?? [],
     defaultSiteColor: DEFAULT_SITE_COLOR,
     loading: false,

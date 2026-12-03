@@ -1,20 +1,25 @@
 import { getMovieCatalog, getCinemathequeData, getCinemaPageData, getMovieByPermanentCode, getMovieShowtimes, getPublicTheaterData, getShowtimeRange, withPublicationSnapshot, type PublicCinemaPageContext } from "@kartiseret/server/public-data";
+import { getPublicRouteRenderPath, isSecureEmailActionPath, isNamedPagePath, isIndexableNamedPagePath, isReservedRouteSegment } from "@kartiseret/contracts/public-routes";
 import { privatePageDisplaySchema, publicPageBootstrapSchema, type PrivatePageDisplay, type PublicPageBootstrap } from "@kartiseret/contracts/public-render";
+import { PostgresPublicRouteRegistry, attachMoviePublicRouteCodes, moviePublicRouteInput, resolveLegacyPublicRoute } from "@kartiseret/server/page-routes";
+import { createShowtimeInclusionPredicate, getCinemaDayDate, shouldIncludeShowtime, SHOWTIME_TIME_ZONE } from "@kartiseret/contracts/showtime-day";
 import { injectRenderedApplication, injectSeoPage, SITE_ORIGIN, buildSitemapXml, safeHttpUrl, getRequestOrigin } from "./renderHtml.js";
-import { createShowtimeInclusionPredicate, getCinemaDayDate, shouldIncludeShowtime } from "@kartiseret/contracts/showtime-day";
+import { CINEMA_IDENTITIES, getCinemaIdentityFromPath, getCinemaPath } from "@kartiseret/contracts/cinema-identities";
 import { cinemaIdForLocation, findCinemaIdentityForScreening, getCinemaIdentityById } from "./identities.js";
 import { getShowtimesCityFromPath, getShowtimesCityPath } from "@kartiseret/contracts/showtime-routes";
+import { parseExcludedCinemaIds, parseMovieRouteCode } from "@kartiseret/contracts/showtime-links";
 import { timeCatalogStage, timeCatalogStageSync } from "@kartiseret/server/catalog-timing";
+import { localizePathname, stripHebrewRoutePrefix } from "../../src/i18n/localeRouting.js";
 import { getProductionPublicDataRepository } from "@kartiseret/server/public-production";
 import { filterShowtimeRows, resolvePreviewRouteSelection } from "../og/previewData.js";
 import { DEFAULT_LOCATION, type AppLocation } from "@kartiseret/contracts/preferences";
 import { getProductionDataRuntime } from "@kartiseret/server/public-production";
 import { HomepageFeaturedService } from "@kartiseret/server/homepage-featured";
 import { socialPreviewImageUrl } from "@kartiseret/contracts/social-preview";
-import { CINEMA_IDENTITIES } from "@kartiseret/contracts/cinema-identities";
-import { parseMovieRouteCode } from "@kartiseret/contracts/showtime-links";
 import type { VercelRequest, VercelResponse } from "../og/vercelTypes.js";
+import { giveawayMetadata } from "../../src/routing/giveawayMetadata.js";
 import type { PublicShowtime } from "@kartiseret/contracts/public-data";
+import type { PublicRoute } from "@kartiseret/contracts/public-routes";
 import { ALL_LOCATIONS } from "@kartiseret/contracts/preferences";
 import { renderBuiltPublicApplication } from "./renderer.js";
 import { logErrorSafely } from "@kartiseret/server/logging";
@@ -23,8 +28,10 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-const SEO_CACHE = "public, max-age=0, s-maxage=60";
 const PRIVATE_PAGE_CACHE = "private, no-store";
+export const PUBLIC_CATALOG_CACHE_TAG = "public-catalog";
+const PUBLIC_CATALOG_CACHE_TTL_SECONDS = 300;
+const PUBLIC_CATALOG_STALE_SECONDS = 300;
 const PRIVATE_DISPLAY_BUDGET_MS = 1200;
 let preferenceReader:
   Promise<typeof import("@kartiseret/server/production")> | undefined;
@@ -54,9 +61,123 @@ function getPageMovieIds(bootstrap: PublicPageBootstrap): string[] {
     ids.add(movie.tmdbId);
   return [...ids].filter((id) => /^[0-9]{1,12}$/.test(id));
 }
-const SITEMAP_CACHE = "public, max-age=0, s-maxage=300";
 const PUBLIC_PAGE_DEADLINE_MS = 25_000;
 const SSR_RENDER_BUDGET_MS = 12_000;
+const CLIENT_ONLY_PUBLIC_PATHS = new Set([
+  "/user",
+  "/support",
+  "/accessibility",
+  "/privacy",
+  "/terms",
+  "/attribution",
+  "/reset-password",
+  "/confirm-account-deletion",
+  "/unsubscribe/letterboxd",
+]);
+const HOME_CALLBACK_QUERY_KEYS = [
+  "verified",
+  "accountDeleted",
+  "authError",
+  "error",
+] as const;
+
+function getHomeCallbackSearch(query: VercelRequest["query"]): string {
+  const search = new URLSearchParams();
+  for (const key of HOME_CALLBACK_QUERY_KEYS) {
+    const value = query[key];
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (typeof item === "string") search.append(key, item);
+    }
+  }
+  return search.toString();
+}
+
+const JERUSALEM_CLOCK = new Intl.DateTimeFormat("en-CA", {
+  timeZone: SHOWTIME_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+
+function getJerusalemParts(instant: Date) {
+  const parts = JERUSALEM_CLOCK.formatToParts(instant);
+  return {
+    year: Number(parts.find((part) => part.type === "year")?.value),
+    month: Number(parts.find((part) => part.type === "month")?.value),
+    day: Number(parts.find((part) => part.type === "day")?.value),
+    hour: Number(parts.find((part) => part.type === "hour")?.value),
+    minute: Number(parts.find((part) => part.type === "minute")?.value),
+    second: Number(parts.find((part) => part.type === "second")?.value),
+  };
+}
+
+function getNextCinemaDayBoundary(instant: Date): Date {
+  const cinemaDate = getCinemaDayDate(instant);
+  const nextDate = dayOffset(cinemaDate, 1);
+  const [year, month, day] = nextDate.split("-").map(Number);
+  const localBoundaryAsUtc = Date.UTC(year!, month! - 1, day!, 1, 5);
+  const offsetReference = new Date(localBoundaryAsUtc - 12 * 60 * 60 * 1000);
+  const referenceLocal = getJerusalemParts(offsetReference);
+  const referenceAsUtc = Date.UTC(
+    referenceLocal.year,
+    referenceLocal.month - 1,
+    referenceLocal.day,
+    referenceLocal.hour,
+    referenceLocal.minute,
+    referenceLocal.second,
+  );
+  const boundary = new Date(
+    localBoundaryAsUtc - (referenceAsUtc - offsetReference.getTime()),
+  );
+  const actual = getJerusalemParts(boundary);
+
+  // If timezone rules don't map this local boundary exactly, avoid caching it.
+  if (
+    actual.year !== year ||
+    actual.month !== month ||
+    actual.day !== day ||
+    actual.hour !== 1 ||
+    actual.minute !== 5 ||
+    actual.second !== 0
+  ) {
+    return instant;
+  }
+
+  return boundary;
+}
+
+export function publicCatalogCachePolicy(
+  renderInstant: Date = new Date(),
+  responseInstant: Date = renderInstant,
+) {
+  if (getCinemaDayDate(renderInstant) !== getCinemaDayDate(responseInstant))
+    return { cacheControl: "no-store" };
+
+  const secondsToBoundary = Math.floor(
+    (getNextCinemaDayBoundary(renderInstant).getTime() -
+      responseInstant.getTime()) /
+      1000,
+  );
+  if (secondsToBoundary <= 1) return { cacheControl: "no-store" };
+
+  const freshSeconds = Math.min(
+    PUBLIC_CATALOG_CACHE_TTL_SECONDS,
+    secondsToBoundary - 1,
+  );
+  const staleSeconds = Math.min(
+    PUBLIC_CATALOG_STALE_SECONDS,
+    secondsToBoundary - freshSeconds - 1,
+  );
+
+  return {
+    cacheControl: `public, max-age=0, s-maxage=${freshSeconds}, stale-while-revalidate=${staleSeconds}`,
+    cacheTag: PUBLIC_CATALOG_CACHE_TAG,
+  };
+}
 
 function withDeadline<Value>(
   operation: () => Promise<Value>,
@@ -163,17 +284,144 @@ function createPageBootstrap(
   });
 }
 
+const HEBREW_CITY_NAMES: Readonly<Record<string, string>> = {
+  Afula: "עפולה",
+  Acre: "עכו",
+  Ashdod: "אשדוד",
+  Ashkelon: "אשקלון",
+  Ayalon: "איילון",
+  "Bat Yam": "בת ים",
+  "Beer Sheva": "באר שבע",
+  Carmiel: "כרמיאל",
+  Chadera: "חדרה",
+  "Even Yehuda": "אבן יהודה",
+  Givatayim: "גבעתיים",
+  Glilot: "גלילות",
+  Haifa: "חיפה",
+  Herziliya: "הרצליה",
+  Jerusalem: "ירושלים",
+  "Kfar Saba": "כפר סבא",
+  "Kiryat Bialik": "קריית ביאליק",
+  "Kiryat Ono": "קריית אונו",
+  Modiin: "מודיעין",
+  Nahariya: "נהריה",
+  Netanya: "נתניה",
+  Omer: "עומר",
+  "Petach Tikvah": "פתח תקווה",
+  Raanana: "רעננה",
+  "Ramat Hasharon": "רמת השרון",
+  Rehovot: "רחובות",
+  "Rishon Letzion": "ראשון לציון",
+  "Tel Aviv": "תל אביב",
+  "Zichron Yaakov": "זכרון יעקב",
+  Holon: "חולון",
+};
+
+function localizeCinemaName(name: string): string {
+  let localized = name;
+  for (const [english, hebrew] of [
+    ["Cinema City", "סינמה סיטי"],
+    ["Planet Cinema", "פלאנט סינמה"],
+    ["Yes Planet", "יס פלאנט"],
+    ["Hot Cinema", "הוט סינמה"],
+    ["MovieLand", "מובילנד"],
+    ["Lev Cinema", "לב סינמה"],
+    ["Rav Hen", "רב חן"],
+    ["Jaffa Cinema", "קולנוע יפו"],
+    ["Sam Spiegel Cinema", "קולנוע סם שפיגל"],
+  ] as const) {
+    localized = localized.replaceAll(english, hebrew);
+  }
+  for (const [english, hebrew] of Object.entries(HEBREW_CITY_NAMES)) {
+    localized = localized.replaceAll(english, hebrew);
+  }
+  return localized;
+}
+
+function localizeServerPageMetadata(
+  page: { title: string; description: string; jsonLd?: unknown },
+  bootstrap: PublicPageBootstrap,
+  renderPath: string,
+): void {
+  const movie = bootstrap.movieDetail?.movie;
+  if (movie) {
+    const title = movie.hebrewTitle?.trim() || movie.title;
+    page.title = `${title} — הקרנות סרטים | סרטרט`;
+    page.description = `${title}${movie.year ? ` (${movie.year})` : ""}. הקרנות סרטים בבתי קולנוע ברחבי ישראל באתר סרטרט.`;
+    if (page.jsonLd && typeof page.jsonLd === "object") {
+      page.jsonLd = { ...page.jsonLd, name: title };
+    }
+    return;
+  }
+
+  const cinema = bootstrap.cinema;
+  if (cinema) {
+    const name = localizeCinemaName(cinema.displayName);
+    const city = HEBREW_CITY_NAMES[cinema.city] ?? cinema.city;
+    page.title = `${name} — הקרנות סרטים ב${city} | סרטרט`;
+    page.description = `עיון בהקרנות הסרטים הקרובות ב${name}, ${city}.`;
+    if (page.jsonLd && typeof page.jsonLd === "object") {
+      page.jsonLd = {
+        ...page.jsonLd,
+        name,
+        address: {
+          ...(typeof (page.jsonLd as Record<string, unknown>).address ===
+          "object"
+            ? (page.jsonLd as { address: Record<string, unknown> }).address
+            : {}),
+          addressLocality: city,
+        },
+      };
+    }
+    return;
+  }
+
+  const city = getShowtimesCityFromPath(renderPath);
+  if (city) {
+    const localizedCity = HEBREW_CITY_NAMES[city] ?? city;
+    page.title = `הקרנות סרטים ב${localizedCity} | סרטרט`;
+    page.description = `לצפייה בסרטים שמוצגים כעת ב${localizedCity}, עם מועדי הקרנה וקישורים לרכישת כרטיסים.`;
+    return;
+  }
+
+  switch (renderPath) {
+    case "/":
+      page.title = "סרטים והקרנות בישראל | סרטרט";
+      page.description = "מציאת סרטים והקרנות בבתי קולנוע ברחבי ישראל.";
+      break;
+    case "/movies":
+      page.title = "סרטים שמוצגים כעת בישראל | סרטרט";
+      page.description = "עיון בסרטים שמוקרנים כעת בבתי קולנוע בישראל.";
+      break;
+    case "/soons":
+      page.title = "סרטים בקרוב בישראל | סרטרט";
+      page.description = "מידע על סרטים שעומדים להגיע לבתי הקולנוע בישראל.";
+      break;
+    case "/showtimes":
+      page.title = "הקרנות סרטים ברחבי ישראל | סרטרט";
+      page.description = "מציאת הקרנות סרטים בבתי קולנוע ברחבי ישראל.";
+      break;
+    case "/cinematheques":
+      page.title = "הקרנות בסינמטקים בישראל | סרטרט";
+      page.description = "עיון בהקרנות הקרובות בסינמטקים ברחבי ישראל.";
+      break;
+  }
+}
+
 async function getMoviePage(
   routeCode: string,
   instant = new Date(),
   imageOrigin = SITE_ORIGIN,
   requestedDate?: string,
   preferredCity: AppLocation = DEFAULT_LOCATION,
+  storedShareSearch?: string,
 ) {
   const selection = resolvePreviewRouteSelection(
     routeCode,
     instant,
     requestedDate,
+    preferredCity,
+    storedShareSearch !== undefined,
   );
   if (!selection) return null;
   const repository = getProductionPublicDataRepository();
@@ -184,11 +432,31 @@ async function getMoviePage(
       selection.movieCode,
     );
     if (!result) return null;
-    const { movie, isComingSoon } = result;
+    let movie = result.movie;
+    const isComingSoon = result.isComingSoon;
     const parsedRoute = parseMovieRouteCode(routeCode);
+    const usesDirectMoviePath =
+      parsedRoute?.kind === "plain" || parsedRoute?.kind === "structured-share";
+    if (movie.movieCode && !usesDirectMoviePath) {
+      try {
+        const route = await new PostgresPublicRouteRegistry(
+          getProductionDataRuntime().publicRoutePool,
+        ).getOrCreate(moviePublicRouteInput(movie.movieCode));
+        movie = { ...movie, publicRouteCode: route.code };
+      } catch (error) {
+        logErrorSafely(
+          "movie_public_route_unavailable",
+          error,
+          "Could not assign an opaque movie link during page rendering.",
+        );
+      }
+    }
     let rows: PublicShowtime[] = [];
     let allMovieShowtimes: PublicShowtime[] = [];
-    if (!isComingSoon || parsedRoute?.kind === "encoded") {
+    const hasExactShareSelection =
+      parsedRoute?.kind === "encoded" ||
+      parsedRoute?.kind === "structured-share";
+    if (!isComingSoon || hasExactShareSelection) {
       const fromDate = getCinemaDayDate(instant);
       allMovieShowtimes = await getMovieShowtimes(
         repository,
@@ -196,13 +464,25 @@ async function getMoviePage(
         fromDate,
       );
       rows = [...allMovieShowtimes];
-      if (parsedRoute?.kind === "encoded") {
+      if (hasExactShareSelection) {
         rows = rows.filter(
           (row) =>
             row.screeningCity === selection.city &&
             row.dateOfShowing === selection.date,
         );
         rows = filterShowtimeRows(rows, parsedRoute.filterMask);
+        const exclusions = new Set(
+          parseExcludedCinemaIds(storedShareSearch ?? ""),
+        );
+        if (exclusions.size) {
+          rows = rows.filter((row) => {
+            const identity = findCinemaIdentityForScreening(
+              row.screeningCity,
+              row.cinema,
+            );
+            return !identity || !exclusions.has(identity.id);
+          });
+        }
       }
       rows = rows.filter((row) =>
         shouldIncludeShowtime(
@@ -214,7 +494,7 @@ async function getMoviePage(
     }
     const theaters = await getPublicTheaterData(repository);
     const posterUrl = safeHttpUrl(movie.imageSrc);
-    const isEncodedSelection = parsedRoute?.kind === "encoded";
+    const isEncodedSelection = hasExactShareSelection;
     const selectedShowtimes = rows
       .slice(0, 2)
       .map((row) => `${row.cinema} at ${row.showtime}`)
@@ -227,16 +507,10 @@ async function getMoviePage(
         ? socialPreviewImageUrl(imageOrigin, movie.socialPreviewFingerprint)
         : null) ?? posterUrl;
     const currentDate = getCinemaDayDate(instant);
-    const selectedCity =
-      parsedRoute?.kind === "encoded"
-        ? (selection.city as typeof DEFAULT_LOCATION)
-        : preferredCity;
-    const selectedDate =
-      parsedRoute?.kind === "encoded" ? selection.date : currentDate;
+    const selectedCity = selection.city as typeof DEFAULT_LOCATION;
+    const selectedDate = hasExactShareSelection ? selection.date : currentDate;
     const bootstrap = createPageBootstrap(
-      parsedRoute?.kind === "encoded"
-        ? `/${routeCode}?date=${encodeURIComponent(selection.date)}`
-        : `/${routeCode}`,
+      `/${routeCode}`,
       publicationRevision,
       instant,
       {},
@@ -246,7 +520,7 @@ async function getMoviePage(
           movie,
           mode: isComingSoon ? "comingSoon" : "nowPlaying",
         },
-        ...(!isComingSoon || parsedRoute?.kind === "encoded"
+        ...(!isComingSoon || hasExactShareSelection
           ? {
               targetedMovieShowtimes: {
                 city: selectedCity,
@@ -270,10 +544,7 @@ async function getMoviePage(
         title: `${movie.title}${isComingSoon ? " — Coming soon" : " showtimes in Israel"} | Kartiseret`,
         description,
         canonicalPath: `/${selection.movieCode}`,
-        openGraphPath:
-          parsedRoute?.kind === "encoded"
-            ? `/${routeCode}?date=${encodeURIComponent(selection.date)}`
-            : `/${routeCode}`,
+        openGraphPath: `/${routeCode}`,
         imageUrl: openGraphImageUrl,
         imageAlt: `${movie.title} movie preview`,
         jsonLd: movieJsonLd(movie),
@@ -301,7 +572,47 @@ async function getCinemaPage(cinemaId: string, instant = new Date()) {
       contextPromise,
     ]);
     if (!cinema) return null;
-    const { nowPlaying, comingSoon } = context;
+    let { nowPlaying, comingSoon } = context;
+    let cinemaWithMovieRoutes = cinema;
+    try {
+      const registry = new PostgresPublicRouteRegistry(
+        getProductionDataRuntime().publicRoutePool,
+      );
+      const routedMovies = await attachMoviePublicRouteCodes(
+        {
+          movies: [
+            ...nowPlaying.movies,
+            ...comingSoon.movies,
+            ...cinema.screenings.map(({ movie }) => movie),
+          ],
+        },
+        registry,
+      );
+      const moviesById = new Map(
+        routedMovies.movies.map((movie) => [movie.tmdbId, movie]),
+      );
+      const withRoutes = (catalog: typeof nowPlaying) => ({
+        ...catalog,
+        movies: catalog.movies.map(
+          (movie) => moviesById.get(movie.tmdbId) ?? movie,
+        ),
+      });
+      nowPlaying = withRoutes(nowPlaying);
+      comingSoon = withRoutes(comingSoon);
+      cinemaWithMovieRoutes = {
+        ...cinema,
+        screenings: cinema.screenings.map((screening) => ({
+          ...screening,
+          movie: moviesById.get(screening.movie.tmdbId) ?? screening.movie,
+        })),
+      };
+    } catch (error) {
+      logErrorSafely(
+        "cinema_movie_routes_unavailable",
+        error,
+        "Could not attach opaque movie links to the cinema page.",
+      );
+    }
     const address = cinema.address.trim();
     const jsonLd = {
       "@context": "https://schema.org",
@@ -313,7 +624,7 @@ async function getCinemaPage(cinemaId: string, instant = new Date()) {
               /^Yes Planet\s/i.test(name)),
           }
         : {}),
-      url: SITE_ORIGIN + "/c/" + cinemaId,
+      url: `${SITE_ORIGIN}${getCinemaPath(identity)}`,
       address: {
         "@type": "PostalAddress",
         ...(address ? { streetAddress: address } : {}),
@@ -327,20 +638,20 @@ async function getCinemaPage(cinemaId: string, instant = new Date()) {
       },
     };
     const bootstrap = createPageBootstrap(
-      "/c/" + cinemaId,
+      getCinemaPath(identity),
       publicationRevision,
       instant,
       { nowPlaying, comingSoon },
-      { cinema },
+      { cinema: cinemaWithMovieRoutes },
     );
     return {
       bootstrap,
       page: {
         title: `${cinema.displayName}${identity.cinemaNameKeys.find((name) => /^Yes Planet\s/i.test(name)) ? ` (${identity.cinemaNameKeys.find((name) => /^Yes Planet\s/i.test(name))})` : ""} showtimes in ${cinema.city} | Kartiseret`,
         description: `Browse upcoming movie showtimes at ${cinema.displayName}${identity.cinemaNameKeys.find((name) => /^Yes Planet\s/i.test(name)) ? `, also known as ${identity.cinemaNameKeys.find((name) => /^Yes Planet\s/i.test(name))}` : ""}, in ${cinema.city}.`,
-        canonicalPath: "/c/" + cinemaId,
+        canonicalPath: getCinemaPath(identity),
         jsonLd,
-        noindex: cinema.screenings.length === 0,
+        noindex: cinemaWithMovieRoutes.screenings.length === 0,
       },
     };
   });
@@ -617,7 +928,7 @@ async function getListingPage(
       : undefined;
   return withPublicationSnapshot(repository, async (publicationRevision) => {
     const city = getShowtimesCityFromPath(path) ?? preferredCity;
-    const [nowPlaying, comingSoon, theaters] = await Promise.all([
+    const [initialNowPlaying, initialComingSoon, theaters] = await Promise.all([
       path === "/soons" ? undefined : getMovieCatalog(repository, "nowPlaying"),
       path === "/movies"
         ? undefined
@@ -626,6 +937,28 @@ async function getListingPage(
         ? undefined
         : getPublicTheaterData(repository),
     ]);
+    let nowPlaying = initialNowPlaying;
+    let comingSoon = initialComingSoon;
+    let publicRouteRegistry: PostgresPublicRouteRegistry | null = null;
+    try {
+      publicRouteRegistry = new PostgresPublicRouteRegistry(
+        getProductionDataRuntime().publicRoutePool,
+      );
+      [nowPlaying, comingSoon] = await Promise.all([
+        nowPlaying
+          ? attachMoviePublicRouteCodes(nowPlaying, publicRouteRegistry)
+          : undefined,
+        comingSoon
+          ? attachMoviePublicRouteCodes(comingSoon, publicRouteRegistry)
+          : undefined,
+      ]);
+    } catch (error) {
+      logErrorSafely(
+        "catalog_public_routes_unavailable",
+        error,
+        "Could not assign opaque movie links during listing rendering.",
+      );
+    }
     const page = await buildListingPage(
       repository,
       path,
@@ -633,6 +966,23 @@ async function getListingPage(
       instant,
       preferredCity,
     );
+    if (page.cinemathequeData) {
+      try {
+        publicRouteRegistry ??= new PostgresPublicRouteRegistry(
+          getProductionDataRuntime().publicRoutePool,
+        );
+        page.cinemathequeData = await attachMoviePublicRouteCodes(
+          page.cinemathequeData,
+          publicRouteRegistry,
+        );
+      } catch (error) {
+        logErrorSafely(
+          "cinematheque_movie_routes_unavailable",
+          error,
+          "Could not attach opaque movie links to the cinematheque page.",
+        );
+      }
+    }
     const currentDate = getCinemaDayDate(instant);
     const extra: Partial<PublicPageBootstrap> = { theaters };
     if (featuredData) extra.homepageFeatured = featuredData;
@@ -665,10 +1015,10 @@ async function getListingPage(
 }
 
 async function renderSitemap(response: VercelResponse): Promise<void> {
+  const renderInstant = new Date();
   try {
     const repository = getProductionPublicDataRepository();
     const paths = await withPublicationSnapshot(repository, async () => {
-      const instant = new Date();
       const [nowPlaying, comingSoon, theaterData] = await Promise.all([
         getMovieCatalog(repository, "nowPlaying"),
         getMovieCatalog(repository, "comingSoon"),
@@ -680,16 +1030,28 @@ async function renderSitemap(response: VercelResponse): Promise<void> {
       ) {
         throw new Error("Movie code data is unavailable.");
       }
-      const moviePaths = [...nowPlaying.movies, ...comingSoon.movies]
+      const registry = new PostgresPublicRouteRegistry(
+        getProductionDataRuntime().publicRoutePool,
+      );
+      const movieRoutes = [...nowPlaying.movies, ...comingSoon.movies]
         .filter((movie) => movie.movieCode)
-        .map((movie) => `/${movie.movieCode}`);
+        .map((movie) => ({
+          destinationKey: `movie-code:${movie.movieCode}`,
+          kind: "movie" as const,
+          destinationId: movie.movieCode!,
+        }));
       const [eligibility, cinemathequesListing] = await Promise.all([
-        getShowtimeEligibility(repository, nowPlaying, instant, comingSoon),
+        getShowtimeEligibility(
+          repository,
+          nowPlaying,
+          renderInstant,
+          comingSoon,
+        ),
         buildListingPage(
           repository,
           "/cinematheques",
           { nowPlaying, comingSoon },
-          instant,
+          renderInstant,
         ),
       ]);
       const eligibleCityPaths = ALL_LOCATIONS.filter((city) =>
@@ -703,7 +1065,7 @@ async function renderSitemap(response: VercelResponse): Promise<void> {
       const cinemaPaths = CINEMA_IDENTITIES.filter(
         ({ id }) =>
           theaterCinemaIds.has(id) && eligibility.activeCinemaIds.has(id),
-      ).map(({ id }) => `/c/${id}`);
+      ).map(getCinemaPath);
       const listingPaths = [
         ...(nowPlaying.movies.some((movie) => movie.movieCode)
           ? ["/movies"]
@@ -714,20 +1076,24 @@ async function renderSitemap(response: VercelResponse): Promise<void> {
         ...(eligibility.hasNationalShowtimes ? ["/showtimes"] : []),
         ...(cinemathequesListing.indexable ? ["/cinematheques"] : []),
       ];
+      const routes = await registry.getOrCreateMany(movieRoutes);
       return [
         "/",
         ...listingPaths,
         ...eligibleCityPaths,
-        ...moviePaths,
         ...cinemaPaths,
+        ...routes.map((route) => `/${route.code}`),
       ];
     });
     const xml = buildSitemapXml(paths);
+    const cachePolicy = publicCatalogCachePolicy(renderInstant, new Date());
     response
       .status(200)
       .setHeader("Content-Type", "application/xml; charset=utf-8")
-      .setHeader("Cache-Control", SITEMAP_CACHE)
-      .send(xml);
+      .setHeader("Cache-Control", cachePolicy.cacheControl);
+    if (cachePolicy.cacheTag)
+      response.setHeader("Vercel-Cache-Tag", cachePolicy.cacheTag);
+    response.send(xml);
   } catch (error) {
     logErrorSafely(
       "public_sitemap_build_failed",
@@ -752,10 +1118,15 @@ export default async function handler(
     "private-page",
     "private-cinema",
     "private-movie",
+    "private-legacy-movie",
+    "private-route-code",
+    "private-localized-page",
   ].includes(dispatchRoute);
-  const route = privateRoute
+  let route = privateRoute
     ? dispatchRoute.slice("private-".length)
     : dispatchRoute;
+  const localizedRoute = route === "localized-page";
+  let resolvedRoute: { route: PublicRoute; renderPath: string } | undefined;
   if (privateRoute) {
     response
       .setHeader("Cache-Control", PRIVATE_PAGE_CACHE)
@@ -777,14 +1148,286 @@ export default async function handler(
     return;
   }
   if (route === "sitemap") return renderSitemap(response);
+  // The homepage's Vercel routes can bypass the configured headers.
+  response.setHeader("Content-Security-Policy", "frame-ancestors 'none'");
   const html = getBaseHtml();
   try {
+    if (localizedRoute) {
+      const requestedPath = Array.isArray(request.query.path)
+        ? (request.query.path.at(-1) ?? "")
+        : (request.query.path ?? "");
+      const logicalPath = stripHebrewRoutePrefix(requestedPath);
+      request.query.path = logicalPath;
+      const routeCode = /^\/([^/]+)\/?$/.exec(logicalPath)?.[1];
+      if (isNamedPagePath(logicalPath) || logicalPath === "/index.html") {
+        route = "page";
+      } else if (isSecureEmailActionPath(logicalPath)) {
+        route = "email-action";
+        request.query.code = routeCode;
+      } else if (
+        routeCode &&
+        !isReservedRouteSegment(routeCode) &&
+        /^[a-z0-9]{8}$/.test(routeCode)
+      ) {
+        route = "route-code";
+        request.query.code = routeCode;
+      } else if (
+        routeCode &&
+        !isReservedRouteSegment(routeCode) &&
+        parseMovieRouteCode(routeCode)
+      ) {
+        route = "movie";
+        request.query.routeCode = routeCode;
+      } else {
+        route = "page";
+      }
+    }
+
+    if (route === "email-action") {
+      const code = Array.isArray(request.query.code)
+        ? (request.query.code.at(-1) ?? "")
+        : (request.query.code ?? "");
+      const isValidAction = isSecureEmailActionPath(`/${code}`);
+      if (!isValidAction) {
+        response
+          .status(404)
+          .setHeader("Content-Type", "text/plain; charset=utf-8")
+          .setHeader("X-Robots-Tag", "noindex, nofollow")
+          .setHeader("Cache-Control", "no-store")
+          .send("This email link is invalid or expired.");
+        return;
+      }
+      response
+        .status(200)
+        .setHeader("Content-Type", "text/html; charset=utf-8")
+        .setHeader("Cache-Control", "private, no-store")
+        .setHeader("Referrer-Policy", "no-referrer")
+        .setHeader("X-Robots-Tag", "noindex, nofollow, noarchive")
+        .send(html);
+      return;
+    }
+
+    const requestedPagePath = Array.isArray(request.query.path)
+      ? request.query.path.at(-1)
+      : request.query.path;
+    if (route === "page" && requestedPagePath === "/index.html") {
+      const search = getHomeCallbackSearch(request.query);
+      response
+        .status(308)
+        .setHeader(
+          "Location",
+          localizePathname("/", localizedRoute ? "he" : "en") +
+            (search ? `?${search}` : ""),
+        )
+        .setHeader(
+          "Cache-Control",
+          search ? "private, no-store" : "public, max-age=300",
+        )
+        .send("");
+      return;
+    }
+
+    if (route === "movie" || route === "legacy-movie") {
+      const legacyCode = Array.isArray(request.query.routeCode)
+        ? (request.query.routeCode.at(-1) ?? "")
+        : (request.query.routeCode ?? "");
+      const parsedRoute = isReservedRouteSegment(legacyCode)
+        ? null
+        : parseMovieRouteCode(legacyCode);
+      if (
+        parsedRoute?.kind === "plain" ||
+        parsedRoute?.kind === "structured-share"
+      ) {
+        // Permanent movie IDs and structured showtime codes render directly.
+        // They do not allocate a public-route record or redirect to an opaque URL.
+        route = "movie";
+      } else {
+        const search = new URLSearchParams();
+        for (const name of ["date", "excludeCinemas"] as const) {
+          const value = request.query[name];
+          const selected = Array.isArray(value) ? value.at(-1) : value;
+          if (selected) search.set(name, selected);
+        }
+        const legacyPath = `/${legacyCode}${search.size ? `?${search}` : ""}`;
+        const input = resolveLegacyPublicRoute(legacyPath);
+        if (!input || (input.kind !== "movie" && input.kind !== "share")) {
+          response
+            .status(404)
+            .setHeader("Content-Type", "text/plain; charset=utf-8")
+            .setHeader("X-Robots-Tag", "noindex, nofollow")
+            .setHeader("Cache-Control", "no-store")
+            .send("Page not found.");
+          return;
+        }
+        const movie = await getMovieByPermanentCode(
+          getProductionPublicDataRepository(),
+          input.destinationId,
+        );
+        if (!movie) {
+          response
+            .status(404)
+            .setHeader("Content-Type", "text/plain; charset=utf-8")
+            .setHeader("X-Robots-Tag", "noindex, nofollow")
+            .setHeader("Cache-Control", "no-store")
+            .send("Page not found.");
+          return;
+        }
+        const runtime = getProductionDataRuntime();
+        const routeRecord = await new PostgresPublicRouteRegistry(
+          runtime.publicRoutePool,
+        ).getOrCreate(input);
+        response
+          .status(308)
+          .setHeader("Cache-Control", "public, max-age=300")
+          .setHeader(
+            "Location",
+            localizePathname(
+              `/${routeRecord.code}`,
+              localizedRoute ? "he" : "en",
+            ),
+          )
+          .send("");
+        return;
+      }
+    }
+
+    if (route === "route-code") {
+      const code = Array.isArray(request.query.code)
+        ? (request.query.code.at(-1) ?? "")
+        : (request.query.code ?? "");
+      const runtime = getProductionDataRuntime();
+      const storedRoute = await new PostgresPublicRouteRegistry(
+        runtime.publicRoutePool,
+      ).getByCode(code);
+      const renderPath = storedRoute
+        ? getPublicRouteRenderPath(storedRoute)
+        : null;
+      if (!storedRoute || !renderPath) {
+        response
+          .status(404)
+          .setHeader("Content-Type", "text/plain; charset=utf-8")
+          .setHeader("X-Robots-Tag", "noindex, nofollow")
+          .setHeader("Cache-Control", "no-store")
+          .send("Page not found.");
+        return;
+      }
+      resolvedRoute = { route: storedRoute, renderPath };
+      if (storedRoute.kind === "page" || storedRoute.kind === "city") {
+        route = "page";
+        request.query.path = renderPath;
+      } else if (storedRoute.kind === "cinema") {
+        route = "cinema";
+        request.query.cinemaId = storedRoute.destinationId;
+      } else {
+        route = "movie";
+        const shareUrl = new URL(renderPath, SITE_ORIGIN);
+        request.query.routeCode = decodeURIComponent(
+          shareUrl.pathname.slice(1),
+        );
+        request.query.date = shareUrl.searchParams.get("date") ?? "";
+        request.query.excludeCinemas =
+          shareUrl.searchParams.get("excludeCinemas") ?? "";
+      }
+    }
+    const cinemaPath = Array.isArray(request.query.path)
+      ? request.query.path.at(-1)
+      : request.query.path;
+    if (route === "page" && cinemaPath?.startsWith("/cinemas/")) {
+      route = "cinema";
+      request.query.cinemaId = getCinemaIdentityFromPath(cinemaPath)?.id ?? "";
+    }
     const cinemaId = Array.isArray(request.query.cinemaId)
       ? (request.query.cinemaId.at(-1) ?? "")
       : (request.query.cinemaId ?? "");
     const path = Array.isArray(request.query.path)
       ? (request.query.path.at(-1) ?? "")
       : (request.query.path ?? "");
+    const normalizedPagePath = path.split("?", 1)[0] ?? "";
+    if (
+      route === "page" &&
+      normalizedPagePath === "/third-party-licenses.txt"
+    ) {
+      try {
+        const licenses = readFileSync(
+          resolve(
+            process.cwd(),
+            "Codebase - Kartiseret Web/dist/third-party-licenses.txt",
+          ),
+          "utf8",
+        );
+        response
+          .status(200)
+          .setHeader("Content-Type", "text/plain; charset=utf-8")
+          .setHeader("Cache-Control", "public, max-age=300")
+          .setHeader("X-Robots-Tag", "noindex, nofollow")
+          .send(licenses);
+      } catch (error) {
+        logErrorSafely(
+          "third_party_licenses_unavailable",
+          error,
+          "Could not read the generated third-party license notices.",
+        );
+        response
+          .status(503)
+          .setHeader("Content-Type", "text/plain; charset=utf-8")
+          .setHeader("Cache-Control", "no-store")
+          .send("License notices are temporarily unavailable.");
+      }
+      return;
+    }
+    if (route === "page" && normalizedPagePath === "/giveaway") {
+      const page = injectSeoPage(html, {
+        ...giveawayMetadata(localizedRoute ? "he" : "en"),
+        noindex: true,
+      });
+      response
+        .status(200)
+        .setHeader("Content-Type", "text/html; charset=utf-8")
+        .setHeader(
+          "Cache-Control",
+          privateRoute
+            ? PRIVATE_PAGE_CACHE
+            : "public, max-age=60, s-maxage=300",
+        )
+        .send(
+          localizedRoute
+            ? page.replace('<html lang="en"', '<html lang="he" dir="rtl"')
+            : page,
+        );
+      return;
+    }
+    const homeCallback =
+      !resolvedRoute &&
+      normalizedPagePath === "/" &&
+      Boolean(getHomeCallbackSearch(request.query) || path.includes("?"));
+    if (
+      route === "page" &&
+      (CLIENT_ONLY_PUBLIC_PATHS.has(normalizedPagePath) || homeCallback)
+    ) {
+      const accountPage =
+        homeCallback ||
+        normalizedPagePath === "/user" ||
+        normalizedPagePath === "/reset-password" ||
+        normalizedPagePath === "/confirm-account-deletion" ||
+        normalizedPagePath === "/unsubscribe/letterboxd";
+      if (accountPage) response.setHeader("Referrer-Policy", "no-referrer");
+      response
+        .status(200)
+        .setHeader("Content-Type", "text/html; charset=utf-8")
+        .setHeader(
+          "Cache-Control",
+          accountPage || privateRoute
+            ? PRIVATE_PAGE_CACHE
+            : "public, max-age=60, s-maxage=300",
+        )
+        .setHeader("X-Robots-Tag", "noindex, nofollow")
+        .send(
+          localizedRoute
+            ? html.replace('<html lang="en"', '<html lang="he" dir="rtl"')
+            : html,
+        );
+      return;
+    }
     if (route === "cinema" && !/^[A-Za-z0-9_-]{12}$/.test(cinemaId)) {
       response
         .status(404)
@@ -794,13 +1437,7 @@ export default async function handler(
         .send("Cinema not found.");
       return;
     }
-    if (
-      route === "page" &&
-      !["/", "/movies", "/soons", "/showtimes", "/cinematheques"].includes(
-        path,
-      ) &&
-      !getShowtimesCityFromPath(path)
-    ) {
+    if (route === "page" && !isIndexableNamedPagePath(normalizedPagePath)) {
       response
         .status(404)
         .setHeader("Content-Type", "text/plain; charset=utf-8")
@@ -812,6 +1449,7 @@ export default async function handler(
 
     const deadlineAt = Date.now() + PUBLIC_PAGE_DEADLINE_MS;
     const privateDeadline = Date.now() + PRIVATE_DISPLAY_BUDGET_MS;
+    const renderInstant = new Date();
     const cookie = request.headers.cookie;
     const identity =
       privateRoute && typeof cookie === "string"
@@ -835,23 +1473,27 @@ export default async function handler(
             : (request.query.date ?? "");
           const movie = await getMoviePage(
             routeCode,
-            new Date(),
+            renderInstant,
             getRequestOrigin(request.headers),
             requestedDate,
             parseMovieRouteCode(routeCode)?.kind === "plain"
               ? (await identity)?.preferences.location
+              : undefined,
+            resolvedRoute?.route.kind === "share"
+              ? new URL(resolvedRoute.renderPath, SITE_ORIGIN).search
               : undefined,
           );
           pageResult = movie
             ? { page: movie.page, bootstrap: movie.bootstrap }
             : null;
         } else if (route === "cinema") {
-          pageResult = await getCinemaPage(cinemaId);
+          pageResult = await getCinemaPage(cinemaId, renderInstant);
         } else if (route === "page") {
           pageResult = await getListingPage(
-            path,
-            undefined,
-            path === "/showtimes" || path === "/cinematheques"
+            normalizedPagePath,
+            renderInstant,
+            normalizedPagePath === "/showtimes" ||
+              normalizedPagePath === "/cinematheques"
               ? (await identity)?.preferences.location
               : undefined,
           );
@@ -881,14 +1523,64 @@ export default async function handler(
           movieTreatments,
         });
       }
-      const metadataHtml = injectSeoPage(html, result.page);
       const remainingMs = deadlineAt - Date.now();
       if (remainingMs <= 0) {
         throw new Error("Public page request exceeded its deadline.");
       }
+      const pageLanguage =
+        account?.preferences.language ?? (localizedRoute ? "he" : "en");
+      const renderPath =
+        resolvedRoute?.renderPath ??
+        stripHebrewRoutePrefix(result.bootstrap.pathname);
+      if (pageLanguage === "he") {
+        localizeServerPageMetadata(result.page, result.bootstrap, renderPath);
+      }
+      const bootstrappedRoute = resolvedRoute
+        ? {
+            ...result.bootstrap,
+            pathname: localizePathname(
+              `/${resolvedRoute.route.code}`,
+              localizedRoute ? "he" : "en",
+            ),
+            language: pageLanguage,
+            resolvedRoute,
+          }
+        : {
+            ...result.bootstrap,
+            pathname: localizePathname(
+              stripHebrewRoutePrefix(result.bootstrap.pathname),
+              localizedRoute ? "he" : "en",
+            ),
+            language: pageLanguage,
+          };
+      if (resolvedRoute) {
+        const canonicalPath = localizePathname(
+          `/${resolvedRoute.route.code}`,
+          localizedRoute ? "he" : "en",
+        );
+        result.page.canonicalPath = canonicalPath;
+        result.page.openGraphPath = canonicalPath;
+        if (result.page.jsonLd) {
+          result.page.jsonLd = {
+            ...result.page.jsonLd,
+            url: `${SITE_ORIGIN}${canonicalPath}`,
+          };
+        }
+      }
+      if (localizedRoute && !resolvedRoute) {
+        result.page.canonicalPath = localizePathname(
+          result.page.canonicalPath,
+          "he",
+        );
+        result.page.openGraphPath = localizePathname(
+          result.page.openGraphPath ?? result.page.canonicalPath,
+          "he",
+        );
+      }
+      const metadataHtml = injectSeoPage(html, result.page);
       const markup = await timeCatalogStage("html_render", () =>
         renderBuiltPublicApplication(
-          result.bootstrap,
+          bootstrappedRoute,
           Math.min(SSR_RENDER_BUDGET_MS, remainingMs),
           display,
         ));
@@ -896,7 +1588,7 @@ export default async function handler(
         injectRenderedApplication(
           metadataHtml,
           markup,
-          result.bootstrap,
+          bootstrappedRoute,
           [],
           display,
         ));
@@ -910,15 +1602,23 @@ export default async function handler(
         .setHeader("X-Robots-Tag", "noindex, nofollow")
         .setHeader("Cache-Control", "no-store")
         .send(
-          '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><title>Page not found | Kartiseret</title></head><body><main><h1>Page not found</h1><p>This movie or cinema page is not available.</p><a href="/">Return to Kartiseret</a></main></body></html>',
+          '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><title>Page not found | Kartiseret</title></head><body><main><h1>Page not found</h1><p>This movie or cinema page is not available.</p></main></body></html>',
         );
       return;
     }
     const { result, output } = rendered;
+    const cachePolicy = privateRoute
+      ? { cacheControl: PRIVATE_PAGE_CACHE }
+      : resolvedRoute?.route.kind === "share"
+        ? { cacheControl: "no-store" }
+        : publicCatalogCachePolicy(renderInstant, new Date());
     response
       .status(200)
       .setHeader("Content-Type", "text/html; charset=utf-8")
-      .setHeader("Cache-Control", privateRoute ? PRIVATE_PAGE_CACHE : SEO_CACHE)
+      .setHeader("Cache-Control", cachePolicy.cacheControl);
+    if (cachePolicy.cacheTag)
+      response.setHeader("Vercel-Cache-Tag", cachePolicy.cacheTag);
+    response
       .setHeader(
         "X-Robots-Tag",
         process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "production"

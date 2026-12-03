@@ -1,4 +1,5 @@
 from backend.scraping.BaseCinema import BaseCinema
+from backend.scraping.utils.HebrewPoster import browser_poster
 from backend.scraping.utils.CinemaCityListing import COMING_SOON_CARD_SELECTOR, load_movie_listing
 
 from datetime import datetime
@@ -38,6 +39,7 @@ class CCsoon(BaseCinema):
             if urlsplit(self.driver.current_url).path.rstrip('/') != urlsplit(href).path:
                 raise ValueError(f'Cinema City redirected away from a discovered movie: {href}')
             self.hebrew_title = self.waitForElement("main h1").get_attribute("textContent").strip()
+            self.hebrew_poster_link = browser_poster(self.driver)
             if "מדובב לרוסית" in self.hebrew_title or "בתרגום לרוסית" in self.hebrew_title or "מדובב לצרפתית" in self.hebrew_title or "בתרגום לצרפתית" in self.hebrew_title or "מתורגם לצרפתית" in self.hebrew_title or "מתורגם לרוסית" in self.hebrew_title or "סינמה קידס" in self.hebrew_title or "cook" in self.hebrew_title.lower() or "מדובב" in self.hebrew_title or "hfr" in self.hebrew_title.lower():
                 continue
             elif "תלת מימד" in self.hebrew_title:

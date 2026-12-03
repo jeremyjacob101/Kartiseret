@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type WheelEvent } from "react";
 import { MovieScrollerBase, type MovieScrollerBaseProps, type MovieScrollerCardState, type MovieScrollerScrollRequest, type PosterSourceRect } from "./MovieScrollerBase";
-import { buildMovieShowtimeShareUrl, filterMaskFromUnchecked, getJerusalemCinemaDate, isDateInShowtimeLinkWindow } from "@kartiseret/contracts/showtime-links";
 import { MovieDetailsContent, type MovieDetailsShareSelection, type MovieDetailsVariant } from "./MovieDetailsContent";
 import { movieCollectionQueryOptions, selectMovies, type Movie } from "../../data/movieCatalog";
 import { useMovieDisplayPreferences } from "../../contexts/MovieDisplayPreferencesContext";
 import { applyMovieDisplayPreferences } from "../../data/movieDisplayPreferences";
+import { filterMaskFromUnchecked } from "@kartiseret/contracts/showtime-links";
+import { getHorizontalNavigationStep } from "../../i18n/keyboardDirection";
+import { getScrollerOffset, setScrollerOffset } from "./scrollerOffset";
 import { useDeviceStore } from "../../device/useDeviceType";
 import { MoviePosterArtwork } from "../MoviePosterArtwork";
 import { shareLink } from "../../routing/shareLink";
@@ -12,6 +14,9 @@ import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import "./MovieScroller.css";
 import { backdropPreloader, setResponsiveImageSource } from "./backdropPreloader";
+import { getShowtimeSharePath } from "../../data/publicRoutes";
+import { localizePathname } from "../../i18n/localeRouting";
+import { useLocale } from "../../i18n/locale";
 
 type FocusPhase = "collapsed" | "opening" | "open" | "closing";
 type NavigationDirection = -1 | 1;
@@ -411,8 +416,9 @@ function getCollapsedFocusViewportCenter(
   cardWidth: number,
   itemSpan: number,
   gap: number,
+  focusOffsetItemSpans: number,
 ): number {
-  const desiredCenter = clientWidth / 2 - itemSpan;
+  const desiredCenter = clientWidth / 2 - itemSpan * focusOffsetItemSpans;
   const minimumCenter = gap + cardWidth / 2;
   const maximumCenter = Math.max(
     minimumCenter,
@@ -427,6 +433,7 @@ function getCollapsedScrollLeftForItem(
   clientWidth: number,
   cardWidth: number,
   gap: number,
+  focusOffsetItemSpans: number,
 ): number {
   const itemSpan = cardWidth + gap;
   const focusViewportCenter = getCollapsedFocusViewportCenter(
@@ -434,6 +441,7 @@ function getCollapsedScrollLeftForItem(
     cardWidth,
     itemSpan,
     gap,
+    focusOffsetItemSpans,
   );
 
   return Math.max(
@@ -448,6 +456,7 @@ function getCollapsedAnchorItemIndexFromScrollLeft(
   cardWidth: number,
   gap: number,
   totalItems: number,
+  focusOffsetItemSpans: number,
 ): number {
   const itemSpan = cardWidth + gap;
   const focusViewportCenter = getCollapsedFocusViewportCenter(
@@ -455,6 +464,7 @@ function getCollapsedAnchorItemIndexFromScrollLeft(
     cardWidth,
     itemSpan,
     gap,
+    focusOffsetItemSpans,
   );
   const centeredItemIndex = Math.round(
     (Math.max(scrollLeft, 0) + focusViewportCenter - cardWidth / 2 - gap) /
@@ -510,7 +520,6 @@ function isNavbarInteractiveTarget(target: EventTarget | null): boolean {
   return Boolean(
     target.closest(
       ".navbar, " +
-        ".floating-navbar-stack, " +
         ".movie-search-panel, " +
         ".user-menu-panel, " +
         ".showtime-filter-panel, " +
@@ -580,8 +589,10 @@ function MovieScrollerContent({
   gap = 16,
   maxWidth = "100%",
   showScrollArrows,
+  focusOffsetItemSpans = 1,
   className,
 }: MovieScrollerContentProps) {
+  const { language, movieTitle, t } = useLocale();
   const isMobile = useDeviceStore((state) => state.isMobile);
   const movieCount = movieItems.length;
   const collapsedRepeatSets = getRepeatSetCount(cardWidth + gap, movieCount);
@@ -807,18 +818,19 @@ function MovieScrollerContent({
     async (selection: MovieDetailsShareSelection) => {
       const movie = movieItems[displayMovieIndex];
       const movieCode = movie.movieCode;
-      const today = getJerusalemCinemaDate();
 
-      if (!isDateInShowtimeLinkWindow(selection.date, today)) {
-        showShareFeedback("Unable to share this selection");
-        return;
-      }
-
-      const url = movieCode
-        ? buildMovieShowtimeShareUrl({
+      let url: string;
+      try {
+        if (!movieCode) {
+          showShareFeedback(t("Unable to share this selection"));
+          return;
+        }
+        const path = localizePathname(
+          await getShowtimeSharePath({
             movieCode,
             city: selection.location,
             date: selection.date,
+            excludedCinemaIds: [...selection.excludedCinemaIds],
             filterMask: filterMaskFromUnchecked(
               selection.filterState?.unchecked ?? {
                 showType: [],
@@ -827,30 +839,30 @@ function MovieScrollerContent({
                 dubLanguage: [],
               },
             ),
-            excludedCinemaIds: [...selection.excludedCinemaIds],
-          })
-        : new URL("/showtimes", window.location.origin).toString();
-
-      if (!url) {
-        showShareFeedback("Unable to share this selection");
+          }),
+          language,
+        );
+        url = new URL(path, window.location.origin).toString();
+      } catch {
+        showShareFeedback(t("Unable to share this selection"));
         return;
       }
 
       const result = await shareLink({
-        title: `${movie.title} showtimes`,
-        text: `${movie.title} showtimes on Kartiseret`,
+        title: `${movieTitle(movie)} ${t("showtimes")}`,
+        text: `${movieTitle(movie)} ${t("showtimes on Kartiseret")}`,
         url,
       });
 
       if (result === "shared") {
-        showShareFeedback("Shared");
+        showShareFeedback(t("Shared"));
       } else if (result === "copied") {
-        showShareFeedback("Link copied");
+        showShareFeedback(t("Link copied"));
       } else if (result === "failed") {
-        showShareFeedback("Could not copy link");
+        showShareFeedback(t("Could not copy link"));
       }
     },
-    [displayMovieIndex, movieItems, showShareFeedback],
+    [displayMovieIndex, language, movieItems, movieTitle, showShareFeedback, t],
   );
 
   const measureDetailStage = useCallback(() => {
@@ -877,13 +889,14 @@ function MovieScrollerContent({
         collapsedOpenClientWidthRef.current ??
         (typeof window === "undefined" ? 0 : Math.min(window.innerWidth, 1100));
       const scrollLeft =
-        scroller?.scrollLeft ??
+        (scroller ? getScrollerOffset(scroller) : undefined) ??
         collapsedOpenScrollLeftRef.current ??
         getCollapsedScrollLeftForItem(
           itemIndex,
           fallbackClientWidth,
           cardWidth,
           gap,
+          focusOffsetItemSpans,
         );
       const itemSpan = cardWidth + gap;
       const maxCardHeight = Math.ceil(
@@ -894,6 +907,7 @@ function MovieScrollerContent({
         cardWidth,
         itemSpan,
         gap,
+        focusOffsetItemSpans,
       );
       const focusTrackCenter = scrollLeft + focusViewportCenter;
       const fullOpacityRadius =
@@ -959,10 +973,16 @@ function MovieScrollerContent({
       const scale = 1 + COLLAPSED_CARD_SCALE_BOOST * waveLift;
       const scaledWidth = cardWidth * scale;
       const scaledHeight = cardHeight * scale;
+      const unscaledContentLeft = trackLeft - scrollLeft;
       const screenLeft =
-        (scrollerRect?.left ?? 0) +
-        (trackLeft - scrollLeft) -
-        (scaledWidth - cardWidth) / 2;
+        language === "he"
+          ? (scrollerRect?.right ?? fallbackClientWidth) -
+            unscaledContentLeft -
+            cardWidth -
+            (scaledWidth - cardWidth) / 2
+          : (scrollerRect?.left ?? 0) +
+            unscaledContentLeft -
+            (scaledWidth - cardWidth) / 2;
 
       return {
         sourceRect: {
@@ -974,7 +994,7 @@ function MovieScrollerContent({
         sourceOpacity: opacity,
       };
     },
-    [cardHeight, cardWidth, gap],
+    [cardHeight, cardWidth, focusOffsetItemSpans, gap, language],
   );
 
   const applyGhostBaseRect = useCallback((rect: PosterSourceRect) => {
@@ -1109,20 +1129,22 @@ function MovieScrollerContent({
       return;
     }
 
-    collapsedOpenScrollLeftRef.current = scroller.scrollLeft;
+    collapsedOpenScrollLeftRef.current = getScrollerOffset(scroller);
     collapsedOpenClientWidthRef.current = scroller.clientWidth;
     collapsedOpenAnchorItemIndexRef.current =
       getCollapsedAnchorItemIndexFromScrollLeft(
-        scroller.scrollLeft,
+        getScrollerOffset(scroller),
         scroller.clientWidth,
         cardWidth,
         gap,
         collapsedRepeatSets * movieCount,
+        focusOffsetItemSpans,
       );
   }, [
     cardWidth,
     collapsedAnchorItemIndex,
     collapsedRepeatSets,
+    focusOffsetItemSpans,
     gap,
     getCollapsedScrollerElement,
     movieCount,
@@ -1142,8 +1164,11 @@ function MovieScrollerContent({
 
     const scroller = getCollapsedScrollerElement();
 
-    if (scroller && Math.abs(scroller.scrollLeft - savedScrollLeft) > 0.5) {
-      scroller.scrollLeft = savedScrollLeft;
+    if (
+      scroller &&
+      Math.abs(getScrollerOffset(scroller) - savedScrollLeft) > 0.5
+    ) {
+      setScrollerOffset(scroller, savedScrollLeft);
     }
 
     scrollRequestNonceRef.current += 1;
@@ -1286,8 +1311,9 @@ function MovieScrollerContent({
         scroller.clientWidth,
         cardWidth,
         gap,
+        focusOffsetItemSpans,
       );
-      const initialScrollLeft = scroller.scrollLeft;
+      const initialScrollLeft = getScrollerOffset(scroller);
       const targetScrollTop =
         shellRect === null || !shouldAnimatePage
           ? currentScrollTop
@@ -1312,10 +1338,9 @@ function MovieScrollerContent({
           );
           const easedProgress = easeInOutCubic(progress);
 
-          scroller.scrollLeft = lerp(
-            initialScrollLeft,
-            targetScrollLeft,
-            easedProgress,
+          setScrollerOffset(
+            scroller,
+            lerp(initialScrollLeft, targetScrollLeft, easedProgress),
           );
 
           if (shouldAnimatePage) {
@@ -1331,7 +1356,7 @@ function MovieScrollerContent({
             return;
           }
 
-          scroller.scrollLeft = targetScrollLeft;
+          setScrollerOffset(scroller, targetScrollLeft);
 
           if (shouldAnimatePage) {
             window.scrollTo({
@@ -1352,6 +1377,7 @@ function MovieScrollerContent({
       clearAllScheduledWork,
       collapsedMiddleStartIndex,
       finalizeExternalMovieOpen,
+      focusOffsetItemSpans,
       gap,
       getCollapsedScrollerElement,
       movieCount,
@@ -1380,6 +1406,7 @@ function MovieScrollerContent({
         clientWidth,
         cardWidth,
         gap,
+        focusOffsetItemSpans,
       );
 
       clearAllScheduledWork();
@@ -1406,6 +1433,7 @@ function MovieScrollerContent({
       cardWidth,
       clearAllScheduledWork,
       collapsedMiddleStartIndex,
+      focusOffsetItemSpans,
       gap,
       getCollapsedScrollerElement,
       maxWidth,
@@ -1587,9 +1615,11 @@ function MovieScrollerContent({
 
       wheelLockUntilRef.current = now + DETAIL_WHEEL_LOCK_MS;
       event.preventDefault();
-      handleNavigateDetail(event.deltaX > 0 ? 1 : -1);
+      handleNavigateDetail(
+        (language === "he" ? event.deltaX < 0 : event.deltaX > 0) ? 1 : -1,
+      );
     },
-    [canNavigate, handleNavigateDetail],
+    [canNavigate, handleNavigateDetail, language],
   );
 
   const handleDetailPointerDown = useCallback(
@@ -1639,9 +1669,11 @@ function MovieScrollerContent({
         return;
       }
 
-      handleNavigateDetail(deltaX < 0 ? 1 : -1);
+      handleNavigateDetail(
+        (language === "he" ? deltaX > 0 : deltaX < 0) ? 1 : -1,
+      );
     },
-    [clearSwipeGesture, handleNavigateDetail],
+    [clearSwipeGesture, handleNavigateDetail, language],
   );
 
   useEffect(() => {
@@ -2150,21 +2182,17 @@ function MovieScrollerContent({
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+
       if (event.key === "Escape") {
         handleExitDetail();
         return;
       }
 
-      if (event.key === "ArrowRight") {
-        event.preventDefault();
-        handleNavigateDetail(1);
-        return;
-      }
-
-      if (event.key === "ArrowLeft") {
-        event.preventDefault();
-        handleNavigateDetail(-1);
-      }
+      const step = getHorizontalNavigationStep(event.key, language);
+      if (step === null) return;
+      event.preventDefault();
+      handleNavigateDetail(step);
     };
 
     window.addEventListener("keydown", handleKeyDown);
@@ -2172,7 +2200,7 @@ function MovieScrollerContent({
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [handleExitDetail, handleNavigateDetail, phase]);
+  }, [handleExitDetail, handleNavigateDetail, language, phase]);
 
   useEffect(() => {
     return () => {
@@ -2269,7 +2297,7 @@ function MovieScrollerContent({
             movie={movie}
             posterRef={shouldAttachPosterRef ? posterRef : undefined}
             titleId={`${titleId}-${bodyKey}`}
-            eyebrow={detailEyebrow}
+            eyebrow={t(detailEyebrow)}
             variant={detailVariant}
             targetShowtimeQueries={!motionClassName.includes("leaving")}
             preferredShowtimeDate={detailShowtimeDate}
@@ -2287,12 +2315,15 @@ function MovieScrollerContent({
     );
   };
 
+  const detailTransitionDirection = detailTransition
+    ? detailTransition.direction * (language === "he" ? -1 : 1)
+    : 0;
   const detailBodies = detailTransition
     ? [
         renderDetailBody(
           detailTransition.fromItemIndex,
           `leave-${detailTransition.key}`,
-          detailTransition.direction > 0
+          detailTransitionDirection > 0
             ? "is-current is-leaving-to-left"
             : "is-current is-leaving-to-right",
           true,
@@ -2301,7 +2332,7 @@ function MovieScrollerContent({
         renderDetailBody(
           detailTransition.toItemIndex,
           `enter-${detailTransition.key}`,
-          detailTransition.direction > 0
+          detailTransitionDirection > 0
             ? "is-current is-entering-from-right"
             : "is-current is-entering-from-left",
           true,
@@ -2323,6 +2354,8 @@ function MovieScrollerContent({
   const previousAdjacentMovie =
     movieItems[mod(displayMovieIndex - 1, movieCount)];
   const nextAdjacentMovie = movieItems[mod(displayMovieIndex + 1, movieCount)];
+  const previousPreviewSide = language === "he" ? "right" : "left";
+  const nextPreviewSide = language === "he" ? "left" : "right";
 
   return (
     <div
@@ -2346,6 +2379,7 @@ function MovieScrollerContent({
           gap={gap}
           maxWidth={maxWidth}
           showScrollArrows={showScrollArrows}
+          focusOffsetItemSpans={focusOffsetItemSpans}
           anchorItemIndex={collapsedAnchorItemIndex}
           scrollRequest={collapsedScrollRequest}
           onScrollRequestApplied={handleCollapsedScrollRequestApplied}
@@ -2368,7 +2402,7 @@ function MovieScrollerContent({
             {movieCount > 1 ? (
               <>
                 <div
-                  className={`movie-scroller-side-preview movie-scroller-side-preview--left${
+                  className={`movie-scroller-side-preview movie-scroller-side-preview--${previousPreviewSide}${
                     canNavigate ? "" : " is-disabled"
                   }`}
                   onClick={() => {
@@ -2384,21 +2418,28 @@ function MovieScrollerContent({
                   role="button"
                   tabIndex={canNavigate ? 0 : -1}
                   aria-disabled={!canNavigate}
-                  aria-label={`Show previous movie: ${previousAdjacentMovie.title}`}
+                  aria-label={`${t("Show previous movie")}: ${movieTitle(previousAdjacentMovie)}`}
                   style={{
                     top: detailLayout.previewTop,
-                    left: detailLayout.previewLeft,
+                    left:
+                      language === "he"
+                        ? detailLayout.previewRight
+                        : detailLayout.previewLeft,
                     width: detailLayout.previewWidth,
                     height: detailLayout.previewHeight,
                     WebkitTapHighlightColor: "transparent",
                   }}
                 >
                   <MoviePosterArtwork
-                    title={previousAdjacentMovie.title}
+                    title={movieTitle(previousAdjacentMovie)}
                     tmdbId={previousAdjacentMovie.tmdbId}
+                    hebrewPosterSrc={previousAdjacentMovie.hebrewPosterSrc}
+                    hebrewPosterSrcSet={
+                      previousAdjacentMovie.hebrewPosterSrcSet
+                    }
                     imageSrc={previousAdjacentMovie.imageSrc}
                     imageSrcSet={previousAdjacentMovie.imageSrcSet}
-                    alt={previousAdjacentMovie.title}
+                    alt={movieTitle(previousAdjacentMovie)}
                     className="movie-scroller-side-preview-image"
                     loading="eager"
                     decoding="async"
@@ -2407,7 +2448,7 @@ function MovieScrollerContent({
                 </div>
 
                 <div
-                  className={`movie-scroller-side-preview movie-scroller-side-preview--right${
+                  className={`movie-scroller-side-preview movie-scroller-side-preview--${nextPreviewSide}${
                     canNavigate ? "" : " is-disabled"
                   }`}
                   onClick={() => {
@@ -2423,21 +2464,26 @@ function MovieScrollerContent({
                   role="button"
                   tabIndex={canNavigate ? 0 : -1}
                   aria-disabled={!canNavigate}
-                  aria-label={`Show next movie: ${nextAdjacentMovie.title}`}
+                  aria-label={`${t("Show next movie")}: ${movieTitle(nextAdjacentMovie)}`}
                   style={{
                     top: detailLayout.previewTop,
-                    left: detailLayout.previewRight,
+                    left:
+                      language === "he"
+                        ? detailLayout.previewLeft
+                        : detailLayout.previewRight,
                     width: detailLayout.previewWidth,
                     height: detailLayout.previewHeight,
                     WebkitTapHighlightColor: "transparent",
                   }}
                 >
                   <MoviePosterArtwork
-                    title={nextAdjacentMovie.title}
+                    title={movieTitle(nextAdjacentMovie)}
                     tmdbId={nextAdjacentMovie.tmdbId}
+                    hebrewPosterSrc={nextAdjacentMovie.hebrewPosterSrc}
+                    hebrewPosterSrcSet={nextAdjacentMovie.hebrewPosterSrcSet}
                     imageSrc={nextAdjacentMovie.imageSrc}
                     imageSrcSet={nextAdjacentMovie.imageSrcSet}
-                    alt={nextAdjacentMovie.title}
+                    alt={movieTitle(nextAdjacentMovie)}
                     className="movie-scroller-side-preview-image"
                     loading="eager"
                     decoding="async"
@@ -2453,7 +2499,11 @@ function MovieScrollerContent({
                 width: detailLayout.panelWidth,
                 height: detailLayout.panelHeight,
               }}
-              aria-label={`${movieItems[displayMovieIndex].title} details`}
+              aria-label={
+                language === "he"
+                  ? `${t("Movie details")}: ${movieTitle(movieItems[displayMovieIndex])}`
+                  : `${movieTitle(movieItems[displayMovieIndex])} details`
+              }
               onPointerDown={handleDetailPointerDown}
               onPointerUp={handleDetailPointerUp}
               onPointerCancel={clearSwipeGesture}
@@ -2461,7 +2511,7 @@ function MovieScrollerContent({
               <button
                 type="button"
                 className="movie-scroller-close"
-                aria-label={`Close ${movieItems[displayMovieIndex].title} details`}
+                aria-label={`${t("Close movie details")}: ${movieTitle(movieItems[displayMovieIndex])}`}
                 onClick={handleExitDetail}
                 disabled={phase !== "open" || detailTransition !== null}
               >

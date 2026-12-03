@@ -1,4 +1,5 @@
 from backend.scraping.BaseCinema import BaseCinema
+from backend.scraping.utils.HebrewPoster import planet_browser_poster
 from backend.scraping.utils.QuickbookHelpers import QuickbookHelpers
 from selenium.webdriver.common.by import By
 
@@ -42,6 +43,7 @@ class PCsoon(QuickbookHelpers, BaseCinema):
 
             self.english_title = self.element("/html/body/div[5]/section[1]/div/div[2]/div[1]/div/ul/li/h1").get_attribute("textContent").strip()
             self.hebrew_title = self.element("/html/body/div[5]/section[2]/div/div[2]/div[1]/dl/div[1]/dd").get_attribute("textContent").strip()
+            self.hebrew_poster_link = planet_browser_poster(self.driver)
             if "gaming live" in self.hebrew_title.lower():
                 continue
 

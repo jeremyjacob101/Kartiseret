@@ -2,38 +2,34 @@ import { APP_TIME_ZONE, getMovieShowtimeCities, getMovieShowtimeDays, getNextSho
 import { buildShowtimeFilterSelections, filterTheatersBySelections, getShowtimeFilterOptions, updateShowtimeFilterState, type ShowtimeFilterOptions, type ShowtimeFilterSelections, type ShowtimeFilterState } from "../showtimes/showtimeFilters";
 import { cinemaIdForLocation, findCinemaIdentityForScreening, getCinemaIdentitiesForCity } from "@kartiseret/contracts/cinema-identities";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type Ref } from "react";
+import { getDubBadge, getScreeningTypeBadgeLabel } from "../showtimes/showtimeUtils";
 import { useShowtimeViewPreferences } from "../showtimes/useShowtimeViewPreferences";
-import { Clock8, ExternalLink, MapPin, MoveRight, Star, X } from "lucide-react";
 import { usePublicationRevision } from "../../hooks/usePublicationRevision";
 import { useUserPreferencesStore } from "../../stores/userPreferencesStore";
+import { Clock8, ExternalLink, MapPin, MoveRight, X } from "lucide-react";
 import { type RatingSource } from "../../prefs/definitions/ratingSources";
 import { theaterDataQueryOptions, type City } from "../../data/theaters";
+import { getShowtimeBookingLink } from "../../data/showtimeBookingLink";
 import { usePublicRenderClock } from "../../contexts/PublicRenderClock";
 import { getShowtimeTechLabel } from "../showtimes/showtimeTechLabels";
 import { addCalendarDays } from "@kartiseret/contracts/showtime-links";
+import { recordWalletShowtimeClick } from "../../data/walletTickets";
 import { type AppLocation } from "../../prefs/definitions/locations";
 import { ShowtimeFilterMenu } from "../showtimes/ShowtimeFilterMenu";
+import { recordTicketLinkClick } from "../../data/ticketLinkClicks";
 import { ShowtimeDayPicker } from "../showtimes/ShowtimeDayPicker";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { CinemaRouteLink } from "../../routing/CinemaRouteLink";
+import { ShowtimeBadges } from "../showtimes/ShowtimeBadges";
 import { TheaterMapDialog } from "../maps/TheaterMapDialog";
 import { getTheaterTheme } from "../showtimes/theaterTheme";
 import { MoviePosterArtwork } from "../MoviePosterArtwork";
 import { TicketAlertControl } from "./TicketAlertControl";
 import { useShallow } from "zustand/react/shallow";
+import { useLocale } from "../../i18n/locale";
 import { createPortal } from "react-dom";
 import { Link } from "react-router";
 
-const showtimeDateFormatter = new Intl.DateTimeFormat(undefined, {
-  timeZone: APP_TIME_ZONE,
-  weekday: "long",
-  month: "long",
-  day: "numeric",
-});
-const releaseDateFormatter = new Intl.DateTimeFormat(undefined, {
-  month: "long",
-  day: "numeric",
-  year: "numeric",
-});
 const RT_CRITIC_FRESH_MIN_SCORE = 60;
 const RT_CRITIC_CERTIFIED_FRESH_MIN_SCORE = 75;
 const RT_CRITIC_CERTIFIED_FRESH_MIN_REVIEWS = 80;
@@ -146,7 +142,11 @@ function parseShowtimeDate(dateString: string): Date {
   return new Date(Date.UTC(year, month - 1, day, 12));
 }
 
-function getShowtimeDateLabel(dateString: string, todayString: string): string {
+function getShowtimeDateLabel(
+  dateString: string,
+  todayString: string,
+  language: "en" | "he" = "en",
+): string {
   const showDate = parseShowtimeDate(dateString);
   const today = parseShowtimeDate(todayString);
   const dayOffset = Math.round(
@@ -154,22 +154,31 @@ function getShowtimeDateLabel(dateString: string, todayString: string): string {
   );
 
   if (dayOffset === 0) {
-    return "Today";
+    return language === "he" ? "היום" : "Today";
   }
 
   if (dayOffset === 1) {
-    return "Tomorrow";
+    return language === "he" ? "מחר" : "Tomorrow";
   }
 
-  return showtimeDateFormatter.format(showDate);
+  return new Intl.DateTimeFormat(language === "he" ? "he-IL" : "en-US", {
+    timeZone: APP_TIME_ZONE,
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+  }).format(showDate);
 }
 
-function formatReleaseDate(dateString: string): string {
+function formatReleaseDate(dateString: string, language: "en" | "he"): string {
   const releaseDate = parseLocalDate(dateString);
 
   return Number.isNaN(releaseDate.getTime())
     ? dateString
-    : releaseDateFormatter.format(releaseDate);
+    : new Intl.DateTimeFormat(language === "he" ? "he-IL" : "en-US", {
+        month: "long",
+        day: "numeric",
+        year: "numeric",
+      }).format(releaseDate);
 }
 
 function extractYouTubeVideoKey(
@@ -339,6 +348,8 @@ function getMetricDisplay(
   source: RatingSource,
   criticBadge: { src: string; description: string } | null,
   audienceBadge: { src: string; description: string } | null,
+  translate: (text: string) => string,
+  title: string,
 ): MetricDisplay {
   switch (source) {
     case "imdbRating":
@@ -346,11 +357,11 @@ function getMetricDisplay(
         key: "imdbRating",
         value: formatDecimalRating(movie.imdbRating),
         ariaLabel: hasRating(movie.imdbRating)
-          ? `IMDb rating ${movie.imdbRating.toFixed(1)}`
-          : "IMDb rating unavailable",
+          ? `${translate("IMDb rating")} ${movie.imdbRating.toFixed(1)}`
+          : translate("IMDb rating unavailable"),
         logoSrc: "/logos/imdb.svg",
         href: getImdbUrl(movie) ?? undefined,
-        linkAriaLabel: `Open ${movie.title} on IMDb`,
+        linkAriaLabel: `${translate("Open")} ${title} ${translate("on IMDb")}`,
         logoClassName: "details-metric-logo details-metric-logo--imdb",
       };
     case "rtAudienceRating": {
@@ -366,11 +377,11 @@ function getMetricDisplay(
         key: "rtAudienceRating",
         value: formatPercent(movie.rtAudienceRating),
         ariaLabel: audienceBadge
-          ? `Rotten Tomatoes audience score ${formatPercent(movie.rtAudienceRating)}, ${audienceBadge.description}`
-          : "Rotten Tomatoes audience score unavailable",
+          ? `${translate("Rotten Tomatoes audience score")} ${formatPercent(movie.rtAudienceRating)}, ${translate(audienceBadge.description)}`
+          : translate("Rotten Tomatoes audience score unavailable"),
         logoSrc,
         href: getRottenTomatoesUrl(movie) ?? undefined,
-        linkAriaLabel: `Open ${movie.title} on Rotten Tomatoes`,
+        linkAriaLabel: `${translate("Open")} ${title} ${translate("on Rotten Tomatoes")}`,
         logoClassName,
       };
     }
@@ -387,11 +398,11 @@ function getMetricDisplay(
         key: "rtCriticRating",
         value: formatPercent(movie.rtCriticRating),
         ariaLabel: criticBadge
-          ? `Rotten Tomatoes critic score ${formatPercent(movie.rtCriticRating)}, ${criticBadge.description}`
-          : "Rotten Tomatoes critic score unavailable",
+          ? `${translate("Rotten Tomatoes critic score")} ${formatPercent(movie.rtCriticRating)}, ${translate(criticBadge.description)}`
+          : translate("Rotten Tomatoes critic score unavailable"),
         logoSrc,
         href: getRottenTomatoesUrl(movie) ?? undefined,
-        linkAriaLabel: `Open ${movie.title} on Rotten Tomatoes`,
+        linkAriaLabel: `${translate("Open")} ${title} ${translate("on Rotten Tomatoes")}`,
         logoClassName,
       };
     }
@@ -400,11 +411,11 @@ function getMetricDisplay(
         key: "lbRating",
         value: formatDecimalRating(movie.lbRating),
         ariaLabel: hasRating(movie.lbRating)
-          ? `Letterboxd rating ${movie.lbRating.toFixed(1)}`
-          : "Letterboxd rating unavailable",
+          ? `${translate("Letterboxd rating")} ${movie.lbRating.toFixed(1)}`
+          : translate("Letterboxd rating unavailable"),
         logoSrc: "/logos/letterboxd.svg",
         href: getLetterboxdUrl(movie) ?? undefined,
-        linkAriaLabel: `Open ${movie.title} on Letterboxd`,
+        linkAriaLabel: `${translate("Open")} ${title} ${translate("on Letterboxd")}`,
         logoClassName: "details-metric-logo details-metric-logo--letterboxd",
       };
     case "tmdbRating":
@@ -412,11 +423,11 @@ function getMetricDisplay(
         key: "tmdbRating",
         value: formatTmdbRating(movie.tmdbRating),
         ariaLabel: hasRating(movie.tmdbRating)
-          ? `TMDB rating ${formatTmdbRating(movie.tmdbRating)}`
-          : "TMDB rating unavailable",
+          ? `${translate("TMDB rating")} ${formatTmdbRating(movie.tmdbRating)}`
+          : translate("TMDB rating unavailable"),
         logoSrc: "/logos/tmdb.svg",
         href: getTmdbUrl(movie),
-        linkAriaLabel: `Open ${movie.title} on TMDB`,
+        linkAriaLabel: `${translate("Open")} ${title} ${translate("on TMDB")}`,
         logoClassName: "details-metric-logo details-metric-logo--tmdb",
       };
     default: {
@@ -429,6 +440,8 @@ function getMetricDisplay(
 function getMetricDisplays(
   movie: Movie,
   selectedSources: readonly RatingSource[],
+  translate: (text: string) => string,
+  title: string,
 ): MetricDisplay[] {
   const criticBadge = getCriticBadge(movie.rtCriticRating, movie.rtCriticVotes);
   const audienceBadge = getAudienceBadge(
@@ -437,7 +450,14 @@ function getMetricDisplays(
   );
 
   return selectedSources.map((source) =>
-    getMetricDisplay(movie, source, criticBadge, audienceBadge));
+    getMetricDisplay(
+      movie,
+      source,
+      criticBadge,
+      audienceBadge,
+      translate,
+      title,
+    ));
 }
 
 function getShowtimeTargetDate(
@@ -496,41 +516,13 @@ function cloneShowtimeDays(
       showtimes: theater.showtimes.map((showtime) => ({
         time: showtime.time,
         href: showtime.href,
+        hebrewHref: showtime.hebrewHref,
         screeningTech: showtime.screeningTech,
         screeningType: showtime.screeningType,
         dubLanguage: showtime.dubLanguage,
       })),
     })),
   }));
-}
-
-function getDubFlagSrc(dubLanguage: string | null | undefined): string | null {
-  switch (dubLanguage?.trim()) {
-    case "Hebrew":
-      return "/flags/israel.svg";
-    case "French":
-      return "/flags/france.svg";
-    default:
-      return null;
-  }
-}
-
-function getDubBadgeLabel(
-  dubLanguage: string | null | undefined,
-): string | null {
-  const normalizedValue = dubLanguage?.trim().replace(/\s+/g, " ") ?? "";
-
-  return normalizedValue ? `${normalizedValue} Dub` : null;
-}
-
-function getScreeningTypeBadgeLabel(screeningType: string): string | null {
-  const normalizedValue = screeningType.trim().replace(/\s+/g, " ");
-
-  if (!normalizedValue || normalizedValue.toLowerCase() === "regular") {
-    return null;
-  }
-
-  return normalizedValue;
 }
 
 export function MovieDetailsContent({
@@ -560,6 +552,8 @@ export function MovieDetailsContent({
   onShareShowtimes,
   shareFeedback = null,
 }: MovieDetailsContentProps) {
+  const { cityName, movieTitle, t, language } = useLocale();
+  const localizedMovieTitle = movieTitle(movie);
   const { cinemaDate } = usePublicRenderClock();
   const queryClient = useQueryClient();
   const publicationRevision = usePublicationRevision();
@@ -575,8 +569,11 @@ export function MovieDetailsContent({
     setExcludedCinemaIds: setViewExcludedCinemaIds,
     restoreDefaults: restoreViewShowtimeDefaults,
   } = useShowtimeViewPreferences(`movie:${movie.tmdbId}`);
-  const { sources } = useUserPreferencesStore(
-    useShallow((state) => ({ sources: state.preferences.ratingSources })),
+  const { sources, userId } = useUserPreferencesStore(
+    useShallow((state) => ({
+      sources: state.preferences.ratingSources,
+      userId: state.user?.id ?? null,
+    })),
   );
   const location = locationOverride ?? viewLocation;
   const updateLocation = useCallback(
@@ -627,11 +624,11 @@ export function MovieDetailsContent({
   const infoParts = getMovieInfoParts(movie);
   const metaParts =
     movie.genres.length > 0
-      ? [...infoParts, movie.genres.join(", ")]
+      ? [...infoParts, movie.genres.map((genre) => t(genre)).join(", ")]
       : infoParts;
   const releaseDateLabel =
     variant === "comingSoon" && movie.releaseDate
-      ? formatReleaseDate(movie.releaseDate)
+      ? formatReleaseDate(movie.releaseDate, language)
       : null;
   const hasComingSoonShowtimes = useMemo(() => {
     if (variant !== "comingSoon") {
@@ -700,7 +697,9 @@ export function MovieDetailsContent({
     shouldRenderShowtimes,
   ]);
   const metrics =
-    variant === "nowPlaying" ? getMetricDisplays(movie, sources) : [];
+    variant === "nowPlaying"
+      ? getMetricDisplays(movie, sources, t, localizedMovieTitle)
+      : [];
   const trailerEmbedUrl = getTrailerEmbedUrl(movie.trailerKey);
   const trailerModalId = `${variant}:${movie.tmdbId}`;
   const targetShowtimeDate = getShowtimeTargetDate(
@@ -954,8 +953,8 @@ export function MovieDetailsContent({
     ? cinemaDate
     : firstCityShowtimeDate;
   const showtimeJumpButtonLabel = shouldShowTodayReturnButton
-    ? "BACK TO TODAY"
-    : "Skip to showing day";
+    ? t("BACK TO TODAY")
+    : t("Skip to showing day");
   const shouldShowDayPicker =
     hasLoadedShowtimeWindow &&
     showtimeDays.length > 0 &&
@@ -1043,7 +1042,7 @@ export function MovieDetailsContent({
           <button
             type="button"
             className="details-trailer-launch details-trailer-launch--metrics"
-            aria-label={`Watch ${movie.title} trailer`}
+            aria-label={`${t("Watch")} ${localizedMovieTitle} ${t("trailer")}`}
             onClick={() => {
               setOpenTrailerModalId(trailerModalId);
             }}
@@ -1106,9 +1105,9 @@ export function MovieDetailsContent({
   };
 
   const renderNoShowtimesState = (title: string, offerFilterReset = false) => (
-    <div className="details-empty-state" aria-label={title}>
+    <div className="details-empty-state" aria-label={t(title)}>
       <div className="details-empty-state-panel">
-        <p className="details-empty-state-title">{title}</p>
+        <p className="details-empty-state-title">{t(title)}</p>
 
         <div className="details-empty-actions">
           {offerFilterReset ? (
@@ -1118,10 +1117,10 @@ export function MovieDetailsContent({
                 className="details-empty-city-button"
                 onClick={handleShowEverything}
               >
-                Show everything
+                {t("Show everything")}
               </button>
               <Link to="/user" className="details-empty-city-button">
-                Change saved preferences
+                {t("Change saved preferences")}
               </Link>
             </>
           ) : null}
@@ -1133,7 +1132,9 @@ export function MovieDetailsContent({
                 className="details-empty-link-icon"
                 aria-hidden="true"
               />
-              <span>See all showtimes in {location}</span>
+              <span>
+                {t("See all showtimes in")} {cityName(location)}
+              </span>
             </span>
             <MoveRight
               size={16}
@@ -1148,13 +1149,13 @@ export function MovieDetailsContent({
             aria-busy={pendingNearbyCity ? "true" : undefined}
           >
             <p className="details-empty-link-heading">
-              See where {movie.title} is playing near you
+              {t("See where")} {localizedMovieTitle} {t("is playing near you")}
             </p>
 
             {nearbyCityChoices.length > 0 ? (
               <div
                 className="details-empty-city-list"
-                aria-label={`Cities where ${movie.title} is playing`}
+                aria-label={`${t("Cities where")} ${localizedMovieTitle} ${t("is playing")}`}
               >
                 {nearbyCityChoices.map((city) => (
                   <button
@@ -1174,15 +1175,15 @@ export function MovieDetailsContent({
                     />
                     <span>
                       {pendingNearbyCity === city.name
-                        ? `Switching to ${city.name}...`
-                        : city.name}
+                        ? `${t("Switching to")} ${cityName(city.name)}...`
+                        : cityName(city.name)}
                     </span>
                   </button>
                 ))}
               </div>
             ) : (
               <p className="details-empty-note">
-                No scheduled showtimes in the current window.
+                {t("No scheduled showtimes in the current window.")}
               </p>
             )}
           </div>
@@ -1443,12 +1444,12 @@ export function MovieDetailsContent({
               className="movie-trailer-modal-dialog"
               role="dialog"
               aria-modal="true"
-              aria-label={`${movie.title} trailer`}
+              aria-label={`${localizedMovieTitle} ${t("trailer")}`}
             >
               <button
                 type="button"
                 className="movie-trailer-modal-close"
-                aria-label="Close trailer"
+                aria-label={t("Close trailer")}
                 onClick={() => {
                   setOpenTrailerModalId(null);
                 }}
@@ -1458,7 +1459,7 @@ export function MovieDetailsContent({
               <div className="movie-trailer-modal-frame">
                 <iframe
                   src={`${trailerEmbedUrl}&autoplay=1`}
-                  title={`${movie.title} trailer`}
+                  title={`${localizedMovieTitle} ${t("trailer")}`}
                   loading="eager"
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                   allowFullScreen
@@ -1478,12 +1479,14 @@ export function MovieDetailsContent({
           <div className="details-poster-shell">
             <MoviePosterArtwork
               ref={posterRef}
-              title={movie.title}
+              title={localizedMovieTitle}
               tmdbId={movie.tmdbId}
+              hebrewPosterSrc={movie.hebrewPosterSrc}
+              hebrewPosterSrcSet={movie.hebrewPosterSrcSet}
               imageSrc={movie.imageSrc}
               imageSrcSet={movie.imageSrcSet}
               imageSizes="(max-width: 700px) 30vw, 216px"
-              alt={movie.title}
+              alt={localizedMovieTitle}
               className={posterClassName}
               draggable={false}
             />
@@ -1491,9 +1494,9 @@ export function MovieDetailsContent({
         </div>
 
         <div className="details-copy">
-          <p className="details-eyebrow">{eyebrow}</p>
+          <p className="details-eyebrow">{t(eyebrow)}</p>
           <TitleElement id={titleId} className="details-title">
-            {movie.title}
+            {localizedMovieTitle}
           </TitleElement>
           {metaParts.length > 0 ? (
             <div className="details-subtitle details-subtitle--meta-row">
@@ -1510,7 +1513,7 @@ export function MovieDetailsContent({
 
           {releaseDateLabel ? (
             <p className="details-release-date">
-              Release date: {releaseDateLabel}
+              {t("Release date")}: {releaseDateLabel}
             </p>
           ) : null}
 
@@ -1532,12 +1535,12 @@ export function MovieDetailsContent({
           >
             <p>
               {showtimePreferencesLoadError
-                ? "Your showtime preferences could not be loaded."
-                : "Loading your showtime preferences…"}
+                ? t("Your showtime preferences could not be loaded.")
+                : t("Loading your showtime preferences…")}
             </p>
             {showtimePreferencesLoadError ? (
               <button type="button" onClick={retryShowtimePreferences}>
-                Retry
+                {t("Retry")}
               </button>
             ) : null}
           </div>
@@ -1550,12 +1553,12 @@ export function MovieDetailsContent({
               <div className="details-day-picker-shell">
                 <TheaterMapDialog
                   className="details-day-picker-city city-map-trigger"
-                  triggerLabel={location}
+                  triggerLabel={cityName(location)}
                   locationOverride={location}
                   onLocationOverrideChange={updateLocation}
                 />
                 <ShowtimeDayPicker
-                  ariaLabel={`Choose ${movie.title} showtime day`}
+                  ariaLabel={`${t("Choose showtime day for")} ${localizedMovieTitle}`}
                   dates={showtimeDays.map((day) => day.date)}
                   selectedDate={effectiveVisibleShowtimeDate}
                   disabledBeforeDate={showtimeDateWindowStart ?? cinemaDate}
@@ -1595,8 +1598,8 @@ export function MovieDetailsContent({
                       <button
                         type="button"
                         className="details-share-trigger"
-                        aria-label="Share these showtimes"
-                        title="Share these showtimes"
+                        aria-label={t("Share these showtimes")}
+                        title={t("Share these showtimes")}
                         onClick={() => {
                           if (effectiveVisibleShowtimeDate) {
                             onShareShowtimes({
@@ -1631,13 +1634,15 @@ export function MovieDetailsContent({
             {exactDateShowtimeQueries &&
             showtimeDateLoading &&
             !effectiveSelectedShowtimeDay ? (
-              renderNoShowtimesState("Loading showtimes…")
+              renderNoShowtimesState(t("Loading showtimes…"))
             ) : shouldShowCityUnavailableState ? (
-              renderNoShowtimesState(`Movie not playing in ${location}`)
+              renderNoShowtimesState(
+                `${t("Movie not playing in")} ${cityName(location)}`,
+              )
             ) : (
               <div
                 className="details-rail"
-                aria-label={`${movie.title} showtimes in ${location}`}
+                aria-label={`${localizedMovieTitle} ${t("showtimes in")} ${cityName(location)}`}
               >
                 {effectiveSelectedShowtimeDay ? (
                   <article
@@ -1659,14 +1664,14 @@ export function MovieDetailsContent({
                       ) : null}
 
                       {showtimeDateLoading ? (
-                        renderNoShowtimesState("Loading showtimes…")
+                        renderNoShowtimesState(t("Loading showtimes…"))
                       ) : showtimeDateError ? (
                         renderNoShowtimesState(showtimeDateError)
                       ) : effectiveSelectedShowtimeDay.theaters.length === 0 ? (
                         renderNoShowtimesState(
                           hasFilteredOutAllSelectedShowtimes
-                            ? `No showtimes match current filters on ${getShowtimeDateLabel(effectiveSelectedShowtimeDay.date, cinemaDate)} in ${location}`
-                            : `No showtimes on ${getShowtimeDateLabel(effectiveSelectedShowtimeDay.date, cinemaDate)} in ${location}`,
+                            ? `${t("No showtimes match current filters on")} ${getShowtimeDateLabel(effectiveSelectedShowtimeDay.date, cinemaDate, language)} ${t("in")} ${cityName(location)}`
+                            : `${t("No showtimes on")} ${getShowtimeDateLabel(effectiveSelectedShowtimeDay.date, cinemaDate, language)} ${t("in")} ${cityName(location)}`,
                           hasFilteredOutAllSelectedShowtimes,
                         )
                       ) : (
@@ -1703,14 +1708,14 @@ export function MovieDetailsContent({
                                     }}
                                   />
                                   {cinemaLinkIsCurrent ? (
-                                    <a
+                                    <CinemaRouteLink
                                       className="details-cinema-link"
-                                      href={`/c/${cinemaIdentity.id}`}
+                                      cinemaId={cinemaIdentity.id}
                                     >
-                                      {cinemaIdentity.displayName}
-                                    </a>
+                                      {t(cinemaIdentity.displayName)}
+                                    </CinemaRouteLink>
                                   ) : (
-                                    <span>{theater.theater}</span>
+                                    <span>{t(theater.theater)}</span>
                                   )}
                                 </div>
 
@@ -1719,30 +1724,35 @@ export function MovieDetailsContent({
                                     const showtimeTech = getShowtimeTechLabel(
                                       showtime.screeningTech,
                                     );
-                                    const dubFlagSrc = getDubFlagSrc(
+                                    const badge = getDubBadge(
                                       showtime.dubLanguage,
                                     );
-                                    const dubBadgeLabel = getDubBadgeLabel(
-                                      showtime.dubLanguage,
+                                    const dub = badge && {
+                                      ...badge,
+                                      label: t(badge.label),
+                                    };
+                                    const type = getScreeningTypeBadgeLabel(
+                                      showtime.screeningType,
                                     );
-                                    const screeningTypeBadgeLabel =
-                                      getScreeningTypeBadgeLabel(
-                                        showtime.screeningType,
-                                      );
+                                    const screeningType = type && t(type);
                                     const showtimeSlotClassName = [
                                       "details-showtime-slot",
                                       showtimeTech
                                         ? "details-showtime-slot--with-tech"
                                         : null,
-                                      dubFlagSrc
+                                      dub
                                         ? "details-showtime-slot--with-flag"
                                         : null,
                                     ]
                                       .filter(Boolean)
                                       .join(" ");
+                                    const href = getShowtimeBookingLink(
+                                      showtime,
+                                      language,
+                                    );
                                     const showtimeCardClassName = [
                                       "details-showtime-card",
-                                      showtime.href
+                                      href
                                         ? "details-showtime-card--link"
                                         : null,
                                     ]
@@ -1763,10 +1773,10 @@ export function MovieDetailsContent({
                                               `linear-gradient(180deg, color-mix(in srgb, ${colors.accent} 88%, white 12%), color-mix(in srgb, ${colors.accent} 72%, black 28%))`,
                                           } as CSSProperties);
                                     const showtimeLabel = [
-                                      `Open ${movie.title} ${showtime.time} showtime at ${theater.theater}`,
-                                      showtimeTech,
-                                      screeningTypeBadgeLabel,
-                                      dubBadgeLabel,
+                                      `${t("Open")} ${localizedMovieTitle} ${showtime.time} ${t("showtime at")} ${t(theater.theater)}`,
+                                      showtimeTech ? t(showtimeTech) : null,
+                                      screeningType,
+                                      dub?.label,
                                     ]
                                       .filter(Boolean)
                                       .join(", ");
@@ -1778,11 +1788,41 @@ export function MovieDetailsContent({
                                       showtime.screeningType,
                                       showtime.dubLanguage ?? "original",
                                     ].join("-");
-                                    const showtimeCard = showtime.href ? (
+                                    const showtimeCard = href ? (
                                       <a
-                                        href={showtime.href}
+                                        href={href}
                                         target="_blank"
                                         rel="noreferrer"
+                                        onClick={() => {
+                                          const time = showtime.time.match(
+                                            /^([01]\d|2[0-3]):[0-5]\d/,
+                                          )?.[0];
+                                          recordTicketLinkClick({
+                                            tmdbId: movie.tmdbId,
+                                            title: movie.title,
+                                            city: location,
+                                            cinema: theater.theater,
+                                            screeningDate:
+                                              effectiveSelectedShowtimeDay.date,
+                                            screeningTime:
+                                              time ?? showtime.time,
+                                            screeningTech:
+                                              showtime.screeningTech,
+                                            screeningType:
+                                              showtime.screeningType,
+                                            dubLanguage: showtime.dubLanguage,
+                                          });
+                                          if (!time) return;
+                                          recordWalletShowtimeClick(userId, {
+                                            tmdbId: movie.tmdbId,
+                                            title: movie.title,
+                                            city: location,
+                                            cinema: theater.theater,
+                                            screeningDate:
+                                              effectiveSelectedShowtimeDay.date,
+                                            screeningTime: time,
+                                          });
+                                        }}
                                         className={showtimeCardClassName}
                                         aria-label={showtimeLabel}
                                       >
@@ -1791,7 +1831,7 @@ export function MovieDetailsContent({
                                             className="details-showtime-tech"
                                             aria-hidden="true"
                                           >
-                                            {showtimeTech}
+                                            {t(showtimeTech)}
                                           </span>
                                         ) : null}
 
@@ -1800,34 +1840,10 @@ export function MovieDetailsContent({
                                             className={showtimePillClassName}
                                             style={showtimeCardStyle}
                                           >
-                                            {dubFlagSrc && dubBadgeLabel ? (
-                                              <span className="details-time-pill-flag-shell">
-                                                <img
-                                                  src={dubFlagSrc}
-                                                  alt=""
-                                                  className="details-time-pill-flag"
-                                                  width={17}
-                                                  height={13}
-                                                  decoding="async"
-                                                />
-                                                <span className="details-time-pill-flag-tooltip">
-                                                  {dubBadgeLabel}
-                                                </span>
-                                              </span>
-                                            ) : null}
-                                            {screeningTypeBadgeLabel ? (
-                                              <span className="details-time-pill-type-shell">
-                                                <Star
-                                                  size={10}
-                                                  strokeWidth={2.2}
-                                                  className="details-time-pill-type-icon"
-                                                  aria-hidden="true"
-                                                />
-                                                <span className="details-time-pill-type-tooltip">
-                                                  {screeningTypeBadgeLabel}
-                                                </span>
-                                              </span>
-                                            ) : null}
+                                            <ShowtimeBadges
+                                              dub={dub}
+                                              screeningType={screeningType}
+                                            />
                                             <span className="details-time-pill-label">
                                               {showtime.time}
                                             </span>
@@ -1844,7 +1860,7 @@ export function MovieDetailsContent({
                                             className="details-showtime-tech"
                                             aria-hidden="true"
                                           >
-                                            {showtimeTech}
+                                            {t(showtimeTech)}
                                           </span>
                                         ) : null}
 
@@ -1853,34 +1869,10 @@ export function MovieDetailsContent({
                                             className={showtimePillClassName}
                                             style={showtimeCardStyle}
                                           >
-                                            {dubFlagSrc && dubBadgeLabel ? (
-                                              <span className="details-time-pill-flag-shell">
-                                                <img
-                                                  src={dubFlagSrc}
-                                                  alt=""
-                                                  className="details-time-pill-flag"
-                                                  width={17}
-                                                  height={13}
-                                                  decoding="async"
-                                                />
-                                                <span className="details-time-pill-flag-tooltip">
-                                                  {dubBadgeLabel}
-                                                </span>
-                                              </span>
-                                            ) : null}
-                                            {screeningTypeBadgeLabel ? (
-                                              <span className="details-time-pill-type-shell">
-                                                <Star
-                                                  size={10}
-                                                  strokeWidth={2.2}
-                                                  className="details-time-pill-type-icon"
-                                                  aria-hidden="true"
-                                                />
-                                                <span className="details-time-pill-type-tooltip">
-                                                  {screeningTypeBadgeLabel}
-                                                </span>
-                                              </span>
-                                            ) : null}
+                                            <ShowtimeBadges
+                                              dub={dub}
+                                              screeningType={screeningType}
+                                            />
                                             <span className="details-time-pill-label">
                                               {showtime.time}
                                             </span>
@@ -1915,14 +1907,14 @@ export function MovieDetailsContent({
         <section
           className="details-showtimes details-showtimes--trailer"
           data-movie-scroller-swipe-ignore="true"
-          aria-label={`${movie.title} trailer`}
+          aria-label={`${localizedMovieTitle} ${t("trailer")}`}
         >
           {trailerEmbedUrl ? (
             <div className="details-trailer-shell">
               <div className="details-trailer-frame">
                 <iframe
                   src={trailerEmbedUrl}
-                  title={`${movie.title} official trailer`}
+                  title={`${localizedMovieTitle} ${t("official trailer")}`}
                   loading="lazy"
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                   allowFullScreen
@@ -1931,7 +1923,9 @@ export function MovieDetailsContent({
               </div>
             </div>
           ) : (
-            <p className="details-showtime-empty">Trailer not available yet.</p>
+            <p className="details-showtime-empty">
+              {t("Trailer not available yet.")}
+            </p>
           )}
         </section>
       )}

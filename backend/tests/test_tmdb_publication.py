@@ -2,7 +2,7 @@ from contextlib import ExitStack
 from datetime import date, timedelta
 from importlib import import_module
 from unittest import TestCase, main
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import uuid
 
 from dataflow_database import DB
@@ -24,6 +24,136 @@ def raw_row(row_id, title):
 
 
 class PublicationTests(TestCase):
+
+    def test_now_playing_publication_recovers_hebrew_title_fallbacks(self):
+        jaffa = "תמונות יפואיות 2"
+        matchmaking = "בחורים טובים 3"
+        inputs = (
+            ("planet-jaffa", "Planet Cinema", "Jaffa 2", jaffa, 1709961),
+            ("city-jaffa", "Cinema City", jaffa, jaffa, 1709961),
+            ("hot-jaffa", "Hot Cinema", "2", jaffa, 1709961),
+            ("rav-hen-jaffa", "Rav Hen", jaffa, jaffa, 1709961),
+            ("planet-matchmaking", "Planet Cinema", "Matchmaking 3", matchmaking, 1620123),
+            ("hot-sensitive", "Hot Cinema", "3", f"{matchmaking} - הקרנה רגישה", 1620123),
+            ("movieland-matchmaking", "MovieLand", "", matchmaking, 1620123),
+        )
+        movies = {"jaffa 2": (1709961, "Jaffa's Stories 2"), "matchmaking 3": (1620123, "Matchmaking 3")}
+
+        def tmdb(path, params):
+            if path == "search/movie":
+                movie = movies.get(params["query"])
+                return {"results": [{"id": movie[0]}] if movie else [], "total_pages": 1}
+            for tmdb_id, title in movies.values():
+                if path == f"movie/{tmdb_id}":
+                    return {"id": tmdb_id, "title": title, "release_date": f"{date.today().year}-01-01"}
+            return None
+
+        rows = [
+            {
+                **raw_row(row_id, title), "cinema": cinema, "hebrew_title": hebrew,
+                "english_href": f"https://example.com/{row_id}",
+                "screening_type": "Sensory" if row_id == "hot-sensitive" else "Regular",
+                "cleaned": title in ("2", "3"),
+            }
+            for row_id, cinema, title, hebrew, _ in inputs
+        ]
+        flow = self.build_flow(FLOWS[1], [], tmdb)
+        flow.supabase.tables["tableSkips"] = [{"name_or_tmdb_id": num} for num in ("2", "3")]
+        self.install_now_playing_sources(flow, rows)
+        clean = import_module("backend.dataflow.nowplayings.NowPlayingsClean").NowPlayingsClean
+        cleaner = clean.__new__(clean)
+        InitializeBaseDataflow.__init__(cleaner)
+        self.addCleanup(cleaner.closeDataflowRequests)
+        cleaner.run_id = 12
+        cleaner.supabase = flow.supabase
+        cleaner.refreshAllTables()
+        cleaner.logic()
+        flow.refreshAllTables()
+
+        flow.logic()
+
+        published = {
+            row["id"]: (row["tmdb_id"], row["hebrew_title"], row["english_href"], row["screening_type"])
+            for row in flow.supabase.tables["finalShowtimes"]
+        }
+        self.maxDiff = None
+        self.assertEqual(published, {
+            row_id: (tmdb_id, hebrew, f"https://example.com/{row_id}",
+                     "Sensory" if row_id == "hot-sensitive" else "Regular")
+            for row_id, _, _, hebrew, tmdb_id in inputs
+        })
+
+    def test_now_playing_publication_prefers_scraped_hebrew_title_and_preserves_existing(self):
+        for later_title, expected in (("שם חדש", "שם חדש"), ("", "שם שמור")):
+            with self.subTest(later_title=later_title):
+                rows = [
+                    {**raw_row("first-title", "Alpha"), "cleaned": True},
+                    {**raw_row("later-title", "Alternate Alpha"), "cleaned": True, "hebrew_title": later_title},
+                ]
+
+                def tmdb(path, params):
+                    if path == "search/movie":
+                        return {"results": [{"id": 101}], "total_pages": 1}
+                    return None
+
+                flow = self.build_flow(FLOWS[1], rows, tmdb)
+                flow.supabase.tables["finalMovies"] = [
+                    {"tmdb_id": 101, "english_title": "Alpha", "hebrew_title": "שם שמור"},
+                ]
+                flow.refreshAllTables()
+                flow.logic()
+
+                self.assertEqual(flow.supabase.tables["finalMovies"][0]["hebrew_title"], expected)
+
+    def test_hebrew_fallback_requires_one_same_run_candidate_and_respects_title_fixes(self):
+        inputs = (
+            ("conflict-alpha", "Planet Cinema", "Alpha", "סרט 2"),
+            ("conflict-beta", "Cinema City", "Beta", "סרט 2"),
+            ("conflict-fallback", "Hot Cinema", "2", "סרט 2"),
+            ("old-donor", "MovieLand", "Alpha", "סרט 3"),
+            ("older-run-fallback", "Rav Hen", "3", "סרט 3"),
+            ("failed-donor", "Lev Cinema", "Alpha", "סרט 4"),
+            ("failed-source-fallback", "Hot Cinema", "4", "סרט 4"),
+            ("other-sequel", "Planet Cinema", "Alpha", "סרט 5"),
+            ("unmatched-sequel", "Hot Cinema", "6", "סרט 6"),
+            ("override-donor", "Planet Cinema", "Alpha", "סרט 7"),
+            ("explicit-override", "Hot Cinema", "7", "סרט 7"),
+        )
+        rows = [
+            {**raw_row(row_id, title), "cinema": cinema, "hebrew_title": hebrew,
+             "english_href": f"https://example.com/{row_id}", "showtime": f"20:{minute:02d}", "cleaned": True}
+            for minute, (row_id, cinema, title, hebrew) in enumerate(inputs)
+        ]
+        flow = self.build_flow(FLOWS[1], [])
+        flow.supabase.tables["tableFixes"] = [{"title_fix": "7", "tmdb_id": "102"}]
+        self.install_now_playing_sources(flow, rows, failed=("Lev Cinema",), stale=("MovieLand",))
+
+        flow.logic()
+
+        published = {row["id"]: row["tmdb_id"] for row in flow.supabase.tables["finalShowtimes"]}
+        self.assertEqual(published, {
+            "conflict-alpha": 101, "conflict-beta": 102, "old-donor": 101,
+            "other-sequel": 101, "override-donor": 101, "explicit-override": 102,
+        })
+        self.assertEqual(flow.unresolved_snapshot_ids, {
+            "conflict-fallback", "older-run-fallback", "failed-source-fallback", "unmatched-sequel",
+        })
+        self.assertEqual(
+            {row["id"]: row["english_title"] for row in flow.supabase.tables["allShowtimes"]},
+            {row_id: title for row_id, _, title, _ in inputs},
+        )
+
+    def install_now_playing_sources(self, flow, rows, *, failed=(), stale=()):
+        combined = []
+        for cinema in sorted({row["cinema"] for row in rows}):
+            self.install_snapshot(
+                flow, [row for row in rows if row["cinema"] == cinema],
+                cinema=cinema, run_id=10 if cinema in stale else 11,
+                status="failed" if cinema in failed else "complete",
+            )
+            combined.extend(flow.supabase.tables["allShowtimes"])
+        flow.supabase.tables["allShowtimes"] = combined
+        flow.refreshAllTables()
 
     def test_planet_cinema_cutover_publishes_new_label_and_preserves_raw_history(self):
         for source_label in ("Yes Planet", "Planet Cinema"):
@@ -294,6 +424,38 @@ class PublicationTests(TestCase):
                 for row in payload
             )
         )
+
+    def test_coming_soon_poster_survives_when_existing_catalog_row_wins_dedupe(self):
+        url = "https://www.planetcinema.co.il/poster.jpg"
+        stored = "https://images.example/planet.webp"
+        raw = {**raw_row("new", "Alpha"), "cinema": "Planet Cinema", "hebrew_poster_link": url}
+        flow = self.build_flow(FLOWS[0], [raw])
+        flow.supabase.tables[flow.MOVING_TO_TABLE_NAME] = [{
+            "id": "existing",
+            "tmdb_id": 101,
+            "english_title": "Alpha",
+            "hebrew_title": "אלפא",
+            "release_date": raw["release_date"],
+            "added": True,
+            "he_poster": "https://images.example/lev.webp",
+            "he_poster_source": "lev cinema",
+        }]
+        flow.refreshAllTables()
+        storage = Mock()
+        storage.store_cinema_poster.return_value.url = stored
+
+        with patch("backend.dataflow.comingsoons.ComingSoonsTmdb.resolve_tmdb_artwork"), patch(
+            "backend.dataflow.utils.ArtworkStorage.ArtworkStorage.for_flow", return_value=storage
+        ):
+            flow.logic()
+
+        storage.store_cinema_poster.assert_called_once_with("planet cinema", url)
+        self.assertEqual(flow.supabase.tables[flow.MOVING_TO_TABLE_NAME][0]["he_poster"], stored)
+        self.assertTrue(any(
+            action["op"] == "update" and action["table"] == flow.MOVING_TO_TABLE_NAME
+            and action["ids"] == ["existing"] and action["payload"].get("he_poster") == stored
+            for action in flow.supabase.actions
+        ))
 
     def test_all_undated_soons_stay_pending_without_inventing_a_tmdb_release_date(self):
         flow = self.build_flow(FLOWS[0], [{**raw_row("1", "Alpha"), "release_date": None}])

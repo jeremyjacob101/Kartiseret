@@ -90,6 +90,7 @@ def _render_movie_notification_summary(console: Console, result: RunResult) -> N
     table.add_column("Measure", style="bold")
     table.add_column("Count", justify="right")
     table.add_row("Emails sent", str(summary.emails_sent))
+    table.add_row("iPhone alerts sent", str(getattr(summary, "pushes_sent", 0)))
     table.add_row("First-availability updates", str(summary.events_notified))
     table.add_row("Sources synced", str(summary.sources_synced))
     table.add_row("Sources failed", str(summary.sources_failed))
@@ -375,7 +376,12 @@ def _run_shared_update_round(entries, run_id: int, attempt: int, context: Datafl
             ratings_entries = [cls for cls in viable if cls.__name__ in {"NowPlayingsUpdate", "CinemathequesUpdate"}]
             ratings_rows = [row for cls in ratings_entries for row in targets.get(cls, [])]
             if ratings_entries and ratings_rows:
-                imdb_ratings = flows[ratings_entries[0]].loadImdbRatings(ratings_rows)
+                ratings_flow = flows[ratings_entries[0]]
+                prepare_archived = getattr(ratings_flow, "prepareArchivedRatings", None)
+                archive = prepare_archived(ratings_rows) if prepare_archived else None
+                for cls in ratings_entries:
+                    flows[cls]._archived_ratings = archive
+                imdb_ratings = ratings_flow.loadImdbRatings(ratings_rows)
             for cls in viable:
                 flows[cls]._imdb_ratings = imdb_ratings
                 if ratings_entries:

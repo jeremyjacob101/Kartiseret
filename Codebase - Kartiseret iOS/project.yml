@@ -29,6 +29,7 @@ targets:
       path: Kartiseret/Info.plist
       properties:
         CFBundleDisplayName: Kartiseret
+        NSLocationWhenInUseUsageDescription: Use your location to find the nearest city with cinema listings.
         KARTISERET_API_BASE_URL: https://seret.site
         GIDClientID: $(GOOGLE_IOS_CLIENT_ID)
         GIDServerClientID: $(GOOGLE_SERVER_CLIENT_ID)
@@ -57,6 +58,11 @@ targets:
         SUPPORTS_MACCATALYST: NO
         ENABLE_PREVIEWS: YES
         SWIFT_EMIT_LOC_STRINGS: YES
+      configs:
+        Debug:
+          APS_ENVIRONMENT: development
+        Release:
+          APS_ENVIRONMENT: production
   KartiseretTests:
     type: bundle.unit-test
     platform: iOS

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { getScrollerOffset, setScrollerOffset, toNativeScrollLeft } from "../scroller/scrollerOffset";
 import { usePublicRenderClock } from "../../contexts/PublicRenderClock";
 import { getShowtimeDateLabel } from "./showtimeUtils";
+import { useLocale } from "../../i18n/locale";
 import { ScrollArrow } from "../ScrollArrow";
 import "./ShowtimeDayPicker.css";
 
@@ -23,7 +25,7 @@ type DayPickerEntry = {
 type PointerDragState = {
   pointerId: number;
   startClientX: number;
-  startScrollLeft: number;
+  startOffset: number;
   lastClientX: number;
   lastTime: number;
   velocity: number;
@@ -37,20 +39,14 @@ const POINTER_RELEASE_PROJECTION_FRICTION = 0.006;
 const POINTER_VELOCITY_STALE_AFTER_MS = 80;
 const LEADING_GHOST_DAY_COUNT = 5;
 
-const weekdayFormatter = new Intl.DateTimeFormat(undefined, {
-  weekday: "short",
-});
-
-const monthFormatter = new Intl.DateTimeFormat(undefined, {
-  month: "short",
-});
-
-const accessibleDateFormatter = new Intl.DateTimeFormat(undefined, {
-  weekday: "long",
-  month: "long",
-  day: "numeric",
-  year: "numeric",
-});
+function getDayCenterOffset(
+  viewport: HTMLDivElement,
+  button: HTMLButtonElement,
+): number {
+  // offsetLeft ignores the preview scale. The positioned track is as wide as the viewport.
+  const center = button.offsetLeft + button.offsetWidth / 2;
+  return viewport.dir === "rtl" ? viewport.clientWidth - center : center;
+}
 
 function parseCalendarDate(dateString: string): Date {
   const [year, month, day] = dateString
@@ -92,26 +88,43 @@ function getDayNumber(dateString: string): string {
   return String(parseCalendarDate(dateString).getDate());
 }
 
-function getDayWeekday(dateString: string): string {
-  return weekdayFormatter.format(parseCalendarDate(dateString));
+function getDayWeekday(dateString: string, language: "en" | "he"): string {
+  return new Intl.DateTimeFormat(language === "he" ? "he-IL" : "en-US", {
+    weekday: "short",
+  }).format(parseCalendarDate(dateString));
 }
 
-function getDayMonth(dateString: string): string {
-  return monthFormatter.format(parseCalendarDate(dateString));
+function getDayMonth(dateString: string, language: "en" | "he"): string {
+  return new Intl.DateTimeFormat(language === "he" ? "he-IL" : "en-US", {
+    month: "short",
+  }).format(parseCalendarDate(dateString));
 }
 
-function getDayAriaLabel(dateString: string, todayDate: string): string {
-  const relativeLabel = getShowtimeDateLabel(dateString, todayDate);
-  const calendarLabel = accessibleDateFormatter.format(
-    parseCalendarDate(dateString),
-  );
+function getDayAriaLabel(
+  dateString: string,
+  todayDate: string,
+  language: "en" | "he",
+): string {
+  const relativeLabel = getShowtimeDateLabel(dateString, todayDate, language);
+  const calendarLabel = new Intl.DateTimeFormat(
+    language === "he" ? "he-IL" : "en-US",
+    { weekday: "long", month: "long", day: "numeric", year: "numeric" },
+  ).format(parseCalendarDate(dateString));
 
   return calendarLabel.startsWith(relativeLabel)
     ? calendarLabel
     : `${relativeLabel}, ${calendarLabel}`;
 }
 
-function EdgeGhostDay({ date, index }: { date: string; index: number }) {
+function EdgeGhostDay({
+  date,
+  index,
+  language,
+}: {
+  date: string;
+  index: number;
+  language: "en" | "he";
+}) {
   return (
     <div
       className={`showtime-day-button showtime-day-button--disabled showtime-day-button--edge-ghost showtime-day-button--edge-ghost-before showtime-day-button--edge-ghost-${index}`}
@@ -119,20 +132,30 @@ function EdgeGhostDay({ date, index }: { date: string; index: number }) {
       aria-hidden="true"
     >
       <span className="showtime-day-button-tick showtime-day-button-tick--top" />
-      <span className="showtime-day-button-eyebrow">{getDayWeekday(date)}</span>
+      <span className="showtime-day-button-eyebrow">
+        {getDayWeekday(date, language)}
+      </span>
       <span className="showtime-day-button-number">{getDayNumber(date)}</span>
     </div>
   );
 }
 
-function TrailingPlaceholderDay({ date }: { date: string }) {
+function TrailingPlaceholderDay({
+  date,
+  language,
+}: {
+  date: string;
+  language: "en" | "he";
+}) {
   return (
     <div
       className="showtime-day-button showtime-day-button--placeholder"
       aria-hidden="true"
     >
       <span className="showtime-day-button-tick showtime-day-button-tick--top" />
-      <span className="showtime-day-button-eyebrow">{getDayWeekday(date)}</span>
+      <span className="showtime-day-button-eyebrow">
+        {getDayWeekday(date, language)}
+      </span>
       <span className="showtime-day-button-number">{getDayNumber(date)}</span>
     </div>
   );
@@ -160,6 +183,7 @@ export function ShowtimeDayPicker({
   trailingPlaceholderCount = 0,
 }: ShowtimeDayPickerProps) {
   const { cinemaDate } = usePublicRenderClock();
+  const { language, t } = useLocale();
   const entries = useMemo<DayPickerEntry[]>(
     () => buildDayPickerEntries(dates, disabledBeforeDate),
     [dates, disabledBeforeDate],
@@ -250,64 +274,38 @@ export function ShowtimeDayPicker({
         : nextEdgePadding);
   }, [firstEntryDate]);
 
-  const getMinimumSelectableScrollLeft = useCallback((): number => {
+  const getSelectableScrollBounds = useCallback(() => {
     const viewport = viewportRef.current;
-    const firstEnabledButton = firstEnabledEntryDate
+    const firstButton = firstEnabledEntryDate
       ? buttonRefs.current.get(firstEnabledEntryDate)
       : null;
-
-    if (!viewport || !firstEnabledButton) {
-      return 0;
-    }
-
-    return Math.max(
-      0,
-      firstEnabledButton.offsetLeft +
-        firstEnabledButton.offsetWidth / 2 -
-        viewport.clientWidth / 2,
-    );
-  }, [firstEnabledEntryDate]);
-
-  const getMaximumSelectableScrollLeft = useCallback((): number => {
-    const viewport = viewportRef.current;
     const lastButton = lastEntryDate
       ? buttonRefs.current.get(lastEntryDate)
       : null;
 
-    if (!viewport || !lastButton) {
-      return 0;
-    }
-
-    return Math.max(
-      0,
-      lastButton.offsetLeft +
-        lastButton.offsetWidth / 2 -
-        viewport.clientWidth / 2,
-    );
-  }, [lastEntryDate]);
-
-  const getSelectableScrollBounds = useCallback(() => {
-    const viewport = viewportRef.current;
-
-    if (!viewport) {
+    if (!viewport || !firstButton || !lastButton) {
       return { min: 0, max: 0 };
     }
 
-    const maxScrollLeft = Math.max(
+    const viewportHalfWidth = viewport.clientWidth / 2;
+    const maxOffset = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
+    const min = Math.max(
       0,
-      viewport.scrollWidth - viewport.clientWidth,
+      Math.min(
+        maxOffset,
+        getDayCenterOffset(viewport, firstButton) - viewportHalfWidth,
+      ),
     );
-    const minimumScrollLeft = Math.min(
-      getMinimumSelectableScrollLeft(),
-      maxScrollLeft,
-    );
-    const maximumScrollLeft = Math.max(
-      minimumScrollLeft,
-      Math.min(getMaximumSelectableScrollLeft(), maxScrollLeft),
+    const max = Math.max(
+      min,
+      Math.min(
+        maxOffset,
+        getDayCenterOffset(viewport, lastButton) - viewportHalfWidth,
+      ),
     );
 
-    return { min: minimumScrollLeft, max: maximumScrollLeft };
-  }, [getMaximumSelectableScrollLeft, getMinimumSelectableScrollLeft]);
+    return { min, max };
+  }, [firstEnabledEntryDate, lastEntryDate]);
 
   const centerDate = useCallback(
     (date: string, behavior: ScrollBehavior): boolean => {
@@ -318,33 +316,33 @@ export function ShowtimeDayPicker({
         return false;
       }
 
-      const targetScrollLeft =
-        button.offsetLeft + button.offsetWidth / 2 - viewport.clientWidth / 2;
+      const targetOffset =
+        getDayCenterOffset(viewport, button) - viewport.clientWidth / 2;
       const { min, max } = getSelectableScrollBounds();
-      const boundedTargetScrollLeft = Math.max(
-        min,
-        Math.min(targetScrollLeft, max),
-      );
+      const boundedTargetOffset = Math.max(min, Math.min(targetOffset, max));
 
-      if (Math.abs(viewport.scrollLeft - boundedTargetScrollLeft) < 1) {
+      if (Math.abs(getScrollerOffset(viewport) - boundedTargetOffset) < 1) {
         return false;
       }
 
-      viewport.scrollTo({ left: boundedTargetScrollLeft, behavior });
+      viewport.scrollTo({
+        left: toNativeScrollLeft(viewport, boundedTargetOffset),
+        behavior,
+      });
       return true;
     },
     [getSelectableScrollBounds],
   );
 
-  const getNearestEnabledEntryForScrollLeft = useCallback(
-    (scrollLeft: number): DayPickerEntry | null => {
+  const getNearestEnabledEntryForOffset = useCallback(
+    (offset: number): DayPickerEntry | null => {
       const viewport = viewportRef.current;
 
       if (!viewport) {
         return null;
       }
 
-      const viewportCenter = scrollLeft + viewport.clientWidth / 2;
+      const viewportCenter = offset + viewport.clientWidth / 2;
       let nearestEntry: DayPickerEntry | null = null;
       let nearestDistance = Number.POSITIVE_INFINITY;
 
@@ -359,7 +357,7 @@ export function ShowtimeDayPicker({
           continue;
         }
 
-        const buttonCenter = button.offsetLeft + button.offsetWidth / 2;
+        const buttonCenter = getDayCenterOffset(viewport, button);
         const distance = Math.abs(buttonCenter - viewportCenter);
 
         if (distance < nearestDistance) {
@@ -380,8 +378,8 @@ export function ShowtimeDayPicker({
       return null;
     }
 
-    return getNearestEnabledEntryForScrollLeft(viewport.scrollLeft);
-  }, [getNearestEnabledEntryForScrollLeft]);
+    return getNearestEnabledEntryForOffset(getScrollerOffset(viewport));
+  }, [getNearestEnabledEntryForOffset]);
 
   const getPointerReleaseEntry = useCallback(
     (releaseVelocity: number): DayPickerEntry | null => {
@@ -392,18 +390,18 @@ export function ShowtimeDayPicker({
       }
 
       const { min, max } = getSelectableScrollBounds();
-      const projectedScrollLeft = Math.max(
+      const projectedOffset = Math.max(
         min,
         Math.min(
           max,
-          viewport.scrollLeft +
+          getScrollerOffset(viewport) +
             releaseVelocity / POINTER_RELEASE_PROJECTION_FRICTION,
         ),
       );
 
-      return getNearestEnabledEntryForScrollLeft(projectedScrollLeft);
+      return getNearestEnabledEntryForOffset(projectedOffset);
     },
-    [getNearestEnabledEntryForScrollLeft, getSelectableScrollBounds],
+    [getNearestEnabledEntryForOffset, getSelectableScrollBounds],
   );
 
   const updatePreviewDate = useCallback(() => {
@@ -585,6 +583,7 @@ export function ShowtimeDayPicker({
     centerDate,
     edgePadding,
     entries.length,
+    language,
     selectedEntryDate,
     setPreviewDateIfChanged,
     updateEdgePadding,
@@ -682,10 +681,10 @@ export function ShowtimeDayPicker({
 
     switch (event.key) {
       case "ArrowLeft":
-        nextIndex = findEnabledIndex(index, -1);
+        nextIndex = findEnabledIndex(index, language === "he" ? 1 : -1);
         break;
       case "ArrowRight":
-        nextIndex = findEnabledIndex(index, 1);
+        nextIndex = findEnabledIndex(index, language === "he" ? -1 : 1);
         break;
       case "Home":
         nextIndex = findEnabledIndex(-1, 1);
@@ -730,7 +729,7 @@ export function ShowtimeDayPicker({
     pointerDragRef.current = {
       pointerId: event.pointerId,
       startClientX: event.clientX,
-      startScrollLeft: viewport.scrollLeft,
+      startOffset: getScrollerOffset(viewport),
       lastClientX: event.clientX,
       lastTime: window.performance.now(),
       velocity: 0,
@@ -765,14 +764,16 @@ export function ShowtimeDayPicker({
 
     event.preventDefault();
     isInteractingRef.current = true;
-    dragState.velocity = (dragState.lastClientX - event.clientX) / elapsed;
+    const dragDirection = viewport.dir === "rtl" ? 1 : -1;
+    dragState.velocity =
+      (dragDirection * (event.clientX - dragState.lastClientX)) / elapsed;
     dragState.lastClientX = event.clientX;
     dragState.lastTime = currentTime;
 
     const { min, max } = getSelectableScrollBounds();
-    const targetScrollLeft = dragState.startScrollLeft - distance;
+    const targetOffset = dragState.startOffset + dragDirection * distance;
 
-    viewport.scrollLeft = Math.max(min, Math.min(max, targetScrollLeft));
+    setScrollerOffset(viewport, Math.max(min, Math.min(max, targetOffset)));
   };
 
   const finishPointerDrag = (event: PointerEvent<HTMLDivElement>) => {
@@ -863,7 +864,7 @@ export function ShowtimeDayPicker({
     >
       <ScrollArrow
         direction={-1}
-        label="Previous showtime date"
+        label={t("Previous showtime date")}
         disabled={previousIndex === selectedIndex}
         onClick={() => requestDate(entries[previousIndex].date)}
       />
@@ -873,6 +874,7 @@ export function ShowtimeDayPicker({
 
       <div
         ref={viewportRef}
+        dir={language === "he" ? "rtl" : "ltr"}
         className="showtime-day-picker-scroll"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -894,13 +896,11 @@ export function ShowtimeDayPicker({
           }
 
           const { min, max } = getSelectableScrollBounds();
-          const boundedScrollLeft = Math.max(
-            min,
-            Math.min(viewport.scrollLeft, max),
-          );
+          const offset = getScrollerOffset(viewport);
+          const boundedOffset = Math.max(min, Math.min(offset, max));
 
-          if (Math.abs(viewport.scrollLeft - boundedScrollLeft) >= 0.5) {
-            viewport.scrollLeft = boundedScrollLeft;
+          if (Math.abs(offset - boundedOffset) >= 0.5) {
+            setScrollerOffset(viewport, boundedOffset);
           }
 
           isInteractingRef.current = true;
@@ -931,6 +931,7 @@ export function ShowtimeDayPicker({
               key={`before-${date}`}
               date={date}
               index={index + 1}
+              language={language}
             />
           ))}
           {entries.map((entry, index) => {
@@ -960,7 +961,7 @@ export function ShowtimeDayPicker({
                   .join(" ")}
                 aria-checked={isSelected}
                 aria-current={isSelected ? "date" : undefined}
-                aria-label={getDayAriaLabel(entry.date, cinemaDate)}
+                aria-label={getDayAriaLabel(entry.date, cinemaDate, language)}
                 disabled={entry.isDisabled}
                 tabIndex={isSelected ? 0 : -1}
                 onClick={(event) => {
@@ -978,21 +979,25 @@ export function ShowtimeDayPicker({
               >
                 <span className="showtime-day-button-tick showtime-day-button-tick--top" />
                 <span className="showtime-day-button-eyebrow">
-                  {getDayWeekday(entry.date)}
+                  {getDayWeekday(entry.date, language)}
                 </span>
                 <span className="showtime-day-button-number">
                   {getDayNumber(entry.date)}
                 </span>
                 {isPreview && (
                   <span className="showtime-day-button-month">
-                    {getDayMonth(entry.date)}
+                    {getDayMonth(entry.date, language)}
                   </span>
                 )}
               </button>
             );
           })}
           {trailingPlaceholderDates.map((date) => (
-            <TrailingPlaceholderDay key={`placeholder-${date}`} date={date} />
+            <TrailingPlaceholderDay
+              key={`placeholder-${date}`}
+              date={date}
+              language={language}
+            />
           ))}
           <span
             className="showtime-day-picker-edge-spacer"
@@ -1002,7 +1007,7 @@ export function ShowtimeDayPicker({
       </div>
       <ScrollArrow
         direction={1}
-        label="Next showtime date"
+        label={t("Next showtime date")}
         disabled={nextIndex === selectedIndex}
         onClick={() => requestDate(entries[nextIndex].date)}
       />

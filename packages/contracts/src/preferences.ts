@@ -32,6 +32,21 @@ export const ALL_LOCATIONS = [
   "Holon",
 ] as const;
 
+export const APP_LANGUAGES = ["en", "he"] as const;
+export const appLanguageSchema = z.enum(APP_LANGUAGES);
+export type AppLanguage = z.infer<typeof appLanguageSchema>;
+export const DEFAULT_APP_LANGUAGE: AppLanguage = "en";
+export const LANGUAGE_PREFERENCE_KEY = "language";
+export const LANGUAGE_PREFERENCE_COLUMN = { name: "language" } as const;
+
+export function normalizeAppLanguage(
+  value: unknown,
+  fallback: AppLanguage = DEFAULT_APP_LANGUAGE,
+): AppLanguage {
+  const result = appLanguageSchema.safeParse(value);
+  return result.success ? result.data : fallback;
+}
+
 export const canonicalAppLocationSchema = z.enum(ALL_LOCATIONS);
 export type CanonicalAppLocation = z.infer<typeof canonicalAppLocationSchema>;
 

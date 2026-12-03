@@ -1,13 +1,15 @@
+import { decodeStructuredShowtimeShareCode, getJerusalemCinemaDate } from "@kartiseret/contracts/showtime-links";
 import { TicketAlertControl } from "../../src/components/scroller/TicketAlertControl";
 import { DEFAULT_TICKET_ALERT_CRITERIA } from "@kartiseret/contracts/private-data";
 import { useUserPreferencesStore } from "../../src/stores/userPreferencesStore";
-import { getJerusalemCinemaDate } from "@kartiseret/contracts/showtime-links";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { translateHebrewText } from "../../src/i18n/hebrewDictionary";
 import { ticketAlertQueryKeys } from "../../src/data/ticketAlerts";
 import { OPEN_AUTH_MENU_EVENT } from "../../src/lib/authMenu";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { queryClient } from "../../src/lib/queryClient";
+import { LocaleProvider } from "../../src/i18n/locale";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { sampleMovie } from "../fixtures";
@@ -67,23 +69,27 @@ beforeEach(() => {
     init?: RequestInit,
   ) => {
     const pathname = new URL(String(input), "https://kartiseret.test").pathname;
-    const data = pathname.endsWith("/ticket-alerts/preferences")
-      ? { preferences: DEFAULT_TICKET_ALERT_CRITERIA }
-      : pathname.includes("/ticket-alerts")
-        ? init?.method === "POST"
-          ? {
-              kind: "account",
-              subscription: {
-                tmdbId: "101",
-                createdAt: "2026-09-16T12:00:00Z",
-                notifiedAt: null,
-                deliveryTitle: null,
-                deliveryDate: null,
-                criteriaOverrides: {},
-              },
-            }
-          : { subscriptions: [], nextOffset: null }
-        : { showtimes: [] };
+    const data = pathname.endsWith("/public-routes/shares")
+      ? { path: "/wxyz9876" }
+      : pathname.endsWith("/public-routes/legacy")
+        ? { path: "/share1234" }
+        : pathname.endsWith("/ticket-alerts/preferences")
+          ? { preferences: DEFAULT_TICKET_ALERT_CRITERIA }
+          : pathname.includes("/ticket-alerts")
+            ? init?.method === "POST"
+              ? {
+                  kind: "account",
+                  subscription: {
+                    tmdbId: "101",
+                    createdAt: "2026-09-16T12:00:00Z",
+                    notifiedAt: null,
+                    deliveryTitle: null,
+                    deliveryDate: null,
+                    criteriaOverrides: {},
+                  },
+                }
+              : { subscriptions: [], nextOffset: null }
+            : { showtimes: [] };
     return new Response(JSON.stringify({ data, error: null }), {
       status: 200,
       headers: {
@@ -113,7 +119,7 @@ describe("TicketAlertControl", () => {
     ).toBeInTheDocument();
   });
 
-  it("prioritizes live ticket availability over alert controls", () => {
+  it("prioritizes live ticket availability over alert controls", async () => {
     const date = getJerusalemCinemaDate();
     queryClient.setQueryData(ticketAlertQueryKeys.availability("101", date), [
       {
@@ -126,14 +132,53 @@ describe("TicketAlertControl", () => {
     ]);
     renderControl();
 
-    const link = screen.getByRole("link", { name: "View showtimes" });
-    expect(link).toHaveAttribute("href", expect.stringMatching(/^\/Ab1/));
+    const link = await screen.findByRole("link", { name: "View showtimes" });
+    const shareCode = link.getAttribute("href")?.slice(1) ?? "";
+    expect(shareCode).toHaveLength(10);
+    expect(decodeStructuredShowtimeShareCode(shareCode)).toMatchObject({
+      movieCode: "Ab1",
+      city: "Jerusalem",
+      date,
+      filterMask: 0,
+    });
     expect(
       screen.getByText("Tickets are available in Jerusalem."),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /Notify me/ }),
     ).not.toBeInTheDocument();
+  });
+
+  it("localizes the available-ticket action and uses the Hebrew city and URL", async () => {
+    const date = getJerusalemCinemaDate();
+    queryClient.setQueryData(ticketAlertQueryKeys.availability("101", date), [
+      {
+        screening_city: "Jerusalem",
+        date_of_showing: date,
+        showtime: "23:59",
+        cinema: "Cinema City",
+        english_href: "https://tickets.example.test/101",
+      },
+    ]);
+    const { unmount } = render(
+      <LocaleProvider
+        initialLanguage="he"
+        initialHebrewTranslator={translateHebrewText}
+      >
+        <QueryClientProvider client={queryClient}>
+          <TicketAlertControl movie={sampleMovie} />
+        </QueryClientProvider>
+      </LocaleProvider>,
+    );
+    try {
+      const link = await screen.findByRole("link", { name: "צפייה בהקרנות" });
+      expect(link.getAttribute("href")).toMatch(/^\/he\/[A-Za-z0-9]{10}$/);
+      expect(screen.getByText("יש כרטיסים זמינים בירושלים.")).toBeVisible();
+    } finally {
+      unmount();
+      document.documentElement.lang = "en";
+      document.documentElement.dir = "ltr";
+    }
   });
 
   it("directs logged-out users to account auth instead of a guest alert form", async () => {

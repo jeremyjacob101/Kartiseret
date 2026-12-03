@@ -3,25 +3,30 @@ import { type RatingSource } from "../../prefs/definitions/ratingSources";
 import type { Movie, TheaterShowtimes } from "../../data/movieCatalog";
 import { MovieMetricsRow, ShowtimeTheaters } from "./ShowtimeShared";
 import { MoviePosterArtwork } from "../MoviePosterArtwork";
+import { useLocale } from "../../i18n/locale";
 import { Link } from "react-router";
 
 export function ShowtimesMovieRow({
   movie,
   theaters,
   city,
+  screeningDate,
   sources,
   onOpenTrailer,
 }: {
   movie: Movie;
   theaters: readonly TheaterShowtimes[];
   city?: string;
+  screeningDate: string;
   sources: readonly RatingSource[];
   onOpenTrailer: (movieId: string) => void;
 }) {
+  const { movieTitle, t } = useLocale();
+  const title = movieTitle(movie);
   const infoParts = getMovieInfoParts(movie);
   const metaParts =
     movie.genres.length > 0
-      ? [...infoParts, movie.genres.join(", ")]
+      ? [...infoParts, movie.genres.map((genre) => t(genre)).join(", ")]
       : infoParts;
   const metrics = getMetricDisplays(movie, sources);
   const trailerEmbedUrl = getTrailerEmbedUrl(movie.trailerKey);
@@ -31,12 +36,14 @@ export function ShowtimesMovieRow({
       <div className="all-showtimes-movie-summary">
         <div className="all-showtimes-poster-shell">
           <MoviePosterArtwork
-            title={movie.title}
+            title={title}
             tmdbId={movie.tmdbId}
+            hebrewPosterSrc={movie.hebrewPosterSrc}
+            hebrewPosterSrcSet={movie.hebrewPosterSrcSet}
             imageSrc={movie.imageSrc}
             imageSrcSet={movie.imageSrcSet}
             imageSizes="(max-width: 640px) 97px, 124px"
-            alt={movie.title}
+            alt={title}
             className="all-showtimes-poster"
             fallbackClassName="all-showtimes-poster"
             draggable={false}
@@ -45,16 +52,16 @@ export function ShowtimesMovieRow({
 
         <div className="details-copy all-showtimes-copy">
           <h3 className="details-title all-showtimes-title">
-            {movie.movieCode ? (
+            {movie.publicRouteCode ? (
               <Link
-                to={`/${encodeURIComponent(movie.movieCode)}`}
-                title={`Open ${movie.title} movie page`}
+                to={`/${movie.publicRouteCode}`}
+                title={`${t("Open")} ${title} ${t("movie page")}`}
                 className="all-showtimes-title-link"
               >
-                {movie.title}
+                {title}
               </Link>
             ) : (
-              movie.title
+              title
             )}
           </h3>
 
@@ -88,7 +95,12 @@ export function ShowtimesMovieRow({
       </div>
 
       <div className="all-showtimes-theaters">
-        <ShowtimeTheaters movie={movie} theaters={theaters} city={city} />
+        <ShowtimeTheaters
+          movie={movie}
+          theaters={theaters}
+          city={city}
+          screeningDate={screeningDate}
+        />
       </div>
     </article>
   );

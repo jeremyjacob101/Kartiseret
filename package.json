@@ -43,7 +43,9 @@
     "db:test:bootstrap": "npm run db:test:bootstrap --workspace=@kartiseret/server"
   },
   "devDependencies": {
-    "embedded-postgres": "17.10.0-beta.17"
+    "embedded-postgres": "17.10.0-beta.17",
+    "oxlint": "1.96.0",
+    "typescript": "7.0.2"
   },
   "allowScripts": {
     "embedded-postgres@17.10.0-beta.17": true,
@@ -60,7 +62,10 @@
   },
   "overrides": {
     "source-map-js": "1.2.2",
-    "minimatch": "11.0.1",
+    "minimatch": "11.0.10",
+    "passkit-generator": {
+      "joi": "17.13.9"
+    },
     "@vercel/cli-config": {
       "zod": "4.6.7"
     }

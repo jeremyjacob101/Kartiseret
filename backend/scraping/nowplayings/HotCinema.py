@@ -9,6 +9,7 @@ class HotCinema(BaseCinema):
     CINEMA_NAME = "Hot Cinema"
     URL = "https://hotcinema.co.il/ShowingNow"
     DEFAULT_SCRAPE_MODE = "auto"
+    ARABIC_DUB_LABEL = "מדובב לערבית"
 
     def requests_logic(self):
         from backend.scraping.utils.HotCinemaRequests import collect_hot_cinema
@@ -17,14 +18,17 @@ class HotCinema(BaseCinema):
     def logic(self):
         self.driver.set_page_load_timeout(45)
         self.driver.set_script_timeout(15)
-        self.waitForVisible("/html/body/div[2]/div[4]/div[2]/div/div/div[2]/div/div/a")
+        film_links = "/html/body/div[2]/div[4]/div[2]/div/div/div[2]/div/div/a"
+        self.waitForVisible(film_links)
         self.jsRemoveAll("#liteboxFormat14, .pp-backdrop")
         self.tryExceptPass(lambda: self.click("/html/body/div[7]/div/button"))
         self.tryExceptPass(lambda: self.click("/html/body/div[7]/div/div/button"))
         self.clickWhenReady("/html/body/div[3]/div/div/div[1]/a")
 
-        for film_card in range(1, self.lenElements("/html/body/div[2]/div[4]/div[2]/div/div/div[2]/div/div/a") + 1):
-            self.hebrew_hrefs.append(self.element(f"/html/body/div[2]/div[4]/div[2]/div/div/div[2]/div[{film_card}]/div/a").get_attribute("href"))
+        for link in self.elements(film_links):
+            if link.find_elements(By.XPATH, f"../../h4[contains(normalize-space(.), '{self.ARABIC_DUB_LABEL}')]"):
+                continue
+            self.hebrew_hrefs.append(link.get_attribute("href"))
         for href in self.hebrew_hrefs:
             self.driver.get(href)
             if self.is_forbidden_page():
@@ -39,6 +43,7 @@ class HotCinema(BaseCinema):
 
             self.english_titles.append(self.element("/html/body/div[2]/div[4]/div[2]/div[1]/div[1]/div[2]/div[2]/div[1]/div[2]/h2").text.strip())
             self.hebrew_titles.append(self.element("/html/body/div[2]/div[4]/div[2]/div[1]/div[1]/div[2]/div[2]/div[1]/div[1]/h1").text.strip())
+            self.hebrew_poster_links.append(browser_poster(self.driver))
             try:
                 self.ratings.append(self.element("/html/body/div[2]/div[4]/div[2]/div[1]/div[1]/div[2]/div[2]/div[2]/div[1]/div[3]/div[2]/div[2]/span").text.strip())
             except:
@@ -95,6 +100,7 @@ class HotCinema(BaseCinema):
 
                             self.english_title = str(self.english_titles[checking_film])
                             self.hebrew_title = str(self.hebrew_titles[checking_film])
+                            self.hebrew_poster_link = self.hebrew_poster_links[checking_film]
 
                             if self.english_title == "Comedy Bar" or self.hebrew_title == "קומדי בר" or "comedy bar" in self.english_title or "Comedy Bar" in self.english_title:
                                 continue
@@ -108,7 +114,7 @@ class HotCinema(BaseCinema):
                                 self.hebrew_title = self.hebrew_title.split("מדובב לצרפתית", 1)[0].strip()
                             if "מדובב לרוסית" in self.hebrew_title:
                                 continue
-                            if "מדובב לערבית" in self.hebrew_title:
+                            if self.ARABIC_DUB_LABEL in self.hebrew_title:
                                 continue
 
                             if self.hebrew_title.endswith(" אנגלית"):
@@ -195,3 +201,4 @@ class HotCinema(BaseCinema):
                                 self.runtime = self.runtimes[checking_film]
 
                                 self.appendToGatheringInfo()
+from backend.scraping.utils.HebrewPoster import browser_poster

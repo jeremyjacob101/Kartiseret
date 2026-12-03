@@ -1,4 +1,4 @@
-import { addCalendarDays, buildMovieShowtimeShareUrl, decodeBase62, decodeDateCode, decodeFilterMask, encodeBase62Fixed, encodeDateCode, encodeFilterMask, encodeMovieRouteCode, filterMaskFromUnchecked, getTargetedShowtimePrefetchRange, isCanonicalShowtimeFilterMatch, isDateInShowtimeLinkWindow, migrateShowtimeFilterState, parseExcludedCinemaIds, parseMovieRouteCode, resolveCityCode, uncheckedFromFilterMask } from "@kartiseret/contracts/showtime-links";
+import { addCalendarDays, buildMovieShowtimeShareUrl, decodeBase62, decodeDateCode, decodeFilterMask, decodeStructuredShowtimeShareCode, encodeBase62Fixed, encodeDateCode, encodeFilterMask, encodeMovieRouteCode, encodeStructuredShowtimeShareCode, filterMaskFromUnchecked, getTargetedShowtimePrefetchRange, isCanonicalShowtimeFilterMatch, isDateInShowtimeLinkWindow, migrateShowtimeFilterState, parseExcludedCinemaIds, parseMovieRouteCode, resolveCityCode, uncheckedFromFilterMask } from "@kartiseret/contracts/showtime-links";
 import { describe, expect, it } from "vitest";
 
 describe("showtime share-link codec", () => {
@@ -98,6 +98,63 @@ describe("showtime share-link codec", () => {
         filterMask: 0,
         mode: "share",
       }),
+    ).toBeNull();
+  });
+
+  it("round-trips exact structured showtime shares", () => {
+    const state = {
+      movieCode: "Ab1",
+      city: "Jerusalem",
+      date: "2028-02-29",
+      filterMask: 2 ** 21 - 1,
+    };
+    const code = encodeStructuredShowtimeShareCode(state);
+
+    expect(code).toHaveLength(10);
+    expect(code?.endsWith("i")).toBe(false);
+    expect(decodeStructuredShowtimeShareCode(code!)).toEqual({
+      kind: "structured-share",
+      ...state,
+    });
+    expect(parseMovieRouteCode(code!)).toEqual({
+      kind: "structured-share",
+      ...state,
+    });
+  });
+
+  it("rejects structured shares outside the supported range or with invalid fields", () => {
+    expect(
+      encodeStructuredShowtimeShareCode({
+        movieCode: "Ab1",
+        city: "Jerusalem",
+        date: "2025-12-31",
+        filterMask: 0,
+      }),
+    ).toBeNull();
+    expect(
+      encodeStructuredShowtimeShareCode({
+        movieCode: "Ab1",
+        city: "Jerusalem",
+        date: "2036-07-11",
+        filterMask: 0,
+      }),
+    ).toBeNull();
+    expect(
+      encodeStructuredShowtimeShareCode({
+        movieCode: "Ab1",
+        city: "Atlantis",
+        date: "2028-02-29",
+        filterMask: 0,
+      }),
+    ).toBeNull();
+    const validCode = encodeStructuredShowtimeShareCode({
+      movieCode: "Ab1",
+      city: "Jerusalem",
+      date: "2028-02-29",
+      filterMask: 0,
+    });
+    expect(
+      decodeStructuredShowtimeShareCode(`${validCode!.slice(0, 9)}i`),
     ).toBeNull();
   });
 

@@ -1,16 +1,18 @@
 import { loadAllShowtimesPageModule, loadCinemaPageModule, loadCinemathequesPageModule, loadMoviePageModule, loadPosterGridPageModule, loadUserPreferencesPageModule } from "./publicRouteModuleLoaders.js";
 import type { PublicRouteComponents } from "./PublicRouteComponentsContext.js";
 import { movieCodeSchema } from "@kartiseret/contracts/runtime";
+import { siteInformationPages } from "./siteInformation.js";
 import { PASSWORD_RESET_PATH } from "../lib/authRoutes.js";
 
 const FIXED_APP_PATHS = new Set([
+  "/giveaway",
   "/",
   "/movies",
   "/showtimes",
   "/cinematheques",
   "/soons",
   "/user",
-  "/attribution",
+  ...siteInformationPages.map(({ path }) => path),
   "/unsubscribe/letterboxd",
   PASSWORD_RESET_PATH,
   "/confirm-account-deletion",
@@ -46,7 +48,7 @@ export async function preloadPublicRouteModules(
   if (pathname === "/cinematheques") {
     loaders.push(loadCinemathequesPageModule());
   }
-  if (pathname.startsWith("/c/")) {
+  if (pathname.startsWith("/__cinema/") || pathname.startsWith("/cinemas/")) {
     loaders.push(
       loadCinemaPageModule().then(({ CinemaPage }) => {
         components.cinemaPage = CinemaPage;

@@ -333,6 +333,7 @@ class InventoryAndHookTests(unittest.TestCase):
             guard.initialize()
             digest = 'a' * 64
             rows = [{'en_poster': f'https://site.test/api/images/v1/poster/{digest}/342.webp',
+                     'he_poster': f'https://site.test/api/images/v1/poster/{'b' * 64}/342.webp',
                      'backdrop': f'https://site.test/api/images/v1/backdrop/{digest}/1280.webp',
                      'social_preview_fingerprint': digest}]
             with patch.object(storage, '_active', guard):
@@ -340,7 +341,7 @@ class InventoryAndHookTests(unittest.TestCase):
                 with closing(sqlite3.connect(guard.path)) as db:
                     pins = set(db.execute('SELECT bucket,object_key FROM pins').fetchall())
                 self.assertEqual(pins, {('art', f'artwork/v1/poster/{digest}/'), ('art', f'artwork/v1/backdrop/{digest}/'),
-                                        ('art', f'social/v1/{digest}/card.jpg')})
+                                        ('art', f'social/v1/{digest}/card.jpg'), ('art', f'artwork/v1/poster/{'b' * 64}/')})
                 with patch.object(storage._local, 'cleaning', True, create=True), patch.object(guard, 'pin_many') as pin:
                     storage.pin_catalog_rows(rows)
                     pin.assert_not_called()

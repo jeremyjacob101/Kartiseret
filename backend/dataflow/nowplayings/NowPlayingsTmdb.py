@@ -1,3 +1,4 @@
+from backend.dataflow.utils.CinemaArtwork import resolve_cinema_artwork
 from backend.dataflow.BaseDataflow import BaseDataflow
 from backend.dataflow.utils.ArtworkStorage import resolve_tmdb_artwork
 from backend.utils.supabase.clear_orphan_final_movies import clear_orphan_final_movies
@@ -39,6 +40,15 @@ class NowPlayingsTmdb(BaseDataflow):
             self.MAIN_TABLE_NAME,
             self.main_table_rows,
         )
+        today = date.today().isoformat()
+        unresolved_titles = [
+            row for row in self.recoverHebrewShowtimeTitles(rows_by_cinema, manifests_by_cinema)
+            if not (showing_date := self.clean_date(row.get("date_of_showing"))) or showing_date >= today
+        ]
+        if unresolved_titles:
+            self.protectUnresolvedSnapshot(unresolved_titles, category="nowplayings")
+            self.trace_unresolved(f"unresolved_hebrew_title_fallback | rows={len(unresolved_titles)}")
+        unresolved_title_ids = {self.clean_str(row.get("id")) for row in unresolved_titles}
         self.latest_rows_by_cinema = defaultdict(list, rows_by_cinema)
         for cinema, rows in rows_by_cinema.items():
             invalid_rows = [row for row in rows if not all(self.clean_str(row.get(field)).strip().lower() not in {"", "null", "none"} for field in ("english_title", "screening_city", "date_of_showing", "showtime"))]
@@ -46,8 +56,9 @@ class NowPlayingsTmdb(BaseDataflow):
                 self.trace_note(f"snapshot_guard | cinema={cinema} | invalid_rows={len(invalid_rows)}")
                 self.protectUnresolvedSnapshot(invalid_rows, category="nowplayings")
             invalid_ids = {self.clean_str(row.get("id")) for row in invalid_rows}
+            excluded_ids = invalid_ids | unresolved_title_ids
             self.latest_snapshot_rows.extend(
-                row for row in rows if self.clean_str(row.get("id")) not in invalid_ids
+                row for row in rows if self.clean_str(row.get("id")) not in excluded_ids
             )
 
         # CURRENT FINALSHOWTIMES IDS PER CINEMA
@@ -256,11 +267,21 @@ class NowPlayingsTmdb(BaseDataflow):
             self.trace_event("tmdb_choice", "mapped", self.chosen_path or "mapped", key=key, payload={"key": key, "row_count": row_count, "representative_title": representative_title, "parsed_year": self.parsed_year, "candidate_count": len(self.candidates), "chosen_tmdb": self.potential_chosen_id, "chosen_path": self.chosen_path or "mapped"})
             self.finishTmdbMatchEvidence(self.chosen_path or "mapped", "mapped", self.potential_chosen_id, chosen_path=self.chosen_path or "mapped", candidate_ids=self.candidates)
 
+        poster_rows = defaultdict(list)
+
         # 5) DEDUPE BY TMDB ID
         for key, res in self.key_result.items():
-            if (tmdb_id := res.get("tmdb_id")) and tmdb_id not in self.movies_by_tmdb:
+            tmdb_id = res.get("tmdb_id")
+            if not tmdb_id:
+                continue
+            poster_rows[tmdb_id].extend(self.grouped_rows_by_key.get(key) or [])
+            if tmdb_id not in self.movies_by_tmdb:
                 self.movies_by_tmdb[tmdb_id] = res
                 self.trace_event("dedupe", "merged", "deduped_into_tmdb", key=key, payload={"key": key, "row_count": len(self.grouped_rows_by_key.get(key) or []), "representative_title": "", "parsed_year": None, "candidate_count": 0, "chosen_tmdb": tmdb_id, "chosen_path": "deduped_into_tmdb"})
+            else:
+                existing = self.movies_by_tmdb[tmdb_id]
+                if not self.clean_str(existing.get("hebrew_title")).strip():
+                    existing["hebrew_title"] = res.get("hebrew_title")
 
         # RECOVER MOVIE ROWS AFTER A PARTIAL/FAILED EARLIER RUN
         # finalShowtimes may already contain successfully published screenings even
@@ -268,14 +289,14 @@ class NowPlayingsTmdb(BaseDataflow):
         # missing referenced movie here so a normal retry repairs itself without
         # resetting allTheques.added or scraping again.
         recovery_movie_ids = set()
-        existing_final_movie_ids = {
-            self.clean_int(row.get("tmdb_id"))
+        existing_final_movies = {
+            tmdb_id: row
             for row in self.moving_to_table_2_rows
-            if self.clean_int(row.get("tmdb_id")) is not None
+            if (tmdb_id := self.clean_int(row.get("tmdb_id"))) is not None
         }
         for row in self.moving_to_table_rows:
             tmdb_id = self.clean_int(row.get("tmdb_id"))
-            if not tmdb_id or tmdb_id in existing_final_movie_ids or tmdb_id in self.movies_by_tmdb:
+            if not tmdb_id or tmdb_id in existing_final_movies or tmdb_id in self.movies_by_tmdb:
                 continue
             recovery_movie_ids.add(tmdb_id)
             self.movies_by_tmdb[tmdb_id] = {
@@ -299,11 +320,17 @@ class NowPlayingsTmdb(BaseDataflow):
             genres = ["Sci-Fi" if genre["name"] == "Science Fiction" else genre["name"] for genre in (data.get("genres") or []) if genre.get("name")][:3]
             trailer = next((v for v in ((data.get("videos") or {}).get("results") or []) if v.get("type") == "Trailer" and v.get("site") == "YouTube" and v.get("key") and v.get("iso_639_1") == "en"), None) or next((v for v in ((data.get("videos") or {}).get("results") or []) if v.get("type") == "Teaser" and v.get("site") == "YouTube" and v.get("key") and v.get("iso_639_1") == "en"), None)
 
+            res["hebrew_title"] = (
+                self.clean_str(res.get("hebrew_title")).strip()
+                or self.clean_str(existing_final_movies.get(tmdb_id, {}).get("hebrew_title")).strip()
+                or None
+            )
             res["english_title"] = data["title"].strip() if data.get("title") else res.get("english_title")
             res["runtime"] = data["runtime"] if data.get("runtime") is not None else res.get("runtime")
             res["popularity"] = data["popularity"] if data.get("popularity") is not None else res.get("popularity")
             res["imdb_id"] = external_ids.get("imdb_id") or res.get("imdb_id")
             resolve_tmdb_artwork(self, res, data)
+            resolve_cinema_artwork(self, res, poster_rows[tmdb_id], existing_final_movies.get(tmdb_id))
             res["genres"] = genres or res.get("genres")
             res["en_trailer"] = trailer.get("key") if trailer else res.get("en_trailer")
             res["release_year"] = data["release_date"][:4] if data.get("release_date") else res.get("release_year")
@@ -331,7 +358,7 @@ class NowPlayingsTmdb(BaseDataflow):
                 new_row["tmdb_id"] = tmdb_id
                 new_row["english_title"] = final_title if final_title else self.normalizeTitle(row.get("english_title"))
 
-                for column in ("added", "cleaned", "release_year", "rating", "directed_by", "runtime"):
+                for column in ("added", "cleaned", "release_year", "rating", "directed_by", "runtime", "hebrew_poster_link"):
                     new_row.pop(column, None)
                 new_row.pop("snapshot_id", None)
                 new_row.pop("_checkpoint_source", None)
@@ -395,11 +422,13 @@ class NowPlayingsTmdb(BaseDataflow):
                     prepared_movies.append({
                         "tmdb_id": movie_id,
                         "english_title": res.get("english_title"),
+                        "hebrew_title": res.get("hebrew_title") or None,
                         "runtime": res.get("runtime"),
                         "popularity": res.get("popularity"),
                         "imdb_id": res.get("imdb_id") or None,
                         "genres": res.get("genres"),
                         "en_poster": res.get("en_poster"),
+                        **{field: res[field] for field in ("he_poster", "he_poster_source") if field in res},
                         "en_trailer": res.get("en_trailer"),
                         "backdrop": res.get("backdrop"),
                         "release_year": res.get("release_year"),
@@ -449,7 +478,7 @@ class NowPlayingsTmdb(BaseDataflow):
             if not tmdb_id:
                 continue
             imdb_id = res.get("imdb_id") or None
-            self.updates.append({"tmdb_id": tmdb_id, "english_title": res.get("english_title"), "runtime": res.get("runtime"), "popularity": res.get("popularity"), "imdb_id": imdb_id, "genres": res.get("genres"), "en_poster": res.get("en_poster"), "en_trailer": res.get("en_trailer"), "backdrop": res.get("backdrop"), "release_year": res.get("release_year"), "alt_options": res.get("alt_options") or []})
+            self.updates.append({"tmdb_id": tmdb_id, "english_title": res.get("english_title"), "hebrew_title": res.get("hebrew_title") or None, "runtime": res.get("runtime"), "popularity": res.get("popularity"), "imdb_id": imdb_id, "genres": res.get("genres"), "en_poster": res.get("en_poster"), **{field: res[field] for field in ("he_poster", "he_poster_source") if field in res}, "en_trailer": res.get("en_trailer"), "backdrop": res.get("backdrop"), "release_year": res.get("release_year"), "alt_options": res.get("alt_options") or []})
 
         needs_movie_write = bool(legacy_cinemas or recovery_movie_ids) or any(
             not self.snapshotPublicationReached(snapshot_id, "movies_written")

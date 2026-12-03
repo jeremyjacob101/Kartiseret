@@ -4,10 +4,15 @@ import { MovieDisplayPreferencesProvider } from "./contexts/MovieDisplayPreferen
 import { PublicRouteComponentsProvider } from "./routing/PublicRouteComponentsProvider.js";
 import type { PublicRouteComponents } from "./routing/PublicRouteComponentsContext.js";
 import { preloadPublicRouteModules } from "./routing/preloadPublicRouteModules.js";
+import { PublicRoutePathsProvider } from "./routing/PublicRoutePathsProvider.js";
+import { getRouteBasename, getRouteLanguage } from "./i18n/localeRouting.js";
 import { PublicRenderClockProvider } from "./contexts/PublicRenderClock.js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { AppLanguage } from "@kartiseret/contracts/preferences";
 import { seedPublicPageQueries } from "./publicRenderBootstrap.js";
+import { stripHebrewRoutePrefix } from "./i18n/localeRouting.js";
 import { renderToPipeableStream } from "react-dom/server";
+import { LocaleProvider } from "./i18n/locale.js";
 import { StaticRouter } from "react-router";
 import { PassThrough } from "node:stream";
 import { App } from "./App.js";
@@ -45,17 +50,30 @@ function createApplication(
   queryClient: QueryClient,
   preferenceSnapshot: ReturnType<typeof preparePublicPagePreferenceState>,
   routeComponents: PublicRouteComponents,
+  publicRoutePaths: Record<string, string>,
+  initialLanguage: AppLanguage,
+  initialHebrewTranslator?: typeof import("./i18n/hebrewDictionary.js").translateHebrewText,
 ) {
   return (
     <PublicRenderClockProvider initialInstant={renderedAt}>
       <PublicPreferencesSnapshotProvider snapshot={preferenceSnapshot}>
         <QueryClientProvider client={queryClient}>
-          <StaticRouter location={pathname}>
-            <MovieDisplayPreferencesProvider>
-              <PublicRouteComponentsProvider components={routeComponents}>
-                <App />
-              </PublicRouteComponentsProvider>
-            </MovieDisplayPreferencesProvider>
+          <StaticRouter
+            basename={getRouteBasename(pathname)}
+            location={pathname}
+          >
+            <LocaleProvider
+              initialLanguage={initialLanguage}
+              initialHebrewTranslator={initialHebrewTranslator}
+            >
+              <MovieDisplayPreferencesProvider>
+                <PublicRoutePathsProvider paths={publicRoutePaths}>
+                  <PublicRouteComponentsProvider components={routeComponents}>
+                    <App />
+                  </PublicRouteComponentsProvider>
+                </PublicRoutePathsProvider>
+              </MovieDisplayPreferencesProvider>
+            </LocaleProvider>
           </StaticRouter>
         </QueryClientProvider>
       </PublicPreferencesSnapshotProvider>
@@ -69,8 +87,13 @@ export async function renderPublicApplication(
   display?: PrivatePageDisplay,
 ): Promise<string> {
   const startedAt = Date.now();
+  const routeLanguage =
+    bootstrap.language ?? getRouteLanguage(bootstrap.pathname);
   const routeComponents = await withTimeout(
-    preloadPublicRouteModules(bootstrap.pathname),
+    preloadPublicRouteModules(
+      bootstrap.resolvedRoute?.renderPath ??
+        stripHebrewRoutePrefix(bootstrap.pathname),
+    ),
     timeoutMs,
   );
   const remainingTimeoutMs = timeoutMs - (Date.now() - startedAt);
@@ -78,6 +101,10 @@ export async function renderPublicApplication(
     throw new Error("Public page rendering exceeded its deadline.");
   }
   const preferenceSnapshot = preparePublicPagePreferenceState(display);
+  const initialHebrewTranslator =
+    routeLanguage === "he" || display?.preferences.language === "he"
+      ? (await import("./i18n/hebrewDictionary.js")).translateHebrewText
+      : undefined;
 
   const queryClient = createRequestQueryClient();
   seedPublicPageQueries(queryClient, bootstrap);
@@ -87,6 +114,9 @@ export async function renderPublicApplication(
     queryClient,
     preferenceSnapshot,
     routeComponents,
+    bootstrap.publicRoutePaths ?? {},
+    routeLanguage,
+    initialHebrewTranslator,
   );
 
   return new Promise((resolve, reject) => {

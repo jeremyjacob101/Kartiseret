@@ -2,6 +2,7 @@ import { accountPasswordSchema, PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH } from 
 import { getPasswordResetRedirectUrl } from "../lib/authRoutes";
 import { getAuthClient } from "../lib/authClient";
 import { useState, type FormEvent } from "react";
+import { useLocale } from "../i18n/locale";
 import { z } from "zod";
 import "./PasswordSecurityForm.css";
 
@@ -44,6 +45,7 @@ export function PasswordSecurityForm({
   title = "Change password",
   variant = "card",
 }: PasswordSecurityFormProps) {
+  const { t } = useLocale();
   const [currentPassword, setCurrentPassword] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -121,11 +123,11 @@ export function PasswordSecurityForm({
   return (
     <section
       className={`password-security-section password-security-section--${variant}`}
-      aria-label={title}
+      aria-label={t(title)}
     >
       <div className="password-security-header">
-        <h2 className="password-security-title">{title}</h2>
-        <p className="password-security-description">{description}</p>
+        <h2 className="password-security-title">{t(title)}</h2>
+        <p className="password-security-description">{t(description)}</p>
       </div>
 
       <form className="password-security-form" onSubmit={handleSubmit}>
@@ -136,12 +138,12 @@ export function PasswordSecurityForm({
             disabled={pending}
             onClick={() => void sendPasswordSetupLink()}
           >
-            {pending ? "Sending…" : submitLabel}
+            {pending ? t("Sending…") : t(submitLabel)}
           </button>
         ) : null}
         {!setupEmail && requireCurrentPassword ? (
           <label className="password-security-field">
-            <span>Current password</span>
+            <span>{t("Current password")}</span>
             <input
               type="password"
               autoComplete="current-password"
@@ -156,7 +158,7 @@ export function PasswordSecurityForm({
 
         {!setupEmail ? (
           <label className="password-security-field">
-            <span>New password</span>
+            <span>{t("New password")}</span>
             <input
               type="password"
               autoComplete="new-password"
@@ -173,7 +175,7 @@ export function PasswordSecurityForm({
 
         {!setupEmail ? (
           <label className="password-security-field">
-            <span>Confirm new password</span>
+            <span>{t("Confirm new password")}</span>
             <input
               type="password"
               autoComplete="new-password"
@@ -194,14 +196,14 @@ export function PasswordSecurityForm({
             className="password-security-submit"
             disabled={pending}
           >
-            {pending ? "Updating..." : submitLabel}
+            {pending ? t("Updating...") : t(submitLabel)}
           </button>
         ) : null}
       </form>
 
       {message ? (
         <p className="password-security-feedback" role="status">
-          {message}
+          {t(message)}
         </p>
       ) : null}
       {error ? (
@@ -209,7 +211,7 @@ export function PasswordSecurityForm({
           className="password-security-feedback password-security-feedback--error"
           role="alert"
         >
-          {error}
+          {t(error)}
         </p>
       ) : null}
     </section>

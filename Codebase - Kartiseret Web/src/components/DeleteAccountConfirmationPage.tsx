@@ -2,19 +2,28 @@ import { useUserPreferencesStore } from "../stores/userPreferencesStore";
 import { Link, useLocation, useNavigate } from "react-router";
 import { OPEN_AUTH_MENU_EVENT } from "../lib/authMenu";
 import { getAuthClient } from "../lib/authClient";
+import { useLocale } from "../i18n/locale";
 import { useState } from "react";
 import "./DeleteAccountConfirmationPage.css";
 
-export function DeleteAccountConfirmationPage() {
+export function DeleteAccountConfirmationPage({
+  confirmationToken,
+}: {
+  confirmationToken?: string;
+}) {
+  const { t } = useLocale();
   const location = useLocation();
   const navigate = useNavigate();
   const user = useUserPreferencesStore((state) => state.user);
   const loading = useUserPreferencesStore((state) => state.loading);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [deletionSucceeded, setDeletionSucceeded] = useState(false);
   const [needsManualAppleRevocation, setNeedsManualAppleRevocation] =
     useState(false);
-  const token = new URLSearchParams(location.hash.slice(1)).get("token");
+  const token =
+    confirmationToken ??
+    new URLSearchParams(location.hash.slice(1)).get("token");
   const validToken = Boolean(token && token.length <= 4096);
 
   async function confirmDeletion() {
@@ -47,6 +56,7 @@ export function DeleteAccountConfirmationPage() {
         setNeedsManualAppleRevocation(true);
         return;
       }
+      setDeletionSucceeded(true);
       navigate("/?accountDeleted=1", { replace: true });
     } catch {
       setError("The account could not be deleted. Please try again.");
@@ -58,41 +68,54 @@ export function DeleteAccountConfirmationPage() {
   return (
     <section
       className="delete-confirmation-page"
-      aria-label="Confirm account deletion"
+      aria-label={t("Confirm account deletion")}
     >
       <div className="delete-confirmation-card">
-        <p className="section-kicker">Account security</p>
-        <h1 className="delete-confirmation-title">Delete your account?</h1>
+        <p className="section-kicker">{t("Account security")}</p>
+        <h1 className="delete-confirmation-title">
+          {t("Delete your account?")}
+        </h1>
         {needsManualAppleRevocation ? (
           <>
             <p className="delete-confirmation-copy" role="status">
-              Your Kartiseret account has been deleted. To remove Kartiseret’s
-              Apple access, open Settings → [your name] → Sign in with Apple,
-              select Kartiseret, then tap Delete.
+              {t(
+                "Your Kartiseret account has been deleted. To remove Kartiseret’s Apple access, open Settings → [your name] → Sign in with Apple, select Kartiseret, then tap Delete.",
+              )}
             </p>
             <Link to="/?accountDeleted=1" replace>
-              Done
+              {t("Done")}
+            </Link>
+          </>
+        ) : deletionSucceeded ? (
+          <>
+            <p className="delete-confirmation-copy" role="status">
+              {t("Your Kartiseret account has been deleted.")}
+            </p>
+            <Link to="/?accountDeleted=1" replace>
+              {t("Done")}
             </Link>
           </>
         ) : !validToken ? (
           <p className="delete-confirmation-copy" role="alert">
-            This confirmation link is invalid or expired. Request a new one from
-            User Preferences.
+            {t(
+              "This confirmation link is invalid or expired. Request a new one from User Preferences.",
+            )}
           </p>
         ) : (
           <>
             <p className="delete-confirmation-copy">
-              This permanently deletes your Kartiseret account and
-              account-linked data. Opening this page did not delete anything.
+              {t(
+                "This permanently deletes your Kartiseret account and account-linked data. Opening this page did not delete anything.",
+              )}
             </p>
             {loading ? (
               <p className="delete-confirmation-copy" role="status">
-                Checking your sign-in…
+                {t("Checking your sign-in…")}
               </p>
             ) : user ? (
               <>
                 <p className="delete-confirmation-account">
-                  Signed in as <strong>{user.email}</strong>
+                  {t("Signed in as")} <strong dir="auto">{user.email}</strong>
                 </p>
                 <button
                   type="button"
@@ -100,14 +123,17 @@ export function DeleteAccountConfirmationPage() {
                   disabled={pending}
                   onClick={() => void confirmDeletion()}
                 >
-                  {pending ? "Deleting account…" : "Confirm and delete account"}
+                  {pending
+                    ? t("Deleting account…")
+                    : t("Confirm and delete account")}
                 </button>
               </>
             ) : (
               <>
                 <p className="delete-confirmation-copy">
-                  Sign in to the account that requested deletion in this
-                  browser, then return to this email link to confirm.
+                  {t(
+                    "Sign in to the account that requested deletion in this browser, then return to this email link to confirm.",
+                  )}
                 </p>
                 <button
                   type="button"
@@ -116,19 +142,19 @@ export function DeleteAccountConfirmationPage() {
                     window.dispatchEvent(new Event(OPEN_AUTH_MENU_EVENT));
                   }}
                 >
-                  Sign in
+                  {t("Sign in")}
                 </button>
               </>
             )}
             {error ? (
               <p className="delete-confirmation-error" role="alert">
-                {error}
+                {t(error)}
               </p>
             ) : null}
           </>
         )}
         <Link className="delete-confirmation-link" to="/">
-          Return to Kartiseret
+          {t("Return to Kartiseret")}
         </Link>
       </div>
     </section>

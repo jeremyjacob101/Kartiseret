@@ -11,6 +11,32 @@ const appleAssociation = JSON.parse(
 };
 
 describe("deployment performance boundaries", () => {
+  it("does not register obsolete /c cinema URLs in rewrites or app links", () => {
+    const rewrites = config.rewrites as {
+      source: string;
+      destination: string;
+    }[];
+    const components = appleAssociation.applinks.details[0]?.components ?? [];
+
+    expect(
+      rewrites.some(
+        ({ source, destination }) =>
+          source === "/c/:cinemaId" ||
+          source.startsWith("/c/") ||
+          destination.includes("/c/"),
+      ),
+    ).toBe(false);
+    expect(
+      components.some((component) => {
+        const path = component["/"];
+        return (
+          typeof path === "string" &&
+          (path === "/c/*" || path.startsWith("/c/"))
+        );
+      }),
+    ).toBe(false);
+  });
+
   it("serves a scoped Apple Universal Links association for the native app", () => {
     const association = appleAssociation.applinks.details[0];
     expect(association?.appIDs).toEqual(["UZ7YLA6V9D.com.jj.kartiseret"]);
@@ -19,20 +45,60 @@ describe("deployment performance boundaries", () => {
       expect.objectContaining({ "#": "no_universal_links", exclude: true }),
     );
     for (const path of [
-      "/",
+      "/????????",
+      "/he/????????",
+      "/??????????",
+      "/he/??????????",
       "/movies",
       "/soons",
       "/showtimes",
+      "/showtimes/*",
       "/cinematheques",
-      "/user",
-      "/confirm-account-deletion",
-      "/c/*",
-      "/???",
-      "/??????",
-      "/?????????",
+      "/cinemas/*",
+      "/he",
+      "/he/",
+      "/he/movies",
+      "/he/soons",
+      "/he/showtimes",
+      "/he/showtimes/*",
+      "/he/cinematheques",
+      "/he/cinemas/*",
     ]) {
       expect(components).toContainEqual(expect.objectContaining({ "/": path }));
     }
+    for (const path of [
+      "/confirm-account-deletion",
+      `/e${"?".repeat(24)}*`,
+      `/r${"?".repeat(16)}*`,
+      `/d${"?".repeat(16)}*`,
+    ]) {
+      expect(components).toContainEqual({ "/": path });
+    }
+    const opaqueRoute = components.findIndex(
+      ({ "/": path }) => path === "/????????",
+    );
+    for (const path of [
+      "/giveaway",
+      "/giveaway/",
+      "/he/giveaway",
+      "/he/giveaway/",
+    ]) {
+      const giveawayRoute = components.findIndex(
+        (component) => component["/"] === path && component.exclude !== true,
+      );
+      expect(giveawayRoute).toBeGreaterThanOrEqual(0);
+      expect(giveawayRoute).toBeLessThan(opaqueRoute);
+    }
+    for (const path of ["/user", "/he/user"]) {
+      expect(
+        components.filter(
+          (component: Record<string, unknown>) => component["/"] === path,
+        ),
+      ).toEqual([{ "/": path, "?": { tab: "tickets" } }]);
+    }
+    expect(components).not.toContainEqual(
+      expect.objectContaining({ "/": "/c/*" }),
+    );
     for (const path of [
       "/reset-password",
       "/unsubscribe/letterboxd",
@@ -102,17 +168,19 @@ describe("deployment performance boundaries", () => {
       expect(cacheHeader(path)).toBeUndefined();
   });
 
-  it("routes SEO endpoints ahead of short movie codes and the not-found fallback", () => {
+  it("routes SEO endpoints and opaque codes before the not-found fallback", () => {
     const rewrites = config.rewrites as {
       source: string;
       destination: string;
+      has?: unknown;
     }[];
     const indexOf = (source: string) =>
       rewrites.findIndex((rewrite) => rewrite.source === source);
     for (const source of [
+      "/index.html",
+      "/third-party-licenses.txt",
       "/robots.txt",
       "/sitemap.xml",
-      "/c/:cinemaId",
       "/movies",
       "/showtimes",
       "/soons",
@@ -123,27 +191,72 @@ describe("deployment performance boundaries", () => {
     ]) {
       expect(indexOf(source), `${source} rewrite`).toBeGreaterThanOrEqual(0);
     }
-    expect(indexOf("/c/:cinemaId")).toBeLessThan(
-      indexOf("/:routeCode([0-9A-Za-z]{3,10})"),
-    );
     expect(indexOf("/reset-password")).toBeLessThan(
-      indexOf("/:routeCode([0-9A-Za-z]{3,10})"),
+      indexOf("/:routeCode([a-z0-9]{8})"),
+    );
+    for (const source of [
+      "/api",
+      "/he",
+      "/he/:path*",
+      "/showtimes",
+      "/support",
+      "/user",
+    ]) {
+      expect(indexOf(source)).toBeGreaterThanOrEqual(0);
+      expect(indexOf(source)).toBeLessThan(
+        indexOf("/:routeCode([0-9A-Za-z]{3,10})"),
+      );
+    }
+    expect(indexOf("/index.html")).toBeLessThan(
+      indexOf("/:routeCode([a-z0-9]{8})"),
+    );
+    expect(indexOf("/third-party-licenses.txt")).toBeLessThan(
+      indexOf("/:routeCode([a-z0-9]{8})"),
     );
     expect(indexOf("/unsubscribe/letterboxd")).toBeLessThan(
-      indexOf("/:routeCode([0-9A-Za-z]{3,10})"),
+      indexOf("/:routeCode([a-z0-9]{8})"),
     );
+    for (const source of [
+      "/support",
+      "/accessibility",
+      "/privacy",
+      "/terms",
+      "/attribution",
+    ]) {
+      expect(indexOf(source)).toBeGreaterThanOrEqual(0);
+      expect(indexOf(source)).toBeLessThan(indexOf("/:routeCode([a-z0-9]{8})"));
+      expect(
+        rewrites.find((rewrite) => rewrite.source === source)?.destination,
+      ).toBe(`/api/dispatch?__vercel_route=page&path=${source}`);
+    }
     expect(indexOf("/(.*)")).toBe(rewrites.length - 1);
+    expect(indexOf("/c/:cinemaId")).toBe(-1);
+    expect(rewrites.some((rewrite) => rewrite.source.includes("/c/"))).toBe(
+      false,
+    );
+    expect(
+      rewrites.some((rewrite) => rewrite.destination.includes("/c/")),
+    ).toBe(false);
     expect(
       rewrites.find((rewrite) => rewrite.source === "/api")?.destination,
     ).toBe("/api/dispatch");
     expect(
       rewrites.find((rewrite) => rewrite.source === "/reset-password")
         ?.destination,
-    ).toBe("/index.html");
+    ).toBe("/api/dispatch?__vercel_route=page&path=/reset-password");
+    expect(
+      rewrites.find(
+        (rewrite) => rewrite.source === "/index.html" && !rewrite.has,
+      )?.destination,
+    ).toBe("/api/dispatch?__vercel_route=page&path=/index.html");
+    expect(
+      rewrites.find((rewrite) => rewrite.source === "/third-party-licenses.txt")
+        ?.destination,
+    ).toBe("/api/dispatch?__vercel_route=page&path=/third-party-licenses.txt");
     expect(
       rewrites.find((rewrite) => rewrite.source === "/unsubscribe/letterboxd")
         ?.destination,
-    ).toBe("/index.html");
+    ).toBe("/api/dispatch?__vercel_route=page&path=/unsubscribe/letterboxd");
     expect(
       rewrites.find((rewrite) => rewrite.source === "/sitemap.xml")
         ?.destination,
@@ -154,16 +267,35 @@ describe("deployment performance boundaries", () => {
   });
 
   it("routes the root through SSR before Vercel can serve the static index file", () => {
-    const [privateRoute, rootRoute] = (
-      config.routes as {
-        src: string;
-        dest: string;
-        has?: { type: string; key: string; value: string }[];
-      }[]
-    ).filter((route) => route.src === "^/$");
+    const routes = config.routes as {
+      src: string;
+      dest: string;
+      has?: { type: string; key: string; value: string }[];
+    }[];
+    const [privateRoute, rootRoute] = routes.filter(
+      (route) => route.src === "^/$",
+    );
+    const privateIndexRoute = routes.find(
+      (route) => route.src === "^/index\\.html$" && route.has,
+    );
+    const indexRoute = routes.find(
+      (route) => route.src === "^/index\\.html$" && !route.has,
+    );
+    const licenseRoute = routes.find(
+      (route) => route.src === "^/third-party-licenses\\.txt$",
+    );
 
     expect(rootRoute?.dest).toBe("/api/dispatch?__vercel_route=page&path=/");
     expect(rootRoute?.has).toBeUndefined();
+    expect(privateIndexRoute?.dest).toBe(
+      "/api/dispatch?__vercel_route=private-page&path=/index.html",
+    );
+    expect(indexRoute?.dest).toBe(
+      "/api/dispatch?__vercel_route=page&path=/index.html",
+    );
+    expect(licenseRoute?.dest).toBe(
+      "/api/dispatch?__vercel_route=page&path=/third-party-licenses.txt",
+    );
     expect(privateRoute?.dest).toBe(
       "/api/dispatch?__vercel_route=private-page&path=/",
     );
@@ -181,6 +313,31 @@ describe("deployment performance boundaries", () => {
     ).toBe(false);
   });
 
+  it("blocks framing across static and server-rendered routes", () => {
+    const headerRules = config.headers as {
+      source: string;
+      headers: { key: string; value: string }[];
+    }[];
+    for (const path of [
+      "/",
+      "/movies",
+      "/user",
+      "/reset-password",
+      "/confirm-account-deletion",
+      "/unsubscribe/letterboxd",
+    ]) {
+      const policies = headerRules
+        .filter((rule) => new RegExp(`^${rule.source}$`).test(path))
+        .flatMap((rule) => rule.headers)
+        .filter(
+          (header) => header.key.toLowerCase() === "content-security-policy",
+        );
+      expect(policies, path).toEqual([
+        { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+      ]);
+    }
+  });
+
   it("marks account and reset pages as non-indexable in initial HTTP responses", () => {
     const headerRules = config.headers as {
       source: string;
@@ -190,6 +347,10 @@ describe("deployment performance boundaries", () => {
       "/user",
       "/reset-password",
       "/confirm-account-deletion",
+      "/support",
+      "/accessibility",
+      "/privacy",
+      "/terms",
       "/attribution",
       "/unsubscribe/letterboxd",
     ]) {
@@ -198,17 +359,21 @@ describe("deployment performance boundaries", () => {
         ?.headers.find((header) => header.key.toLowerCase() === "x-robots-tag");
       expect(robots?.value).toBe("noindex, nofollow");
     }
-    const unsubscribeHeaders = headerRules.find(
-      (rule) => rule.source === "/unsubscribe/letterboxd",
-    )?.headers;
-    expect(unsubscribeHeaders).toContainEqual({
-      key: "Referrer-Policy",
-      value: "no-referrer",
-    });
-    expect(unsubscribeHeaders).toContainEqual({
-      key: "Cache-Control",
-      value: "no-store",
-    });
+    for (const path of [
+      "/reset-password",
+      "/confirm-account-deletion",
+      "/unsubscribe/letterboxd",
+    ]) {
+      const headers = headerRules.find((rule) => rule.source === path)?.headers;
+      expect(headers).toContainEqual({
+        key: "Referrer-Policy",
+        value: "no-referrer",
+      });
+      expect(headers).toContainEqual({
+        key: "Cache-Control",
+        value: "no-store",
+      });
+    }
   });
 });
 
@@ -218,5 +383,5 @@ it("serves the emailed deletion confirmation as an application route", () => {
       (rewrite: { source: string; destination: string }) =>
         rewrite.source === "/confirm-account-deletion",
     )?.destination,
-  ).toBe("/index.html");
+  ).toBe("/api/dispatch?__vercel_route=page&path=/confirm-account-deletion");
 });

@@ -1,99 +1,157 @@
-import { AttributionPage } from "../../src/components/AttributionPage";
-import { MiniNavBar } from "../../src/components/bars/MiniNavBar";
+import SiteInformation from "../../src/components/legal/SiteInformation";
+import { siteInformationPages } from "../../src/routing/siteInformation";
 import { BottomBar } from "../../src/components/bars/BottomBar";
-import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
 
-describe("static and portal-rendered surfaces", () => {
-  it("keeps every attribution source link external and secure", () => {
-    render(<AttributionPage />);
+describe("site information", () => {
+  it("preserves source attribution, secure provider links and rights contacts", () => {
+    const credits = siteInformationPages.find(
+      ({ path }) => path === "/attribution",
+    )!;
+    render(
+      <MemoryRouter>
+        <SiteInformation page={credits} />
+      </MemoryRouter>,
+    );
 
     expect(
-      screen.getByRole("heading", { name: "Attribution" }),
+      screen.getByRole("heading", { name: "Credits", level: 1 }),
     ).toBeInTheDocument();
-    expect(screen.getAllByRole("link")).toHaveLength(21);
-    for (const link of screen.getAllByRole("link")) {
+    expect(
+      screen.getByText(
+        "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+      ),
+    ).toBeInTheDocument();
+    const providers = Array.from(
+      document.querySelectorAll(".site-info-sources a"),
+    );
+    expect(providers).toHaveLength(20);
+    for (const link of providers) {
       expect(link).toHaveAttribute("target", "_blank");
       expect(link).toHaveAttribute("rel", "noreferrer");
+      expect(link.querySelector("img")).toHaveAttribute("alt", "");
     }
-    const tmdbLinks = screen.getAllByRole("link", { name: /TMDb/i });
-    expect(tmdbLinks).toHaveLength(2);
-    for (const link of tmdbLinks) {
-      expect(link).toHaveAttribute("href", "https://www.themoviedb.org/");
-    }
-    for (const image of document.querySelectorAll("img")) {
-      expect(image).toHaveAttribute("alt", "");
+    expect(screen.getByRole("link", { name: "TMDb" })).toHaveAttribute(
+      "href",
+      "https://www.themoviedb.org/",
+    );
+    expect(
+      screen.getByRole("link", { name: "third-party software notices" }),
+    ).toHaveAttribute("href", "/third-party-licenses.txt");
+    expect(
+      screen.getByRole("link", { name: "jeremyjacob101@gmail.com" }),
+    ).toHaveAttribute(
+      "href",
+      expect.stringContaining("mailto:jeremyjacob101@gmail.com"),
+    );
+  });
+
+  it("explains browser storage, analytics, and Israeli privacy rules", () => {
+    const privacy = siteInformationPages.find(
+      ({ path }) => path === "/privacy",
+    )!;
+    render(
+      <MemoryRouter initialEntries={["/privacy"]}>
+        <SiteInformation page={privacy} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText(/uses sign-in cookies/)).toHaveTextContent(
+      "can sign you out and reset these local choices",
+    );
+    expect(
+      screen.getByText(/Vercel Web Analytics measures visits/),
+    ).toHaveTextContent("It uses no analytics cookies.");
+    expect(
+      screen.getByText(/YouTube’s privacy-enhanced player/),
+    ).toHaveTextContent(
+      "Some Coming Soon movie details can load the YouTube player before you press Play.",
+    );
+    expect(screen.getByText(/Web sessions expire 30 days/)).toBeVisible();
+
+    const privacyRules = within(
+      screen.getByRole("region", { name: "Israeli privacy rules" }),
+    );
+    expect(
+      privacyRules.getByText(/apply Israel’s Privacy Protection Law/),
+    ).toBeVisible();
+    expect(privacyRules.getByText(/Analytics by default/)).toBeVisible();
+    expect(
+      privacyRules.getByText(/apply that guidance with users in mind/),
+    ).toBeVisible();
+    expect(
+      privacyRules.getByText(/glad to hear from anyone/),
+    ).toHaveTextContent("access, correct, or delete personal information");
+    expect(
+      privacyRules.getByRole("link", { name: "jeremyjacob101@gmail.com" }),
+    ).toHaveAttribute(
+      "href",
+      expect.stringContaining("mailto:jeremyjacob101@gmail.com"),
+    );
+    expect(
+      privacyRules.getByRole("link", {
+        name: "Privacy Protection Law in Hebrew",
+      }),
+    ).toHaveAttribute(
+      "href",
+      "https://main.knesset.gov.il/apps-lgs/legislation/main/laws/2000234",
+    );
+    expect(
+      privacyRules.getByRole("link", { name: /guidance on consent/ }),
+    ).toHaveAttribute("href", "https://www.gov.il/he/pages/consent-2026");
+  });
+
+  it.each([
+    ["2026-12-31T21:59:59Z", "2026"],
+    ["2026-12-31T22:00:00Z", "2027"],
+  ])("renders the Israeli calendar year at %s", (instant, year) => {
+    vi.setSystemTime(new Date(instant));
+    try {
+      render(
+        <MemoryRouter>
+          <BottomBar />
+        </MemoryRouter>,
+      );
+
+      expect(
+        screen.getByRole("contentinfo").querySelector(".bottom-bar-credit"),
+      ).toHaveTextContent(`©${year} Kartiseret`);
+    } finally {
+      vi.useRealTimers();
     }
   });
 
-  it("renders footer navigation and preserves external profile security", () => {
+  it("lists the five footer destinations and marks only the current page", () => {
     render(
-      <MemoryRouter>
+      <MemoryRouter initialEntries={["/privacy"]}>
         <BottomBar />
       </MemoryRouter>,
     );
 
-    expect(screen.getByText("©2026 Kartiseret")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Attribution" })).toHaveAttribute(
-      "href",
-      "/attribution",
+    const footerNavigation = within(
+      screen.getByRole("navigation", { name: "Footer" }),
     );
+    expect(
+      footerNavigation
+        .getAllByRole("link")
+        .map((link) => [link.textContent, link.getAttribute("href")]),
+    ).toEqual([
+      ["Support", "/support"],
+      ["Accessibility", "/accessibility"],
+      ["Privacy", "/privacy"],
+      ["Terms of Use", "/terms"],
+      ["Credits", "/attribution"],
+    ]);
+    expect(
+      footerNavigation.getByRole("link", { name: "Privacy", current: "page" }),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Jeremy Jacob on GitHub" }),
     ).toHaveAttribute("rel", "noreferrer");
     expect(
       screen.getByRole("link", { name: "Jeremy Jacob on LinkedIn" }),
     ).toHaveAttribute("target", "_blank");
-  });
-
-  it("portals the floating navigation and controls keyboard visibility", async () => {
-    const user = userEvent.setup();
-    const onHomeClick = vi.fn();
-    const portalTarget = document.createElement("div");
-    document.body.append(portalTarget);
-    const { rerender } = render(
-      <MiniNavBar
-        actions={<button type="button">Search</button>}
-        bottomOffset={18}
-        isOverBottomBar
-        isVisible={false}
-        onHomeClick={onHomeClick}
-        portalTarget={portalTarget}
-        stackRef={{ current: null }}
-      />,
-    );
-
-    expect(
-      portalTarget.querySelector(".floating-navbar-stack"),
-    ).toHaveAttribute("aria-hidden", "true");
-    expect(portalTarget.querySelector(".floating-home-button")).toHaveAttribute(
-      "tabindex",
-      "-1",
-    );
-    expect(portalTarget.querySelector(".floating-navbar-stack")).toHaveClass(
-      "is-over-bottom-bar",
-    );
-
-    rerender(
-      <MiniNavBar
-        actions={<button type="button">Search</button>}
-        bottomOffset={18}
-        isOverBottomBar={false}
-        isVisible
-        onHomeClick={onHomeClick}
-        portalTarget={portalTarget}
-        stackRef={{ current: null }}
-      />,
-    );
-    expect(portalTarget.querySelector(".floating-navbar-stack")).toHaveClass(
-      "is-visible",
-    );
-    expect(portalTarget.querySelector(".floating-navbar-stack")).toHaveStyle(
-      "--floating-navbar-dynamic-bottom: 18px",
-    );
-    await user.click(screen.getByRole("button", { name: "Go to homepage" }));
-    expect(onHomeClick).toHaveBeenCalledOnce();
   });
 });

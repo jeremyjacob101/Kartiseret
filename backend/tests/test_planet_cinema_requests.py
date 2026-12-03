@@ -8,10 +8,6 @@ from backend.scraping.utils.InitializeBaseCinema import InitializeBaseCinema
 
 class PlanetCinemaRequestsTests(TestCase):
     def setUp(self):
-        self.scraper = PlanetCinema.__new__(PlanetCinema)
-        InitializeBaseCinema.__init__(self.scraper)
-        self.scraper.today_date = datetime(2026, 11, 2, 12)
-        self.scraper.run_id = 1
         self.original_languages = ['en']
         self.event = {'id': '1', 'filmId': 'film', 'cinemaId': '1025', 'businessDay': '2026-11-02',
                       'eventDateTime': '2026-11-02T18:30:00', 'bookingLink': 'https://tickets.example/api/order/1?lang=en',
@@ -42,6 +38,10 @@ class PlanetCinemaRequestsTests(TestCase):
         return response
 
     def run_collector(self):
+        self.scraper = PlanetCinema.__new__(PlanetCinema)
+        InitializeBaseCinema.__init__(self.scraper)
+        self.scraper.today_date = datetime(2026, 11, 2, 12)
+        self.scraper.run_id = 1
         session = Mock()
         session.get.side_effect = self.response
         with patch('backend.scraping.utils.PlanetCinemaRequests.requests.Session') as factory:
@@ -80,9 +80,22 @@ class PlanetCinemaRequestsTests(TestCase):
                 self.run_collector()
                 self.assertEqual(self.scraper.gathering_info['screening_type'], ['Regular'])
                 self.assertEqual(self.scraper.gathering_info['screening_tech'], [label])
-                InitializeBaseCinema.__init__(self.scraper)
 
     def test_unknown_infinity_vision_combo_fails_closed(self):
         self.event['attributeIds'] = ['2d', 'infinity-vision', 'vip']
         with self.assertRaisesRegex(ValueError, 'unhandled Infinity Vision'):
             self.run_collector()
+
+    def test_unknown_original_language_defaults_to_hebrew(self):
+        self.original_languages = ['unknown']
+        self.event['filmId'] = 'soon'
+        self.run_collector()
+        self.assertEqual(self.scraper.gathering_info['original_language'], ['Hebrew'])
+
+    def test_catalan_and_norwegian_original_languages(self):
+        for code, label in (('ca', 'Catalan'), ('no', 'Norwegian')):
+            with self.subTest(code=code):
+                self.original_languages = [code]
+                self.event['filmId'] = 'soon'
+                self.run_collector()
+                self.assertEqual(self.scraper.gathering_info['original_language'], [label])

@@ -1,22 +1,34 @@
 import { comingSoonDateUnwatchMutationOptions, comingSoonDateWatchMutationOptions, comingSoonDateWatchesQueryOptions, tmdbTitleSearchQueryOptions, type ComingSoonDateWatch, type TmdbTitleSearchResult } from "../data/comingSoonDateWatches";
 import { useMovieDisplayPreferences } from "../contexts/MovieDisplayPreferencesContext";
+import type { AppLanguage } from "@kartiseret/contracts/preferences";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { MoviePosterArtwork } from "./MoviePosterArtwork";
+import { useLocale } from "../i18n/locale";
 import { ChevronDown } from "lucide-react";
 import { useMemo, useState } from "react";
 
 const EMPTY_WATCHES: ComingSoonDateWatch[] = [];
 const EMPTY_RESULTS: TmdbTitleSearchResult[] = [];
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-  timeZone: "UTC",
-});
+const dateFormatter = {
+  en: new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  }),
+  he: new Intl.DateTimeFormat("he-IL", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  }),
+};
 
-function formatDate(value: string): string {
+function formatDate(value: string, language: AppLanguage): string {
   const parsed = new Date(`${value}T00:00:00Z`);
-  return Number.isNaN(parsed.getTime()) ? value : dateFormatter.format(parsed);
+  return Number.isNaN(parsed.getTime())
+    ? value
+    : dateFormatter[language].format(parsed);
 }
 
 function titleLabel(title: TmdbTitleSearchResult): string {
@@ -30,6 +42,7 @@ function posterUrl(path: string | null): string | null {
 }
 
 export function ComingSoonDateWatchlist({ userId }: { userId: string | null }) {
+  const { t, language } = useLocale();
   const displayPreferences = useMovieDisplayPreferences();
   const [query, setQuery] = useState("");
   const normalizedQuery = query.trim();
@@ -61,11 +74,15 @@ export function ComingSoonDateWatchlist({ userId }: { userId: string | null }) {
     <details className="prefs-disclosure prefs-coming-soon-watch-setting">
       <summary className="prefs-disclosure-summary">
         <span className="prefs-disclosure-copy">
-          <strong>Coming Soon date watches</strong>
+          <strong>{t("Coming Soon date watches")}</strong>
           <span>
-            {visibleWatches.length} tracked title
-            {visibleWatches.length === 1 ? "" : "s"}
-            {" · "}Follow a film's local release date
+            {t(
+              visibleWatches.length === 1
+                ? "{count} tracked title"
+                : "{count} tracked titles",
+              { count: visibleWatches.length },
+            )}{" "}
+            · {t("Follow a film's local release date")}
           </span>
         </span>
         <ChevronDown
@@ -79,7 +96,7 @@ export function ComingSoonDateWatchlist({ userId }: { userId: string | null }) {
           className="coming-soon-watch-search-label"
           htmlFor="coming-soon-watch-search"
         >
-          Search movie titles
+          {t("Search movie titles")}
         </label>
         <input
           id="coming-soon-watch-search"
@@ -88,28 +105,28 @@ export function ComingSoonDateWatchlist({ userId }: { userId: string | null }) {
           autoComplete="off"
           value={query}
           onChange={(event) => setQuery(event.currentTarget.value)}
-          placeholder="Search TMDb"
+          placeholder={t("Search TMDb")}
         />
         {normalizedQuery.length < 2 ? (
           <p className="prefs-alerts-empty">
-            Enter at least two characters to search.
+            {t("Enter at least two characters to search.")}
           </p>
         ) : searchQuery.isFetching ? (
           <p className="prefs-alerts-empty" role="status">
-            Searching TMDb…
+            {t("Searching TMDb…")}
           </p>
         ) : searchQuery.isError ? (
           <p className="prefs-alerts-error" role="alert">
-            {searchQuery.error.message}
+            {t(searchQuery.error.message)}
           </p>
         ) : results.length === 0 ? (
           <p className="prefs-alerts-empty">
-            No TMDb titles matched that search.
+            {t("No TMDb titles matched that search.")}
           </p>
         ) : (
           <ul
             className="coming-soon-watch-results"
-            aria-label="TMDb search results"
+            aria-label={t("TMDb search results")}
           >
             {results.map((result) => {
               const existing = watchedById.get(result.tmdbId);
@@ -132,15 +149,19 @@ export function ComingSoonDateWatchlist({ userId }: { userId: string | null }) {
                     </span>
                     <span className="prefs-alert-date">
                       {result.comingSoonDate
-                        ? `Local Coming Soon date: ${formatDate(result.comingSoonDate)}`
-                        : "No local Coming Soon date yet"}
+                        ? t("Local Coming Soon date: {date}", {
+                            date: formatDate(result.comingSoonDate, language),
+                          })
+                        : t("No local Coming Soon date yet")}
                     </span>
                   </div>
                   {existing ? (
-                    <span className="coming-soon-watch-badge">Watching</span>
+                    <span className="coming-soon-watch-badge">
+                      {t("Watching")}
+                    </span>
                   ) : result.comingSoonDate ? (
                     <span className="coming-soon-watch-badge">
-                      Date available
+                      {t("Date available")}
                     </span>
                   ) : (
                     <button
@@ -156,7 +177,7 @@ export function ComingSoonDateWatchlist({ userId }: { userId: string | null }) {
                         })
                       }
                     >
-                      {watchMutation.isPending ? "Saving…" : "Watch date"}
+                      {t(watchMutation.isPending ? "Saving…" : "Watch date")}
                     </button>
                   )}
                 </li>
@@ -166,34 +187,40 @@ export function ComingSoonDateWatchlist({ userId }: { userId: string | null }) {
         )}
         {watchMutation.data?.kind === "known" ? (
           <p className="prefs-alerts-empty" role="status">
-            {watchMutation.data.title} already has a local Coming Soon date:{" "}
-            {formatDate(watchMutation.data.comingSoonDate)}.
+            {t("{title} already has a local Coming Soon date: {date}.", {
+              title: watchMutation.data.title,
+              date: formatDate(watchMutation.data.comingSoonDate, language),
+            })}
           </p>
         ) : null}
         {watchMutation.error ? (
           <p className="prefs-alerts-error" role="alert">
-            {watchMutation.error.message}
+            {t(watchMutation.error.message)}
           </p>
         ) : null}
 
         <div className="coming-soon-watch-list-heading">
-          <span className="prefs-setting-label">Titles you are watching</span>
+          <span className="prefs-setting-label">
+            {t("Titles you are watching")}
+          </span>
           <span className="prefs-setting-summary">
-            {visibleWatches.length} title
-            {visibleWatches.length === 1 ? "" : "s"}
+            {t(
+              visibleWatches.length === 1 ? "{count} title" : "{count} titles",
+              { count: visibleWatches.length },
+            )}
           </span>
         </div>
         {watchesQuery.isPending ? (
           <p className="prefs-alerts-empty" role="status">
-            Loading your title watches…
+            {t("Loading your title watches…")}
           </p>
         ) : watchesQuery.isError ? (
           <p className="prefs-alerts-error" role="alert">
-            {watchesQuery.error.message}
+            {t(watchesQuery.error.message)}
           </p>
         ) : visibleWatches.length === 0 ? (
           <p className="prefs-alerts-empty">
-            You are not watching any titles yet.
+            {t("You are not watching any titles yet.")}
           </p>
         ) : (
           <ul className="prefs-alerts-list">
@@ -218,18 +245,24 @@ export function ComingSoonDateWatchlist({ userId }: { userId: string | null }) {
                     </span>
                     <span className="prefs-alert-date">
                       {watch.comingSoonDate
-                        ? `Local Coming Soon date: ${formatDate(watch.comingSoonDate)}${watch.notifiedAt ? " · Alert sent" : " · Alert pending"}`
-                        : "Waiting for a local Coming Soon date"}
+                        ? t("Local Coming Soon date: {date}", {
+                            date: formatDate(watch.comingSoonDate, language),
+                          }) +
+                          " · " +
+                          t(watch.notifiedAt ? "Alert sent" : "Alert pending")
+                        : t("Waiting for a local Coming Soon date")}
                     </span>
                   </div>
                   <button
                     className="prefs-alert-remove"
                     type="button"
-                    aria-label={`Stop watching ${watch.title}`}
+                    aria-label={t("Stop watching {title}", {
+                      title: watch.title,
+                    })}
                     disabled={unwatchMutation.isPending}
                     onClick={() => unwatchMutation.mutate(watch.tmdbId)}
                   >
-                    {unwatchMutation.isPending ? "Removing…" : "Unwatch"}
+                    {t(unwatchMutation.isPending ? "Removing…" : "Unwatch")}
                   </button>
                 </li>
               );
@@ -238,7 +271,7 @@ export function ComingSoonDateWatchlist({ userId }: { userId: string | null }) {
         )}
         {unwatchMutation.error ? (
           <p className="prefs-alerts-error" role="alert">
-            {unwatchMutation.error.message}
+            {t(unwatchMutation.error.message)}
           </p>
         ) : null}
       </div>

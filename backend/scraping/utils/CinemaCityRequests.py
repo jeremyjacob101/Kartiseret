@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 
 import requests
 
+from backend.scraping.utils.HebrewPoster import record_poster
 from backend.scraping.utils.InitializeBaseCinema import CHROME_USER_AGENT
 from backend.scraping.utils.ScrapeRequests import configure_scrape_session
 
@@ -389,6 +390,7 @@ def collect_cinema_city(scraper):
         scraper.showtime = showtime
         scraper.english_title = english_title
         scraper.hebrew_title = hebrew_title
+        scraper.hebrew_poster_link = record_poster(feature, BASE_URL)
         scraper.english_href = f"https://tickets.cinema-city.co.il/order/{event_id}?lang=en"
         scraper.hebrew_href = f"https://tickets.cinema-city.co.il/order/{event_id}?lang=he"
         scraper.screening_type = base_showtech or None
@@ -538,6 +540,7 @@ def collect_cinema_city_coming_soon(scraper):
         scraper.showtime = None
         scraper.english_title = english_title
         scraper.hebrew_title = title
+        scraper.hebrew_poster_link = record_poster(feature, BASE_URL)
         scraper.english_href = None
         scraper.hebrew_href = None
         scraper.screening_type = None

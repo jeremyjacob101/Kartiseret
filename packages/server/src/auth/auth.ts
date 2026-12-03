@@ -10,8 +10,10 @@ import {
   APIError,
   addOAuthServerContext,
   createAuthMiddleware,
+  dispatchAuthEndpoint,
   getAuthoritativeSessionFromCtx,
   getOAuthState,
+  getSession,
 } from "better-auth/api";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { and, eq } from "drizzle-orm";
@@ -20,6 +22,7 @@ import type { Pool } from "pg";
 import { z } from "zod";
 import { account, authSchema, user } from "./schema.js";
 import type { AuthMailer } from "./mail.js";
+import { getOpaqueEmailActionUrl } from "./email-links.js";
 import {
   createAppleClientSecret,
   exchangeNativeAppleCode,
@@ -161,7 +164,17 @@ function createApplicationAuthOptions(
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         if (ctx.path !== "/link-social") return;
-        const session = await getAuthoritativeSessionFromCtx(ctx);
+        // A before hook runs before the bearer plugin's translated headers
+        // reach this endpoint. Dispatch session lookup through its own hooks.
+        const headers = ctx.request?.headers ?? ctx.headers;
+        const session = headers?.get("authorization")
+          ? ((await dispatchAuthEndpoint(getSession(), {
+              context: { ...ctx.context, session: null },
+              headers,
+              method: "GET",
+              query: { disableCookieCache: true, disableRefresh: true },
+            })) as Awaited<ReturnType<typeof getAuthoritativeSessionFromCtx>>)
+          : await getAuthoritativeSessionFromCtx(ctx);
         if (!session) {
           throw APIError.from("UNAUTHORIZED", {
             code: "UNAUTHORIZED",
@@ -171,7 +184,8 @@ function createApplicationAuthOptions(
         const freshAge = ctx.context.sessionConfig.freshAge;
         if (
           freshAge > 0 &&
-          Date.now() - session.session.createdAt.getTime() >= freshAge * 1_000
+          Date.now() - new Date(session.session.createdAt).getTime() >=
+            freshAge * 1_000
         ) {
           throw APIError.from("FORBIDDEN", {
             code: "SESSION_NOT_FRESH",
@@ -194,7 +208,10 @@ function createApplicationAuthOptions(
       account: {
         create: {
           before: async (data, ctx) => {
-            if (ctx?.path === "/sign-in/social") {
+            if (
+              ctx?.path === "/sign-in/social" ||
+              ctx?.path === "/link-social"
+            ) {
               return nativeAppleTokenData(
                 data,
                 ctx.body,
@@ -205,7 +222,10 @@ function createApplicationAuthOptions(
         },
         update: {
           before: async (data, ctx) => {
-            if (ctx?.path === "/sign-in/social") {
+            if (
+              ctx?.path === "/sign-in/social" ||
+              ctx?.path === "/link-social"
+            ) {
               return nativeAppleTokenData(
                 data,
                 ctx.body,
@@ -290,11 +310,9 @@ function createApplicationAuthOptions(
             manualAppleRevocation.add(request);
         },
         sendDeleteAccountVerification: async ({ user, token }) => {
-          const url = new URL("/confirm-account-deletion", options.baseURL);
-          url.hash = new URLSearchParams({ token }).toString();
           await options.mailer({
             to: user.email,
-            url: url.href,
+            url: getOpaqueEmailActionUrl("deletion", token, options.baseURL),
             kind: "deletion",
           });
         },
@@ -314,18 +332,26 @@ function createApplicationAuthOptions(
       minPasswordLength: PASSWORD_MIN_LENGTH,
       maxPasswordLength: PASSWORD_MAX_LENGTH,
       revokeSessionsOnPasswordReset: true,
-      sendResetPassword: async ({ user, url }) =>
-        options.mailer({ to: user.email, url, kind: "reset" }),
+      sendResetPassword: async ({ user, token }) =>
+        options.mailer({
+          to: user.email,
+          url: getOpaqueEmailActionUrl("reset", token, options.baseURL),
+          kind: "reset",
+        }),
     },
     emailVerification: {
       sendOnSignUp: true,
       sendOnSignIn: true,
       autoSignInAfterVerification: false,
-      sendVerificationEmail: async ({ user, url }) =>
-        options.mailer({ to: user.email, url, kind: "verification" }),
+      sendVerificationEmail: async ({ user, token }) =>
+        options.mailer({
+          to: user.email,
+          url: getOpaqueEmailActionUrl("verification", token, options.baseURL),
+          kind: "verification",
+        }),
     },
     session: {
-      expiresIn: 60 * 60 * 24 * 7,
+      expiresIn: 60 * 60 * 24 * 30,
       updateAge: 60 * 60 * 24,
       cookieCache: { enabled: false },
     },

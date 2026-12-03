@@ -18,9 +18,11 @@ import { CatalogDataIntegrityError } from "./errors.js";
 const sourceMovieSchema = z.object({
   tmdbId: z.number().int().positive(),
   englishTitle: z.string(),
+  hebrewTitle: z.string().nullable().optional(),
   releaseYear: z.union([z.bigint(), z.number().int()]).nullable(),
   genres: z.union([z.array(z.string()), z.null()]),
   enPoster: z.string().nullable(),
+  hePoster: z.string().nullable().optional(),
   backdrop: z.string().nullable(),
   socialPreviewFingerprint: z.string().nullable().optional(),
   enTrailer: z.string().nullable(),
@@ -109,12 +111,22 @@ function positiveOrNull(value: number | null): number | null {
   return value !== null && value > 0 ? value : null;
 }
 
+const jerusalemYearFormatter = new Intl.DateTimeFormat("en", {
+  timeZone: "Asia/Jerusalem",
+  year: "numeric",
+});
+
 function currentPreviewFingerprint(
   storedValue: string | null | undefined,
   data: Record<string, unknown>,
 ): string | undefined {
   const stored = socialPreviewFingerprintSchema.safeParse(storedValue);
   if (!stored.success) return undefined;
+  const year = data.year;
+  const archiveCutoff = Number(jerusalemYearFormatter.format(new Date())) - 3;
+  if (typeof year === "number" && year >= 1000 && year <= archiveCutoff) {
+    return stored.data;
+  }
   try {
     return stored.data === createSocialPreviewFingerprint(data)
       ? stored.data
@@ -216,6 +228,11 @@ function mapSourceMovie(
     deliveryOrigin,
     Boolean(row.enPoster?.trim()),
   );
+  const hebrewPoster = artworkDelivery(
+    row.hePoster?.trim() ?? "",
+    deliveryOrigin,
+    true,
+  );
   const backdrop = artworkDelivery(
     backdropSrc,
     deliveryOrigin,
@@ -254,9 +271,12 @@ function mapSourceMovie(
     imdbId: optionalId(row.imdbId),
     rtId: optionalId(row.rtId),
     title,
+    hebrewTitle: normalizeText(row.hebrewTitle ?? "") || null,
     year,
     genres,
     imageSrc: image.src,
+    hebrewPosterSrc: hebrewPoster.src || undefined,
+    hebrewPosterSrcSet: hebrewPoster.srcSet,
     ...(image.srcSet ? { imageSrcSet: image.srcSet } : {}),
     backdropSrc: backdrop.src || undefined,
     ...(backdrop.srcSet ? { backdropSrcSet: backdrop.srcSet } : {}),
@@ -281,10 +301,12 @@ function mapSourceMovie(
 const sourceComingSoonMovieSchema = z.object({
   tmdbId: z.number().int().positive(),
   englishTitle: z.string(),
+  hebrewTitle: z.string().nullable().optional(),
   releaseYear: z.number().int().nullable(),
   releaseDate: z.string(),
   genres: z.union([z.array(z.string()), z.null()]),
   enPoster: z.string().nullable(),
+  hePoster: z.string().nullable().optional(),
   backdrop: z.string().nullable(),
   socialPreviewFingerprint: z.string().nullable().optional(),
   enTrailer: z.string().nullable(),
@@ -353,6 +375,11 @@ function mapSourceComingSoonMovie(
     deliveryOrigin,
     Boolean(row.enPoster?.trim()),
   );
+  const hebrewPoster = artworkDelivery(
+    row.hePoster?.trim() ?? "",
+    deliveryOrigin,
+    true,
+  );
   const backdrop = artworkDelivery(
     backdropSrc,
     deliveryOrigin,
@@ -388,10 +415,13 @@ function mapSourceComingSoonMovie(
     tmdbId: String(row.tmdbId),
     movieCode,
     title,
+    hebrewTitle: normalizeText(row.hebrewTitle ?? "") || null,
     year: Number.isSafeInteger(parsedYear) && parsedYear > 0 ? parsedYear : 0,
     releaseDate: row.releaseDate,
     genres,
     imageSrc: image.src,
+    hebrewPosterSrc: hebrewPoster.src || undefined,
+    hebrewPosterSrcSet: hebrewPoster.srcSet,
     ...(image.srcSet ? { imageSrcSet: image.srcSet } : {}),
     backdropSrc: backdrop.src || undefined,
     ...(backdrop.srcSet ? { backdropSrcSet: backdrop.srcSet } : {}),

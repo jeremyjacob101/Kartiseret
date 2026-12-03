@@ -223,6 +223,38 @@
   display: block;
 }
 
+.brand-text--hebrew {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.13em;
+}
+
+.brand-hebrew-initial {
+  position: relative;
+  display: block;
+  flex: none;
+  block-size: 0.82em;
+  aspect-ratio: 920 / 755;
+  background-color: currentColor;
+  -webkit-mask: url("/logos/kartiseret-hebrew-initial.svg") center / contain no-repeat;
+  mask: url("/logos/kartiseret-hebrew-initial.svg") center / contain no-repeat;
+}
+
+.brand-hebrew-lettering {
+  position: relative;
+  display: block;
+  flex: none;
+  block-size: 0.67em;
+  aspect-ratio: 364 / 64;
+  background-color: currentColor;
+  -webkit-mask: url("/logos/kartiseret-hebrew-lettering.svg") center / contain no-repeat;
+  mask: url("/logos/kartiseret-hebrew-lettering.svg") center / contain no-repeat;
+}
+
+.brand-hebrew-initial--intro {
+  block-size: calc(var(--navbar-intro-core-size) * 0.75);
+}
+
 .topnav {
   display: flex;
   justify-content: center;
@@ -292,9 +324,68 @@ span.topnav-icon {
   gap: 10px;
 }
 
+.navbar-quick-preferences {
+  position: relative;
+}
+
+.navbar-quick-preferences-trigger {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 2px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-strong);
+  color: var(--text-main);
+  cursor: pointer;
+  list-style: none;
+}
+
+.navbar-quick-preferences-trigger::-webkit-details-marker {
+  display: none;
+}
+
+.navbar-quick-preferences-panel {
+  position: absolute;
+  inset-block-start: calc(100% + 10px);
+  inset-inline-end: 0;
+  z-index: 180;
+  display: grid;
+  gap: 12px;
+  width: min(300px, calc(100vw - 24px));
+  padding: 16px;
+  border: 1px solid rgba(129, 95, 170, 0.45);
+  border-radius: 16px;
+  background: rgba(245, 239, 251, 0.98);
+  color: var(--text-main);
+  box-shadow: 0 24px 42px rgba(26, 20, 38, 0.28);
+}
+
+.navbar-quick-preferences-panel label {
+  display: grid;
+  gap: 5px;
+  font-weight: 650;
+}
+
+.navbar-quick-preferences-panel select {
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid rgba(93, 84, 105, 0.38);
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+.navbar-quick-preferences-panel p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
 .movie-search-trigger,
-.location-menu-trigger,
-.settings-button {
+.location-menu-trigger {
   display: grid;
   place-items: center;
   width: 42px;
@@ -315,8 +406,7 @@ span.topnav-icon {
 .movie-search-trigger:hover,
 .movie-search-trigger.is-open,
 .location-menu-trigger:hover,
-.location-menu-trigger.is-open,
-.settings-button:hover {
+.location-menu-trigger.is-open {
   transform: translateY(-1px);
   box-shadow: 0 12px 24px rgba(45, 34, 58, 0.2);
 }
@@ -332,7 +422,7 @@ span.topnav-icon {
 .movie-search-panel {
   position: absolute;
   top: calc(100% + 10px);
-  right: 0;
+  inset-inline-end: 0;
   z-index: 180;
   width: min(400px, calc(100vw - 24px));
   padding: 14px;
@@ -345,19 +435,10 @@ span.topnav-icon {
     0 1px 0 rgba(255, 255, 255, 0.85) inset;
 }
 
-.movie-search--panel-up .movie-search-panel {
-  top: auto;
-  right: auto;
-  bottom: calc(100% + 10px);
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(360px, calc(100vw - 24px));
-}
-
 .location-menu-panel {
   position: absolute;
   top: calc(100% + 10px);
-  right: 0;
+  inset-inline-end: 0;
   z-index: 180;
   width: min(88vw, 240px);
   padding: 14px;
@@ -425,7 +506,7 @@ span.topnav-icon {
   background: #fbf8ff;
   color: inherit;
   padding: 8px;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   transition:
     transform 140ms ease,
@@ -524,7 +605,7 @@ span.topnav-icon {
   padding: 9px 10px;
   font-size: 0.88rem;
   font-weight: 700;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 
@@ -537,16 +618,6 @@ span.topnav-icon {
 .location-menu-option:disabled {
   opacity: 0.55;
   cursor: not-allowed;
-}
-
-.settings-button:disabled {
-  opacity: 0.58;
-  cursor: not-allowed;
-}
-
-.settings-button:disabled:hover {
-  transform: none;
-  box-shadow: none;
 }
 
 .location-menu-feedback {
@@ -626,7 +697,7 @@ html[data-device-type="mobile"] .topnav-link {
   justify-content: flex-start;
   gap: 8px;
   font-size: 0.92rem;
-  text-align: left;
+  text-align: start;
 }
 
 html[data-device-type="mobile"] .topnav-icon {
@@ -636,7 +707,7 @@ html[data-device-type="mobile"] .topnav-icon {
 html[data-device-type="mobile"] .topnav-label {
   margin-bottom: 0;
   line-height: 1.18;
-  text-align: left;
+  text-align: start;
   overflow-wrap: anywhere;
 }
 
@@ -646,8 +717,7 @@ html[data-device-type="mobile"] .navbar-actions {
 }
 
 html[data-device-type="mobile"] .navbar-actions .movie-search-trigger,
-html[data-device-type="mobile"] .navbar-actions .location-menu-trigger,
-html[data-device-type="mobile"] .navbar-actions .settings-button {
+html[data-device-type="mobile"] .navbar-actions .location-menu-trigger {
   width: 44px;
   height: 44px;
 }
@@ -655,14 +725,6 @@ html[data-device-type="mobile"] .navbar-actions .settings-button {
 html[data-device-type="mobile"] .movie-search-panel {
   width: min(360px, calc(100vw - 20px));
   padding: 12px;
-}
-
-html[data-device-type="mobile"] .movie-search--panel-up .movie-search-panel {
-  position: fixed;
-  left: 50%;
-  bottom: calc(env(safe-area-inset-bottom) + 72px);
-  width: min(400px, calc(100vw - 20px));
-  max-height: calc(100dvh - env(safe-area-inset-bottom) - 92px);
 }
 
 html[data-device-type="mobile"] .movie-search-field input {
@@ -679,7 +741,7 @@ html[data-device-type="mobile"] .movie-search-results {
     justify-content: space-between;
     justify-items: stretch;
     gap: 12px 24px;
-    text-align: left;
+    text-align: start;
   }
 
   html[data-device-type="mobile"] .navbar-content > .brand,
@@ -775,7 +837,7 @@ html[data-device-type="mobile"] .movie-search-results {
   }
 
   html[data-device-type="mobile"] .navbar-actions .movie-search-panel {
-    right: auto;
+    inset-inline-end: auto;
     left: 50%;
     transform: translateX(-50%);
   }
@@ -802,8 +864,7 @@ html[data-device-type="mobile"] .movie-search-results {
   }
 
   .movie-search-trigger,
-  .location-menu-trigger,
-  .settings-button {
+  .location-menu-trigger {
     transition: none;
   }
 }

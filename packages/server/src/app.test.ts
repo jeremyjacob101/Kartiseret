@@ -6,6 +6,82 @@ import { CINEMA_IDENTITIES } from "@kartiseret/contracts/cinema-identities";
 import type { CatalogRepository } from "./catalog/service.js";
 import type { PublicDataRepository } from "./public-data/repository.js";
 
+describe("ticket link click tracking", () => {
+  const click = {
+    tmdbId: "550",
+    title: "Drive My Car",
+    city: "Jerusalem",
+    cinema: "Lev Cinema",
+    screeningDate: "2026-11-30",
+    screeningTime: "20:15",
+    screeningTech: "",
+    screeningType: "Regular",
+    dubLanguage: null,
+  };
+
+  it("records every valid click without requiring or sending an account id", async () => {
+    const recordClick = vi.fn(async () => undefined);
+    const app = createApp({
+      catalogRepository: createRepository(),
+      ticketLinkClickWriter: { recordClick },
+    });
+
+    const first = await request(app)
+      .post("/api/v1/ticket-link-clicks")
+      .set("Cookie", "session=private-session")
+      .send(click);
+    const repeated = await request(app)
+      .post("/api/v1/ticket-link-clicks")
+      .send(click);
+
+    expect(first.status).toBe(204);
+    expect(first.headers["cache-control"]).toContain("no-store");
+    expect(repeated.status).toBe(204);
+    expect(recordClick).toHaveBeenNthCalledWith(1, click);
+    expect(recordClick).toHaveBeenNthCalledWith(2, click);
+  });
+
+  it("rejects identity fields and booking URLs from the event payload", async () => {
+    const recordClick = vi.fn(async () => undefined);
+    const app = createApp({
+      catalogRepository: createRepository(),
+      ticketLinkClickWriter: { recordClick },
+    });
+
+    const response = await request(app)
+      .post("/api/v1/ticket-link-clicks")
+      .send({
+        ...click,
+        userId: "private-user-id",
+        href: "https://tickets.example",
+      });
+    const outOfRangeId = await request(app)
+      .post("/api/v1/ticket-link-clicks")
+      .send({ ...click, tmdbId: "9223372036854775808" });
+
+    expect(response.status).toBe(400);
+    expect(outOfRangeId.status).toBe(400);
+    expect(recordClick).not.toHaveBeenCalled();
+  });
+
+  it("keeps logging failures separate from the booking navigation flow", async () => {
+    const recordClick = vi.fn(async () => {
+      throw new Error("database details should not be returned");
+    });
+    const app = createApp({
+      catalogRepository: createRepository(),
+      ticketLinkClickWriter: { recordClick },
+    });
+
+    const response = await request(app)
+      .post("/api/v1/ticket-link-clicks")
+      .send(click);
+
+    expect(response.status).toBe(500);
+    expect(response.text).not.toContain("database details");
+  });
+});
+
 const validMovie = {
   tmdbId: 9100001,
   englishTitle: "A Dev Film",
@@ -44,6 +120,35 @@ function createRepository(
     findMovieCodes: vi.fn(async () => movieCodes),
   };
 }
+
+describe("opaque public routes", () => {
+  it("resolves stored shares with their original date", async () => {
+    const route = {
+      code: "share123",
+      destinationKey: "share:expired",
+      kind: "share" as const,
+      destinationId: "D01",
+      payload: {
+        movieCode: "D01",
+        city: "Jerusalem",
+        date: "2020-01-01",
+        filterMask: 0,
+      },
+    };
+    const app = createApp({
+      catalogRepository: createRepository(),
+      publicRoutes: {
+        getByCode: vi.fn(async () => route),
+      } as never,
+    });
+
+    const response = await request(app).get("/api/v1/public-routes/share123");
+
+    expect(response.status).toBe(200);
+    expect(response.headers["cache-control"]).toBe("no-store");
+    expect(response.body.data.renderPath).toContain("date=2020-01-01");
+  });
+});
 
 describe("catalog artwork delivery", () => {
   const hash = "a".repeat(64);

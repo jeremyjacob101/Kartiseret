@@ -1,7 +1,8 @@
-import { ArrowLeft, Bell, CalendarDays, ChevronDown, MapPin, Monitor, Search, UserRound } from "lucide-react";
+import { Bell, CalendarDays, ChevronDown, MapPin, Monitor, Search, Ticket, UserRound } from "lucide-react";
+import { usePublicRouteSearchParams } from "../routing/PublicRouteLocation";
 import { Suspense, lazy, useCallback, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { Link } from "react-router";
+import { getAuthClient } from "../lib/authClient";
 import "./UserPreferencesPage.css";
 import { getSiteColorLabel, type SiteColor, type SiteColorOption } from "../prefs/definitions/siteColor";
 import { UserMovieDisplayPreferences } from "./UserMovieDisplayPreferences";
@@ -12,7 +13,9 @@ import { AccountSecuritySettings } from "./AccountSecuritySettings";
 import { UserShowtimePreferences } from "./UserShowtimePreferences";
 import { type AppLocation } from "../prefs/definitions/locations";
 import { DeleteAccountSection } from "./DeleteAccountSection";
+import { useLocale, type Translate } from "../i18n/locale";
 import { UserTicketAlerts } from "./UserTicketAlerts";
+import { UserTicketPasses } from "./UserTicketPasses";
 
 const CityLocationPicker = lazy(async () => {
   const module = await loadCityLocationPicker();
@@ -32,6 +35,7 @@ const preferenceCategories = [
   { id: "showtimes", label: "Showtimes", icon: CalendarDays },
   { id: "discovery", label: "Discovery", icon: Search },
   { id: "appearance", label: "Appearance", icon: Monitor },
+  { id: "tickets", label: "My Tickets", icon: Ticket },
   { id: "notifications", label: "Notifications", icon: Bell },
   { id: "account", label: "Account", icon: UserRound },
 ] as const;
@@ -42,22 +46,28 @@ const categoryDescriptions: Record<PreferenceCategory, string> = {
   showtimes: "Set the cities, cinemas and formats you'll see first.",
   discovery: "Choose how ratings and titles appear while you browse.",
   appearance: "Make the site feel more like yours.",
+  tickets: "Keep movie tickets in Kartiseret and add them to Apple Wallet.",
   notifications: "Manage the films and lists you want to keep an eye on.",
   account: "Manage how you sign in and your account details.",
 };
 
-function getSourcesSummary(sources: readonly RatingSource[]): string {
+function getSourcesSummary(
+  sources: readonly RatingSource[],
+  t: Translate,
+): string {
   if (sources.length === 0) {
-    return "No sources selected";
+    return t("No sources selected");
   }
 
-  const labels = sources.map((source) => sourceLabelMap[source]);
-
+  const labels = sources.map((source) => t(sourceLabelMap[source]));
   if (labels.length <= 2) {
     return labels.join(", ");
   }
 
-  return `${labels[0]}, ${labels[1]} +${labels.length - 2} more`;
+  return t("{sources} +{count} more", {
+    sources: labels.slice(0, 2).join(", "),
+    count: labels.length - 2,
+  });
 }
 
 function getVisibleSiteColors(
@@ -70,7 +80,7 @@ function getVisibleSiteColors(
 
   return [
     {
-      label: `Current ${siteColor.toUpperCase()}`,
+      label: siteColor.toUpperCase(),
       value: siteColor,
     },
     ...options,
@@ -78,12 +88,13 @@ function getVisibleSiteColors(
 }
 
 function EmbeddedCityLocationPickerLoading() {
+  const { t } = useLocale();
   return (
     <div
       className="theater-map-panel theater-map-panel--embedded prefs-location-map-loading"
       role="status"
     >
-      Loading city map...
+      {t("Loading city map...")}
     </div>
   );
 }
@@ -99,6 +110,7 @@ function DisclosureChevron() {
 }
 
 export function UserPreferencesPage() {
+  const { cityName, language, setLanguage, t } = useLocale();
   const {
     user,
     sources,
@@ -134,8 +146,28 @@ export function UserPreferencesPage() {
       resetSiteColor: state.resetSiteColor,
     })),
   );
-  const [activeCategory, setActiveCategory] =
-    useState<PreferenceCategory>("showtimes");
+  const [searchParams, setSearchParams] = usePublicRouteSearchParams();
+  const activeCategory =
+    preferenceCategories.find(({ id }) => id === searchParams.get("tab"))?.id ??
+    "showtimes";
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
+
+  async function handleSignOut() {
+    setSigningOut(true);
+    setSignOutError(null);
+    try {
+      const { error } = await getAuthClient().signOut();
+      if (error)
+        setSignOutError(
+          error.message || "Could not sign out. Please try again.",
+        );
+    } catch {
+      setSignOutError("Could not sign out. Please try again.");
+    } finally {
+      setSigningOut(false);
+    }
+  }
   const [isCityPickerOpen, setIsCityPickerOpen] = useState(false);
   const [isSourcesOpen, setIsSourcesOpen] = useState(false);
   const visibleSiteColors = useMemo(
@@ -179,35 +211,45 @@ export function UserPreferencesPage() {
     await resetSiteColor();
   }, [resetSiteColor]);
 
-  const categoryHeading =
+  const categoryHeading = t(
     preferenceCategories.find(({ id }) => id === activeCategory)?.label ??
-    "Showtimes";
+      "Showtimes",
+  );
 
   return (
-    <section className="prefs-page" aria-label="User preferences">
+    <section className="prefs-page" aria-label={t("User preferences")}>
       <div className="prefs-page-header">
         <div>
-          <p className="section-kicker">User</p>
-          <h1 className="section-title">User Preferences</h1>
+          <p className="section-kicker">{t("User")}</p>
+          <h1 className="section-title">{t("User Preferences")}</h1>
         </div>
-        <Link className="prefs-page-back" to="/">
-          <ArrowLeft size={16} strokeWidth={2.1} aria-hidden="true" />
-          <span>Back to Home</span>
-        </Link>
       </div>
 
       <div className="prefs-page-workspace" aria-busy={syncing}>
-        <nav className="prefs-category-nav" aria-label="Preference categories">
+        <nav
+          className="prefs-category-nav"
+          aria-label={t("Preference categories")}
+        >
           {preferenceCategories.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               className={`prefs-category-button${activeCategory === id ? " is-active" : ""}`}
               type="button"
               aria-pressed={activeCategory === id}
-              onClick={() => setActiveCategory(id)}
+              onClick={() => {
+                setSearchParams(
+                  (params) => {
+                    const next = new URLSearchParams(params);
+                    if (id === "showtimes") next.delete("tab");
+                    else next.set("tab", id);
+                    return next;
+                  },
+                  { replace: true, preventScrollReset: true },
+                );
+              }}
             >
               <Icon size={19} strokeWidth={1.8} aria-hidden="true" />
-              <span>{label}</span>
+              <span>{t(label)}</span>
             </button>
           ))}
         </nav>
@@ -215,7 +257,7 @@ export function UserPreferencesPage() {
         <div className="prefs-page-card">
           <header className="prefs-category-header">
             <h2 aria-live="polite">{categoryHeading}</h2>
-            <p>{categoryDescriptions[activeCategory]}</p>
+            <p>{t(categoryDescriptions[activeCategory])}</p>
           </header>
 
           <div className="prefs-category-content">
@@ -223,14 +265,16 @@ export function UserPreferencesPage() {
               <div className="prefs-settings-stack">
                 <section
                   className="prefs-location-setting"
-                  aria-label="Default city"
+                  aria-label={t("Default city")}
                 >
                   <div className="prefs-location-summary">
                     <MapPin size={23} strokeWidth={1.8} aria-hidden="true" />
                     <div className="prefs-location-copy">
-                      <span className="prefs-setting-label">Default city</span>
+                      <span className="prefs-setting-label">
+                        {t("Default city")}
+                      </span>
                       <strong className="prefs-location-title">
-                        {location}
+                        {cityName(location)}
                       </strong>
                     </div>
                     <button
@@ -242,7 +286,7 @@ export function UserPreferencesPage() {
                       onClick={() => setIsCityPickerOpen((open) => !open)}
                     >
                       <span>
-                        {isCityPickerOpen ? "Close map" : "Change city"}
+                        {isCityPickerOpen ? t("Close map") : t("Change city")}
                       </span>
                       <DisclosureChevron />
                     </button>
@@ -278,8 +322,8 @@ export function UserPreferencesPage() {
                     onClick={() => setIsSourcesOpen((open) => !open)}
                   >
                     <span className="prefs-disclosure-copy">
-                      <strong>Rating sources</strong>
-                      <span>{getSourcesSummary(sources)}</span>
+                      <strong>{t("Rating sources")}</strong>
+                      <span>{getSourcesSummary(sources, t)}</span>
                     </span>
                     <DisclosureChevron />
                   </button>
@@ -305,7 +349,7 @@ export function UserPreferencesPage() {
                                   void handleSourceToggle(source);
                                 }}
                               />
-                              <span>{sourceLabelMap[source]}</span>
+                              <span>{t(sourceLabelMap[source])}</span>
                             </label>
                           );
                         })}
@@ -316,14 +360,15 @@ export function UserPreferencesPage() {
 
                 <section
                   className="prefs-release-setting"
-                  aria-label="Release categories"
+                  aria-label={t("Release categories")}
                 >
                   <label className="prefs-switch-row">
                     <span className="prefs-switch-copy">
-                      <strong>Hide Re-Releases</strong>
+                      <strong>{t("Hide Re-Releases")}</strong>
                       <span>
-                        Remove Re-Releases from Now Playing, Coming Soon and All
-                        Showtimes.
+                        {t(
+                          "Remove Re-Releases from Now Playing, Coming Soon and All Showtimes.",
+                        )}
                       </span>
                     </span>
                     <input
@@ -346,58 +391,95 @@ export function UserPreferencesPage() {
             ) : null}
 
             {activeCategory === "appearance" ? (
-              <section
-                className="prefs-color-setting"
-                aria-labelledby="prefs-color-heading"
-              >
-                <div className="prefs-color-copy">
-                  <h3 id="prefs-color-heading">Site color</h3>
-                  <p className="prefs-setting-summary">
-                    {getSiteColorLabel(siteColor)} accent
-                  </p>
-                </div>
-
-                <div className="prefs-color-controls">
-                  <div
-                    className="prefs-color-swatches"
-                    role="group"
-                    aria-label="Site colors"
+              <div className="prefs-settings-stack">
+                <section
+                  className="prefs-language-setting"
+                  aria-labelledby="prefs-language-heading"
+                >
+                  <div className="prefs-color-copy">
+                    <h3 id="prefs-language-heading">{t("Language")}</h3>
+                    <p className="prefs-setting-summary">
+                      {t(
+                        user
+                          ? "Your language preference is saved to your account."
+                          : "Your preferences are saved on this device.",
+                      )}
+                    </p>
+                  </div>
+                  <select
+                    aria-label={t("Site language")}
+                    value={language}
+                    disabled={syncing}
+                    onChange={(event) =>
+                      void setLanguage(
+                        event.currentTarget.value === "he" ? "he" : "en",
+                      )
+                    }
                   >
-                    {visibleSiteColors.map((colorOption) => {
-                      const isSelected = colorOption.value === siteColor;
-
-                      return (
-                        <button
-                          key={colorOption.value}
-                          type="button"
-                          className={`prefs-color-swatch${isSelected ? " is-selected" : ""}`}
-                          style={{ backgroundColor: colorOption.value }}
-                          aria-label={`Use ${colorOption.label} site color`}
-                          aria-pressed={isSelected}
-                          title={colorOption.label}
-                          disabled={syncing || !user}
-                          onClick={() => {
-                            void handleSiteColorChange(colorOption.value);
-                          }}
-                        />
-                      );
-                    })}
+                    <option value="en">{t("English")}</option>
+                    <option value="he">{t("Hebrew")}</option>
+                  </select>
+                </section>
+                <section
+                  className="prefs-color-setting"
+                  aria-labelledby="prefs-color-heading"
+                >
+                  <div className="prefs-color-copy">
+                    <h3 id="prefs-color-heading">{t("Site color")}</h3>
+                    <p className="prefs-setting-summary">
+                      {t("{color} accent", {
+                        color: t(getSiteColorLabel(siteColor)),
+                      })}
+                    </p>
                   </div>
 
-                  <button
-                    type="button"
-                    className="prefs-color-reset"
-                    disabled={
-                      syncing || !user || siteColor === defaultSiteColor
-                    }
-                    onClick={() => {
-                      void handleSiteColorReset();
-                    }}
-                  >
-                    Reset
-                  </button>
-                </div>
-              </section>
+                  <div className="prefs-color-controls">
+                    <div
+                      className="prefs-color-swatches"
+                      role="group"
+                      aria-label={t("Site colors")}
+                    >
+                      {visibleSiteColors.map((colorOption) => {
+                        const isSelected = colorOption.value === siteColor;
+                        const colorLabel = colorOption.label.startsWith("#")
+                          ? t("Current {color}", { color: colorOption.label })
+                          : t(colorOption.label);
+
+                        return (
+                          <button
+                            key={colorOption.value}
+                            type="button"
+                            className={`prefs-color-swatch${isSelected ? " is-selected" : ""}`}
+                            style={{ backgroundColor: colorOption.value }}
+                            aria-label={t("Use {color} site color", {
+                              color: colorLabel,
+                            })}
+                            aria-pressed={isSelected}
+                            title={colorLabel}
+                            disabled={syncing || !user}
+                            onClick={() => {
+                              void handleSiteColorChange(colorOption.value);
+                            }}
+                          />
+                        );
+                      })}
+                    </div>
+
+                    <button
+                      type="button"
+                      className="prefs-color-reset"
+                      disabled={
+                        syncing || !user || siteColor === defaultSiteColor
+                      }
+                      onClick={() => {
+                        void handleSiteColorReset();
+                      }}
+                    >
+                      {t("Reset")}
+                    </button>
+                  </div>
+                </section>
+              </div>
             ) : null}
 
             {activeCategory === "notifications" ? (
@@ -407,16 +489,40 @@ export function UserPreferencesPage() {
               />
             ) : null}
 
+            {activeCategory === "tickets" ? (
+              <UserTicketPasses
+                key={user?.id ?? "guest"}
+                userId={user?.id ?? null}
+              />
+            ) : null}
+
             {activeCategory === "account" ? (
               <div className="prefs-settings-stack prefs-account-stack">
                 {user ? (
                   <>
+                    <div>
+                      <button
+                        type="button"
+                        className="prefs-color-reset"
+                        disabled={signingOut}
+                        onClick={() => void handleSignOut()}
+                      >
+                        {signingOut ? t("Signing out…") : t("Sign out")}
+                      </button>
+                      {signOutError ? (
+                        <p role="alert">{t(signOutError)}</p>
+                      ) : null}
+                    </div>
                     <details className="prefs-disclosure prefs-account-details">
                       <summary className="prefs-disclosure-summary">
                         <span className="prefs-disclosure-copy">
-                          <strong>Sign-in &amp; security</strong>
+                          <strong>{t("Sign-in & security")}</strong>
                           <span>
-                            {user.email ?? "Manage your sign-in methods"}
+                            {user.email ? (
+                              <bdi>{user.email}</bdi>
+                            ) : (
+                              t("Manage your sign-in methods")
+                            )}
                           </span>
                         </span>
                         <DisclosureChevron />
@@ -429,9 +535,9 @@ export function UserPreferencesPage() {
                     <details className="prefs-disclosure prefs-danger-disclosure">
                       <summary className="prefs-disclosure-summary">
                         <span className="prefs-disclosure-copy">
-                          <strong>Delete account</strong>
+                          <strong>{t("Delete account")}</strong>
                           <span>
-                            Permanently remove your Kartiseret account
+                            {t("Permanently remove your Kartiseret account")}
                           </span>
                         </span>
                         <DisclosureChevron />
@@ -447,7 +553,7 @@ export function UserPreferencesPage() {
 
             {syncing ? (
               <p className="prefs-autosave" role="status" aria-live="polite">
-                Saving changes…
+                {t("Saving changes…")}
               </p>
             ) : null}
           </div>
@@ -459,7 +565,7 @@ export function UserPreferencesPage() {
           className="prefs-page-feedback prefs-page-feedback--error"
           role="alert"
         >
-          {error}
+          {t(error)}
         </p>
       ) : null}
     </section>
