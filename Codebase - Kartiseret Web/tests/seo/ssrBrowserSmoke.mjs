@@ -609,7 +609,9 @@ try {
   assert.equal(noScriptResponse?.status(), 200);
   assert.equal(await noScriptPage.locator("#root[data-ssr='true']").count(), 1);
   assert.equal(
-    await noScriptPage.getByRole("heading", { name: "Now Playing" }).count(),
+    await noScriptPage
+      .getByRole("heading", { name: "Now Playing", exact: true, level: 1 })
+      .count(),
     1,
   );
   assert.equal(await noScriptPage.locator('a[href="/movie000"]').count(), 1);
@@ -922,7 +924,9 @@ try {
   });
   await mobilePage.goto(`${baseUrl}/movies`);
   assert.equal(
-    await mobilePage.getByRole("heading", { name: "Now Playing" }).count(),
+    await mobilePage
+      .getByRole("heading", { name: "Now Playing", exact: true, level: 1 })
+      .count(),
     1,
   );
   assert.equal(await mobilePage.locator('a[href="/movie000"]').count(), 1);
@@ -989,6 +993,8 @@ try {
   );
   const mobileHeading = mobileHydrationPage.getByRole("heading", {
     name: "Now Playing",
+    exact: true,
+    level: 1,
   });
   await mobileHeading.waitFor({ state: "visible" });
   assert.equal(await mobileHeading.count(), 1);
@@ -1123,7 +1129,11 @@ try {
   await expect(analyticsScript).toHaveCount(0);
   const root = page.locator("#root[data-ssr='true']");
   assert.equal(await root.count(), 1);
-  const desktopHeading = page.getByRole("heading", { name: "Now Playing" });
+  const desktopHeading = page.getByRole("heading", {
+    name: "Now Playing",
+    exact: true,
+    level: 1,
+  });
   await desktopHeading.waitFor({ state: "visible" });
   assert.equal(await desktopHeading.count(), 1);
   const desktopHeadingBeforeHydration = await desktopHeading.boundingBox();
@@ -1236,10 +1246,12 @@ try {
   });
   await delayedApiPage.waitForLoadState("load");
   await delayedApiPage
-    .getByRole("heading", { name: "Now Playing" })
+    .getByRole("heading", { name: "Now Playing", exact: true, level: 1 })
     .waitFor({ state: "visible", timeout: 5_000 });
   assert.equal(
-    await delayedApiPage.getByRole("heading", { name: "Now Playing" }).count(),
+    await delayedApiPage
+      .getByRole("heading", { name: "Now Playing", exact: true, level: 1 })
+      .count(),
     1,
   );
   assert.equal(await delayedApiPage.locator('a[href="/movie000"]').count(), 1);
@@ -1253,7 +1265,9 @@ try {
   );
   await delayedApiPage.waitForTimeout(850);
   assert.equal(
-    await delayedApiPage.getByRole("heading", { name: "Now Playing" }).count(),
+    await delayedApiPage
+      .getByRole("heading", { name: "Now Playing", exact: true, level: 1 })
+      .count(),
     1,
   );
   assert.equal(await delayedApiPage.locator('a[href="/movie000"]').count(), 1);
@@ -1267,7 +1281,7 @@ try {
   await failedScriptPage.waitForTimeout(300);
   assert.equal(
     await failedScriptPage
-      .getByRole("heading", { name: "Now Playing" })
+      .getByRole("heading", { name: "Now Playing", exact: true, level: 1 })
       .count(),
     1,
   );

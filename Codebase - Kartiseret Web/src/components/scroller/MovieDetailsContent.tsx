@@ -6,11 +6,11 @@ import { getDubBadge, getScreeningTypeBadgeLabel } from "../showtimes/showtimeUt
 import { useShowtimeViewPreferences } from "../showtimes/useShowtimeViewPreferences";
 import { usePublicationRevision } from "../../hooks/usePublicationRevision";
 import { useUserPreferencesStore } from "../../stores/userPreferencesStore";
-import { Clock8, ExternalLink, MapPin, MoveRight, X } from "lucide-react";
 import { type RatingSource } from "../../prefs/definitions/ratingSources";
 import { theaterDataQueryOptions, type City } from "../../data/theaters";
 import { getShowtimeBookingLink } from "../../data/showtimeBookingLink";
 import { usePublicRenderClock } from "../../contexts/PublicRenderClock";
+import { Clock8, ExternalLink, MapPin, MoveRight } from "lucide-react";
 import { getShowtimeTechLabel } from "../showtimes/showtimeTechLabels";
 import { addCalendarDays } from "@kartiseret/contracts/showtime-links";
 import { recordWalletShowtimeClick } from "../../data/walletTickets";
@@ -20,6 +20,7 @@ import { recordTicketLinkClick } from "../../data/ticketLinkClicks";
 import { ShowtimeDayPicker } from "../showtimes/ShowtimeDayPicker";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CinemaRouteLink } from "../../routing/CinemaRouteLink";
+import { MovieTrailerModal } from "../showtimes/ShowtimeShared";
 import { ShowtimeBadges } from "../showtimes/ShowtimeBadges";
 import { TheaterMapDialog } from "../maps/TheaterMapDialog";
 import { getTheaterTheme } from "../showtimes/theaterTheme";
@@ -27,7 +28,6 @@ import { MoviePosterArtwork } from "../MoviePosterArtwork";
 import { TicketAlertControl } from "./TicketAlertControl";
 import { useShallow } from "zustand/react/shallow";
 import { useLocale } from "../../i18n/locale";
-import { createPortal } from "react-dom";
 import { Link } from "react-router";
 
 const RT_CRITIC_FRESH_MIN_SCORE = 60;
@@ -613,6 +613,7 @@ export function MovieDetailsContent({
       ),
     [theaterData?.theaters],
   );
+  const trailerTriggerRef = useRef<HTMLButtonElement>(null);
   const [openTrailerModalId, setOpenTrailerModalId] = useState<string | null>(
     null,
   );
@@ -1043,7 +1044,8 @@ export function MovieDetailsContent({
             type="button"
             className="details-trailer-launch details-trailer-launch--metrics"
             aria-label={`${t("Watch")} ${localizedMovieTitle} ${t("trailer")}`}
-            onClick={() => {
+            onClick={(event) => {
+              trailerTriggerRef.current = event.currentTarget;
               setOpenTrailerModalId(trailerModalId);
             }}
           >
@@ -1065,11 +1067,7 @@ export function MovieDetailsContent({
         {hasMetrics ? (
           <div className="details-metrics">
             {metrics.map((metric) => (
-              <div
-                key={metric.key}
-                className="details-metric"
-                aria-label={metric.ariaLabel}
-              >
+              <div key={metric.key} className="details-metric">
                 <div className="details-metric-marker">
                   {metric.href ? (
                     <a
@@ -1095,7 +1093,10 @@ export function MovieDetailsContent({
                     />
                   )}
                 </div>
-                <strong>{metric.value}</strong>
+                <strong>
+                  <span className="visually-hidden">{metric.ariaLabel}</span>
+                  <span aria-hidden="true">{metric.value}</span>
+                </strong>
               </div>
             ))}
           </div>
@@ -1406,71 +1407,15 @@ export function MovieDetailsContent({
     variant,
   ]);
 
-  useEffect(() => {
-    if (!isTrailerModalOpen) {
-      return;
-    }
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setOpenTrailerModalId(null);
-      }
-    };
-
-    window.addEventListener("keydown", handleEscape);
-
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", handleEscape);
-    };
-  }, [isTrailerModalOpen]);
-
-  const trailerModal =
-    isTrailerModalOpen && trailerEmbedUrl && typeof document !== "undefined"
-      ? createPortal(
-          <div
-            className="movie-trailer-modal"
-            data-movie-scroller-detail-overlay="true"
-            onMouseDown={(event) => {
-              if (event.target === event.currentTarget) {
-                setOpenTrailerModalId(null);
-              }
-            }}
-          >
-            <div
-              className="movie-trailer-modal-dialog"
-              role="dialog"
-              aria-modal="true"
-              aria-label={`${localizedMovieTitle} ${t("trailer")}`}
-            >
-              <button
-                type="button"
-                className="movie-trailer-modal-close"
-                aria-label={t("Close trailer")}
-                onClick={() => {
-                  setOpenTrailerModalId(null);
-                }}
-              >
-                <X size={20} strokeWidth={2.6} />
-              </button>
-              <div className="movie-trailer-modal-frame">
-                <iframe
-                  src={`${trailerEmbedUrl}&autoplay=1`}
-                  title={`${localizedMovieTitle} ${t("trailer")}`}
-                  loading="eager"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                  allowFullScreen
-                  referrerPolicy="strict-origin-when-cross-origin"
-                />
-              </div>
-            </div>
-          </div>,
-          document.body,
-        )
-      : null;
+  const trailerModal = (
+    <MovieTrailerModal
+      movieTitle={localizedMovieTitle}
+      embedUrl={trailerEmbedUrl}
+      isOpen={isTrailerModalOpen}
+      triggerRef={trailerTriggerRef}
+      onClose={() => setOpenTrailerModalId(null)}
+    />
+  );
 
   return (
     <>
@@ -1495,7 +1440,7 @@ export function MovieDetailsContent({
 
         <div className="details-copy">
           <p className="details-eyebrow">{t(eyebrow)}</p>
-          <TitleElement id={titleId} className="details-title">
+          <TitleElement id={titleId} className="details-title" tabIndex={-1}>
             {localizedMovieTitle}
           </TitleElement>
           {metaParts.length > 0 ? (

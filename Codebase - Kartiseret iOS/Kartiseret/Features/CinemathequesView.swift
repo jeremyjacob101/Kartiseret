@@ -52,25 +52,7 @@ struct CinemathequesView: View {
             VStack(alignment: .leading, spacing: 18) {
                 cityPicker
                 datePicker
-                if isLoading && snapshot == nil {
-                    LoadingState(message: "Loading cinematheque screenings…")
-                } else if let error, snapshot == nil {
-                    ErrorState(message: error) { Task { await load(force: true) } }
-                } else if schedule.isEmpty {
-                    EmptyState(title: "No screenings listed", message: "Try another day or city, or check back for the next programme.")
-                } else {
-                    ForEach(schedule) { section in
-                        VStack(alignment: .leading, spacing: 12) {
-                            cinemaHeader(section.cinema)
-                            ForEach(section.movies) { entry in
-                                CinemathequeMovieRow(movie: entry.movie, showtimes: entry.showtimes)
-                                .accessibilityIdentifier("cinematheques.movie.\(entry.movie.tmdbId)")
-                            }
-                        }
-                        .padding(14)
-                        .background(BrandStyle.surface, in: RoundedRectangle(cornerRadius: 18))
-                    }
-                }
+                screenings
                 if let error, snapshot != nil { InlineError(message: error) { Task { await load(force: true) } } }
             }
             .padding(16)
@@ -87,6 +69,34 @@ struct CinemathequesView: View {
             await load(force: true)
         }
         .refreshable { await load(force: true) }
+    }
+
+    @ViewBuilder
+    private var screenings: some View {
+        let sections = schedule
+        if isLoading && snapshot == nil {
+            LoadingState(message: "Loading cinematheque screenings…")
+        } else if let error, snapshot == nil {
+            ErrorState(message: error) { Task { await load(force: true) } }
+        } else if sections.isEmpty {
+            EmptyState(title: "No screenings listed", message: "Try another day or city, or check back for the next programme.")
+        } else {
+            ForEach(sections) { section in
+                screenings(at: section)
+            }
+        }
+    }
+
+    private func screenings(at section: CinemaScheduleSection) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            cinemaHeader(section.cinema)
+            ForEach(section.movies) { entry in
+                CinemathequeMovieRow(movie: entry.movie, showtimes: entry.showtimes)
+                    .accessibilityIdentifier("cinematheques.movie.\(entry.movie.tmdbId)")
+            }
+        }
+        .padding(14)
+        .background(BrandStyle.surface, in: RoundedRectangle(cornerRadius: 18))
     }
 
     private var cityPicker: some View {
@@ -119,11 +129,12 @@ struct CinemathequesView: View {
                             Text(String(date.suffix(5)).replacingOccurrences(of: "-", with: "/"))
                                 .font(.caption2.monospacedDigit())
                         }
-                        .foregroundStyle(selectedDate == date ? .white : BrandStyle.secondary)
+                        .foregroundStyle(selectedDate == date ? BrandStyle.background : BrandStyle.secondary)
                         .padding(.horizontal, 12).padding(.vertical, 9)
                         .background(selectedDate == date ? BrandStyle.accent : BrandStyle.surface, in: RoundedRectangle(cornerRadius: 12))
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(selectedDate == date ? .isSelected : [])
                     .accessibilityIdentifier("cinematheques.date.\(date)")
                 }
             }
@@ -180,10 +191,17 @@ struct CinemathequesView: View {
 
 private struct CinemathequeMovieRow: View {
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var ticketMetrics = ShowtimeTicketMetrics()
     let movie: Movie
     let showtimes: [Showtime]
     @Environment(AppStore.self) private var app
     @Environment(\.openURL) private var openURL
+
+    init(movie: Movie, showtimes: [Showtime]) {
+        self.movie = movie
+        self.showtimes = showtimes
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -191,7 +209,7 @@ private struct CinemathequeMovieRow: View {
                 HStack(spacing: 12) {
                     MovieArtwork(movie: movie, width: 58, height: 86)
                     VStack(alignment: .leading, spacing: 7) {
-                        Text(movie.title(in: locale)).font(.headline).foregroundStyle(.white).lineLimit(2)
+                        Text(movie.title(in: locale)).font(.headline).foregroundStyle(.white).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                         Text([String(movie.year), movie.runtime > 0 ? "\(movie.runtime) min" : nil, movie.genres.first].compactMap { $0 }.joined(separator: " · "))
                             .font(.caption).foregroundStyle(BrandStyle.secondary).lineLimit(1)
                     }
@@ -200,7 +218,7 @@ private struct CinemathequeMovieRow: View {
                 }
             }
             .buttonStyle(.plain)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 74, maximum: 74), spacing: 7, alignment: .bottom)], alignment: .leading, spacing: 7) {
+            LazyVGrid(columns: ticketMetrics.columns, alignment: .leading, spacing: 7) {
                 ForEach(showtimes) { showtime in
                     if let url = showtime.bookingURL(in: locale) {
                         Button {
@@ -219,15 +237,17 @@ private struct CinemathequeMovieRow: View {
                         .accessibilityLabel(ShowtimeLogic.ticketAccessibilityLabel(
                             for: showtime,
                             cinemaName: showtime.cinema,
-                            movieTitle: movie.title,
-                            isBookable: true
+                            movieTitle: movie.title(in: locale),
+                            isBookable: true,
+                            locale: locale
                         ))
                     } else {
                         ShowtimeTicketCell(showtime: showtime, theme: .cinematheque)
                             .accessibilityLabel(ShowtimeLogic.ticketAccessibilityLabel(
                                 for: showtime,
                                 cinemaName: showtime.cinema,
-                                isBookable: false
+                                isBookable: false,
+                                locale: locale
                             ))
                     }
                 }
@@ -314,20 +334,29 @@ private struct CinemaScheduleSection: Identifiable {
 
 private struct CinemaScreeningRow: View {
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
     let entry: CinemaScreening
     let displayedMovie: Movie?
     @Environment(AppStore.self) private var app
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        HStack(spacing: 12) {
-            MovieArtwork(movie: displayedMovie, width: 48, height: 70)
-            VStack(alignment: .leading, spacing: 5) {
-                Text(displayedMovie?.title ?? entry.movie.title).font(.headline).lineLimit(2)
-                Text(entry.screening.dateOfShowing)
-                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 12))
+
+        layout {
+            HStack(spacing: 12) {
+                MovieArtwork(movie: displayedMovie, width: 48, height: 70)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(displayedMovie?.title(in: locale) ?? entry.movie.title(in: locale))
+                        .font(.headline)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                    Text(entry.screening.dateOfShowing)
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
             }
-            Spacer()
+            if !typeSize.isAccessibilitySize { Spacer() }
             if let url = entry.screening.bookingURL(in: locale) {
                 Button {
                     let click = TicketLinkClickRequest(
@@ -345,16 +374,18 @@ private struct CinemaScreeningRow: View {
                 .accessibilityLabel(ShowtimeLogic.ticketAccessibilityLabel(
                     for: entry.screening,
                     cinemaName: entry.screening.cinema,
-                    movieTitle: entry.movie.title,
-                    isBookable: true
+                    movieTitle: entry.movie.title(in: locale),
+                    isBookable: true,
+                    locale: locale
                 ))
             } else {
                 ShowtimeTicketCell(showtime: entry.screening, theme: ShowtimeTheme.forCinema(entry.screening.cinema))
                     .accessibilityLabel(ShowtimeLogic.ticketAccessibilityLabel(
                         for: entry.screening,
                         cinemaName: entry.screening.cinema,
-                        movieTitle: entry.movie.title,
-                        isBookable: false
+                        movieTitle: entry.movie.title(in: locale),
+                        isBookable: false,
+                        locale: locale
                     ))
             }
         }

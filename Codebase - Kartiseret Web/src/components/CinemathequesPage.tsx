@@ -35,6 +35,7 @@ export function CinemathequesPage() {
   );
   const [location, setLocation] = useState(preferenceLocation);
   const detailTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const [resumeTrailerTrigger, setResumeTrailerTrigger] = useState(false);
   const [detailMovie, setDetailMovie] = useState<Movie | null>(null);
   const [openTrailerMovieId, setOpenTrailerMovieId] = useState<string | null>(
     null,
@@ -187,6 +188,7 @@ export function CinemathequesPage() {
                             aria-label={`${t("View details for")} ${movieTitle(movie)}`}
                             onClick={(event) => {
                               detailTriggerRef.current = event.currentTarget;
+                              setResumeTrailerTrigger(false);
                               setDetailMovie(movie);
                             }}
                           >
@@ -271,6 +273,7 @@ export function CinemathequesPage() {
         <CinemathequeMovieDialog
           movie={detailMovie}
           returnFocusRef={detailTriggerRef}
+          focusTrailer={resumeTrailerTrigger}
           sources={sources}
           onClose={() => setDetailMovie(null)}
           onOpenTrailer={(id) => {
@@ -284,8 +287,11 @@ export function CinemathequesPage() {
         movieTitle={openTrailerMovie ? movieTitle(openTrailerMovie) : ""}
         embedUrl={openTrailerEmbedUrl}
         isOpen={Boolean(openTrailerMovie && openTrailerEmbedUrl)}
+        triggerRef={detailTriggerRef}
         onClose={() => {
           setOpenTrailerMovieId(null);
+          setResumeTrailerTrigger(true);
+          setDetailMovie(openTrailerMovie ?? null);
         }}
       />
     </section>
@@ -298,9 +304,11 @@ function CinemathequeMovieDialog({
   onClose,
   onOpenTrailer,
   returnFocusRef,
+  focusTrailer,
 }: {
   movie: Movie;
   returnFocusRef: React.RefObject<HTMLButtonElement | null>;
+  focusTrailer: boolean;
   sources: Parameters<typeof getMetricDisplays>[1];
   onClose: () => void;
   onOpenTrailer: (id: string) => void;
@@ -312,10 +320,14 @@ function CinemathequeMovieDialog({
     const returnFocus = returnFocusRef.current;
     if (dialog && typeof dialog.showModal === "function") dialog.showModal();
     else dialog?.setAttribute("open", "");
+    if (focusTrailer)
+      dialog
+        ?.querySelector<HTMLButtonElement>(".details-trailer-launch")
+        ?.focus();
     return () => {
       returnFocus?.focus();
     };
-  }, [returnFocusRef]);
+  }, [focusTrailer, returnFocusRef]);
   const info = [...getMovieInfoParts(movie), ...movie.genres];
   const trailer = getTrailerEmbedUrl(movie.trailerKey);
   return (

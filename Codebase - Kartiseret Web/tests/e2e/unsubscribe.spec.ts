@@ -78,10 +78,15 @@ test("the public Letterboxd page can remove one list while signed out", async ({
   await page.getByRole("button", { name: "Remove selected lists" }).click();
   await expect(
     page.getByRole("heading", { name: "Remove these lists?" }),
-  ).toBeVisible();
+  ).toBeFocused();
+  await page.getByRole("button", { name: "Go back" }).click();
+  await expect(
+    page.getByRole("button", { name: "Remove selected lists" }),
+  ).toBeFocused();
+  await page.getByRole("button", { name: "Remove selected lists" }).click();
   await page.getByRole("button", { name: "Confirm removal" }).click();
 
-  await expect(page.getByText(/Removed: fixture\/watchlist/)).toBeVisible();
+  await expect(page.getByText(/Removed: fixture\/watchlist/)).toBeFocused();
   await expect(
     page.getByRole("checkbox", { name: /fixture\/list\/favorites/ }),
   ).toBeVisible();
@@ -90,4 +95,22 @@ test("the public Letterboxd page can remove one list while signed out", async ({
   ).toHaveCount(0);
   expect(submittedBodies).toEqual([{ sourceIds: [watchlist.id] }]);
   expect(apiRequestUrls.length).toBeGreaterThanOrEqual(3);
+});
+
+test("the unsubscribe page localizes its controls in Hebrew", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/unsubscribe/letterboxd", (route) =>
+    route.fulfill({ json: { data: { sources: [watchlist] }, error: null } }));
+  await page.goto(`/he/u${token}`);
+  const main = page.getByRole("main");
+  await expect(main).toHaveAttribute("dir", "rtl");
+  await expect(
+    main.getByRole("heading", { name: "ניהול התראות מרשימות Letterboxd" }),
+  ).toBeVisible();
+  await main.getByRole("checkbox").check();
+  await main.getByRole("button", { name: "הסרת הרשימות שנבחרו" }).click();
+  await expect(
+    main.getByRole("heading", { name: "להסיר את הרשימות האלה?" }),
+  ).toBeFocused();
 });

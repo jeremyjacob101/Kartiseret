@@ -80,6 +80,7 @@ export function MovieSearchMenu({
   const [query, setQuery] = useState("");
   const menuRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!isOpen) {
@@ -106,18 +107,24 @@ export function MovieSearchMenu({
     }
 
     function handleEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setIsOpen(false);
-      }
+      if (
+        event.defaultPrevented ||
+        event.key !== "Escape" ||
+        !menuRef.current?.contains(document.activeElement)
+      )
+        return;
+      event.preventDefault();
+      setIsOpen(false);
+      triggerRef.current?.focus();
     }
 
     window.addEventListener("pointerdown", handleOutsidePointerDown);
-    window.addEventListener("keydown", handleEscape);
+    document.addEventListener("keydown", handleEscape);
 
     return () => {
       window.clearTimeout(focusTimer);
       window.removeEventListener("pointerdown", handleOutsidePointerDown);
-      window.removeEventListener("keydown", handleEscape);
+      document.removeEventListener("keydown", handleEscape);
     };
   }, [isOpen, onOpen]);
 
@@ -189,8 +196,19 @@ export function MovieSearchMenu({
   }
 
   return (
-    <div className="movie-search" ref={menuRef}>
+    <div
+      className="movie-search"
+      ref={menuRef}
+      onBlur={(event) => {
+        if (
+          event.relatedTarget &&
+          !event.currentTarget.contains(event.relatedTarget)
+        )
+          setIsOpen(false);
+      }}
+    >
       <button
+        ref={triggerRef}
         type="button"
         className={`movie-search-trigger${isOpen ? " is-open" : ""}`}
         aria-haspopup="dialog"
@@ -210,7 +228,7 @@ export function MovieSearchMenu({
           aria-label={t("Search movies")}
         >
           <label className="movie-search-field">
-            <span className="movie-search-title">Search movies</span>
+            <span className="movie-search-title">{t("Search movies")}</span>
             <input
               ref={inputRef}
               type="search"
@@ -220,57 +238,74 @@ export function MovieSearchMenu({
             />
           </label>
 
-          <div className="movie-search-results" role="list">
+          <div className="movie-search-results">
+            <p
+              className={
+                normalizedQuery && results.length === 0
+                  ? "movie-search-empty"
+                  : "visually-hidden"
+              }
+              role="status"
+            >
+              {normalizedQuery &&
+                (results.length > 0
+                  ? t(
+                      results.length === 1
+                        ? "1 movie found."
+                        : "{count} movies found.",
+                      { count: results.length },
+                    )
+                  : t(
+                      loading ? "Loading movie library..." : "No movies found.",
+                    ))}
+            </p>
             {!normalizedQuery ? (
               <p className="movie-search-empty">
                 {t("Type a movie title to search.")}
               </p>
-            ) : loading && results.length === 0 ? (
-              <p className="movie-search-empty">
-                {t("Loading movie library...")}
-              </p>
-            ) : results.length === 0 ? (
-              <p className="movie-search-empty">{t("No movies found.")}</p>
-            ) : (
-              results.map((result) => (
-                <button
-                  key={`${result.mode}-${result.tmdbId}`}
-                  type="button"
-                  className="movie-search-result"
-                  onClick={() => {
-                    handleResultSelect(result);
-                  }}
-                >
-                  <MoviePosterArtwork
-                    title={movieTitle(result)}
-                    tmdbId={result.tmdbId}
-                    hebrewPosterSrc={result.hebrewPosterSrc}
-                    hebrewPosterSrcSet={result.hebrewPosterSrcSet}
-                    imageSrc={result.imageSrc}
-                    alt=""
-                    className="movie-search-result-image"
-                    fallbackTitleClassName="movie-poster-fallback-title--compact"
-                    decoding="async"
-                    loading="lazy"
-                  />
-                  <span className="movie-search-result-copy">
-                    <span className="movie-search-result-title">
-                      {movieTitle(result)}
-                    </span>
-                    <span className="movie-search-result-meta">
-                      {result.mode === "cinematheque"
-                        ? result.year || t("Unknown year")
-                        : `${t(result.sectionLabel)} • ${result.year || t("Unknown year")}`}
-                    </span>
-                    {result.isCinematheque ? (
-                      <span className="movie-search-cinematheque-label">
-                        {t("Cinematheque")}
+            ) : results.length > 0 ? (
+              <ul className="movie-search-result-list" role="list">
+                {results.map((result) => (
+                  <li key={`${result.mode}-${result.tmdbId}`}>
+                    <button
+                      type="button"
+                      className="movie-search-result"
+                      onClick={() => {
+                        handleResultSelect(result);
+                      }}
+                    >
+                      <MoviePosterArtwork
+                        title={movieTitle(result)}
+                        tmdbId={result.tmdbId}
+                        hebrewPosterSrc={result.hebrewPosterSrc}
+                        hebrewPosterSrcSet={result.hebrewPosterSrcSet}
+                        imageSrc={result.imageSrc}
+                        alt=""
+                        className="movie-search-result-image"
+                        fallbackTitleClassName="movie-poster-fallback-title--compact"
+                        decoding="async"
+                        loading="lazy"
+                      />
+                      <span className="movie-search-result-copy">
+                        <span className="movie-search-result-title">
+                          {movieTitle(result)}
+                        </span>
+                        <span className="movie-search-result-meta">
+                          {result.mode === "cinematheque"
+                            ? result.year || t("Unknown year")
+                            : `${t(result.sectionLabel)} • ${result.year || t("Unknown year")}`}
+                        </span>
+                        {result.isCinematheque ? (
+                          <span className="movie-search-cinematheque-label">
+                            {t("Cinematheque")}
+                          </span>
+                        ) : null}
                       </span>
-                    ) : null}
-                  </span>
-                </button>
-              ))
-            )}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             {cinemathequeUnavailable ? (
               <p
                 className="movie-search-cinematheque-unavailable"

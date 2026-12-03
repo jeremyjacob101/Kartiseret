@@ -5,10 +5,43 @@ const HEBREW_TEXT: Readonly<Record<string, string>> = {
   "All Showtimes": "כל ההקרנות",
   Primary: "ניווט ראשי",
   Footer: "קישורים בתחתית העמוד",
+  Home: "דף הבית",
   "Go to top of home page": "חזרה לראש דף הבית",
   "Open User Preferences": "פתיחת ההעדפות שלי",
   "Sign up or log in": "הרשמה או התחברות",
+  "Manage Letterboxd alerts · Kartiseret": "ניהול התראות Letterboxd · כרטיסרט",
+  "KARTISERET · EMAIL PREFERENCES": "כרטיסרט · העדפות דוא״ל",
+  "Manage Letterboxd list alerts": "ניהול התראות מרשימות Letterboxd",
+  "Choose which connected Letterboxd lists should stop generating movie alerts.":
+    "בחרו מאילו רשימות Letterboxd מחוברות להפסיק לקבל התראות על סרטים.",
+  "Removing a list disconnects it from Kartiseret. Individual movie watches and your other connected lists stay active.":
+    "הסרת רשימה מנתקת אותה מכרטיסרט. המעקב אחר סרטים בודדים ושאר הרשימות המחוברות יישארו פעילים.",
+  "Loading your connected lists…": "הרשימות המחוברות נטענות…",
+  "This unsubscribe link is invalid or has expired. Open the latest email and try again.":
+    "קישור ההסרה אינו תקין או שפג תוקפו. פתחו את הודעת הדוא״ל האחרונה ונסו שוב.",
+  "The lists could not be removed. Please try again.":
+    "לא ניתן להסיר את הרשימות. נסו שוב.",
+  "No connected Letterboxd lists remain. Individual movie watches are unchanged.":
+    "לא נותרו רשימות Letterboxd מחוברות. המעקב אחר סרטים בודדים נשאר כפי שהיה.",
+  "Connected lists": "רשימות מחוברות",
+  "Letterboxd list": "רשימת Letterboxd",
+  "Remove selected lists": "הסרת הרשימות שנבחרו",
+  "Remove these lists?": "להסיר את הרשימות האלה?",
+  "Alerts supported only by these lists will stop.":
+    "התראות שמבוססות רק על הרשימות האלה יופסקו.",
+  "Go back": "חזרה",
+  "Confirm removal": "אישור הסרה",
+  "Removed: {lists}. You can connect lists again from account settings.":
+    "הוסרו: {lists}. אפשר לחבר רשימות מחדש בהגדרות החשבון.",
+  "Those lists were already removed. You can connect lists again from account settings.":
+    "הרשימות כבר הוסרו. אפשר לחבר רשימות מחדש בהגדרות החשבון.",
   "Search movies": "חיפוש סרטים",
+  "1 movie found.": "נמצא סרט אחד.",
+  "{count} movies found.": "נמצאו {count} סרטים.",
+  "Skip to main content": "דילוג לתוכן הראשי",
+  "Choose a poster": "בחירת כרזה",
+  "Pause slideshow": "השהיית המצגת",
+  "Play slideshow": "הפעלת המצגת",
   Search: "חיפוש",
   "Search movies and cinemas": "חיפוש סרטים ובתי קולנוע",
   "No movies found": "לא נמצאו סרטים",

@@ -241,6 +241,16 @@ final class KartiseretUITests: XCTestCase {
         let app = launchFixture()
         app.tabBars.buttons["Cinematheques"].tap()
 
+        let dateButtons = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "cinematheques.date."))
+        let today = dateButtons.element(boundBy: 0)
+        let tomorrow = dateButtons.element(boundBy: 1)
+        XCTAssertTrue(today.waitForExistence(timeout: 5))
+        XCTAssertTrue(today.isSelected)
+        tomorrow.tap()
+        XCTAssertFalse(today.isSelected)
+        XCTAssertTrue(tomorrow.isSelected)
+        today.tap()
+
         let cinema = app.buttons["cinematheques.cinema.smBcm2HtRvQA"]
         XCTAssertTrue(cinema.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Fixture Feature"].exists)
@@ -283,9 +293,130 @@ final class KartiseretUITests: XCTestCase {
         app.buttons["Done"].tap()
     }
 
-    private func launchFixture() -> XCUIApplication {
+    func testAccessibilityTextReflowsCityDateAndShowtime() {
+        let app = launchFixture(largestText: true)
+        app.tabBars.buttons["Showtimes"].tap()
+
+        let heading = app.staticTexts["All Showtimes"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 5))
+        assertHorizontallyContained(heading, in: app)
+
+        let city = app.buttons["selectedCityButton"]
+        let date = app.buttons["selectedDayButton"]
+        XCTAssertTrue(city.waitForExistence(timeout: 5))
+        XCTAssertTrue(date.exists)
+        assertHorizontallyContained(city, in: app)
+        assertHorizontallyContained(date, in: app)
+        XCTAssertGreaterThan(date.frame.minY, city.frame.midY)
+        XCTAssertFalse(app.buttons["day.previous"].isEnabled)
+        XCTAssertTrue(app.buttons["day.next"].isEnabled)
+
+        let current = app.buttons["New Releases"]
+        let rereleases = app.buttons["Re-Releases"]
+        XCTAssertTrue(current.exists)
+        XCTAssertTrue(current.isSelected)
+        assertHorizontallyContained(rereleases, in: app)
+        XCTAssertGreaterThanOrEqual(rereleases.frame.height, 44)
+        rereleases.tap()
+        XCTAssertTrue(rereleases.isSelected)
+        current.tap()
+
+        let booking = app.buttons["booking.9100001.1830"]
+        for _ in 0..<4 where !booking.isHittable { app.swipeUp() }
+        XCTAssertTrue(booking.isHittable)
+        assertHorizontallyContained(booking, in: app)
+        XCTAssertGreaterThan(booking.frame.width, 90, "The ticket should grow with Larger Text.")
+        XCTAssertGreaterThan(booking.frame.height, 52)
+        booking.tap()
+        XCTAssertTrue(app.staticTexts["booking.opened"].waitForExistence(timeout: 5))
+    }
+
+    func testAccessibilityTextKeepsCatalogAndMovieTitleReachable() {
+        let app = launchFixture(largestText: true)
+        let catalog = app.buttons["discover.nowPlaying"]
+        for _ in 0..<4 where !catalog.isHittable { app.swipeUp() }
+        XCTAssertTrue(catalog.isHittable)
+        catalog.tap()
+
+        let firstCategory = app.buttons["New Releases"]
+        for _ in 0..<4 where !firstCategory.isHittable { app.swipeUp() }
+        XCTAssertTrue(firstCategory.isHittable)
+        XCTAssertTrue(firstCategory.isSelected)
+        XCTAssertGreaterThanOrEqual(firstCategory.frame.height, 44)
+
+        let movie = app.buttons["movie.9100001"]
+        for _ in 0..<4 where !movie.isHittable { app.swipeUp() }
+        XCTAssertTrue(movie.isHittable)
+        assertHorizontallyContained(movie, in: app)
+        let catalogTitle = app.staticTexts["movie.title.9100001"]
+        XCTAssertTrue(catalogTitle.exists)
+        XCTAssertEqual(catalogTitle.label, "Fixture Feature")
+        assertHorizontallyContained(catalogTitle, in: app)
+        movie.tap()
+
+        let detailTitle = app.staticTexts["movie.details.title"]
+        XCTAssertTrue(detailTitle.waitForExistence(timeout: 5))
+        XCTAssertEqual(detailTitle.label, "Fixture Feature")
+        assertHorizontallyContained(detailTitle, in: app)
+    }
+
+    func testDayArrowsHaveFullHitAreasAtStandardTextSize() {
+        let app = launchFixture()
+        app.tabBars.buttons["Showtimes"].tap()
+        let next = app.buttons["day.next"]
+        let previous = app.buttons["day.previous"]
+        let date = app.buttons["selectedDayButton"]
+        XCTAssertTrue(next.waitForExistence(timeout: 5))
+        XCTAssertGreaterThanOrEqual(next.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(next.frame.height, 44)
+        let originalDate = date.label
+        next.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.15)).tap()
+        XCTAssertNotEqual(date.label, originalDate)
+        XCTAssertGreaterThanOrEqual(previous.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(previous.frame.height, 44)
+        previous.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.15)).tap()
+        XCTAssertEqual(date.label, originalDate)
+    }
+
+    func testHebrewShowtimeUsesHebrewBookingAccessibilityLabel() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-FixtureMode", "-ResetPreferences", "-kartiseret.guest.language", "he"]
+        app.launch()
+        app.tabBars.buttons.element(boundBy: 1).tap()
+        let booking = app.buttons["booking.9100001.1830"]
+        for _ in 0..<3 where !booking.isHittable { app.swipeUp() }
+        XCTAssertTrue(booking.waitForExistence(timeout: 5))
+        XCTAssertTrue(booking.label.hasPrefix("כרטיסים"), booking.label)
+        XCTAssertTrue(booking.label.contains("18:30"), booking.label)
+    }
+
+    func testSignInFieldsKeepTheirNamesAtLargestTextSize() {
+        let app = launchFixture(largestText: true)
+        app.tabBars.buttons["You"].tap()
+        let signIn = app.buttons["account.signIn"]
+        for _ in 0..<3 where !signIn.isHittable { app.swipeUp() }
+        XCTAssertTrue(signIn.isHittable)
+        signIn.tap()
+
+        let email = app.textFields["auth.email"]
+        let password = app.secureTextFields["auth.password"]
+        XCTAssertTrue(email.waitForExistence(timeout: 5))
+        XCTAssertEqual(email.label, "Email")
+        XCTAssertEqual(password.label, "Password")
+        assertHorizontallyContained(email, in: app)
+        assertHorizontallyContained(password, in: app)
+        email.tap()
+        email.typeText("example@example.test")
+        XCTAssertEqual(email.label, "Email")
+        XCTAssertEqual(email.value as? String, "example@example.test")
+    }
+
+    private func launchFixture(largestText: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments += ["-FixtureMode", "-ResetPreferences"]
+        if largestText {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        }
         app.launch()
         return app
     }

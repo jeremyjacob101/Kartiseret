@@ -17,8 +17,8 @@ import { isoDateStringSchema } from "@kartiseret/contracts/runtime";
 import { safeSeoUrl, setSeoMetadata } from "../routing/seoMetadata";
 import { DEFAULT_LOCATION } from "../prefs/definitions/locations";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { getShowtimeSharePath } from "../data/publicRoutes";
 import { Link, useNavigate, useParams } from "react-router";
+import { getShowtimeSharePath } from "../data/publicRoutes";
 import { useShallow } from "zustand/react/shallow";
 import { shareLink } from "../routing/shareLink";
 import { useLocale } from "../i18n/locale";
@@ -31,6 +31,7 @@ type MoviePageProps = {
   catalogError: string | null;
   catalogReady: boolean;
   movieCodesReady: boolean;
+  focusOnNavigation?: boolean;
   publicRoute?: PublicRoute;
 };
 
@@ -191,6 +192,7 @@ export function MoviePage({
   catalogError,
   catalogReady,
   movieCodesReady,
+  focusOnNavigation = false,
   publicRoute,
 }: MoviePageProps) {
   const { cityName, language, movieTitle, t } = useLocale();
@@ -199,6 +201,7 @@ export function MoviePage({
   const displayPreferences = useMovieDisplayPreferences();
   const { movieCode: routeCode = "" } = useParams();
   const routeLocation = usePublicRouteLocation();
+  const focusedMovie = useRef<string | null>(null);
   const shareRoute =
     publicRoute?.kind === "share"
       ? movieShowtimeShareStateSchema.safeParse(publicRoute.payload)
@@ -254,6 +257,25 @@ export function MoviePage({
       : null;
   const routeMovie = routeMatch?.movie ?? null;
   const routeCatalogMode = routeMatch?.mode ?? null;
+  const detailTitleId = routeMovie
+    ? `movie-page-title-${routeMovie.movieCode ?? routeMovie.tmdbId}`
+    : null;
+
+  useLayoutEffect(() => {
+    if (
+      !focusOnNavigation ||
+      !detailTitleId ||
+      focusedMovie.current === detailTitleId
+    )
+      return;
+    if (document.activeElement !== document.body) return;
+
+    const title = document.getElementById(detailTitleId);
+    if (title) {
+      title.focus();
+      focusedMovie.current = detailTitleId;
+    }
+  }, [detailTitleId, focusOnNavigation]);
   const [queryState, setQueryState] = useState<MoviePageQueryState | null>(() =>
     createInitialEncodedQueryState(
       routeCode,
@@ -814,7 +836,7 @@ export function MoviePage({
   }
 
   const { movie, mode } = routeMatch;
-  const titleId = `movie-page-title-${movie.movieCode ?? movie.tmdbId}`;
+  const titleId = detailTitleId!;
   const activeShowtimeError =
     activeShowtimeRange && !isActiveShowtimeDateLoaded
       ? exactShowtimeQuery.error

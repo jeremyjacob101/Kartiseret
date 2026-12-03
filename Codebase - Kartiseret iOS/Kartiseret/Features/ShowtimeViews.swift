@@ -5,6 +5,8 @@ struct ShowtimeSections: View {
     let city: String
     let movie: Movie
 
+    @ScaledMetric(relativeTo: .headline) private var cinemaTitleSize: CGFloat = 16
+
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             ForEach(cinemas) { cinema in
@@ -19,13 +21,13 @@ struct ShowtimeSections: View {
                         if let identity = CinemaIdentity.forScreening(city: city, cinema: cinema.name) {
                             NavigationLink(value: CinemaRoute(cinemaID: identity.id)) {
                                 Text(identity.displayName)
-                                    .font(.system(size: 16, weight: .bold))
+                                    .font(.system(size: cinemaTitleSize, weight: .bold))
                                     .foregroundStyle(.white)
                             }
                             .buttonStyle(.plain)
                         } else {
                             Text(cinema.name)
-                                .font(.system(size: 16, weight: .bold))
+                                .font(.system(size: cinemaTitleSize, weight: .bold))
                                 .foregroundStyle(.white)
                         }
                     }
@@ -48,10 +50,18 @@ private struct ShowtimeRow: View {
     @Environment(AccountStore.self) private var account
     @Environment(\.openURL) private var openURL
 
-    private let columns = [GridItem(.adaptive(minimum: 74, maximum: 74), spacing: 7, alignment: .bottom)]
+    private var ticketMetrics = ShowtimeTicketMetrics()
+
+    init(showtimes: [Showtime], cinemaName: String, city: String, movie: Movie, theme: ShowtimeTheme) {
+        self.showtimes = showtimes
+        self.cinemaName = cinemaName
+        self.city = city
+        self.movie = movie
+        self.theme = theme
+    }
 
     var body: some View {
-        LazyVGrid(columns: columns, alignment: .leading, spacing: 7) {
+        LazyVGrid(columns: ticketMetrics.columns, alignment: .leading, spacing: 7) {
             ForEach(showtimes) { showtime in
                 if let url = showtime.bookingURL(in: locale) {
                     Button {
@@ -73,7 +83,8 @@ private struct ShowtimeRow: View {
                     .accessibilityLabel(ShowtimeLogic.ticketAccessibilityLabel(
                         for: showtime,
                         cinemaName: cinemaName,
-                        isBookable: true
+                        isBookable: true,
+                        locale: locale
                     ))
                     .accessibilityIdentifier("booking.\(showtime.tmdbId).\(showtime.displayTime.replacingOccurrences(of: ":", with: ""))")
                 } else {
@@ -81,7 +92,8 @@ private struct ShowtimeRow: View {
                         .accessibilityLabel(ShowtimeLogic.ticketAccessibilityLabel(
                             for: showtime,
                             cinemaName: cinemaName,
-                            isBookable: false
+                            isBookable: false,
+                            locale: locale
                         ))
                 }
             }
@@ -150,6 +162,7 @@ struct ShowtimesView: View {
     let isActive: Bool
     @Environment(AppStore.self) private var store
     @Environment(AccountStore.self) private var account
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var selectedCategory: ShowtimeLogic.ReleaseCategory = .newReleases
     @State private var showingFilters = false
 
@@ -171,6 +184,14 @@ struct ShowtimesView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
+                if typeSize.isAccessibilitySize {
+                    Text("All Showtimes")
+                        .font(.largeTitle.bold())
+                        .foregroundStyle(.white)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityAddTraits(.isHeader)
+                }
                 SelectionControls()
                 releaseCategoryPicker
                 content
@@ -186,8 +207,8 @@ struct ShowtimesView: View {
             .padding(.bottom, 24)
         }
         .background(BrandStyle.background)
-        .navigationTitle("All Showtimes")
-        .navigationBarTitleDisplayMode(.large)
+        .navigationTitle(typeSize.isAccessibilitySize ? "" : "All Showtimes")
+        .navigationBarTitleDisplayMode(typeSize.isAccessibilitySize ? .inline : .large)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showingFilters = true } label: {
@@ -257,13 +278,7 @@ struct ShowtimesView: View {
     @ViewBuilder
     private var releaseCategoryPicker: some View {
         if !account.preferences.hideReReleases {
-            Picker("Release category", selection: $selectedCategory) {
-                ForEach(ShowtimeLogic.ReleaseCategory.allCases) { category in
-                    Text(category.title).tag(category)
-                }
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("showtimes.releaseCategory")
+            ReleaseCategoryPicker(selection: $selectedCategory, identifier: "showtimes.releaseCategory")
         }
     }
 }

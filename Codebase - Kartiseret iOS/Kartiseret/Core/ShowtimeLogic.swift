@@ -105,16 +105,36 @@ enum ShowtimeLogic {
         for showtime: Showtime,
         cinemaName: String,
         movieTitle: String? = nil,
-        isBookable: Bool
+        isBookable: Bool,
+        locale: Locale = Locale(identifier: "en")
     ) -> String {
-        let leadingLabel: String
-        if isBookable {
-            let movie = movieTitle.map { " \($0)" } ?? ""
-            leadingLabel = "Tickets for\(movie) at \(cinemaName), \(showtime.displayTime)"
-        } else {
-            leadingLabel = "Showtime at \(cinemaName), \(showtime.displayTime)"
+        if locale.kartiseretIsHebrew {
+            let action = isBookable ? "כרטיסים" : "הקרנה"
+            let event = movieTitle.map { "\(action) לסרט \($0)" } ?? action
+            let metadata = [
+                technologyBadge(showtime.screeningTech),
+                screeningTypeBadge(showtime.screeningType),
+                hebrewDubbingLabel(showtime.dubLanguage, locale: locale),
+            ].compactMap { $0 }
+            return (["\(event) ב־\(cinemaName), \(showtime.displayTime)"] + metadata).joined(separator: ", ")
         }
-        return ([leadingLabel] + ticketMetadataLabels(for: showtime)).joined(separator: ", ")
+
+        let action = isBookable ? "Tickets" : "Showtime"
+        let event = movieTitle.map { "\(action) for \($0)" } ?? action
+        return (["\(event) at \(cinemaName), \(showtime.displayTime)"] + ticketMetadataLabels(for: showtime))
+            .joined(separator: ", ")
+    }
+
+    private static func hebrewDubbingLabel(_ dubLanguage: String?, locale: Locale) -> String? {
+        let language = normalized(dubLanguage ?? "")
+        switch language.lowercased() {
+        case "": return nil
+        case "hebrew": return "דיבוב בעברית"
+        case "french": return "דיבוב בצרפתית"
+        default:
+            let name = locale.localizedString(forLanguageCode: language) ?? language
+            return "דיבוב: \(name)"
+        }
     }
 
     static func ticketMetadataLabels(for showtime: Showtime) -> [String] {

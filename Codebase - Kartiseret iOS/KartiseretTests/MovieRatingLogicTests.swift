@@ -1,3 +1,4 @@
+import Foundation
 import XCTest
 @testable import Kartiseret
 
@@ -112,6 +113,24 @@ final class MovieRatingLogicTests: XCTestCase {
         XCTAssertEqual(
             ShowtimeLogic.ticketAccessibilityLabel(for: showtime, cinemaName: showtime.cinema, movieTitle: "Dune", isBookable: true),
             "Tickets for Dune at Cinema City Jerusalem, 18:30, IMAX, VIP, Hebrew Dub"
+        )
+        XCTAssertEqual(
+            ShowtimeLogic.ticketAccessibilityLabel(for: showtime, cinemaName: showtime.cinema, isBookable: true),
+            "Tickets at Cinema City Jerusalem, 18:30, IMAX, VIP, Hebrew Dub"
+        )
+        XCTAssertEqual(
+            ShowtimeLogic.ticketAccessibilityLabel(
+                for: showtime, cinemaName: "סינמה סיטי ירושלים", movieTitle: "חולית",
+                isBookable: true, locale: Locale(identifier: "he-IL")
+            ),
+            "כרטיסים לסרט חולית ב־סינמה סיטי ירושלים, 18:30, IMAX, VIP, דיבוב בעברית"
+        )
+        XCTAssertEqual(
+            ShowtimeLogic.ticketAccessibilityLabel(
+                for: showtime, cinemaName: "סינמה סיטי ירושלים",
+                isBookable: false, locale: Locale(identifier: "he-IL")
+            ),
+            "הקרנה ב־סינמה סיטי ירושלים, 18:30, IMAX, VIP, דיבוב בעברית"
         )
     }
 }

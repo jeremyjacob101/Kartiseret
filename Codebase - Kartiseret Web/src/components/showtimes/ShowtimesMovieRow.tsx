@@ -19,7 +19,7 @@ export function ShowtimesMovieRow({
   city?: string;
   screeningDate: string;
   sources: readonly RatingSource[];
-  onOpenTrailer: (movieId: string) => void;
+  onOpenTrailer: (movieId: string, trigger: HTMLButtonElement) => void;
 }) {
   const { movieTitle, t } = useLocale();
   const title = movieTitle(movie);
@@ -84,8 +84,8 @@ export function ShowtimesMovieRow({
             trailerEmbedUrl={trailerEmbedUrl}
             onTrailerClick={
               trailerEmbedUrl
-                ? () => {
-                    onOpenTrailer(movie.tmdbId);
+                ? (event) => {
+                    onOpenTrailer(movie.tmdbId, event.currentTarget);
                   }
                 : undefined
             }

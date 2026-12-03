@@ -169,6 +169,7 @@ export function AllShowtimesPage({
     selectedShowtimeDate && selectedShowtimeDate >= cinemaDate
       ? selectedShowtimeDate
       : cinemaDate;
+  const trailerTriggerRef = useRef<HTMLButtonElement>(null);
   const [openTrailerMovieId, setOpenTrailerMovieId] = useState<string | null>(
     null,
   );
@@ -657,23 +658,23 @@ export function AllShowtimesPage({
       ) : null}
       <div className="catalog-page-header all-showtimes-page-header">
         <div>
-          <p className="section-kicker">
-            {cinema
-              ? `${t("Showtimes at")} ${t(cinema.displayName)}`
-              : routeCity
+          {cinema ? (
+            <p className="section-kicker">
+              {t("Showtimes at")} {t(cinema.displayName)}
+            </p>
+          ) : (
+            <h1 className="section-kicker">
+              {routeCity
                 ? `${t("Movie showtimes in")} ${cityName(routeCity)}`
                 : t("All Showtimes in Israel")}
-          </p>
-          {cinema ? (
-            <h2 className="section-title">
-              {MOVIE_RELEASE_CATEGORY_LABELS[displayReleaseCategory]}
-            </h2>
-          ) : (
-            <h1 className="section-title">
-              {t(MOVIE_RELEASE_CATEGORY_LABELS[displayReleaseCategory])}
-              {routeCity ? ` ${t("in")} ${cityName(routeCity)}` : ""}
             </h1>
           )}
+          <h2 className="section-title">
+            {cinema
+              ? MOVIE_RELEASE_CATEGORY_LABELS[displayReleaseCategory]
+              : t(MOVIE_RELEASE_CATEGORY_LABELS[displayReleaseCategory])}
+            {!cinema && routeCity ? ` ${t("in")} ${cityName(routeCity)}` : ""}
+          </h2>
         </div>
         {hideReReleases ? null : (
           <ReleaseCategorySwitcher
@@ -860,7 +861,10 @@ export function AllShowtimesPage({
                         city={location}
                         screeningDate={effectiveSelectedDayPanel.date}
                         sources={sources}
-                        onOpenTrailer={setOpenTrailerMovieId}
+                        onOpenTrailer={(movieId, trigger) => {
+                          trailerTriggerRef.current = trigger;
+                          setOpenTrailerMovieId(movieId);
+                        }}
                       />
                     ))}
                   </div>
@@ -944,6 +948,7 @@ export function AllShowtimesPage({
         movieTitle={openTrailerMovie?.title ?? ""}
         embedUrl={openTrailerEmbedUrl}
         isOpen={Boolean(openTrailerMovie && openTrailerEmbedUrl)}
+        triggerRef={trailerTriggerRef}
         onClose={() => {
           setOpenTrailerMovieId(null);
         }}

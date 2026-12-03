@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEventHandler } from "react";
+import { useEffect, useRef, useState, type MouseEventHandler } from "react";
 import { Clock8, Film, SlidersHorizontal } from "lucide-react";
 import { Link } from "react-router";
 import "./Navbar.css";
@@ -19,9 +19,36 @@ function QuickPreferences() {
   const syncing = useUserPreferencesStore((state) => state.syncing);
   const saveLocation = useUserPreferencesStore((state) => state.saveLocation);
 
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+  const summaryRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    function closeOutside(event: PointerEvent) {
+      const details = detailsRef.current;
+      if (
+        details?.open &&
+        event.target instanceof Node &&
+        !details.contains(event.target)
+      )
+        details.open = false;
+    }
+
+    document.addEventListener("pointerdown", closeOutside);
+    return () => document.removeEventListener("pointerdown", closeOutside);
+  }, []);
+
   return (
-    <details className="navbar-quick-preferences">
+    <details
+      className="navbar-quick-preferences"
+      ref={detailsRef}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !event.currentTarget.open) return;
+        event.preventDefault();
+        event.currentTarget.open = false;
+        summaryRef.current?.focus();
+      }}
+    >
       <summary
+        ref={summaryRef}
         className="navbar-quick-preferences-trigger"
         aria-label={t("Language and city settings")}
         title={t("Language and city settings")}
@@ -154,6 +181,34 @@ export function Navbar({
     };
   }, []);
 
+  const brandContent = (
+    <>
+      {language === "he" ? (
+        <span
+          className="brand-text brand-text--hebrew"
+          aria-hidden="true"
+          lang="he"
+          dir="rtl"
+        >
+          <span className="brand-hebrew-initial">
+            <span className="visually-hidden">כ</span>
+          </span>
+          <span className="brand-hebrew-lettering">
+            <span className="visually-hidden">רטיסרט</span>
+          </span>
+        </span>
+      ) : (
+        <>
+          <span className="brand-mark brand-mark--lockup" aria-hidden="true" />
+          <span className="brand-text" aria-hidden="true">
+            ARTISERET
+          </span>
+        </>
+      )}
+      <span className="visually-hidden">{t("Kartiseret")}</span>
+    </>
+  );
+
   return (
     <div className="navbar-shell">
       <header className={`navbar${showNavbarIntro ? " is-intro" : ""}`}>
@@ -165,42 +220,24 @@ export function Navbar({
           )}
         </div>
         <div className="navbar-content">
-          <button
-            type="button"
-            className="brand brand-button"
-            aria-label={t("Go to top of home page")}
-            onClick={onHomeClick}
-          >
-            {language === "he" ? (
-              <span
-                className="brand-text brand-text--hebrew"
-                aria-hidden="true"
-                lang="he"
-                dir="rtl"
-              >
-                <span className="brand-hebrew-initial">
-                  <span className="visually-hidden">כ</span>
-                </span>
-                <span className="brand-hebrew-lettering">
-                  <span className="visually-hidden">רטיסרט</span>
-                </span>
-              </span>
-            ) : (
-              <>
-                <span
-                  className="brand-mark brand-mark--lockup"
-                  aria-hidden="true"
-                />
-                <span className="brand-text" aria-hidden="true">
-                  ARTISERET
-                </span>
-              </>
-            )}
-            <span className="visually-hidden">{t("Kartiseret")}</span>
-          </button>
+          {isCurrentRoute("/") ? (
+            <button
+              type="button"
+              className="brand brand-button"
+              aria-label={t("Go to top of home page")}
+              onClick={onHomeClick}
+            >
+              {brandContent}
+            </button>
+          ) : (
+            <Link to="/" className="brand brand-button" aria-label={t("Home")}>
+              {brandContent}
+            </Link>
+          )}
           <nav className="topnav" aria-label={t("Primary")}>
             <Link
               to="/movies"
+              aria-current={isCurrentRoute("/movies") ? "page" : undefined}
               className={`topnav-link topnav-button${
                 isCurrentRoute("/movies") ? " topnav-link--active" : ""
               }`}
@@ -211,6 +248,7 @@ export function Navbar({
             </Link>
             <Link
               to="/soons"
+              aria-current={isCurrentRoute("/soons") ? "page" : undefined}
               className={`topnav-link topnav-button${
                 isCurrentRoute("/soons") ? " topnav-link--active" : ""
               }`}
@@ -224,6 +262,13 @@ export function Navbar({
             </Link>
             <Link
               to="/showtimes"
+              aria-current={
+                isCurrentRoute("/showtimes")
+                  ? "page"
+                  : isShowtimesRoute
+                    ? "location"
+                    : undefined
+              }
               className={`topnav-link topnav-button${
                 isShowtimesRoute ? " topnav-link--active" : ""
               }`}

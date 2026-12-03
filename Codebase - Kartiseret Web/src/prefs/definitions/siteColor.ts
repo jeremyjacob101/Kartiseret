@@ -1,5 +1,6 @@
 import { DEFAULT_SITE_COLOR, SITE_COLOR_OPTIONS, SITE_COLOR_PREFERENCE_COLUMN, SITE_COLOR_PREFERENCE_KEY, normalizeSiteColor, siteColorOptionSchema, siteColorSchema } from "@kartiseret/contracts/preferences";
 import type { SiteColor, SiteColorOption } from "@kartiseret/contracts/preferences";
+import { getSiteColorVariables } from "../siteColorVariables";
 import type { UserPreferenceDefinition } from "./shared";
 
 export {
@@ -52,6 +53,11 @@ export function clearCachedSiteColor(): void {
 
 function setSiteColorVariables(root: HTMLElement, siteColor: SiteColor): void {
   root.style.setProperty("--main-app-color", siteColor);
+  for (const [name, value] of Object.entries(
+    getSiteColorVariables(siteColor),
+  )) {
+    root.style.setProperty(name, value);
+  }
 }
 
 export function initializeSiteColorTheme(): void {

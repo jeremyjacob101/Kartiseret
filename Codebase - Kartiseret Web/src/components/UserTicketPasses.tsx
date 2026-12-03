@@ -3,10 +3,10 @@ import { MAX_WALLET_TICKET_QR_CODES, walletListedScreeningsResponseSchema, walle
 import { privateApiBlob, privateApiResponse } from "../data/privateApi";
 import type { AppLanguage } from "@kartiseret/contracts/preferences";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { useLayoutEffect, useRef, useState } from "react";
 import { decodeQrCodes } from "../lib/walletQrScanner";
 import { ApiRequestError } from "../data/apiClient";
 import { useLocale } from "../i18n/locale";
-import { useRef, useState } from "react";
 import { Link } from "react-router";
 import "./UserTicketPasses.css";
 
@@ -101,6 +101,17 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
     null,
   );
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const cancelDeleteRef = useRef<HTMLButtonElement>(null);
+  const deleteButtonRef = useRef<HTMLButtonElement>(null);
+  const restoreDeleteFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (confirmDeleteId) {
+      cancelDeleteRef.current?.focus();
+    } else if (restoreDeleteFocus.current) {
+      restoreDeleteFocus.current = false;
+      deleteButtonRef.current?.focus();
+    }
+  }, [confirmDeleteId]);
   const fileInput = useRef<HTMLInputElement>(null);
   const addMoreFileInput = useRef<HTMLInputElement>(null);
 
@@ -900,7 +911,11 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setConfirmDeleteId(null)}
+                    ref={cancelDeleteRef}
+                    onClick={() => {
+                      restoreDeleteFocus.current = true;
+                      setConfirmDeleteId(null);
+                    }}
                   >
                     {t("Cancel")}
                   </button>
@@ -909,6 +924,7 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
                 <button
                   className="wallet-ticket-button wallet-ticket-button--danger"
                   type="button"
+                  ref={deleteButtonRef}
                   onClick={() => setConfirmDeleteId(selectedTicket.id)}
                 >
                   {t("Delete ticket")}

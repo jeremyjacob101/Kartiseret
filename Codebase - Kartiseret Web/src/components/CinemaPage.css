@@ -11,6 +11,11 @@
   color: #f4efff;
 }
 
+.cinema-page-shell h1 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .cinema-page-state {
   width: min(100%, 1100px);
   padding: 20px;

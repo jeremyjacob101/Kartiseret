@@ -129,19 +129,28 @@ struct SignInView: View {
         Form {
             Section {
                 if creatingAccount {
-                    TextField("Name", text: $name)
-                        .textContentType(.name)
-                        .textInputAutocapitalization(.words)
+                    credentialField("Name") {
+                        TextField("Name", text: $name, prompt: Text(verbatim: ""))
+                            .textContentType(.name)
+                            .textInputAutocapitalization(.words)
+                            .accessibilityLabel("Name")
+                    }
                 }
-                TextField("Email", text: $email)
-                    .textContentType(.emailAddress)
-                    .keyboardType(.emailAddress)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .accessibilityIdentifier("auth.email")
-                SecureField("Password", text: $password)
-                    .textContentType(creatingAccount ? .newPassword : .password)
-                    .accessibilityIdentifier("auth.password")
+                credentialField("Email") {
+                    TextField("Email", text: $email, prompt: Text(verbatim: ""))
+                        .textContentType(.emailAddress)
+                        .keyboardType(.emailAddress)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .accessibilityLabel("Email")
+                        .accessibilityIdentifier("auth.email")
+                }
+                credentialField("Password") {
+                    SecureField("Password", text: $password, prompt: Text(verbatim: ""))
+                        .textContentType(creatingAccount ? .newPassword : .password)
+                        .accessibilityLabel("Password")
+                        .accessibilityIdentifier("auth.password")
+                }
                 if creatingAccount {
                     Text("Password must be at least 8 characters.")
                         .font(.caption)
@@ -187,6 +196,23 @@ struct SignInView: View {
         .tint(BrandStyle.accent)
         .onChange(of: account.state) { _, state in
             if state == .signedIn, dismissOnSuccess { dismiss() }
+        }
+    }
+
+    private func credentialField<Content: View>(
+        _ title: LocalizedStringKey, @ViewBuilder input: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+                .accessibilityHidden(true)
+            input()
+                .foregroundStyle(.white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .frame(minHeight: 44)
+                .background(BrandStyle.surface, in: RoundedRectangle(cornerRadius: 8))
         }
     }
 

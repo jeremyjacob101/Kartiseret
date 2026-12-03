@@ -1,5 +1,5 @@
+import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { getAuthClient } from "../lib/authClient";
-import { useState, type FormEvent } from "react";
 import { useLocale } from "../i18n/locale";
 import "./DeleteAccountSection.css";
 
@@ -12,6 +12,21 @@ export function DeleteAccountSection() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const openerRef = useRef<HTMLButtonElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const messageRef = useRef<HTMLParagraphElement>(null);
+  const restoreFocus = useRef(false);
+
+  useLayoutEffect(() => {
+    if (isOpen) {
+      inputRef.current?.focus();
+    } else if (message) {
+      messageRef.current?.focus();
+    } else if (restoreFocus.current) {
+      restoreFocus.current = false;
+      openerRef.current?.focus();
+    }
+  }, [isOpen, message]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -63,6 +78,7 @@ export function DeleteAccountSection() {
         <>
           <button
             type="button"
+            ref={openerRef}
             className="delete-account-open"
             onClick={() => {
               setMessage(null);
@@ -73,7 +89,12 @@ export function DeleteAccountSection() {
             {t("Delete account")}
           </button>
           {message ? (
-            <p className="delete-account-feedback" role="status">
+            <p
+              ref={messageRef}
+              tabIndex={-1}
+              className="delete-account-feedback"
+              role="status"
+            >
               {t(message)}
             </p>
           ) : null}
@@ -83,6 +104,7 @@ export function DeleteAccountSection() {
           <label className="delete-account-field">
             <span>{t("Type DELETE to confirm")}</span>
             <input
+              ref={inputRef}
               type="text"
               autoComplete="off"
               value={confirmation}
@@ -98,6 +120,7 @@ export function DeleteAccountSection() {
               className="delete-account-cancel"
               disabled={pending}
               onClick={() => {
+                restoreFocus.current = true;
                 setIsOpen(false);
                 setConfirmation("");
                 setError(null);

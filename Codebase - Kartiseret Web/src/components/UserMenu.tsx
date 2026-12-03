@@ -1,5 +1,5 @@
 import { PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH } from "@kartiseret/contracts/private-data";
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Apple, ArrowUpRight, Clapperboard, User, X } from "lucide-react";
 import { usePublicRouteLocation } from "../routing/PublicRouteLocation";
 import { Link, useNavigate } from "react-router";
@@ -71,26 +71,6 @@ function getAuthErrorMessage(code?: string | null, message?: string | null) {
   );
 }
 
-function getAccentForegroundColor(): string {
-  if (typeof document === "undefined") return "#fff";
-  const value = getComputedStyle(document.documentElement)
-    .getPropertyValue("--main-app-color")
-    .trim();
-  const match = /^#?([\da-f]{6})$/i.exec(value);
-  if (!match?.[1]) return "#fff";
-  const channels = [0, 2, 4].map(
-    (offset) => Number.parseInt(match[1]!.slice(offset, offset + 2), 16) / 255,
-  );
-  const luminance = channels.reduce((sum, channel, index) => {
-    const linear =
-      channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-    return sum + linear * [0.2126, 0.7152, 0.0722][index]!;
-  }, 0);
-  const whiteContrast = 1.05 / (luminance + 0.05);
-  const darkContrast = (luminance + 0.05) / (0.012 + 0.05);
-  return whiteContrast >= darkContrast ? "#fff" : "#211b27";
-}
-
 export function UserMenu() {
   const { language, t } = useLocale();
   const location = usePublicRouteLocation();
@@ -130,6 +110,25 @@ export function UserMenu() {
         : null,
   );
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const authId = useId();
+  const loginTabRef = useRef<HTMLButtonElement>(null);
+  const recoveryBackRef = useRef<HTMLButtonElement>(null);
+  const focusAfterModeChange = useRef(false);
+
+  useLayoutEffect(() => {
+    if (!focusAfterModeChange.current) return;
+    focusAfterModeChange.current = false;
+    (authMode === "forgotPassword"
+      ? recoveryBackRef
+      : loginTabRef
+    ).current?.focus();
+  }, [authMode]);
+
+  function selectAuthTab(mode: "login" | "signup") {
+    setAuthMode(mode);
+    setAuthMessage(null);
+    setAuthError(null);
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -162,7 +161,7 @@ export function UserMenu() {
           dialogRef.current.querySelectorAll<HTMLElement>(
             "button:not(:disabled), input:not(:disabled), a[href]",
           ),
-        );
+        ).filter((element) => element.tabIndex >= 0);
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
         if (!first || !last) return;
@@ -356,11 +355,6 @@ export function UserMenu() {
             <div
               ref={dialogRef}
               className="user-menu-dialog"
-              style={
-                {
-                  "--auth-accent-foreground": getAccentForegroundColor(),
-                } as CSSProperties
-              }
               role="dialog"
               aria-modal="true"
               aria-labelledby="user-menu-dialog-title"
@@ -459,18 +453,15 @@ export function UserMenu() {
               ) : null}
 
               {!user ? (
-                <form
-                  className="user-menu-auth-form"
-                  onSubmit={handleAuthSubmit}
-                >
+                <div className="user-menu-auth-form">
                   {authMode === "forgotPassword" ? (
                     <button
+                      ref={recoveryBackRef}
                       type="button"
                       className="user-menu-back-link"
                       onClick={() => {
-                        setAuthMode("login");
-                        setAuthMessage(null);
-                        setAuthError(null);
+                        focusAfterModeChange.current = true;
+                        selectAuthTab("login");
                       }}
                     >
                       {t("Back to log in")}
@@ -480,17 +471,40 @@ export function UserMenu() {
                       className="user-menu-auth-toggle"
                       role="tablist"
                       aria-label={t("Account action")}
+                      onKeyDown={(event) => {
+                        if (
+                          !["ArrowLeft", "ArrowRight", "Home", "End"].includes(
+                            event.key,
+                          )
+                        )
+                          return;
+                        event.preventDefault();
+                        const tabs = Array.from(
+                          event.currentTarget.querySelectorAll<HTMLButtonElement>(
+                            '[role="tab"]',
+                          ),
+                        );
+                        // With two tabs, either arrow wraps to the other one in both directions.
+                        const index =
+                          event.key === "Home"
+                            ? 0
+                            : event.key === "End" || authMode === "login"
+                              ? 1
+                              : 0;
+                        selectAuthTab(index === 0 ? "login" : "signup");
+                        tabs[index]?.focus();
+                      }}
                     >
                       <button
                         type="button"
                         className={`user-menu-mode${authMode === "login" ? " is-active" : ""}`}
+                        ref={loginTabRef}
                         role="tab"
+                        id={`${authId}-login-tab`}
+                        aria-controls={`${authId}-login-panel`}
                         aria-selected={authMode === "login"}
-                        onClick={() => {
-                          setAuthMode("login");
-                          setAuthMessage(null);
-                          setAuthError(null);
-                        }}
+                        tabIndex={authMode === "login" ? 0 : -1}
+                        onClick={() => selectAuthTab("login")}
                       >
                         {t("Log in")}
                       </button>
@@ -498,105 +512,136 @@ export function UserMenu() {
                         type="button"
                         className={`user-menu-mode${authMode === "signup" ? " is-active" : ""}`}
                         role="tab"
+                        id={`${authId}-signup-tab`}
+                        aria-controls={`${authId}-signup-panel`}
                         aria-selected={authMode === "signup"}
-                        onClick={() => {
-                          setAuthMode("signup");
-                          setAuthMessage(null);
-                          setAuthError(null);
-                        }}
+                        tabIndex={authMode === "signup" ? 0 : -1}
+                        onClick={() => selectAuthTab("signup")}
                       >
                         {t("Create account")}
                       </button>
                     </div>
                   )}
 
-                  {authMode === "signup" ? (
-                    <label className="user-menu-field">
-                      <span>{t("Name")}</span>
-                      <input
-                        type="text"
-                        autoComplete="name"
-                        value={name}
-                        onChange={(event) => setName(event.target.value)}
-                        required
-                      />
-                    </label>
-                  ) : null}
-
-                  <label className="user-menu-field">
-                    <span>{t("Email address")}</span>
-                    <input
-                      type="email"
-                      autoComplete="email"
-                      value={email}
-                      onChange={(event) => setEmail(event.target.value)}
-                      placeholder="you@example.com"
-                      required
+                  {authMode !== "forgotPassword" ? (
+                    <div
+                      role="tabpanel"
+                      hidden
+                      id={`${authId}-${authMode === "login" ? "signup" : "login"}-panel`}
+                      aria-labelledby={`${authId}-${authMode === "login" ? "signup" : "login"}-tab`}
                     />
-                  </label>
-
-                  {authMode === "forgotPassword" ? (
-                    <p className="user-menu-form-note">
-                      {t(
-                        "Enter your email and we’ll send a reset link if an account exists.",
-                      )}
-                    </p>
-                  ) : (
-                    <label className="user-menu-field">
-                      <span>{t("Password")}</span>
-                      <input
-                        minLength={
-                          authMode === "signup" ? PASSWORD_MIN_LENGTH : 1
-                        }
-                        maxLength={PASSWORD_MAX_LENGTH}
-                        type="password"
-                        autoComplete={
-                          authMode === "signup"
-                            ? "new-password"
-                            : "current-password"
-                        }
-                        value={password}
-                        onChange={(event) => setPassword(event.target.value)}
-                        placeholder={t("At least 8 characters")}
-                        required
-                      />
-                    </label>
-                  )}
-
-                  <button
-                    type="submit"
-                    className="user-menu-submit"
-                    disabled={authPending || pendingProvider !== null}
-                  >
-                    {authPending
-                      ? authMode === "signup"
-                        ? t("Creating account…")
-                        : authMode === "forgotPassword"
-                          ? t("Sending link…")
-                          : t("Signing in…")
-                      : authMode === "signup"
-                        ? t("Create account")
-                        : authMode === "forgotPassword"
-                          ? t("Send reset link")
-                          : t("Log in")}
-                  </button>
-
-                  {authMode === "login" ? (
-                    <button
-                      type="button"
-                      className="user-menu-forgot-link"
-                      onClick={() => {
-                        setAuthMode("forgotPassword");
-                        setPassword("");
-                        setAuthMessage(null);
-                        setAuthError(null);
-                      }}
-                    >
-                      {t("Forgot password?")}
-                    </button>
                   ) : null}
-                  {authMode === "login" ? privacyNote : null}
-                </form>
+                  <div
+                    role={
+                      authMode === "forgotPassword" ? undefined : "tabpanel"
+                    }
+                    id={
+                      authMode === "forgotPassword"
+                        ? undefined
+                        : `${authId}-${authMode}-panel`
+                    }
+                    aria-labelledby={
+                      authMode === "forgotPassword"
+                        ? undefined
+                        : `${authId}-${authMode}-tab`
+                    }
+                  >
+                    <form
+                      className="user-menu-auth-fields"
+                      onSubmit={handleAuthSubmit}
+                    >
+                      {authMode === "signup" ? (
+                        <label className="user-menu-field">
+                          <span>{t("Name")}</span>
+                          <input
+                            type="text"
+                            autoComplete="name"
+                            value={name}
+                            onChange={(event) => setName(event.target.value)}
+                            required
+                          />
+                        </label>
+                      ) : null}
+
+                      <label className="user-menu-field">
+                        <span>{t("Email address")}</span>
+                        <input
+                          type="email"
+                          autoComplete="email"
+                          value={email}
+                          onChange={(event) => setEmail(event.target.value)}
+                          placeholder="you@example.com"
+                          required
+                        />
+                      </label>
+
+                      {authMode === "forgotPassword" ? (
+                        <p className="user-menu-form-note">
+                          {t(
+                            "Enter your email and we’ll send a reset link if an account exists.",
+                          )}
+                        </p>
+                      ) : (
+                        <label className="user-menu-field">
+                          <span>{t("Password")}</span>
+                          <input
+                            minLength={
+                              authMode === "signup" ? PASSWORD_MIN_LENGTH : 1
+                            }
+                            maxLength={PASSWORD_MAX_LENGTH}
+                            type="password"
+                            autoComplete={
+                              authMode === "signup"
+                                ? "new-password"
+                                : "current-password"
+                            }
+                            value={password}
+                            onChange={(event) =>
+                              setPassword(event.target.value)
+                            }
+                            placeholder={t("At least 8 characters")}
+                            required
+                          />
+                        </label>
+                      )}
+
+                      <button
+                        type="submit"
+                        className="user-menu-submit"
+                        disabled={authPending || pendingProvider !== null}
+                      >
+                        {authPending
+                          ? authMode === "signup"
+                            ? t("Creating account…")
+                            : authMode === "forgotPassword"
+                              ? t("Sending link…")
+                              : t("Signing in…")
+                          : authMode === "signup"
+                            ? t("Create account")
+                            : authMode === "forgotPassword"
+                              ? t("Send reset link")
+                              : t("Log in")}
+                      </button>
+
+                      {authMode === "login" ? (
+                        <button
+                          type="button"
+                          className="user-menu-forgot-link"
+                          onClick={() => {
+                            focusAfterModeChange.current = true;
+                            setAuthMode("forgotPassword");
+                            setPassword("");
+                            setAuthMessage(null);
+                            setAuthError(null);
+                          }}
+                        >
+                          {t("Forgot password?")}
+                        </button>
+                      ) : null}
+                      {authMode === "login" ? privacyNote : null}
+                    </form>
+                  </div>
+                </div>
               ) : null}
 
               {authMessage ? (
