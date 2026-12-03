@@ -16,7 +16,7 @@ import kotlinx.serialization.Serializable
     val tmdbId: String, val title: String, val year: Int, val releaseDate: String? = null,
     val genres: List<String> = emptyList(), val runtime: Int = 0, val movieCode: String? = null,
     val imageSrc: String = "", val imageSrcSet: String? = null, val backdropSrc: String? = null,
-    val backdropSrcSet: String? = null, val trailerKey: String? = null, val imdbId: String? = null,
+    val backdropSrcSet: String? = null, val trailerKey: String? = null, val imdbId: String? = null, val rtId: String? = null,
     val imdbRating: Double? = null, val rtAudienceRating: Double? = null, val rtAudienceVotes: Double? = null,
     val rtCriticRating: Double? = null, val rtCriticVotes: Double? = null, val lbId: String? = null,
     val lbRating: Double? = null, val lbVotes: Double? = null, val tmdbRating: Double? = null,

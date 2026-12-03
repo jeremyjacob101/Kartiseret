@@ -90,6 +90,7 @@ private val englishToHebrew = mapOf(
     "Technology" to "טכנולוגיה",
     "Dub language" to "שפת דיבוב",
     "Filter screenings" to "סינון הקרנות",
+    "All Showtimes" to "כל ההקרנות",
     "Previous day" to "היום הקודם",
     "Next day" to "היום הבא",
     "Film details" to "פרטי הסרט",
