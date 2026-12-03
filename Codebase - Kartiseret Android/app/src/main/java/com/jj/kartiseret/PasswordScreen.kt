@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -30,9 +31,9 @@ internal fun PasswordActionScreen(action: IncomingRoute.EmailAction?, mode: Pass
     val reset = action?.reset == true
     val usesPassword = reset || mode == PasswordMode.CHANGE
     val title = when (mode) {
-        PasswordMode.REQUEST -> "Request password reset"
-        PasswordMode.CHANGE -> "Change password"
-        PasswordMode.EMAIL_ACTION -> if (reset) "Set a new password" else "Verify email"
+        PasswordMode.REQUEST -> stringResource(R.string.copy_request_password_reset)
+        PasswordMode.CHANGE -> stringResource(R.string.copy_change_password)
+        PasswordMode.EMAIL_ACTION -> if (reset) stringResource(R.string.copy_set_a_new_password) else stringResource(R.string.copy_verify_email)
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -40,9 +41,9 @@ internal fun PasswordActionScreen(action: IncomingRoute.EmailAction?, mode: Pass
         Text(title, style = MaterialTheme.typography.headlineSmall)
         if (done) {
             Text(when (mode) {
-                PasswordMode.REQUEST -> "If the account exists, check your email for a reset link."
-                PasswordMode.CHANGE -> "Your password was changed."
-                PasswordMode.EMAIL_ACTION -> if (reset) "Your password was reset. Sign in with the new password." else "Your email was verified."
+                PasswordMode.REQUEST -> stringResource(R.string.copy_reset_requested)
+                PasswordMode.CHANGE -> stringResource(R.string.copy_password_changed)
+                PasswordMode.EMAIL_ACTION -> if (reset) stringResource(R.string.copy_password_reset) else stringResource(R.string.copy_email_verified)
             })
         } else if (mode == PasswordMode.EMAIL_ACTION && action == null) {
             Text(stringResource(R.string.copy_open_the_link_from_your_email_to_continue))
@@ -84,7 +85,7 @@ internal fun PasswordActionScreen(action: IncomingRoute.EmailAction?, mode: Pass
                         busy = false
                     }
                 }
-            }) { Text(if (busy) "Working…" else "Continue") }
+            }) { Text(if (busy) stringResource(R.string.copy_working) else stringResource(R.string.copy_continue)) }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
     }
@@ -99,7 +100,7 @@ private fun PasswordInput(label: String, value: String, enabled: Boolean, update
 }
 
 @Composable
-internal fun LinkedMethods(vm: KartiseretViewModel, googleEnabled: Boolean) {
+internal fun LinkedMethods(vm: KartiseretViewModel, googleEnabled: Boolean, appleEnabled: Boolean, openAppleSettings: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     var methods by remember { mutableStateOf<List<LinkedSignInMethod>>(emptyList()) }
@@ -122,7 +123,13 @@ internal fun LinkedMethods(vm: KartiseretViewModel, googleEnabled: Boolean) {
         }
     }
 
-    LaunchedEffect(vm) { refresh() }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(vm, lifecycle) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            if (busy && methods.isNotEmpty()) return@repeatOnLifecycle
+            refresh()
+        }
+    }
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     error?.let {
         Text(it, color = MaterialTheme.colorScheme.error)
@@ -130,7 +137,7 @@ internal fun LinkedMethods(vm: KartiseretViewModel, googleEnabled: Boolean) {
     }
     methods.forEach { method ->
         val label = when (method.providerId) {
-            "credential" -> "Email and password"
+            "credential" -> stringResource(R.string.copy_email_and_password)
             "google" -> "Google"
             "apple" -> "Apple"
             else -> method.providerId
@@ -146,6 +153,11 @@ internal fun LinkedMethods(vm: KartiseretViewModel, googleEnabled: Boolean) {
         OutlinedButton(enabled = !busy, onClick = {
             scope.launch { refresh { vm.linkGoogle(requestGoogleIdToken(context)) } }
         }) { Text(stringResource(R.string.copy_link_google_account)) }
+    }
+    if (appleEnabled && methods.none { it.providerId == "apple" }) {
+        OutlinedButton(onClick = openAppleSettings, enabled = !busy) {
+            Text(stringResource(R.string.copy_link_apple_account))
+        }
     }
     pendingUnlink?.let { method ->
         AlertDialog(onDismissRequest = { pendingUnlink = null }, title = { Text(stringResource(R.string.copy_unlink_this_sign_in_method)) },

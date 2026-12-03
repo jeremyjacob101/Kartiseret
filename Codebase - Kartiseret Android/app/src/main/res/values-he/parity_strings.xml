@@ -133,4 +133,17 @@
     <string name="copy_use_my_account_defaults">שימוש בברירות המחדל של החשבון</string>
     <string name="copy_use_my_default_city">שימוש בעיר ברירת המחדל שלי</string>
     <string name="copy_use_one_of_your_remaining_sign_in_methods_to_access_kartiseret">כדי להיכנס לכרטיסרט, השתמשו באחת משיטות הכניסה שנותרו.</string>
+    <string name="copy_working">מתבצע…</string>
+    <string name="copy_reset_requested">אם החשבון קיים, קישור לאיפוס יישלח בדוא״ל.</string>
+    <string name="copy_password_changed">הסיסמה שונתה.</string>
+    <string name="copy_password_reset">הסיסמה אופסה. היכנסו באמצעות הסיסמה החדשה.</string>
+    <string name="copy_email_verified">כתובת הדוא״ל אומתה.</string>
+    <string name="copy_link_apple_account">חיבור חשבון Apple באתר</string>
+    <string name="copy_email_and_password">דוא״ל וסיסמה</string>
+    <string name="copy_admission_position">כרטיס כניסה %1$d מתוך %2$d</string>
+    <string name="copy_remove_admission_position">הסרת כרטיס כניסה מיובא %1$d</string>
+    <string name="copy_admission_qr_description">קוד QR לכניסה</string>
+    <string name="copy_continue">המשך</string>
+    <string name="copy_verify_email">אימות דוא״ל</string>
+    <string name="copy_set_a_new_password">הגדרת סיסמה חדשה</string>
 </resources>

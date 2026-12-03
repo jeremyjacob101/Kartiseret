@@ -86,7 +86,7 @@ private fun SignedInTickets(vm: KartiseretViewModel, city: String, signedIn: Boo
                 else -> onBack()
             }
         }) { Text(stringResource(R.string.copy_back)) }
-        Text(selected?.title ?: "My Tickets", style = MaterialTheme.typography.headlineSmall)
+        Text(selected?.title ?: stringResource(R.string.copy_my_tickets), style = MaterialTheme.typography.headlineSmall)
         if (!busy && !online && tickets.isNotEmpty()) Text(stringResource(R.string.copy_showing_saved_tickets_from_this_device))
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -119,7 +119,7 @@ private fun SignedInTickets(vm: KartiseretViewModel, city: String, signedIn: Boo
                 Text("${current.cinema} · ${current.city}")
                 Text("${current.screeningDate} · ${current.screeningTime}")
                 current.qrCodes.forEachIndexed { index, admission ->
-                    Text("Admission ${index + 1} of ${current.qrCodes.size}")
+                    Text(stringResource(R.string.copy_admission_position, index + 1, current.qrCodes.size))
                     TicketQrImage(admission.qrMessage)
                     if (online) OutlinedButton(enabled = !busy, onClick = {
                         busy = true
@@ -309,7 +309,7 @@ private fun TicketEditor(
         codes.forEachIndexed { index, code ->
             key(code) {
                 TextButton(enabled = !busy && !importing, onClick = { codes = codes.filterNot { it == code } }) {
-                    Text("Remove imported admission ${index + 1}")
+                    Text(stringResource(R.string.copy_remove_admission_position, index + 1))
                 }
             }
         }
@@ -373,6 +373,6 @@ private fun TicketQrImage(message: String) {
     }
     val bitmap = image
     if (bitmap == null) Text(stringResource(R.string.copy_preparing_admission_qr_code))
-    else Image(bitmap, contentDescription = "Admission QR code", modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+    else Image(bitmap, contentDescription = stringResource(R.string.copy_admission_qr_description), modifier = Modifier.fillMaxWidth().aspectRatio(1f),
         filterQuality = FilterQuality.None)
 }

@@ -133,4 +133,17 @@
     <string name="copy_use_my_account_defaults">Use my account defaults</string>
     <string name="copy_use_my_default_city">Use my default city</string>
     <string name="copy_use_one_of_your_remaining_sign_in_methods_to_access_kartiseret">Use one of your remaining sign-in methods to access Kartiseret.</string>
+    <string name="copy_working">Working…</string>
+    <string name="copy_reset_requested">If the account exists, check your email for a reset link.</string>
+    <string name="copy_password_changed">Your password was changed.</string>
+    <string name="copy_password_reset">Your password was reset. Sign in with the new password.</string>
+    <string name="copy_email_verified">Your email was verified.</string>
+    <string name="copy_link_apple_account">Link Apple account on the website</string>
+    <string name="copy_email_and_password">Email and password</string>
+    <string name="copy_admission_position">Admission %1$d of %2$d</string>
+    <string name="copy_remove_admission_position">Remove imported admission %1$d</string>
+    <string name="copy_admission_qr_description">Admission QR code</string>
+    <string name="copy_continue">Continue</string>
+    <string name="copy_verify_email">Verify email</string>
+    <string name="copy_set_a_new_password">Set a new password</string>
 </resources>

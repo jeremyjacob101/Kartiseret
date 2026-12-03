@@ -891,9 +891,13 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
         ScreenHeader(stringResource(R.string.copy_account_security), "Sign-in methods and account access", onBack)
         SectionCard(stringResource(R.string.copy_sign_in_methods), "Use the same account you use on seret.site") {
             state.user?.id?.let { id ->
-                key(id) { LinkedMethods(vm, "google" in state.providers) }
+                key(id) {
+                    LinkedMethods(vm, "google" in state.providers, "apple" in state.providers) {
+                        openWeb("${BuildConfig.API_BASE_URL.trimEnd('/')}/user?tab=account&no_universal_links=1")
+                    }
+                }
             }
-            OutlinedButton(onClick = { openWeb("${BuildConfig.API_BASE_URL.trimEnd('/')}/user") }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) { Text(stringResource(R.string.copy_manage_sign_in_methods_on_website)) }
+            OutlinedButton(onClick = { openWeb("${BuildConfig.API_BASE_URL.trimEnd('/')}/user?tab=account&no_universal_links=1") }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) { Text(stringResource(R.string.copy_manage_sign_in_methods_on_website)) }
             OutlinedButton(onClick = { openPassword("password-change") }, enabled = state.isSignedIn) { Text(stringResource(R.string.copy_change_password)) }
             OutlinedButton(onClick = { openPassword("password-reset") }) { Text(stringResource(R.string.copy_request_password_reset)) }
         }
