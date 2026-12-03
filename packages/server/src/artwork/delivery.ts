@@ -10,7 +10,7 @@ const deliveryProfiles = {
 } as const;
 
 export const artworkWidths = {
-  poster: [185, 342, 780],
+  poster: [185, 240, 300, 342, 780],
   backdrop: [780, 1280],
 } satisfies Record<string, readonly number[]>;
 

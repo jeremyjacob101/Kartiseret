@@ -186,6 +186,33 @@ export function MovieScrollerBase({
     showScrollArrows && getHardwareDeviceType() === "desktop";
   const useEdgeMask = showDesktopArrows && selectedItemIndex === null;
   const allMovies = movieItems ?? EMPTY_MOVIES;
+  const posterSizes = `${cardWidth}px`;
+  const posterSource = useCallback(
+    (movie?: Movie) =>
+      (language === "he" && movie?.hebrewPosterSrc?.trim()) ||
+      movie?.imageSrc?.trim() ||
+      "",
+    [language],
+  );
+  const posterSrcSets = useMemo(
+    () =>
+      new Map(
+        allMovies.map((movie) => [
+          posterSource(movie),
+          language === "he" && movie.hebrewPosterSrc?.trim()
+            ? movie.hebrewPosterSrcSet
+            : movie.imageSrcSet,
+        ]),
+      ),
+    [allMovies, language, posterSource],
+  );
+  const posterOptions = useCallback(
+    (src: string) => ({
+      srcSet: posterSrcSets.get(src)?.trim(),
+      sizes: posterSizes,
+    }),
+    [posterSizes, posterSrcSets],
+  );
   const movieCount = allMovies.length;
   const scrollerRef = useRef<HTMLElement | null>(null);
   const rafRef = useRef<number | null>(null);
@@ -408,8 +435,9 @@ export function MovieScrollerBase({
   }, []);
 
   const preloadImageSource = useCallback(
-    (src: string): Promise<void> => backdropPreloader.requestPosterNow(src),
-    [],
+    (src: string): Promise<void> =>
+      backdropPreloader.requestPosterNow(src, posterOptions(src)),
+    [posterOptions],
   );
   const prepareRenderedPoster = useCallback(
     (index: number, src: string) => {
@@ -503,10 +531,9 @@ export function MovieScrollerBase({
     for (let i = introAnimatedStart; i <= introAnimatedEnd; i += 1) {
       const movie = allMovies[i % movieCount];
 
-      if (movie?.imageSrc) {
-        if (!openingPosters.has(movie.imageSrc)) {
-          openingPosters.set(movie.imageSrc, i);
-        }
+      const src = movie && posterSource(movie);
+      if (src && !openingPosters.has(src)) {
+        openingPosters.set(src, i);
       }
     }
 
@@ -551,6 +578,7 @@ export function MovieScrollerBase({
     centeredAnchorIndex,
     movieCount,
     prepareRenderedPoster,
+    posterSource,
     startIntroAnimation,
     totalItems,
   ]);
@@ -568,11 +596,18 @@ export function MovieScrollerBase({
 
     const sources: string[] = [];
     for (let i = effectiveRange.start; i <= effectiveRange.end; i += 1) {
-      const src = allMovies[i % movieCount]?.imageSrc;
+      const src = posterSource(allMovies[i % movieCount]);
       if (src) sources.push(src);
     }
-    return backdropPreloader.warmPosters(sources);
-  }, [allMovies, effectiveRange.end, effectiveRange.start, movieCount]);
+    return backdropPreloader.warmPosters(sources, posterOptions);
+  }, [
+    allMovies,
+    effectiveRange.end,
+    effectiveRange.start,
+    movieCount,
+    posterOptions,
+    posterSource,
+  ]);
 
   useEffect(() => {
     if (movieCount === 0) return;
@@ -582,7 +617,7 @@ export function MovieScrollerBase({
       i < effectiveRange.firstVisible + effectiveRange.visibleCount;
       i += 1
     ) {
-      const src = allMovies[i % movieCount]?.imageSrc;
+      const src = posterSource(allMovies[i % movieCount]);
       if (src) criticalSources.add(src);
     }
     if (introPhase !== "done") {
@@ -591,15 +626,13 @@ export function MovieScrollerBase({
         offset < INTRO_TARGET_CARD_COUNT - INTRO_LEADING_CARD_COUNT;
         offset += 1
       ) {
-        const src =
-          allMovies[
-            clamp(centeredAnchorIndex + offset, 0, totalItems - 1) % movieCount
-          ]?.imageSrc;
+        const index = clamp(centeredAnchorIndex + offset, 0, totalItems - 1);
+        const src = posterSource(allMovies[index % movieCount]);
         if (src) criticalSources.add(src);
       }
     }
     return backdropPreloader.protectPosters(
-      allMovies.map((movie) => movie.imageSrc),
+      allMovies.map(posterSource),
       Promise.all([...criticalSources].map((src) => preloadImageSource(src))),
     );
   }, [
@@ -610,6 +643,7 @@ export function MovieScrollerBase({
     introPhase,
     movieCount,
     preloadImageSource,
+    posterSource,
     totalItems,
   ]);
 
@@ -885,7 +919,7 @@ export function MovieScrollerBase({
               hebrewPosterSrcSet={movie.hebrewPosterSrcSet}
               imageSrc={movie.imageSrc}
               imageSrcSet={movie.imageSrcSet}
-              imageSizes={`${cardWidth}px`}
+              imageSizes={posterSizes}
               alt={movieTitle(movie)}
               loading={isVisible || shouldAnimateIntroCard ? "eager" : "lazy"}
               fetchPriority={
@@ -897,7 +931,7 @@ export function MovieScrollerBase({
               deferRequest={
                 !isVisible &&
                 !shouldAnimateIntroCard &&
-                !startedPosters.has(movie.imageSrc)
+                !startedPosters.has(posterSource(movie))
               }
               className="movie-scroller-card-media"
             />

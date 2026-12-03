@@ -153,31 +153,34 @@ describe("opaque public routes", () => {
 describe("catalog artwork delivery", () => {
   const hash = "a".repeat(64);
 
-  it("serves only supported immutable variant keys from the configured store", async () => {
-    const getObject = vi.fn(
-      async () =>
-        new Response(new Uint8Array([1, 2, 3]), {
-          headers: { "content-type": "image/webp" },
-        }),
-    );
-    const app = createApp({
-      catalogRepository: createRepository(),
-      artworkStore: { getObject },
-    });
+  it.each([240, 300, 342])(
+    "serves the supported %i px immutable poster from the configured store",
+    async (width) => {
+      const getObject = vi.fn(
+        async () =>
+          new Response(new Uint8Array([1, 2, 3]), {
+            headers: { "content-type": "image/webp" },
+          }),
+      );
+      const app = createApp({
+        catalogRepository: createRepository(),
+        artworkStore: { getObject },
+      });
 
-    const response = await request(app).get(
-      `/api/images/v1/poster/${hash}/342.webp`,
-    );
+      const response = await request(app).get(
+        `/api/images/v1/poster/${hash}/${width}.webp`,
+      );
 
-    expect(response.status).toBe(200);
-    expect(response.headers["content-type"]).toContain("image/webp");
-    expect(response.headers["cache-control"]).toContain("max-age=86400");
-    expect(response.headers["vercel-cdn-cache-control"]).toContain("86400");
-    expect(response.body).toEqual(Buffer.from([1, 2, 3]));
-    expect(getObject).toHaveBeenCalledWith(
-      `artwork/v1/poster/${hash}/342.webp`,
-    );
-  });
+      expect(response.status).toBe(200);
+      expect(response.headers["content-type"]).toContain("image/webp");
+      expect(response.headers["cache-control"]).toContain("max-age=86400");
+      expect(response.headers["vercel-cdn-cache-control"]).toContain("86400");
+      expect(response.body).toEqual(Buffer.from([1, 2, 3]));
+      expect(getObject).toHaveBeenCalledWith(
+        `artwork/v1/poster/${hash}/${width}.webp`,
+      );
+    },
+  );
 
   it("rejects arbitrary paths and unavailable buckets without caching errors", async () => {
     const getObject = vi.fn();

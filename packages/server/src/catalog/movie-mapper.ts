@@ -216,8 +216,8 @@ function artworkDelivery(
 
 function mapSourceMovie(
   row: SourceMovie,
-  movieCode?: string,
-  deliveryOrigin?: string,
+  movieCode: string | undefined,
+  deliveryOrigin: string | undefined,
 ): Movie {
   const title = stripEdgeDoubleQuotes(normalizeText(row.englishTitle)).trim();
   const imageSrc =
@@ -361,8 +361,8 @@ function parseComingSoonAlternatives(value: unknown) {
 
 function mapSourceComingSoonMovie(
   row: z.infer<typeof sourceComingSoonMovieSchema>,
-  movieCode?: string,
-  deliveryOrigin?: string,
+  movieCode: string | undefined,
+  deliveryOrigin: string | undefined,
 ): Movie {
   const title = normalizeText(row.englishTitle)
     .replace(/^"+|"+$/g, "")

@@ -73,6 +73,29 @@ describe("shared backdrop preload scheduling", () => {
     expect(TestImage.instances[1].sizes).toBe("100vw");
   });
 
+  it("uses the card's published widths and sizes for immediate and queued posters", async () => {
+    const scheduler = createBackdropPreloader();
+    const src = "/poster/342.webp";
+    const options = {
+      srcSet:
+        "/poster/240.webp 240w, /poster/300.webp 300w, /poster/342.webp 342w",
+      sizes: "160px",
+    };
+    scheduler.warmPosters([src], () => options);
+    scheduler.requestPosterNow(src, options);
+    scheduler.warmPosters(["/another/342.webp"], () => ({
+      ...options,
+      sizes: "220px",
+    }));
+    await flush();
+    expect(
+      TestImage.instances.map(({ srcset, sizes }) => [srcset, sizes]),
+    ).toEqual([
+      [options.srcSet, "160px"],
+      [options.srcSet, "220px"],
+    ]);
+  });
+
   it("shares two background slots, with overscan posters ahead of backdrops", async () => {
     const scheduler = createBackdropPreloader();
     const first = gate(),

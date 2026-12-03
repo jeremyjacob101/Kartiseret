@@ -4,12 +4,24 @@ type BackdropRequest = {
   failed: boolean;
 };
 
-type QueuedImage = {
-  posters: Set<symbol>;
-  backdrops: Set<symbol>;
-};
+type ResponsiveImageOptions = { srcSet?: string; sizes: string };
 
-export function setResponsiveImageSource(image: HTMLImageElement, src: string) {
+type QueuedImage = Record<
+  "posters" | "backdrops",
+  Map<symbol, ResponsiveImageOptions | undefined>
+>;
+
+export function setResponsiveImageSource(
+  image: HTMLImageElement,
+  src: string,
+  options?: ResponsiveImageOptions,
+) {
+  if (options?.srcSet) {
+    image.sizes = options.sizes;
+    image.srcset = options.srcSet;
+    image.src = src;
+    return;
+  }
   const match =
     /^(?:(?:https?:\/\/[^/]+)?(\/api\/images\/v1)|((?:https:\/\/img(?:-dev)?\.seret\.site)\/artwork\/v1))\/(poster|backdrop)\/([a-f0-9]{64})\/\d+\.webp$/.exec(
       src,
@@ -24,9 +36,10 @@ export function setResponsiveImageSource(image: HTMLImageElement, src: string) {
       )
       .join(", ");
     image.sizes =
-      kind === "poster"
+      options?.sizes ??
+      (kind === "poster"
         ? "(max-width: 640px) 38vw, (max-width: 1000px) 22vw, 300px"
-        : "100vw";
+        : "100vw");
   }
   image.src = src;
 }
@@ -53,6 +66,7 @@ export function createBackdropPreloader() {
     src: string,
     priority: "high" | "low",
     retryFailed = false,
+    options?: ResponsiveImageOptions,
   ): Promise<void> => {
     let existing = requests.get(src);
     if (retryFailed && existing?.failed) {
@@ -93,7 +107,7 @@ export function createBackdropPreloader() {
       record.failed = true;
       finish();
     };
-    setResponsiveImageSource(image, src);
+    setResponsiveImageSource(image, src, options);
     if (posterSources.has(src)) markPosterStarted(src);
     if (image.complete) {
       record.failed = image.naturalWidth === 0;
@@ -122,7 +136,12 @@ export function createBackdropPreloader() {
           )
             continue;
           activeBackgroundRequests += 1;
-          void request(src, "low").then(() => {
+          void request(
+            src,
+            "low",
+            false,
+            owners[kind].values().next().value,
+          ).then(() => {
             activeBackgroundRequests -= 1;
             scheduleDrain();
           });
@@ -136,7 +155,11 @@ export function createBackdropPreloader() {
     }, 0);
   };
 
-  const warmImages = (sources: readonly string[], kind: keyof QueuedImage) => {
+  const warmImages = (
+    sources: readonly string[],
+    kind: keyof QueuedImage,
+    optionsForSource?: (src: string) => ResponsiveImageOptions,
+  ) => {
     const owner = Symbol();
     for (const src of sources) {
       if (!src) continue;
@@ -144,10 +167,10 @@ export function createBackdropPreloader() {
       if (requests.has(src) || (kind === "backdrops" && posterSources.has(src)))
         continue;
       const owners = queued.get(src) ?? {
-        posters: new Set<symbol>(),
-        backdrops: new Set<symbol>(),
+        posters: new Map(),
+        backdrops: new Map(),
       };
-      owners[kind].add(owner);
+      owners[kind].set(owner, optionsForSource?.(src));
       queued.set(src, owners);
     }
     scheduleDrain();
@@ -168,15 +191,18 @@ export function createBackdropPreloader() {
       };
     },
     getStartedPosters: () => startedPosters,
-    requestPosterNow(src: string) {
+    requestPosterNow(src: string, options?: ResponsiveImageOptions) {
       posterSources.add(src);
       queued.delete(src);
-      const ready = request(src, "high");
+      const ready = request(src, "high", false, options);
       markPosterStarted(src);
       return ready;
     },
-    warmPosters(sources: readonly string[]) {
-      return warmImages(sources, "posters");
+    warmPosters(
+      sources: readonly string[],
+      optionsForSource?: (src: string) => ResponsiveImageOptions,
+    ) {
+      return warmImages(sources, "posters", optionsForSource);
     },
     afterCriticalPosters(task: () => void) {
       const token = Symbol();
