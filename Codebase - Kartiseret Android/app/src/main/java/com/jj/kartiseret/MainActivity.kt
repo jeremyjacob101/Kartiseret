@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -114,6 +115,7 @@ private fun KartiseretApp(incoming: IncomingLinkIntent?) {
                     nav.navigate("discover") { popUpTo("discover") { inclusive = false }; launchSingleTop = true }
                 }
                 is IncomingRoute.CityShowtimes -> nav.navigate("showtimes") { launchSingleTop = true }
+                IncomingRoute.Giveaway -> nav.navigate("giveaway") { launchSingleTop = true }
                 is IncomingRoute.PublicCode -> Unit
                 is IncomingRoute.Cinema -> nav.navigate("cinema/${Uri.encode(route.id)}")
                 is IncomingRoute.Delete -> nav.navigate("account/delete")
@@ -157,7 +159,8 @@ private fun KartiseretApp(incoming: IncomingLinkIntent?) {
             }
         ) { insets ->
             NavHost(navController = nav, startDestination = "discover", modifier = Modifier.padding(insets)) {
-        composable("discover") { DiscoverScreen(state, vm, openMovie = { nav.navigate("movie/${it.tmdbId}") }, openCatalog = { nav.navigate("catalog/$it") }) }
+        composable("giveaway") { GiveawayScreen(vm) { nav.popBackStack() } }
+        composable("discover") { DiscoverScreen(state, vm, openMovie = { nav.navigate("movie/${it.tmdbId}") }, openCatalog = { nav.navigate("catalog/$it") }, openGiveaway = { nav.navigate("giveaway") }) }
                 composable("catalog/{mode}", arguments = listOf(navArgument("mode") { type = NavType.StringType })) { entry ->
                     CatalogScreen(entry.arguments?.getString("mode") == "soon", state, vm) { nav.navigate("movie/${it.tmdbId}") }
                 }
@@ -198,7 +201,59 @@ private val AppTab.label get() = when (this) { AppTab.DISCOVER -> "Discover"; Ap
     }
 }
 
-@Composable private fun DiscoverScreen(state: KartiseretState, vm: KartiseretViewModel, openMovie: (Movie) -> Unit, openCatalog: (String) -> Unit) {
+private suspend fun <T> giveawayRequest(block: suspend () -> T): T? = try {
+    block()
+} catch (cancelled: kotlinx.coroutines.CancellationException) {
+    throw cancelled
+} catch (_: Exception) {
+    null
+}
+
+@Composable private fun GiveawayScreen(vm: KartiseretViewModel, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var retry by remember { mutableStateOf(0) }
+    var loading by remember { mutableStateOf(true) }
+    var campaign by remember { mutableStateOf<GiveawayCampaign?>(null) }
+    var email by remember { mutableStateOf("") }
+    var submitting by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(vm, retry) {
+        loading = true
+        campaign = giveawayRequest { vm.giveaway() }
+        loading = false
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        ScreenHeader("Launch giveaway", back = onBack)
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            when {
+                loading -> CircularProgressIndicator()
+                campaign == null -> ErrorCard("Could not load the giveaway.") { retry++ }
+                result == "accepted" -> Text("Your entry has been received.")
+                campaign?.status == "upcoming" -> Text("Entries will open soon.")
+                campaign?.status != "active" || result == "closed" -> Text("Entries are closed.")
+                else -> {
+                    OutlinedTextField(email, { email = it; result = null }, label = { Text("Email address") },
+                        singleLine = true, enabled = !submitting, modifier = Modifier.fillMaxWidth())
+                    Button(enabled = email.isNotBlank() && !submitting, onClick = {
+                        submitting = true
+                        scope.launch {
+                            result = giveawayRequest { vm.enterGiveaway(email) } ?: "error"
+                            submitting = false
+                        }
+                    }) { Text(if (submitting) "Submitting…" else "Enter giveaway") }
+                    when (result) {
+                        "invalid" -> Text("Enter a valid email address.")
+                        "limited" -> Text("Too many attempts. Try again later.")
+                        "error" -> Text("Could not submit your entry. Try again.")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun DiscoverScreen(state: KartiseretState, vm: KartiseretViewModel, openMovie: (Movie) -> Unit, openCatalog: (String) -> Unit, openGiveaway: () -> Unit) {
+    val campaign by produceState<GiveawayCampaign?>(null, vm) { value = giveawayRequest { vm.giveaway() } }
     val query = state.query.trim()
     val searchMatches = state.allMovies.filter { vm.isMovieVisible(it) && query.isNotBlank() && (it.title.contains(query, true) || it.year.toString().contains(query)) }.distinctBy(Movie::tmdbId)
     val filteredNow = vm.visibleMovies(false)
@@ -213,6 +268,11 @@ private val AppTab.label get() = when (this) { AppTab.DISCOVER -> "Discover"; Ap
                     Button(onClick = { openCatalog("now") }) { Text("Now Playing") }
                     OutlinedButton(onClick = { openCatalog("soon") }) { Text("Coming Soon") }
                 }
+            }
+        }
+        if (query.isBlank() && campaign?.status == "active" && campaign?.announcementEnabled == true) item {
+            TextButton(onClick = openGiveaway, modifier = Modifier.padding(horizontal = 16.dp)) {
+                Text("Enter the launch giveaway")
             }
         }
         if (query.isBlank() && state.featured?.highlights?.isNotEmpty() == true) item { FeaturedShelf(state, openMovie) }

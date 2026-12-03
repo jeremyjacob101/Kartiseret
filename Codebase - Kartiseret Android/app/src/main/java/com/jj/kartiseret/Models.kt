@@ -4,6 +4,11 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable data class PublicRouteResolution(val renderPath: String)
+@Serializable data class GiveawayCampaign(
+    val status: String,
+    val endsAt: String? = null,
+    val announcementEnabled: Boolean = false
+)
 @Serializable data class Envelope<T>(val data: T? = null, val error: ApiError? = null)
 @Serializable data class ApiError(val code: String = "", val message: String = "")
 @Serializable data class Catalog(val mode: String = "", val movies: List<Movie> = emptyList(), val movieCodesStatus: String = "")

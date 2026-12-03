@@ -85,6 +85,12 @@ class DeepLinkContractTest {
         assertNull(parseResolvedPublicLink("/confirm-account-deletion#token=abc", "Jerusalem"))
     }
 
+    @Test fun giveawayLinksOpenTheNativeDestination() {
+        for (path in listOf("/giveaway", "/he/giveaway")) {
+            assertEquals(IncomingRoute.Giveaway, parseIncomingLink(URI("https://${BuildConfig.APP_LINK_HOST}$path"), "Jerusalem"))
+        }
+    }
+
     private fun contractVectorFile(): File {
         var directory: File? = File(requireNotNull(System.getProperty("user.dir"))).canonicalFile
         while (directory != null) {

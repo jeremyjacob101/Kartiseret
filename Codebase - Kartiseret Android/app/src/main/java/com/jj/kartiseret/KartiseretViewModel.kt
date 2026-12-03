@@ -366,6 +366,9 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    suspend fun giveaway() = api.giveaway()
+    suspend fun enterGiveaway(email: String) = api.enterGiveaway(email)
+
     fun applyLink(route: IncomingRoute) {
         when (route) {
             is IncomingRoute.Tab -> selectTab(route.tab)
@@ -385,7 +388,7 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
                 loadShowtimes()
                 loadCinematheques()
             }
-            is IncomingRoute.PublicCode -> Unit
+            is IncomingRoute.PublicCode, IncomingRoute.Giveaway -> Unit
             is IncomingRoute.CityShowtimes -> {
                 selectCity(route.city)
                 selectTab(AppTab.SHOWTIMES)

@@ -70,6 +70,26 @@ class KartiseretApi(private val base: String = BuildConfig.API_BASE_URL) {
         return data<PublicRouteResolution>("/api/v1/public-routes/$code").first.renderPath
     }
 
+    suspend fun giveaway(): GiveawayCampaign {
+        if (BuildConfig.FLAVOR == "fixture") return GiveawayCampaign("active", announcementEnabled = true)
+        return json.decodeFromString(request("/api/v1/giveaway").body)
+    }
+
+    suspend fun enterGiveaway(email: String): String {
+        if (BuildConfig.FLAVOR == "fixture") return if ('@' in email) "accepted" else "invalid"
+        return try {
+            request("/api/v1/giveaway/entries", method = "POST", body = "{\"email\":${quote(email.trim())}}")
+            "accepted"
+        } catch (failure: ApiException) {
+            when (failure.status) {
+                400 -> "invalid"
+                409 -> "closed"
+                429 -> "limited"
+                else -> throw failure
+            }
+        }
+    }
+
     suspend fun featured() = data<HomepageFeatured>("/api/v1/homepage/featured").first
     suspend fun theaters() = data<Theaters>("/api/v1/theaters").first
     suspend fun showtimes(city: String, start: String, end: String, movieId: String? = null, revision: String? = null): Pair<Showtimes, String?> {

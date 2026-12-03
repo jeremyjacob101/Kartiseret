@@ -9,6 +9,7 @@ sealed interface IncomingRoute {
     data class Tab(val tab: AppTab) : IncomingRoute
     data class Catalog(val soon: Boolean) : IncomingRoute
     data class Movie(val movieCode: String, val city: String? = null, val date: LocalDate? = null, val filterMask: Int? = null, val excludedCinemaIds: List<String> = emptyList()) : IncomingRoute
+    data object Giveaway : IncomingRoute
     data class PublicCode(val code: String) : IncomingRoute
     data class CityShowtimes(val city: String) : IncomingRoute
     data class Cinema(val id: String) : IncomingRoute
@@ -101,6 +102,7 @@ fun parseIncomingLink(uri: URI, fallbackCity: String): IncomingRoute? {
     }
     if (path == "/" || path.isBlank()) return IncomingRoute.Tab(AppTab.DISCOVER)
     when (path) {
+        "/giveaway" -> return IncomingRoute.Giveaway
         "/movies" -> return IncomingRoute.Catalog(soon = false)
         "/soons" -> return IncomingRoute.Catalog(soon = true)
         "/showtimes" -> return IncomingRoute.Tab(AppTab.SHOWTIMES)
