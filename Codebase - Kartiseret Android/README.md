@@ -21,12 +21,12 @@ The fixture build is the easiest way to explore the UI before staging credential
 Run these commands from this folder:
 
 ```sh
-./gradlew testStagingDebugUnitTest testFixtureDebugUnitTest
-./gradlew lintStagingDebug lintFixtureDebug
-./gradlew assembleStagingDebug assembleFixtureDebug assembleProductionDebug
+./gradlew testFixtureDebugUnitTest testStagingDebugUnitTest testProductionDebugUnitTest
+./gradlew lintFixtureDebug lintStagingDebug lintProductionDebug
+./gradlew assembleFixtureDebug assembleStagingDebug assembleProductionDebug
 ```
 
-Unit tests cover the shared showtime-link vectors, link parsing, canonical cinema identity matching, offline fixture data, and the Jerusalem cinema-day/carryover rules. The link-vector test reads `packages/contracts/test-data/showtime-link-vectors.json` from the repository root.
+Unit tests cover the shared showtime-link vectors, link parsing, canonical cinema identity matching, nearest-city location selection, offline fixture data, and the Jerusalem cinema-day/carryover rules. The link-vector test reads `packages/contracts/test-data/showtime-link-vectors.json` from the repository root.
 
 ## Staging configuration
 
@@ -36,6 +36,7 @@ Staging has safe build defaults, so the Android project compiles without Google 
 KARTISERET_STAGING_API_BASE_URL=https://staging.seret.site
 KARTISERET_STAGING_LINK_HOST=staging.seret.site
 KARTISERET_GOOGLE_WEB_CLIENT_ID=
+KARTISERET_GOOGLE_MAPS_API_KEY=
 ```
 
 Pass a property at build time with `-PKEY=value`, or add it to the user's `~/.gradle/gradle.properties`. `KARTISERET_STAGING_LINK_HOST` must be the host serving the corresponding Android Digital Asset Links file; it is intentionally configurable independently from the API origin.
@@ -44,7 +45,8 @@ Pass a property at build time with `-PKEY=value`, or add it to the user's `~/.gr
 
 - **Email and password:** the selected API origin must have Better Auth email/password sign-in enabled. Signup verification and password reset emails must be configured by the server.
 - **Google:** register an Android OAuth client with the staging package name and the SHA-1 signing-certificate fingerprint used to install the build. Configure the server-side Google OAuth credentials in Better Auth. Set `KARTISERET_GOOGLE_WEB_CLIENT_ID` to the Google **Web** client ID used as the Credential Manager server client ID. Do not put a Google client secret, Better Auth secret, bearer token, or private key in this repository.
-- **Apple:** Apple sign-in and account-provider management continue through the Kartiseret website in a Custom Tab; no native Apple sign-in credential is configured in this Android module.
+- **Cinema map:** create or choose a Google Cloud project with billing enabled, enable Maps SDK for Android, and create an API key restricted to that SDK and the staging/production Android package names plus their signing-certificate SHA-1 fingerprints. Set `KARTISERET_GOOGLE_MAPS_API_KEY` in local Gradle properties. The map button stays unavailable when the key is blank; city search and the location-based city chooser remain available where city coordinates are supplied. See Google's [Maps Compose setup](https://developers.google.com/maps/documentation/android-sdk/maps-compose) and [API key restrictions](https://developers.google.com/maps/documentation/android-sdk/get-api-key?setupProd=configure).
+- **Apple:** Configure the server's existing `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, and `APPLE_PRIVATE_KEY` Better Auth values. Android opens Apple's HTTPS OAuth page in a Custom Tab; a same-origin callback creates a two-minute, one-time PKCE-bound handoff so the native app receives its own session without putting a bearer token in a URL. Account linking starts from the current authenticated session. No additional Android Apple secret or environment variable is required.
 - **Universal links:** after choosing the staging host and signing certificate, publish `/.well-known/assetlinks.json` on that HTTPS host with package `com.jj.kartiseret.staging` and the SHA-256 fingerprint of the signing certificate. Production needs its own association for `com.jj.kartiseret` and its production host/signing certificate. The app validates the host and supported routes before acting on a link.
 - **Release distribution:** before publishing, create and protect the Android release signing key, configure Play App Signing, and register the final Play signing certificate in Google OAuth and Digital Asset Links. Keep keystore files and passwords outside source control.
 
@@ -58,12 +60,12 @@ Choose English or Hebrew in Kartiseret Preferences. Guests can change it from th
 
 - Account bearer tokens are encrypted with AES-GCM; the key is stored in Android Keystore. API requests use only the configured HTTPS origin and do not follow redirects.
 - Fixture mode has a separate app ID and manifest overlay that removes Internet permission. It never falls back to production data or sends account requests.
-- Google credentials are obtained with Credential Manager. Email signup/sign-in use the Better Auth endpoints. Password reset requests, secure reset links, password changes, and email verification use native screens. Apple sign-in opens the configured website.
+- Google credentials are obtained with Credential Manager. Email signup/sign-in use the Better Auth endpoints. Password reset requests, social-account password setup links, password changes, and email verification use native screens. Apple sign-in and provider linking use a Custom Tab with a PKCE-bound, single-use native session handoff.
 - Showtime sharing uses the same route-code, date, filter-mask, and cinema identity contract as the iOS/web app. The canonical cinema identity table is generated from `packages/contracts/src/cinema-identities.ts` with `tools/generate_cinema_identities.py`.
 
 ### My Tickets and giveaway
 
-My Tickets uses the existing authenticated ticket-pass API. It can import QR images, attach multiple admissions to a booking, and display saved QR codes in the app. Verify these flows with a test account and test QR images on the configured staging server. The giveaway uses the same campaign and entry endpoints as iOS and needs no additional Android configuration.
+My Tickets uses the existing authenticated ticket-pass API. It can import up to ten images from Photos or Files, read multiple QR codes per image on-device, attach multiple admissions to a booking, display saved QR codes in the app, and schedule a local reminder fifteen minutes before a screening. Screening details are reviewed and entered in the app; image files are not uploaded or saved. Android 13 and newer require notification permission; if notifications are disabled, the app links to system notification settings. Reminder metadata is encrypted with Android Keystore and restored after reboot. Verify these flows with a test account, test QR images, and notifications enabled on the configured staging server. The giveaway uses the same campaign and entry endpoints as iOS and needs no additional Android configuration.
 
 Camera scanning uses Google Play services. Image import remains available if the scanner module or camera is unavailable. After My Tickets syncs, it keeps an encrypted, read-only snapshot for the current session. Signing out clears that snapshot.
 
@@ -77,7 +79,7 @@ Create a Google Wallet issuer account, enable Google Wallet API, authorize a Goo
 | `GOOGLE_WALLET_SERVICE_ACCOUNT_EMAIL` | Authorized service account email. |
 | `GOOGLE_WALLET_PRIVATE_KEY` | Service account PEM signing key. Keep it in the server secret store. |
 
-Use an issuer test account to open My Tickets, select a saved admission, and complete the Google Wallet handoff. The server signs a separate pass for each admission. No Wallet secret belongs in Gradle or the APK.
+Use an issuer test account to open My Tickets and complete the Google Wallet handoff. Android offers a single save link for all admissions when its signed JWT fits Google's recommended 1,800-character safe length. For larger QR payloads, add each admission with its individual button. No Wallet secret belongs in Gradle or the APK.
 
 #### Android push notifications
 

@@ -4,6 +4,10 @@ import androidx.compose.ui.res.stringResource
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.Manifest
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -18,14 +22,20 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.zxing.*
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
 import com.google.zxing.qrcode.QRCodeWriter
+import com.google.zxing.multi.GenericMultipleBarcodeReader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.runtime.DisposableEffect
 
 private suspend fun <T> ticketAttempt(onError: (String) -> Unit, block: suspend () -> T): T? =
     try {
@@ -38,7 +48,14 @@ private suspend fun <T> ticketAttempt(onError: (String) -> Unit, block: suspend 
     }
 
 @Composable
-internal fun MyTicketsScreen(vm: KartiseretViewModel, userId: String?, city: String, onBack: () -> Unit) {
+internal fun MyTicketsScreen(
+    vm: KartiseretViewModel,
+    userId: String?,
+    city: String,
+    hebrew: Boolean,
+    initialTicketId: String? = null,
+    onBack: () -> Unit
+) {
     key(userId) {
         if (userId == null && vm.cachedTickets().isEmpty()) {
             Column(Modifier.padding(20.dp)) {
@@ -46,15 +63,23 @@ internal fun MyTicketsScreen(vm: KartiseretViewModel, userId: String?, city: Str
                 Text(stringResource(R.string.copy_sign_in_to_open_my_tickets))
             }
         } else {
-            SignedInTickets(vm, city, userId != null, onBack)
+            SignedInTickets(vm, city, userId, hebrew, initialTicketId, onBack)
         }
     }
 }
 
 @Composable
-private fun SignedInTickets(vm: KartiseretViewModel, city: String, signedIn: Boolean, onBack: () -> Unit) {
+private fun SignedInTickets(vm: KartiseretViewModel, city: String, userId: String?, hebrew: Boolean, initialTicketId: String?, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val notificationsDisabledMessage = stringResource(R.string.copy_notifications_disabled_open_settings)
+    val reminderTooSoonMessage = stringResource(R.string.copy_reminder_time_passed)
+    val reminderEnabledMessage = stringResource(R.string.copy_reminder_enabled)
+    val reminderDisabledMessage = stringResource(R.string.copy_reminder_turned_off)
+    val reminderPermissionDeniedMessage = stringResource(R.string.copy_reminder_permission_denied)
+    val ticketUnavailableMessage = stringResource(R.string.copy_ticket_reminder_booking_unavailable)
+    val changeReminderOfflineMessage = stringResource(R.string.copy_connect_to_change_ticket_reminder)
     var tickets by remember { mutableStateOf(vm.cachedTickets()) }
     var selected by remember { mutableStateOf<SavedTicket?>(null) }
     var editing by remember { mutableStateOf(false) }
@@ -64,16 +89,80 @@ private fun SignedInTickets(vm: KartiseretViewModel, city: String, signedIn: Boo
     var error by remember { mutableStateOf<String?>(null) }
     var online by remember { mutableStateOf(false) }
     var revision by remember { mutableIntStateOf(0) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var pendingPermissionTicket by remember { mutableStateOf<SavedTicket?>(null) }
+    var openedInitialTicketId by rememberSaveable(initialTicketId) { mutableStateOf<String?>(null) }
+    suspend fun changeReminder(ticket: SavedTicket, enabled: Boolean) {
+        if (!online || userId == null) {
+            error = changeReminderOfflineMessage
+            return
+        }
+        if (enabled) {
+            val firesAt = TicketReminderScheduler.reminderAtMillis(ticket)
+            if (firesAt == null || firesAt <= System.currentTimeMillis()) {
+                error = reminderTooSoonMessage
+                return
+            }
+            if (!TicketReminderScheduler.notificationsAllowed(context)) {
+                error = notificationsDisabledMessage
+                return
+            }
+        }
+        busy = true
+        error = null
+        status = null
+        try {
+            ticketAttempt({ error = it }) { vm.updateTicketReminder(ticket.id, enabled) }?.let { saved ->
+                val updated = saved.copy(qrCodes = saved.qrCodes.ifEmpty { ticket.qrCodes })
+                tickets = tickets.map { if (it.id == updated.id) updated else it }
+                selected = updated
+                runCatching { TicketReminderScheduler.reconcile(context, userId, tickets, hebrew) }
+                    .onFailure { error = "The reminder was saved, but this device could not schedule it. Refresh My Tickets to retry." }
+                if (error == null) status = if (enabled) reminderEnabledMessage else reminderDisabledMessage
+                revision++
+            }
+        } finally {
+            busy = false
+        }
+    }
+
+    val requestNotificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val ticket = pendingPermissionTicket
+        pendingPermissionTicket = null
+        if (granted && ticket != null) scope.launch { changeReminder(ticket, true) }
+        else if (ticket != null) error = reminderPermissionDeniedMessage
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) revision++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(revision) {
         busy = true
         error = null
         online = false
-        if (signedIn) {
-            ticketAttempt({ error = it }) { vm.tickets() }?.let { tickets = it; online = true }
+        if (userId != null) {
+            ticketAttempt({ error = it }) { vm.tickets() }?.let {
+                tickets = it
+                online = true
+                runCatching { TicketReminderScheduler.reconcile(context, userId, it, hebrew) }
+                    .onFailure { error = "Ticket reminders could not be scheduled on this device." }
+            }
         }
         if (!online) tickets = vm.cachedTickets()
         busy = false
+    }
+
+    LaunchedEffect(initialTicketId, tickets, busy, openedInitialTicketId) {
+        val id = initialTicketId ?: return@LaunchedEffect
+        if (busy || openedInitialTicketId == id) return@LaunchedEffect
+        openedInitialTicketId = id
+        selected = tickets.firstOrNull { it.id == id }
+        if (selected == null) error = ticketUnavailableMessage
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -89,7 +178,8 @@ private fun SignedInTickets(vm: KartiseretViewModel, city: String, signedIn: Boo
         Text(selected?.title ?: stringResource(R.string.copy_my_tickets), style = MaterialTheme.typography.headlineSmall)
         if (!busy && !online && tickets.isNotEmpty()) Text(stringResource(R.string.copy_showing_saved_tickets_from_this_device))
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        error?.let { Text(localizedError(it), color = MaterialTheme.colorScheme.error) }
+        status?.let { Text(localizedCopy(it), color = MaterialTheme.colorScheme.primary) }
         val current = selected
         when {
             editing || addingCodes -> TicketEditor(
@@ -116,8 +206,61 @@ private fun SignedInTickets(vm: KartiseretViewModel, city: String, signedIn: Boo
                 }
             }
             current != null -> {
-                Text("${current.cinema} · ${current.city}")
-                Text("${current.screeningDate} · ${current.screeningTime}")
+                Text(localizedCopy("${current.cinema} · ${current.city}"))
+                Text(localizedCopy("${current.screeningDate} · ${current.screeningTime}"))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(stringResource(R.string.copy_remind_me_15_minutes_before), modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = current.reminderEnabled,
+                        onCheckedChange = { enabled ->
+                            if (!enabled) {
+                                scope.launch { changeReminder(current, false) }
+                            } else if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                pendingPermissionTicket = current
+                                requestNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else if (!TicketReminderScheduler.notificationsAllowed(context)) {
+                                error = notificationsDisabledMessage
+                            } else {
+                                scope.launch { changeReminder(current, true) }
+                            }
+                        },
+                        enabled = online && !busy
+                    )
+                }
+                if (current.reminderEnabled) Text(stringResource(R.string.copy_one_notification_opens_this_booking), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                if (current.reminderEnabled && !TicketReminderScheduler.notificationsAllowed(context)) {
+                    Text(stringResource(R.string.copy_notifications_disabled_open_settings), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+                        }.onFailure {
+                            runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))) }
+                        }
+                    }) { Text(stringResource(R.string.copy_open_notification_settings)) }
+                }
+                if (error == notificationsDisabledMessage || error == reminderPermissionDeniedMessage) {
+                    TextButton(onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+                        }.onFailure {
+                            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+                        }
+                    }) { Text(stringResource(R.string.copy_open_notification_settings)) }
+                }
+                if (current.qrCodes.size > 1 && online) {
+                    OutlinedButton(enabled = !busy, onClick = {
+                        busy = true
+                        error = null
+                        scope.launch {
+                            ticketAttempt({ error = it }) {
+                                val url = vm.googleWalletPass(current.id)
+                                androidx.browser.customtabs.CustomTabsIntent.Builder().build()
+                                    .launchUrl(context, Uri.parse(url))
+                            }
+                            busy = false
+                        }
+                    }) { Text(stringResource(R.string.copy_add_all_to_google_wallet)) }
+                }
                 current.qrCodes.forEachIndexed { index, admission ->
                     Text(stringResource(R.string.copy_admission_position, index + 1, current.qrCodes.size))
                     TicketQrImage(admission.qrMessage)
@@ -143,7 +286,7 @@ private fun SignedInTickets(vm: KartiseretViewModel, city: String, signedIn: Boo
             else -> {
                 Button(enabled = !busy && online, onClick = { editing = true }) { Text(stringResource(R.string.copy_add_booking)) }
                 if (!busy && tickets.isEmpty() && error == null) Text(stringResource(R.string.copy_no_saved_tickets_yet))
-                if (!online && signedIn) TextButton(enabled = !busy, onClick = { revision++ }) { Text(stringResource(R.string.copy_reload_tickets)) }
+                if (!online && userId != null) TextButton(enabled = !busy, onClick = { revision++ }) { Text(stringResource(R.string.copy_reload_tickets)) }
                 tickets.forEach { ticket ->
                     OutlinedButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
                         busy = true
@@ -155,7 +298,7 @@ private fun SignedInTickets(vm: KartiseretViewModel, city: String, signedIn: Boo
                     }) {
                         Column {
                             Text(ticket.title)
-                            Text("${ticket.cinema} · ${ticket.screeningDate} · ${ticket.screeningTime}")
+                            Text(localizedCopy("${ticket.cinema} · ${ticket.screeningDate} · ${ticket.screeningTime}"))
                         }
                     }
                 }
@@ -221,17 +364,58 @@ private fun TicketEditor(
         }
     }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    fun addScannedCodes(messages: List<String>, failedImages: Int, excessImages: Int = 0) {
+        val accepted = mutableListOf<String>()
+        val existing = (codes + current?.qrCodes.orEmpty().map { it.qrMessage }).toMutableSet()
+        var duplicateCount = 0
+        var invalidCount = 0
+        var overflowCount = 0
+        messages.forEach { message ->
+            when {
+                !validTicketQr(message) -> invalidCount++
+                message in existing -> duplicateCount++
+                codes.size + accepted.size >= maximum -> overflowCount++
+                else -> { existing.add(message); accepted.add(message) }
+            }
+        }
+        if (accepted.isNotEmpty()) {
+            codes = codes + accepted
+            pasted = ""
+        }
+        val reports = buildList {
+            if (accepted.isNotEmpty()) add("${accepted.size} ticket QR code${if (accepted.size == 1) "" else "s"} read on this device. Images were not uploaded or saved.")
+            if (messages.isEmpty() && failedImages == 0) add("No readable QR code was found. Retry with a clearer image or use the original ticket.")
+            if (failedImages > 0) add("Could not read $failedImages selected image${if (failedImages == 1) "" else "s"}.")
+            if (duplicateCount > 0) add("$duplicateCount QR code${if (duplicateCount == 1) " was" else "s were"} already included.")
+            if (invalidCount > 0) add("$invalidCount QR code${if (invalidCount == 1) " was" else "s were"} not valid for ticket storage.")
+            if (overflowCount > 0) add("A booking can contain up to $MAX_TICKET_CODES ticket QR codes. Extra codes were left out.")
+            if (excessImages > 0) add("Only the first 10 images were checked.")
+        }
+        onError(reports.joinToString(" "))
+    }
+
+    fun importImages(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        val limitedUris = uris.take(10)
+        val excess = uris.size - limitedUris.size
         importing = true
         scope.launch {
-            val code = ticketAttempt({ onError("Could not read the selected image.") }) {
-                withContext(Dispatchers.IO) { readTicketQr(context.contentResolver, uri) }
+            val messages = mutableListOf<String>()
+            var failedImages = 0
+            limitedUris.forEach { uri ->
+                try {
+                    messages += withContext(Dispatchers.IO) { readTicketQrs(context.contentResolver, uri) }
+                } catch (_: Exception) {
+                    failedImages++
+                }
             }
-            if (code == null) onError("No readable QR code was found in this image.") else addCode(code)
+            addScannedCodes(messages, failedImages, excess)
             importing = false
         }
     }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris -> importImages(uris) }
+    val filesPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> importImages(uris) }
     val scanner = remember(context) {
         com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(context,
             com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions.Builder()
@@ -275,7 +459,7 @@ private fun TicketEditor(
                     Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                         choices.forEach { choice ->
                             TextButton(onClick = { screening = choice; choices = emptyList() }) {
-                                Text("${choice.title} · ${choice.cinema} · ${choice.screeningTime}")
+                                Text(localizedCopy("${choice.title} · ${choice.cinema} · ${choice.screeningTime}"))
                             }
                         }
                     }
@@ -301,8 +485,13 @@ private fun TicketEditor(
                 }
         }) { Text(stringResource(R.string.copy_scan_with_camera)) }
         OutlinedButton(enabled = !busy && !importing && codes.size < maximum, onClick = {
-            picker.launch("image/*")
-        }) { Text(stringResource(R.string.copy_import_qr_from_image)) }
+            picker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }) { Text(stringResource(if (addingCodes) R.string.copy_add_screenshots_from_photos else R.string.copy_choose_ticket_screenshots_from_photos)) }
+        OutlinedButton(enabled = !busy && !importing && codes.size < maximum, onClick = {
+            filesPicker.launch(arrayOf("image/*"))
+        }) { Text(stringResource(if (addingCodes) R.string.copy_add_screenshots_from_files else R.string.copy_choose_screenshot_from_files)) }
+        Text(stringResource(R.string.copy_ticket_qr_import_privacy), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        if (codes.isNotEmpty()) Text(stringResource(R.string.copy_ticket_qr_codes_ready, codes.size), color = MaterialTheme.colorScheme.primary)
         TicketField(stringResource(R.string.copy_qr_text), pasted, !busy && !importing && codes.size < maximum) { pasted = it }
         TextButton(enabled = !busy && !importing && pasted.isNotEmpty() && codes.size < maximum,
             onClick = { addCode(pasted) }) { Text(stringResource(R.string.copy_add_qr_text)) }
@@ -326,30 +515,35 @@ private fun TicketField(label: String, value: String, enabled: Boolean, update: 
         modifier = Modifier.fillMaxWidth(), singleLine = true)
 }
 
-private fun readTicketQr(resolver: android.content.ContentResolver, uri: Uri): String? {
+private fun readTicketQrs(resolver: android.content.ContentResolver, uri: Uri): List<String> {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return emptyList()
     var sample = 1
     while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2400) sample *= 2
     val bitmap = resolver.openInputStream(uri)?.use {
         BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
-    } ?: return null
+    } ?: return emptyList()
     try {
         val pixels = IntArray(bitmap.width * bitmap.height)
         bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-        val source = RGBLuminanceSource(bitmap.width, bitmap.height, pixels)
-        val hints = mapOf(DecodeHintType.TRY_HARDER to true)
-        return sequenceOf(source, source.invert()).firstNotNullOfOrNull {
-            try {
-                QRCodeReader().decode(BinaryBitmap(HybridBinarizer(it)), hints).text.takeIf(::validTicketQr)
-            } catch (_: ReaderException) {
-                null
-            }
-        }
+        return decodeTicketQrs(RGBLuminanceSource(bitmap.width, bitmap.height, pixels))
     } finally {
         bitmap.recycle()
     }
+}
+
+internal fun decodeTicketQrs(source: LuminanceSource): List<String> {
+    val hints = mapOf(DecodeHintType.TRY_HARDER to true)
+    return sequenceOf(source, source.invert()).flatMap { luminance ->
+        try {
+            GenericMultipleBarcodeReader(QRCodeReader())
+                .decodeMultiple(BinaryBitmap(HybridBinarizer(luminance)), hints)
+                .asSequence().map { it.text }.filter(::validTicketQr)
+        } catch (_: ReaderException) {
+            emptySequence()
+        }
+    }.distinct().take(MAX_TICKET_CODES).toList()
 }
 
 internal fun ticketQrMatrix(message: String) = QRCodeWriter().encode(

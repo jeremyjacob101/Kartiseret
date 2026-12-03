@@ -16,12 +16,12 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-internal enum class PasswordMode { REQUEST, CHANGE, EMAIL_ACTION }
+internal enum class PasswordMode { REQUEST, CHANGE, SETUP, EMAIL_ACTION }
 
 @Composable
-internal fun PasswordActionScreen(action: IncomingRoute.EmailAction?, mode: PasswordMode, vm: KartiseretViewModel, back: () -> Unit) {
+internal fun PasswordActionScreen(action: IncomingRoute.EmailAction?, mode: PasswordMode, vm: KartiseretViewModel, initialEmail: String? = null, back: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var email by remember { mutableStateOf("") }
+    var email by remember(mode, initialEmail) { mutableStateOf(initialEmail.orEmpty()) }
     var current by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
@@ -33,6 +33,7 @@ internal fun PasswordActionScreen(action: IncomingRoute.EmailAction?, mode: Pass
     val title = when (mode) {
         PasswordMode.REQUEST -> stringResource(R.string.copy_request_password_reset)
         PasswordMode.CHANGE -> stringResource(R.string.copy_change_password)
+        PasswordMode.SETUP -> stringResource(R.string.copy_add_password)
         PasswordMode.EMAIL_ACTION -> if (reset) stringResource(R.string.copy_set_a_new_password) else stringResource(R.string.copy_verify_email)
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -43,15 +44,17 @@ internal fun PasswordActionScreen(action: IncomingRoute.EmailAction?, mode: Pass
             Text(when (mode) {
                 PasswordMode.REQUEST -> stringResource(R.string.copy_reset_requested)
                 PasswordMode.CHANGE -> stringResource(R.string.copy_password_changed)
+                PasswordMode.SETUP -> stringResource(R.string.copy_password_setup_link_sent)
                 PasswordMode.EMAIL_ACTION -> if (reset) stringResource(R.string.copy_password_reset) else stringResource(R.string.copy_email_verified)
             })
         } else if (mode == PasswordMode.EMAIL_ACTION && action == null) {
             Text(stringResource(R.string.copy_open_the_link_from_your_email_to_continue))
         } else {
-            if (mode == PasswordMode.REQUEST) {
+            if (mode == PasswordMode.REQUEST || mode == PasswordMode.SETUP) {
                 OutlinedTextField(email, { email = it }, label = { Text(stringResource(R.string.copy_email_address)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                    singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth())
+                    singleLine = true, enabled = !busy && mode == PasswordMode.REQUEST, modifier = Modifier.fillMaxWidth())
+                if (mode == PasswordMode.SETUP) Text(stringResource(R.string.copy_if_this_account_can_receive_email_a_secure_link_is_on_its_way), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (mode == PasswordMode.CHANGE) PasswordInput(stringResource(R.string.copy_current_password), current, !busy) { current = it }
             if (usesPassword) {
@@ -61,6 +64,7 @@ internal fun PasswordActionScreen(action: IncomingRoute.EmailAction?, mode: Pass
             val valid = when (mode) {
                 PasswordMode.REQUEST -> '@' in email
                 PasswordMode.CHANGE -> current.isNotBlank() && password.length >= 8 && password == confirmation
+                PasswordMode.SETUP -> '@' in email
                 PasswordMode.EMAIL_ACTION -> !reset || (password.length >= 8 && password == confirmation)
             }
             Button(enabled = valid && !busy, onClick = {
@@ -71,6 +75,7 @@ internal fun PasswordActionScreen(action: IncomingRoute.EmailAction?, mode: Pass
                         when (mode) {
                             PasswordMode.REQUEST -> vm.requestPasswordReset(email)
                             PasswordMode.CHANGE -> vm.changePassword(current, password)
+                            PasswordMode.SETUP -> vm.requestPasswordReset(email)
                             PasswordMode.EMAIL_ACTION -> vm.completeEmailAction(requireNotNull(action), password)
                         }
                         done = true
@@ -85,8 +90,8 @@ internal fun PasswordActionScreen(action: IncomingRoute.EmailAction?, mode: Pass
                         busy = false
                     }
                 }
-            }) { Text(if (busy) stringResource(R.string.copy_working) else stringResource(R.string.copy_continue)) }
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }) { Text(if (busy) stringResource(R.string.copy_working) else stringResource(if (mode == PasswordMode.SETUP) R.string.copy_email_a_setup_link else R.string.copy_continue)) }
+            error?.let { Text(localizedError(it), color = MaterialTheme.colorScheme.error) }
         }
     }
 }
@@ -100,7 +105,7 @@ private fun PasswordInput(label: String, value: String, enabled: Boolean, update
 }
 
 @Composable
-internal fun LinkedMethods(vm: KartiseretViewModel, googleEnabled: Boolean, appleEnabled: Boolean, openAppleSettings: () -> Unit) {
+internal fun LinkedMethods(vm: KartiseretViewModel, googleEnabled: Boolean, appleEnabled: Boolean, openAppleLink: (String) -> Unit, openPassword: (String) -> Unit, email: String?) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     var methods by remember { mutableStateOf<List<LinkedSignInMethod>>(emptyList()) }
@@ -132,7 +137,7 @@ internal fun LinkedMethods(vm: KartiseretViewModel, googleEnabled: Boolean, appl
     }
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     error?.let {
-        Text(it, color = MaterialTheme.colorScheme.error)
+        Text(localizedError(it), color = MaterialTheme.colorScheme.error)
         TextButton(enabled = !busy, onClick = { scope.launch { refresh() } }) { Text(stringResource(R.string.copy_reload_sign_in_methods)) }
     }
     methods.forEach { method ->
@@ -149,13 +154,40 @@ internal fun LinkedMethods(vm: KartiseretViewModel, googleEnabled: Boolean, appl
             }
         }
     }
+    if (!busy && error == null) {
+        if (methods.any { it.providerId == "credential" }) {
+            OutlinedButton(onClick = { openPassword("password-change") }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.copy_change_password))
+            }
+        } else if (!email.isNullOrBlank()) {
+            OutlinedButton(onClick = { openPassword("password-setup") }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.copy_add_password))
+            }
+        } else {
+            Text(stringResource(R.string.copy_add_a_verified_email_address_before_setting_up_a_password), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
     if (googleEnabled && BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank() && methods.none { it.providerId == "google" }) {
         OutlinedButton(enabled = !busy, onClick = {
             scope.launch { refresh { vm.linkGoogle(requestGoogleIdToken(context)) } }
         }) { Text(stringResource(R.string.copy_link_google_account)) }
     }
     if (appleEnabled && methods.none { it.providerId == "apple" }) {
-        OutlinedButton(onClick = openAppleSettings, enabled = !busy) {
+        OutlinedButton(onClick = {
+            scope.launch {
+                busy = true
+                error = null
+                try {
+                    openAppleLink(vm.appleLinkAuthorizationUrl())
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    error = (failure as? ApiException)?.message ?: "Your Apple account could not be connected."
+                } finally {
+                    busy = false
+                }
+            }
+        }, enabled = !busy) {
             Text(stringResource(R.string.copy_link_apple_account))
         }
     }

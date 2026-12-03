@@ -86,9 +86,8 @@ class DeepLinkContractTest {
     }
 
     @Test fun giveawayLinksOpenTheNativeDestination() {
-        for (path in listOf("/giveaway", "/he/giveaway")) {
-            assertEquals(IncomingRoute.Giveaway, parseIncomingLink(URI("https://${BuildConfig.APP_LINK_HOST}$path"), "Jerusalem"))
-        }
+        assertEquals(IncomingRoute.Giveaway(isHebrew = false), parseIncomingLink(URI("https://${BuildConfig.APP_LINK_HOST}/giveaway"), "Jerusalem"))
+        assertEquals(IncomingRoute.Giveaway(isHebrew = true), parseIncomingLink(URI("https://${BuildConfig.APP_LINK_HOST}/he/giveaway"), "Jerusalem"))
     }
 
     @Test fun secureEmailActionsRequireAnExactPathOnTheConfiguredHost() {

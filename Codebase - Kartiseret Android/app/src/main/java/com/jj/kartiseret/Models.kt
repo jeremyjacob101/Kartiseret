@@ -23,8 +23,8 @@ import kotlinx.serialization.Serializable
     val tmdbVotes: Double? = null, val runtimeMinutes: Int? = null, val publicRouteCode: String? = null,
     val hebrewTitle: String? = null, val hebrewPosterSrc: String? = null
 )
-@Serializable data class City(val name: String, val altSpellings: List<String> = emptyList(), val latitude: Double? = null, val longitude: Double? = null, val neighboringCities: List<String> = emptyList())
-@Serializable data class Theater(val city: City? = null, val chain: String = "", val address: String = "", val theaterName: String = "", val location: String = "", val lat: Double? = null, val lng: Double? = null)
+@Serializable data class City(val name: String, val hebrewName: String? = null, val altSpellings: List<String> = emptyList(), val latitude: Double? = null, val longitude: Double? = null, val neighboringCities: List<String> = emptyList())
+@Serializable data class Theater(val city: City? = null, val chain: String = "", val address: String = "", val hebrewAddress: String? = null, val theaterName: String = "", val hebrewName: String? = null, val location: String = "", val lat: Double? = null, val lng: Double? = null)
 @Serializable data class Theaters(val cities: List<City> = emptyList(), val theaters: List<Theater> = emptyList())
 @Serializable data class Screening(val tmdbId: String, val screeningCity: String, val dateOfShowing: String, val cinema: String, val showtime: String, val englishHref: String? = null, val hebrewHref: String? = null, val screeningTech: String = "", val screeningType: String = "", val dubLanguage: String? = null)
 @Serializable data class Showtimes(val showtimes: List<Screening> = emptyList())
@@ -55,6 +55,8 @@ import kotlinx.serialization.Serializable
 @Serializable data class LetterboxdSource(val id: String, val sourceUrl: String, val sourceType: String, val lastSyncAttemptAt: String? = null, val lastSuccessfulSyncAt: String? = null, val lastSyncError: String? = null, val filmCount: Int = 0, val matchedFilmCount: Int = 0)
 @Serializable data class LetterboxdSourcePage(val sources: List<LetterboxdSource> = emptyList())
 @Serializable data class ProviderData(val providers: List<String> = emptyList())
+@Serializable internal data class SocialAuthorizationResponse(val url: String = "", val redirect: Boolean = false)
+@Serializable internal data class NativeHandoffExchangeResponse(val token: String = "")
 @Serializable data class HomepageFeatured(val lineup: WeeklyLineup? = null, val highlights: List<HomepageHighlight> = emptyList(), val promotions: List<HomepagePromotion> = emptyList(), val metadata: FeaturedMetadata = FeaturedMetadata())
 @Serializable data class WeeklyLineup(val nowPlayingIds: List<String> = emptyList(), val comingSoonIds: List<String> = emptyList())
 @Serializable data class HomepageHighlight(val tmdbId: String, val label: String? = null, val title: String? = null, val subtitle: String? = null, val posterUrl: String? = null, val backdropUrl: String? = null, val ctaHref: String? = null)

@@ -11,6 +11,9 @@ fun firebaseValue(name: String, environment: String): String {
     return "\"$value\""
 }
 
+val googleMapsApiKey = providers.gradleProperty("KARTISERET_GOOGLE_MAPS_API_KEY").orNull.orEmpty()
+require(googleMapsApiKey.matches(Regex("[A-Za-z0-9_-]*"))) { "Invalid Google Maps API key value." }
+
 android {
     namespace = "com.jj.kartiseret"
     compileSdk = 36
@@ -23,6 +26,8 @@ android {
         buildConfigField("String", "API_BASE_URL", "\"https://seret.site\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"\"")
         buildConfigField("String", "APP_LINK_HOST", "\"seret.site\"")
+        buildConfigField("String", "GOOGLE_MAPS_API_KEY", "\"$googleMapsApiKey\"")
+        manifestPlaceholders["googleMapsApiKey"] = googleMapsApiKey
         manifestPlaceholders["appLinkHost"] = "seret.site"
         listOf("APP_ID", "API_KEY", "PROJECT_ID", "SENDER_ID").forEach {
             buildConfigField("String", "FCM_$it", firebaseValue(it, "PRODUCTION"))
@@ -40,6 +45,8 @@ android {
             buildConfigField("String", "API_BASE_URL", "\"${providers.gradleProperty("KARTISERET_STAGING_API_BASE_URL").orNull ?: "https://staging.seret.site"}\"")
             buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${providers.gradleProperty("KARTISERET_GOOGLE_WEB_CLIENT_ID").orNull ?: ""}\"")
             buildConfigField("String", "APP_LINK_HOST", "\"${providers.gradleProperty("KARTISERET_STAGING_LINK_HOST").orNull ?: "staging.seret.site"}\"")
+            buildConfigField("String", "GOOGLE_MAPS_API_KEY", "\"$googleMapsApiKey\"")
+            manifestPlaceholders["googleMapsApiKey"] = googleMapsApiKey
             manifestPlaceholders["appLinkHost"] = providers.gradleProperty("KARTISERET_STAGING_LINK_HOST").orNull ?: "staging.seret.site"
         }
         create("production") { dimension = "environment" }
@@ -52,6 +59,8 @@ android {
             buildConfigField("String", "API_BASE_URL", "\"https://seret.site\"")
             buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"\"")
             buildConfigField("String", "APP_LINK_HOST", "\"invalid.local\"")
+            buildConfigField("String", "GOOGLE_MAPS_API_KEY", "\"\"")
+            manifestPlaceholders["googleMapsApiKey"] = ""
             manifestPlaceholders["appLinkHost"] = "invalid.local"
         }
     }
@@ -72,6 +81,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    implementation("com.google.maps.android:maps-compose:6.4.4")
     implementation("com.google.firebase:firebase-messaging:25.0.1")
     implementation("com.google.zxing:core:3.5.3")
     implementation("io.coil-kt:coil-compose:2.7.0")

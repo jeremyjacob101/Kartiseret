@@ -19,6 +19,23 @@ class TicketContractTest {
         assertEquals(payload, QRCodeReader().decode(image).text)
     }
 
+    @Test fun importsMultipleQrCodesFromOneImage() {
+        val first = ticketQrMatrix("admission-one")
+        val second = ticketQrMatrix("admission-two")
+        val gap = 64
+        val width = first.width + gap + second.width
+        val height = maxOf(first.height, second.height)
+        val pixels = IntArray(width * height) { -1 }
+        for (y in 0 until first.height) for (x in 0 until first.width) {
+            if (first[x, y]) pixels[y * width + x] = 0xff000000.toInt()
+        }
+        for (y in 0 until second.height) for (x in 0 until second.width) {
+            if (second[x, y]) pixels[y * width + first.width + gap + x] = 0xff000000.toInt()
+        }
+        val messages = decodeTicketQrs(RGBLuminanceSource(width, height, pixels))
+        assertEquals(setOf("admission-one", "admission-two"), messages.toSet())
+    }
+
     @Test fun screensInvalidDatesAndPayloadsBeforeSubmission() {
         val screening = TicketScreening("Film", "Tel Aviv", "Cinema", "2028-02-29", "00:30")
         assertTrue(screening.isValid())

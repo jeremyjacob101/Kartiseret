@@ -30,6 +30,7 @@ import kotlin.coroutines.resumeWithException
 @Serializable private data class LocalPushOwner(val account: String, val token: String, val sessionHash: String)
 
 internal object MoviePush {
+    private val json = Json { encodeDefaults = true }
     val configured: Boolean
         get() = BuildConfig.FLAVOR != "fixture" && listOf(
             BuildConfig.FCM_APP_ID, BuildConfig.FCM_API_KEY, BuildConfig.FCM_PROJECT_ID, BuildConfig.FCM_SENDER_ID
@@ -81,7 +82,7 @@ internal object MoviePush {
         val old = owner(context)
         if (old?.account == user && old.token != next) unregister(api, session, user, old.token)
         // The API requires an explicit transport even when it is the Android default.
-        val body = Json { encodeDefaults = true }.encodeToString(PushRegistration.serializer(), PushRegistration(next))
+        val body = json.encodeToString(PushRegistration.serializer(), PushRegistration(next))
         api.privateData("/api/v1/push/devices/register", session, user, PushRegistrationStatus.serializer(), "POST", body)
         storage(context).save(Json.encodeToString(LocalPushOwner(user, next, ticketSessionHash(session))))
     }

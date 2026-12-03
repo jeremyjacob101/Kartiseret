@@ -1,19 +1,57 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <application android:localeConfig="@xml/locales_config" android:supportsRtl="true" android:theme="@style/AppTheme" android:label="Kartiseret" android:icon="@drawable/ic_kartiseret" android:roundIcon="@drawable/ic_kartiseret" android:usesCleartextTraffic="false">
+        <meta-data android:name="com.google.android.geo.API_KEY" android:value="${googleMapsApiKey}" />
         <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
         <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
         <service android:name=".MoviePushService" android:exported="false">
             <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
         </service>
+        <receiver android:name=".TicketReminderReceiver" android:enabled="true" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="${appLinkHost}" />
+                <data android:scheme="https" android:host="${appLinkHost}" android:path="/" />
+                <data android:scheme="https" android:host="${appLinkHost}" android:path="/he" />
+                <data android:scheme="https" android:host="${appLinkHost}" android:path="/showtimes" />
+                <data android:scheme="https" android:host="${appLinkHost}" android:pathPrefix="/showtimes/" />
+                <data android:scheme="https" android:host="${appLinkHost}" android:path="/cinematheques" />
+                <data android:scheme="https" android:host="${appLinkHost}" android:path="/movies" />
+                <data android:scheme="https" android:host="${appLinkHost}" android:path="/soons" />
+                <data android:scheme="https" android:host="${appLinkHost}" android:path="/giveaway" />
+                <data android:scheme="https" android:host="${appLinkHost}" android:path="/user" />
+                <data android:scheme="https" android:host="${appLinkHost}" android:path="/confirm-account-deletion" />
+                <data android:scheme="https" android:host="${appLinkHost}" android:pathPrefix="/c/" />
+                <data android:scheme="https" android:host="${appLinkHost}" android:pathPrefix="/__cinema/" />
+                <data android:scheme="https" android:host="${appLinkHost}" android:pathAdvancedPattern="/[A-Za-z0-9]{3,10}" />
+                <data android:scheme="https" android:host="${appLinkHost}" android:pathAdvancedPattern="/he/[A-Za-z0-9]{3,10}" />
+                <data android:scheme="https" android:host="${appLinkHost}" android:pathAdvancedPattern="/r[A-Za-z0-9_-]{16,256}" />
+                <data android:scheme="https" android:host="${appLinkHost}" android:pathAdvancedPattern="/e[A-Za-z0-9._-]{24,4094}" />
+                <data android:scheme="https" android:host="${appLinkHost}" android:pathAdvancedPattern="/d[A-Za-z0-9_-]{16,256}" />
+                <data android:scheme="https" android:host="${appLinkHost}" android:pathPrefix="/he/showtimes/" />
+                <data android:scheme="https" android:host="${appLinkHost}" android:path="/he/cinematheques" />
+                <data android:scheme="https" android:host="${appLinkHost}" android:path="/he/movies" />
+                <data android:scheme="https" android:host="${appLinkHost}" android:path="/he/soons" />
+                <data android:scheme="https" android:host="${appLinkHost}" android:path="/he/giveaway" />
+                <data android:scheme="https" android:host="${appLinkHost}" android:path="/he/user" />
+                <data android:scheme="https" android:host="${appLinkHost}" android:pathPrefix="/he/c/" />
+                <data android:scheme="https" android:host="${appLinkHost}" android:pathPrefix="/he/__cinema/" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="kartiseret" android:host="auth-complete" />
             </intent-filter>
         </activity>
     </application>

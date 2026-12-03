@@ -10,7 +10,7 @@ sealed interface IncomingRoute {
     data class Catalog(val soon: Boolean) : IncomingRoute
     data class Movie(val movieCode: String, val city: String? = null, val date: LocalDate? = null, val filterMask: Int? = null, val excludedCinemaIds: List<String> = emptyList()) : IncomingRoute
     data object Tickets : IncomingRoute
-    data object Giveaway : IncomingRoute
+    data class Giveaway(val isHebrew: Boolean) : IncomingRoute
     data class PublicCode(val code: String) : IncomingRoute
     data class CityShowtimes(val city: String) : IncomingRoute
     data class Cinema(val id: String) : IncomingRoute
@@ -97,6 +97,7 @@ fun parseIncomingLink(uri: URI, fallbackCity: String): IncomingRoute? {
         if (raw.matches(Regex("/e[A-Za-z0-9._-]{24,4094}"))) return IncomingRoute.EmailAction(false, raw.drop(2))
         if (raw.matches(Regex("/d[A-Za-z0-9_-]{16,256}"))) return IncomingRoute.Delete(raw.drop(2))
     }
+    val isHebrew = uri.path.orEmpty().let { it == "/he" || it.startsWith("/he/") }
     val path = uri.path.orEmpty().let {
         if (it == "/he") "/" else if (it.startsWith("/he/")) it.removePrefix("/he") else it
     }
@@ -110,7 +111,7 @@ fun parseIncomingLink(uri: URI, fallbackCity: String): IncomingRoute? {
     }
     if (path == "/" || path.isBlank()) return IncomingRoute.Tab(AppTab.DISCOVER)
     when (path) {
-        "/giveaway" -> return IncomingRoute.Giveaway
+        "/giveaway" -> return IncomingRoute.Giveaway(isHebrew)
         "/movies" -> return IncomingRoute.Catalog(soon = false)
         "/soons" -> return IncomingRoute.Catalog(soon = true)
         "/showtimes" -> return IncomingRoute.Tab(AppTab.SHOWTIMES)
@@ -141,7 +142,7 @@ internal fun parseResolvedPublicLink(path: String, fallbackCity: String): Incomi
     if (uri.rawFragment != null) return null
     return when (val route = parseIncomingLink(uri, fallbackCity)) {
         is IncomingRoute.Movie, is IncomingRoute.Cinema, is IncomingRoute.CityShowtimes,
-        is IncomingRoute.Catalog, is IncomingRoute.Tab -> route
+        is IncomingRoute.Catalog, is IncomingRoute.Tab, is IncomingRoute.Giveaway -> route
         else -> null
     }
 }

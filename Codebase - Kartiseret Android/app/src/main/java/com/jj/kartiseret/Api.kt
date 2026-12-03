@@ -109,6 +109,21 @@ class KartiseretApi(private val base: String = BuildConfig.API_BASE_URL) {
         return raw.headers.entries.firstOrNull { it.key.equals("set-auth-token", true) }?.value?.takeIf(String::isNotBlank)
     }
     suspend fun googleSignIn(idToken: String) = authToken("/api/auth/sign-in/social", "{\"provider\":\"google\",\"idToken\":{\"token\":${quote(idToken)}}}")
+    internal suspend fun appleSignInAuthorizationUrl(codeChallenge: String, language: String?): String {
+        require(codeChallenge.matches(Regex("^[A-Za-z0-9_-]{43}$")))
+        val locale = if (language == "he") "he" else "en"
+        val callback = origin + "/android-auth-return.html?challenge=" + enc(codeChallenge) + "&language=" + enc(locale)
+        val response = request("/api/auth/sign-in/social", method = "POST", body =
+            "{\"provider\":\"apple\",\"callbackURL\":${quote(callback)},\"errorCallbackURL\":${quote(callback)},\"disableRedirect\":true}")
+        return validateAppleAuthorizationUrl(json.decodeFromString<SocialAuthorizationResponse>(response.body).url)
+    }
+    internal suspend fun exchangeNativeHandoff(code: String, codeVerifier: String): String {
+        require(NativeAuthPkce.isValidCode(code))
+        val response = request("/api/auth/native-handoff/exchange", method = "POST", body =
+            "{\"code\":${quote(code)},\"codeVerifier\":${quote(codeVerifier)}}")
+        return json.decodeFromString<NativeHandoffExchangeResponse>(response.body).token
+            .also { require(it.isNotBlank()) { "The sign-in service returned an empty session." } }
+    }
     private suspend fun authToken(path: String, body: String): String {
         val response = request(path, method = "POST", body = body)
         return response.headers.entries.firstOrNull { it.key.equals("set-auth-token", true) }?.value?.takeIf(String::isNotBlank)
@@ -120,6 +135,15 @@ class KartiseretApi(private val base: String = BuildConfig.API_BASE_URL) {
     internal suspend fun linkGoogle(token: String, credential: String) {
         request("/api/auth/link-social", token, method = "POST",
             body = "{\"provider\":\"google\",\"idToken\":{\"token\":${quote(credential)}}}")
+    }
+
+    internal suspend fun appleLinkAuthorizationUrl(token: String): String {
+        val returnURL = "$origin/user?tab=account&linked=android"
+        val errorURL = "$origin/user?tab=account&linkError=android"
+        val response = request("/api/auth/link-social", token, method = "POST", body =
+            "{\"provider\":\"apple\",\"callbackURL\":${quote(returnURL)},\"errorCallbackURL\":${quote(errorURL)},\"disableRedirect\":true}")
+        val authorization = json.decodeFromString<SocialAuthorizationResponse>(response.body)
+        return validateAppleAuthorizationUrl(authorization.url)
     }
 
     internal suspend fun unlinkMethod(token: String, id: String) {
@@ -182,3 +206,13 @@ class KartiseretApi(private val base: String = BuildConfig.API_BASE_URL) {
 }
 data class CatalogResult(val data: Catalog, val publicationRevision: String?)
 class ApiException(val status: Int, override val message: String, val code: String = ""): Exception(message)
+
+internal fun validateAppleAuthorizationUrl(value: String): String {
+    val uri = java.net.URI(value)
+    require(uri.scheme == "https" && uri.host == "appleid.apple.com" && uri.port == -1 &&
+        uri.userInfo == null && uri.rawPath == "/auth/authorize" && uri.rawFragment == null)
+    val queryKeys = uri.rawQuery.orEmpty().split('&')
+        .mapNotNull { it.substringBefore('=').takeIf(String::isNotBlank) }.toSet()
+    require(setOf("client_id", "redirect_uri", "response_type", "state").all { it in queryKeys })
+    return uri.toASCIIString()
+}

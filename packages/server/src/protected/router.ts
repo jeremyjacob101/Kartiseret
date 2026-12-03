@@ -685,15 +685,43 @@ export function createProtectedRouter(
     "/ticket-passes/:ticketId/codes/:qrCodeId/google-wallet",
     async (request, response) => {
       parse(empty, request.query);
+      parse(empty, request.body);
       const ticketId = parse(walletTicketIdSchema, request.params.ticketId);
       const codeId = parse(walletTicketIdSchema, request.params.qrCodeId);
-      const ticket = await workflows.walletTicket(identity(response.locals.identity), ticketId);
+      const ticket = await workflows.walletTicket(
+        identity(response.locals.identity),
+        ticketId,
+      );
       const admission = ticket.qrCodes.find((code) => code.id === codeId);
       if (!admission) {
-        throw new HttpError(404, "ticket_qr_code_not_found", "Ticket QR code not found.");
+        throw new HttpError(
+          404,
+          "ticket_qr_code_not_found",
+          "Ticket QR code not found.",
+        );
       }
       response.setHeader("Cache-Control", "no-store");
-      response.json({ data: { saveUrl: googleWalletSaveUrl(ticket, admission) }, error: null });
+      response.json({
+        data: { saveUrl: googleWalletSaveUrl(ticket, admission) },
+        error: null,
+      });
+    },
+  );
+  router.post(
+    "/ticket-passes/:ticketId/google-wallet",
+    async (request, response) => {
+      parse(empty, request.query);
+      parse(empty, request.body);
+      const ticketId = parse(walletTicketIdSchema, request.params.ticketId);
+      const ticket = await workflows.walletTicket(
+        identity(response.locals.identity),
+        ticketId,
+      );
+      response.setHeader("Cache-Control", "no-store");
+      response.json({
+        data: { saveUrl: googleWalletSaveUrl(ticket, ticket.qrCodes) },
+        error: null,
+      });
     },
   );
   router.get("/ticket-passes/:ticketId/family", async (request, response) => {

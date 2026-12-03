@@ -67,6 +67,7 @@ enum class AppTab { DISCOVER, SHOWTIMES, CINEMATHEQUES, YOU }
 class KartiseretViewModel(application: Application) : AndroidViewModel(application) {
     val api = KartiseretApi()
     private val sessions = SessionStore(application)
+    private val pendingAppleAuth = SessionStore(application, "pending_apple_auth")
     private val offlineTickets = SessionStore(application, "offline_tickets")
     private val guest = application.getSharedPreferences("kartiseret_guest", 0)
     private fun guestPreferences(): Preferences = guest.getString("preferences", null)?.let { runCatching { api.json.decodeFromString<Preferences>(it) }.getOrNull() }
@@ -240,7 +241,7 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
             if (error is kotlinx.coroutines.CancellationException) throw error
             if (generation != accountGeneration) return@onFailure
             if ((error as? ApiException)?.status == 401) {
-                sessions.clear(); offlineTickets.clear(); MoviePush.clear(getApplication<Application>())
+                sessions.clear(); offlineTickets.clear(); TicketReminderScheduler.clear(getApplication<Application>()); MoviePush.clear(getApplication<Application>())
                 accountGeneration++
                 mutableState.update {
                     it.copy(user = null, displayRules = emptyList(), ticketAlerts = emptyList(),
@@ -261,6 +262,27 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         activate(token); return true
     }
     suspend fun signInGoogle(idToken: String) { activate(api.googleSignIn(idToken)) }
+    internal suspend fun appleSignInAuthorizationUrl(): String {
+        val verifier = NativeAuthPkce.newVerifier()
+        val pending = PendingAppleAuth(verifier, System.currentTimeMillis())
+        pendingAppleAuth.save(api.json.encodeToString(pending))
+        return try {
+            api.appleSignInAuthorizationUrl(NativeAuthPkce.challenge(verifier), mutableState.value.preferences.language)
+        } catch (failure: Throwable) {
+            pendingAppleAuth.clear()
+            throw failure
+        }
+    }
+    internal suspend fun completeAppleSignIn(code: String) {
+        require(NativeAuthPkce.isValidCode(code)) { "This sign-in link is not valid." }
+        val pending = pendingAppleAuth.read()?.let { runCatching { api.json.decodeFromString<PendingAppleAuth>(it) }.getOrNull() }
+            ?: error("Start Apple sign-in again from this device.")
+        val age = System.currentTimeMillis() - pending.createdAtMillis
+        check(age in 0..PENDING_APPLE_AUTH_TTL_MILLIS) { "This Apple sign-in expired. Start again from this device." }
+        val token = api.exchangeNativeHandoff(code, pending.verifier)
+        pendingAppleAuth.clear()
+        activate(token)
+    }
     private suspend fun activate(token: String) {
         sessions.save(token)
         ++accountGeneration
@@ -354,7 +376,7 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         val session = sessions.read(); val confirmation = mutableState.value.pendingDeletionToken
         if (session == null || confirmation == null) { mutableState.update { it.copy(accountError = "Sign in again before confirming deletion.") }; return@launch }
         runCatching { api.confirmDeletion(session, confirmation) }.onSuccess {
-            sessions.clear(); offlineTickets.clear(); MoviePush.clear(getApplication<Application>()); accountGeneration++
+            sessions.clear(); offlineTickets.clear(); TicketReminderScheduler.clear(getApplication<Application>()); MoviePush.clear(getApplication<Application>()); accountGeneration++
             mutableState.update { it.copy(user = null, pendingDeletionToken = null, preferences = Preferences(location = it.selectedCity), ticketAlerts = emptyList(), watches = emptyList(), letterboxdSources = emptyList(), displayRules = emptyList(), accountError = "Account deleted.") }
         }.onFailure { e -> mutableState.update { it.copy(accountError = e.message) } }
     }
@@ -370,7 +392,7 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         }
         accountGeneration++
         runCatching { token?.let { api.signOut(it) } }
-        sessions.clear(); offlineTickets.clear(); MoviePush.clear(getApplication<Application>())
+        sessions.clear(); offlineTickets.clear(); TicketReminderScheduler.clear(getApplication<Application>()); MoviePush.clear(getApplication<Application>())
         val prefs = guestPreferences()
         mutableState.update { it.copy(user = null, preferences = prefs, selectedCity = prefs.location, displayRules = emptyList(), ticketAlerts = emptyList(), watches = emptyList(), letterboxdSources = emptyList(), accountError = null) }
     }
@@ -469,9 +491,10 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     internal suspend fun ticket(id: String) = ticketRequest("/${ticketId(id)}/family", TicketChange.serializer()).ticket
-    internal suspend fun googleWalletPass(id: String, admissionId: String): String {
-        val pass = ticketRequest("/${ticketId(id)}/codes/${ticketId(admissionId)}/google-wallet",
-            GoogleWalletPass.serializer(), "POST", "{}")
+    internal suspend fun googleWalletPass(id: String, admissionId: String? = null): String {
+        val endpoint = admissionId?.let { "/${ticketId(id)}/codes/${ticketId(it)}/google-wallet" }
+            ?: "/${ticketId(id)}/google-wallet"
+        val pass = ticketRequest(endpoint, GoogleWalletPass.serializer(), "POST", "{}")
         val url = java.net.URI(pass.saveUrl)
         require(url.scheme == "https" && url.host == "pay.google.com" && url.port == -1 &&
             url.userInfo == null && url.rawQuery == null && url.rawFragment == null &&
@@ -519,6 +542,13 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         offlineTickets.clear()
     }
 
+    internal suspend fun updateTicketReminder(id: String, enabled: Boolean): SavedTicket {
+        val payload = buildJsonObject { put("reminderEnabled", kotlinx.serialization.json.JsonPrimitive(enabled)) }
+        val saved = ticketRequest("/${ticketId(id)}", TicketChange.serializer(), "PATCH", payload.toString()).ticket
+        offlineTickets.clear()
+        return saved
+    }
+
     internal suspend fun deleteTicket(id: String) =
         ticketRequest("/${ticketId(id)}", TicketRemoval.serializer(), "DELETE").also { offlineTickets.clear() }
 
@@ -544,6 +574,7 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
 
     internal suspend fun linkedMethods() = accountSecurityRequest(api::linkedMethods)
     internal suspend fun linkGoogle(credential: String) = accountSecurityRequest { api.linkGoogle(it, credential) }
+    internal suspend fun appleLinkAuthorizationUrl() = accountSecurityRequest(api::appleLinkAuthorizationUrl)
     internal suspend fun unlinkMethod(id: String) = accountSecurityRequest { api.unlinkMethod(it, id) }
 
     fun clearEmailAction() = mutableState.update { it.copy(pendingEmailAction = null) }
@@ -588,7 +619,7 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
                 loadShowtimes()
                 loadCinematheques()
             }
-            is IncomingRoute.PublicCode, IncomingRoute.Giveaway, IncomingRoute.Tickets -> Unit
+            is IncomingRoute.PublicCode, is IncomingRoute.Giveaway, IncomingRoute.Tickets -> Unit
             is IncomingRoute.CityShowtimes -> {
                 selectCity(route.city)
                 selectTab(AppTab.SHOWTIMES)
@@ -608,6 +639,11 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
 
     fun setCinemaPage(page: CinemaPage?) { mutableState.update { it.copy(cinemaPage = page) } }
 }
+
+@Serializable
+private data class PendingAppleAuth(val verifier: String, val createdAtMillis: Long)
+
+private const val PENDING_APPLE_AUTH_TTL_MILLIS = 15 * 60 * 1_000L
 
 private fun TmdbSearchResult.asMovie() = Movie(
     tmdbId = tmdbId,
