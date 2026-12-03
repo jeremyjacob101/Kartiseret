@@ -35,7 +35,8 @@ Staging has safe build defaults, so the Android project compiles without Google 
 ```properties
 KARTISERET_STAGING_API_BASE_URL=https://staging.seret.site
 KARTISERET_STAGING_LINK_HOST=staging.seret.site
-KARTISERET_GOOGLE_WEB_CLIENT_ID=
+KARTISERET_STAGING_GOOGLE_WEB_CLIENT_ID=
+KARTISERET_PRODUCTION_GOOGLE_WEB_CLIENT_ID=
 KARTISERET_GOOGLE_MAPS_API_KEY=
 ```
 
@@ -44,11 +45,11 @@ Pass a property at build time with `-PKEY=value`, or add it to the user's `~/.gr
 ### Registrations needed for real account sign-in
 
 - **Email and password:** the selected API origin must have Better Auth email/password sign-in enabled. Signup verification and password reset emails must be configured by the server.
-- **Google:** register an Android OAuth client with the staging package name and the SHA-1 signing-certificate fingerprint used to install the build. Configure `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` on the Better Auth API deployment. Set `KARTISERET_GOOGLE_WEB_CLIENT_ID` to the Google **Web** client ID used as the Credential Manager server client ID. The server variables are runtime secrets; the Gradle property is build configuration. Do not put a Google client secret, Better Auth secret, bearer token, or private key in this repository.
+- **Google:** register Android OAuth clients with the staging and production package names plus the SHA-1 signing-certificate fingerprints used to install each build. Configure `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` on each Better Auth API deployment. Set `KARTISERET_STAGING_GOOGLE_WEB_CLIENT_ID` and `KARTISERET_PRODUCTION_GOOGLE_WEB_CLIENT_ID` to the corresponding Google **Web** client IDs used as Credential Manager server client IDs. The previous `KARTISERET_GOOGLE_WEB_CLIENT_ID` property remains a staging-only fallback. Server variables are runtime secrets; Gradle properties are build configuration. Do not put a Google client secret, Better Auth secret, bearer token, or private key in this repository.
 - **Cinema map:** create or choose a Google Cloud project with billing enabled, enable Maps SDK for Android, and create an API key restricted to that SDK and the staging/production Android package names plus their signing-certificate SHA-1 fingerprints. Set `KARTISERET_GOOGLE_MAPS_API_KEY` in local Gradle properties. The map button stays unavailable when the key is blank; city search and the location-based city chooser remain available where city coordinates are supplied. See Google's [Maps Compose setup](https://developers.google.com/maps/documentation/android-sdk/maps-compose) and [API key restrictions](https://developers.google.com/maps/documentation/android-sdk/get-api-key?setupProd=configure).
 - **Apple:** Configure the server's existing `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, and `APPLE_PRIVATE_KEY` Better Auth values. Android opens Apple's HTTPS OAuth page in a Custom Tab; a same-origin callback creates a two-minute, one-time PKCE-bound handoff so the native app receives its own session without putting a bearer token in a URL. Account linking starts from the current authenticated session. No additional Android Apple secret or environment variable is required.
 - **Universal links:** after choosing the staging host and signing certificate, publish `/.well-known/assetlinks.json` on that HTTPS host with package `com.jj.kartiseret.staging` and the SHA-256 fingerprint of the signing certificate. Production needs its own association for `com.jj.kartiseret` and its production host/signing certificate. The app validates the host and supported routes before acting on a link.
-- **Release distribution:** before publishing, create and protect the Android release signing key, configure Play App Signing, and register the final Play signing certificate in Google OAuth and Digital Asset Links. Keep keystore files and passwords outside source control.
+- **Release distribution:** before publishing, create and protect the Android release signing key, configure Play App Signing, and register the final Play signing certificate in Google OAuth and Digital Asset Links. To sign Gradle release variants, provide all four local/CI Gradle properties `KARTISERET_RELEASE_STORE_FILE`, `KARTISERET_RELEASE_STORE_PASSWORD`, `KARTISERET_RELEASE_KEY_ALIAS`, and `KARTISERET_RELEASE_KEY_PASSWORD`; without them release variants build unsigned. Keep keystore files and passwords outside source control.
 
 The staging API URL and staging link host can point at an existing environment; no registration is required to build or run the offline fixture. Production sign-in and verified links become usable once the matching server configuration, OAuth clients, and Digital Asset Links association exist.
 

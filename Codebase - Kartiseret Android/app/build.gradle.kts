@@ -11,8 +11,29 @@ fun firebaseValue(name: String, environment: String): String {
     return "\"$value\""
 }
 
+fun buildConfigString(value: String): String =
+    "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+
 val googleMapsApiKey = providers.gradleProperty("KARTISERET_GOOGLE_MAPS_API_KEY").orNull.orEmpty()
 require(googleMapsApiKey.matches(Regex("[A-Za-z0-9_-]*"))) { "Invalid Google Maps API key value." }
+
+val stagingGoogleWebClientId = providers.gradleProperty("KARTISERET_STAGING_GOOGLE_WEB_CLIENT_ID").orNull
+    ?: providers.gradleProperty("KARTISERET_GOOGLE_WEB_CLIENT_ID").orNull.orEmpty()
+val productionGoogleWebClientId = providers.gradleProperty("KARTISERET_PRODUCTION_GOOGLE_WEB_CLIENT_ID").orNull.orEmpty()
+
+val releaseSigningPropertyNames = listOf(
+    "KARTISERET_RELEASE_STORE_FILE",
+    "KARTISERET_RELEASE_STORE_PASSWORD",
+    "KARTISERET_RELEASE_KEY_ALIAS",
+    "KARTISERET_RELEASE_KEY_PASSWORD"
+)
+val releaseSigningValues = releaseSigningPropertyNames.associateWith { name ->
+    providers.gradleProperty(name).orNull?.takeIf(String::isNotBlank)
+}
+val releaseSigningConfigured = releaseSigningValues.values.any { it != null }
+require(!releaseSigningConfigured || releaseSigningValues.values.all { it != null }) {
+    "Set all four KARTISERET_RELEASE_* signing properties together to sign release builds."
+}
 
 android {
     namespace = "com.jj.kartiseret"
@@ -35,6 +56,23 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     flavorDimensions += "environment"
+    signingConfigs {
+        if (releaseSigningConfigured) {
+            create("releaseUpload") {
+                storeFile = file(releaseSigningValues.getValue("KARTISERET_RELEASE_STORE_FILE")!!)
+                storePassword = releaseSigningValues.getValue("KARTISERET_RELEASE_STORE_PASSWORD")
+                keyAlias = releaseSigningValues.getValue("KARTISERET_RELEASE_KEY_ALIAS")
+                keyPassword = releaseSigningValues.getValue("KARTISERET_RELEASE_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            if (releaseSigningConfigured) {
+                signingConfig = signingConfigs.getByName("releaseUpload")
+            }
+        }
+    }
     productFlavors {
         create("staging") {
             dimension = "environment"
@@ -43,13 +81,16 @@ android {
             }
             applicationIdSuffix = ".staging"
             buildConfigField("String", "API_BASE_URL", "\"${providers.gradleProperty("KARTISERET_STAGING_API_BASE_URL").orNull ?: "https://staging.seret.site"}\"")
-            buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${providers.gradleProperty("KARTISERET_GOOGLE_WEB_CLIENT_ID").orNull ?: ""}\"")
+            buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", buildConfigString(stagingGoogleWebClientId))
             buildConfigField("String", "APP_LINK_HOST", "\"${providers.gradleProperty("KARTISERET_STAGING_LINK_HOST").orNull ?: "staging.seret.site"}\"")
             buildConfigField("String", "GOOGLE_MAPS_API_KEY", "\"$googleMapsApiKey\"")
             manifestPlaceholders["googleMapsApiKey"] = googleMapsApiKey
             manifestPlaceholders["appLinkHost"] = providers.gradleProperty("KARTISERET_STAGING_LINK_HOST").orNull ?: "staging.seret.site"
         }
-        create("production") { dimension = "environment" }
+        create("production") {
+            dimension = "environment"
+            buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", buildConfigString(productionGoogleWebClientId))
+        }
         create("fixture") {
             dimension = "environment"
             listOf("APP_ID", "API_KEY", "PROJECT_ID", "SENDER_ID").forEach {
