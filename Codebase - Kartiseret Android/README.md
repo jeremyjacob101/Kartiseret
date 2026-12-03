@@ -75,4 +75,14 @@ Create a Google Wallet issuer account, enable Google Wallet API, authorize a Goo
 
 Use an issuer test account to open My Tickets, select a saved admission, and complete the Google Wallet handoff. The server signs a separate pass for each admission. No Wallet secret belongs in Gradle or the APK.
 
-Android push delivery needs backend support for Android devices and is not enabled by this configuration.
+#### Android push notifications
+
+Create Android apps in Firebase for the staging and production package IDs. Enable Firebase Cloud Messaging and use a staging Firebase project for staging sends. Copy the matching Firebase Android client configuration into Gradle properties. For staging, use `KARTISERET_STAGING_FCM_APP_ID`, `KARTISERET_STAGING_FCM_API_KEY`, `KARTISERET_STAGING_FCM_PROJECT_ID`, and `KARTISERET_STAGING_FCM_SENDER_ID`. For production, use the same suffixes with the `KARTISERET_PRODUCTION_FCM_` prefix. These are the Firebase Android app ID, API key, project ID, and numeric project number respectively.
+
+On the matching notification worker, set `FCM_SERVICE_ACCOUNT_JSON` to the Firebase service account JSON with Firebase Cloud Messaging send permission. Keep this credential in worker secrets. Apply the Android push transport migration before deploying the worker and API. After deployment, sign in on the matching Android build, choose **Push** or **Email and push** under Ticket alerts, enable this device, and verify an alert opens the right screening.
+
+#### Verified Android App Links
+
+On each HTTPS deployment, configure `ANDROID_APP_LINK_PACKAGE` and `ANDROID_APP_LINK_SHA256`. Use `com.jj.kartiseret.staging` on staging and `com.jj.kartiseret` on production. Set the fingerprint to the SHA-256 fingerprint of the certificate that signs the installed app. The setting accepts a comma-separated list if more than one certificate needs access. For Play distribution, use the Play App Signing certificate.
+
+Confirm that `/.well-known/assetlinks.json` returns HTTP 200 with the matching package and fingerprint. On a signed device build, run `adb shell pm verify-app-links --re-verify PACKAGE`, then check `adb shell pm get-app-links PACKAGE` and open a shared screening link from another app. Debug certificates should only be associated with test hosts.

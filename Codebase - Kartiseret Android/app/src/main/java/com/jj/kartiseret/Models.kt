@@ -36,7 +36,7 @@ import kotlinx.serialization.Serializable
 @Serializable data class Preferences(
     val location: String = "Jerusalem", val siteColor: String = "#a66ae3",
     val ratingSources: List<String> = listOf("imdbRating", "rtAudienceRating", "rtCriticRating"),
-    val hideReReleases: Boolean = false, val showtimePreferences: ShowtimePreferences = ShowtimePreferences()
+    val hideReReleases: Boolean = false, val notificationDelivery: String = "email", val showtimePreferences: ShowtimePreferences = ShowtimePreferences()
 )
 @Serializable data class ShowtimePreferences(val screeningFilters: FilterState = FilterState(), val excludedCinemaIds: List<String> = emptyList())
 @Serializable data class FilterState(val version: Int = 3, val unchecked: FilterGroups = FilterGroups())

@@ -43,25 +43,14 @@ export const notificationDeliverySchema = z.enum([
   "neither",
 ]);
 export type NotificationDelivery = z.infer<typeof notificationDeliverySchema>;
-export const pushDeviceRegistrationSchema = z
-  .object({
-    token: z.string().regex(/^(?:[0-9a-f]{2}){16,64}$/i),
-    environment: z.enum(["development", "production"]),
-  })
-  .strict();
-export const pushDeviceUnregisterSchema = z
-  .object({
-    token: z.string().regex(/^(?:[0-9a-f]{2}){16,64}$/i),
-  })
-  .strict();
-export const pushDeviceStatusQuerySchema = z
-  .object({
-    token: z
-      .string()
-      .regex(/^(?:[0-9a-f]{2}){16,64}$/i)
-      .optional(),
-  })
-  .strict();
+const apnsToken = /^(?:[0-9a-f]{2}){16,64}$/i;
+const mobileDeviceToken = z.string().regex(/^[A-Za-z0-9:_-]{24,4096}$/);
+export const pushDeviceRegistrationSchema = z.object({
+  token: mobileDeviceToken,
+  environment: z.enum(["development", "production", "android"]),
+}).strict().refine(({ token, environment }) => environment !== "android" ? apnsToken.test(token) : !apnsToken.test(token));
+export const pushDeviceUnregisterSchema = z.object({ token: mobileDeviceToken }).strict();
+export const pushDeviceStatusQuerySchema = z.object({ token: mobileDeviceToken.optional() }).strict();
 export type PushDeviceRegistration = z.infer<
   typeof pushDeviceRegistrationSchema
 >;

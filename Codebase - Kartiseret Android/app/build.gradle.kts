@@ -5,6 +5,12 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+fun firebaseValue(name: String, environment: String): String {
+    val value = providers.gradleProperty("KARTISERET_${environment}_FCM_$name").orNull.orEmpty()
+    require(value.matches(Regex("[A-Za-z0-9:_-]*"))) { "Invalid Firebase $name value." }
+    return "\"$value\""
+}
+
 android {
     namespace = "com.jj.kartiseret"
     compileSdk = 36
@@ -18,12 +24,18 @@ android {
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"\"")
         buildConfigField("String", "APP_LINK_HOST", "\"seret.site\"")
         manifestPlaceholders["appLinkHost"] = "seret.site"
+        listOf("APP_ID", "API_KEY", "PROJECT_ID", "SENDER_ID").forEach {
+            buildConfigField("String", "FCM_$it", firebaseValue(it, "PRODUCTION"))
+        }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     flavorDimensions += "environment"
     productFlavors {
         create("staging") {
             dimension = "environment"
+            listOf("APP_ID", "API_KEY", "PROJECT_ID", "SENDER_ID").forEach {
+                buildConfigField("String", "FCM_$it", firebaseValue(it, "STAGING"))
+            }
             applicationIdSuffix = ".staging"
             buildConfigField("String", "API_BASE_URL", "\"${providers.gradleProperty("KARTISERET_STAGING_API_BASE_URL").orNull ?: "https://staging.seret.site"}\"")
             buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${providers.gradleProperty("KARTISERET_GOOGLE_WEB_CLIENT_ID").orNull ?: ""}\"")
@@ -33,6 +45,9 @@ android {
         create("production") { dimension = "environment" }
         create("fixture") {
             dimension = "environment"
+            listOf("APP_ID", "API_KEY", "PROJECT_ID", "SENDER_ID").forEach {
+                buildConfigField("String", "FCM_$it", "\"\"")
+            }
             applicationIdSuffix = ".fixture"
             buildConfigField("String", "API_BASE_URL", "\"https://seret.site\"")
             buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"\"")
@@ -57,6 +72,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    implementation("com.google.firebase:firebase-messaging:25.0.1")
     implementation("com.google.zxing:core:3.5.3")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("com.squareup.okhttp3:okhttp:5.3.2")

@@ -1,3 +1,4 @@
+import { androidAppLinkStatements } from "./android-app-links.js";
 import { timeCatalogStageSync } from "./catalog-timing.js";
 import { withPublicationSnapshot } from "./public-data/snapshot.js";
 import { PUBLICATION_REVISION_HEADER } from "@kartiseret/contracts/public-data";
@@ -202,6 +203,11 @@ export function createApp({
   );
   if (authHandler) app.all("/api/auth/{*path}", authHandler);
   app.use(express.json({ limit: "100kb" }));
+  app.get(["/.well-known/assetlinks.json", "/api/v1/android/assetlinks"], (_request, response) => {
+    const statements = androidAppLinkStatements();
+    response.setHeader("Cache-Control", statements.length ? "public, max-age=300" : "no-store");
+    response.status(statements.length ? 200 : 404).json(statements);
+  });
   app.get("/api/v1/auth/providers", (_request, response) => {
     response.json({ data: { providers: [...socialProviderIds] }, error: null });
   });

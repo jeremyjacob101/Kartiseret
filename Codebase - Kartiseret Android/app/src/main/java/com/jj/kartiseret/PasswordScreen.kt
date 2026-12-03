@@ -45,17 +45,17 @@ internal fun PasswordActionScreen(action: IncomingRoute.EmailAction?, mode: Pass
                 PasswordMode.EMAIL_ACTION -> if (reset) "Your password was reset. Sign in with the new password." else "Your email was verified."
             })
         } else if (mode == PasswordMode.EMAIL_ACTION && action == null) {
-            Text("Open the link from your email to continue.")
+            Text(stringResource(R.string.copy_open_the_link_from_your_email_to_continue))
         } else {
             if (mode == PasswordMode.REQUEST) {
                 OutlinedTextField(email, { email = it }, label = { Text(stringResource(R.string.copy_email_address)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                     singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth())
             }
-            if (mode == PasswordMode.CHANGE) PasswordInput("Current password", current, !busy) { current = it }
+            if (mode == PasswordMode.CHANGE) PasswordInput(stringResource(R.string.copy_current_password), current, !busy) { current = it }
             if (usesPassword) {
-                PasswordInput("New password", password, !busy) { password = it }
-                PasswordInput("Confirm password", confirmation, !busy) { confirmation = it }
+                PasswordInput(stringResource(R.string.copy_new_password), password, !busy) { password = it }
+                PasswordInput(stringResource(R.string.copy_confirm_password), confirmation, !busy) { confirmation = it }
             }
             val valid = when (mode) {
                 PasswordMode.REQUEST -> '@' in email
@@ -126,7 +126,7 @@ internal fun LinkedMethods(vm: KartiseretViewModel, googleEnabled: Boolean) {
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     error?.let {
         Text(it, color = MaterialTheme.colorScheme.error)
-        TextButton(enabled = !busy, onClick = { scope.launch { refresh() } }) { Text("Reload sign-in methods") }
+        TextButton(enabled = !busy, onClick = { scope.launch { refresh() } }) { Text(stringResource(R.string.copy_reload_sign_in_methods)) }
     }
     methods.forEach { method ->
         val label = when (method.providerId) {
@@ -145,11 +145,11 @@ internal fun LinkedMethods(vm: KartiseretViewModel, googleEnabled: Boolean) {
     if (googleEnabled && BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank() && methods.none { it.providerId == "google" }) {
         OutlinedButton(enabled = !busy, onClick = {
             scope.launch { refresh { vm.linkGoogle(requestGoogleIdToken(context)) } }
-        }) { Text("Link Google account") }
+        }) { Text(stringResource(R.string.copy_link_google_account)) }
     }
     pendingUnlink?.let { method ->
-        AlertDialog(onDismissRequest = { pendingUnlink = null }, title = { Text("Unlink this sign-in method?") },
-            text = { Text("Use one of your remaining sign-in methods to access Kartiseret.") },
+        AlertDialog(onDismissRequest = { pendingUnlink = null }, title = { Text(stringResource(R.string.copy_unlink_this_sign_in_method)) },
+            text = { Text(stringResource(R.string.copy_use_one_of_your_remaining_sign_in_methods_to_access_kartiseret)) },
             dismissButton = { TextButton(onClick = { pendingUnlink = null }) { Text(stringResource(R.string.copy_cancel)) } },
             confirmButton = {
                 TextButton(onClick = {

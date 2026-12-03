@@ -21,6 +21,7 @@ from uuid import uuid4
 
 import requests
 from backend.utils.log.job_lease import create_client
+from backend.notifications.fcm import FirebasePushClient, FirebaseResponseError
 from backend.notifications.apns import APNSResponseError, ApplePushClient
 
 from backend.notifications.letterboxd_alerts import (
@@ -897,6 +898,7 @@ class MovieNotificationDispatcher(LetterboxdSourceDispatcher):
             request_context=request_context,
         )
         self.apns_client = apns_client
+        self.fcm_client = None
 
     def dispatch(self):
         now = _jerusalem_now(self.now_factory())
@@ -1082,14 +1084,6 @@ class MovieNotificationDispatcher(LetterboxdSourceDispatcher):
                 ):
                     push_deliveries = pending_push_reader(batch)
                     if push_deliveries:
-                        try:
-                            if self.apns_client is None:
-                                self.apns_client = ApplePushClient.from_environment()
-                        except Exception as error:
-                            failures.append(
-                                f"{batch['id']} push setup: {type(error).__name__}: {_text(error)}"
-                            )
-                            continue
                         if batch_public_route_paths is None:
                             batch_public_route_paths = create_movie_notification_public_route_paths(
                                 self.http_client,
@@ -1110,16 +1104,37 @@ class MovieNotificationDispatcher(LetterboxdSourceDispatcher):
                                 if started is None:
                                     continue
                                 payload = started.get("payload_snapshot") or push_payload
-                                apns_id = self.apns_client.send(
-                                    started["device_token"],
-                                    started["environment"],
-                                    payload,
-                                )
-                                self.repository.complete_push(push_id, apns_id)
+                                try:
+                                    if started["environment"] == "android":
+                                        if self.fcm_client is None:
+                                            self.fcm_client = FirebasePushClient.from_environment()
+                                    elif self.apns_client is None:
+                                        self.apns_client = ApplePushClient.from_environment()
+                                except Exception as error:
+                                    self.repository.retry_push(push_id, "Push transport is not configured.")
+                                    failures.append(f"{push_id}: push setup failed ({type(error).__name__})")
+                                    continue
+                                if started["environment"] == "android":
+                                    message_id = self.fcm_client.send(started["device_token"], payload, user)
+                                else:
+                                    message_id = self.apns_client.send(
+                                        started["device_token"], started["environment"], payload
+                                    )
+                                self.repository.complete_push(push_id, message_id)
                                 pushes_sent += 1
                                 if not batch_notified:
                                     notified += len(batch["events"])
                                     batch_notified = True
+                            except FirebaseResponseError as error:
+                                if error.retryable:
+                                    self.repository.retry_push(push_id, str(error))
+                                else:
+                                    self.repository.resolve_push(
+                                        push_id, "suppressed", str(error),
+                                        deactivate_device=error.invalid_token,
+                                    )
+                                if not error.invalid_token:
+                                    failures.append(f"{push_id}: {error}")
                             except APNSResponseError as error:
                                 message = str(error)
                                 if error.status_code in (403, 429) or error.status_code >= 500:
@@ -1154,6 +1169,9 @@ class MovieNotificationDispatcher(LetterboxdSourceDispatcher):
                 failures.append(
                     f"{batch['id']}: {type(error).__name__}: {_text(error)}"
                 )
+        if self.fcm_client is not None:
+            self.fcm_client.close()
+            self.fcm_client = None
         if self.apns_client is not None:
             close = getattr(self.apns_client, "close", None)
             if callable(close):

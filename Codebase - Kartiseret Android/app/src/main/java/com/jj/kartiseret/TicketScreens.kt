@@ -43,7 +43,7 @@ internal fun MyTicketsScreen(vm: KartiseretViewModel, userId: String?, city: Str
         if (userId == null && vm.cachedTickets().isEmpty()) {
             Column(Modifier.padding(20.dp)) {
                 TextButton(onClick = onBack) { Text(stringResource(R.string.copy_back)) }
-                Text("Sign in to open My Tickets.")
+                Text(stringResource(R.string.copy_sign_in_to_open_my_tickets))
             }
         } else {
             SignedInTickets(vm, city, userId != null, onBack)
@@ -136,7 +136,7 @@ private fun SignedInTickets(vm: KartiseretViewModel, city: String, signedIn: Boo
                 }
                 OutlinedButton(enabled = !busy && online, onClick = { editing = true }) { Text(stringResource(R.string.copy_edit_screening)) }
                 if (current.qrCodes.size < MAX_TICKET_CODES) {
-                    OutlinedButton(enabled = !busy && online, onClick = { addingCodes = true }) { Text("Add admission QR codes") }
+                    OutlinedButton(enabled = !busy && online, onClick = { addingCodes = true }) { Text(stringResource(R.string.copy_add_admission_qr_codes)) }
                 }
                 TextButton(enabled = !busy && online, onClick = { confirmingDelete = true }) { Text(stringResource(R.string.copy_delete_booking)) }
             }
@@ -166,8 +166,8 @@ private fun SignedInTickets(vm: KartiseretViewModel, city: String, signedIn: Boo
         val id = selected!!.id
         AlertDialog(
             onDismissRequest = { confirmingDelete = false },
-            title = { Text("Delete this booking?") },
-            text = { Text("All its admission codes will be removed from My Tickets.") },
+            title = { Text(stringResource(R.string.copy_delete_this_booking)) },
+            text = { Text(stringResource(R.string.copy_all_its_admission_codes_will_be_removed_from_my_tickets)) },
             dismissButton = { TextButton(onClick = { confirmingDelete = false }) { Text(stringResource(R.string.copy_cancel)) } },
             confirmButton = {
                 TextButton(onClick = {
@@ -270,7 +270,7 @@ private fun TicketEditor(
             }
             if (choices.isNotEmpty()) AlertDialog(
                 onDismissRequest = { choices = emptyList() },
-                title = { Text("Choose a screening") },
+                title = { Text(stringResource(R.string.copy_choose_a_screening)) },
                 text = {
                     Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                         choices.forEach { choice ->
@@ -283,11 +283,11 @@ private fun TicketEditor(
                 confirmButton = { TextButton(onClick = { choices = emptyList() }) { Text(stringResource(R.string.copy_cancel)) } }
             )
         }
-        TicketField("Film", screening.title, !busy) { screening = screening.copy(title = it, tmdbId = null) }
-        TicketField("City", screening.city, !busy) { screening = screening.copy(city = it) }
-        TicketField("Cinema", screening.cinema, !busy) { screening = screening.copy(cinema = it) }
-        TicketField("Date (YYYY-MM-DD)", screening.screeningDate, !busy) { screening = screening.copy(screeningDate = it) }
-        TicketField("Time (HH:MM)", screening.screeningTime, !busy) { screening = screening.copy(screeningTime = it) }
+        TicketField(stringResource(R.string.copy_film), screening.title, !busy) { screening = screening.copy(title = it, tmdbId = null) }
+        TicketField(stringResource(R.string.copy_city), screening.city, !busy) { screening = screening.copy(city = it) }
+        TicketField(stringResource(R.string.copy_cinema), screening.cinema, !busy) { screening = screening.copy(cinema = it) }
+        TicketField(stringResource(R.string.copy_date_yyyy_mm_dd), screening.screeningDate, !busy) { screening = screening.copy(screeningDate = it) }
+        TicketField(stringResource(R.string.copy_time_hh_mm), screening.screeningTime, !busy) { screening = screening.copy(screeningTime = it) }
     }
     if (needsCodes) {
         OutlinedButton(enabled = !busy && !importing && codes.size < maximum, onClick = {
@@ -303,7 +303,7 @@ private fun TicketEditor(
         OutlinedButton(enabled = !busy && !importing && codes.size < maximum, onClick = {
             picker.launch("image/*")
         }) { Text(stringResource(R.string.copy_import_qr_from_image)) }
-        TicketField("QR text", pasted, !busy && !importing && codes.size < maximum) { pasted = it }
+        TicketField(stringResource(R.string.copy_qr_text), pasted, !busy && !importing && codes.size < maximum) { pasted = it }
         TextButton(enabled = !busy && !importing && pasted.isNotEmpty() && codes.size < maximum,
             onClick = { addCode(pasted) }) { Text(stringResource(R.string.copy_add_qr_text)) }
         codes.forEachIndexed { index, code ->
@@ -372,7 +372,7 @@ private fun TicketQrImage(message: String) {
         }
     }
     val bitmap = image
-    if (bitmap == null) Text("Preparing admission QR code…")
+    if (bitmap == null) Text(stringResource(R.string.copy_preparing_admission_qr_code))
     else Image(bitmap, contentDescription = "Admission QR code", modifier = Modifier.fillMaxWidth().aspectRatio(1f),
         filterQuality = FilterQuality.None)
 }

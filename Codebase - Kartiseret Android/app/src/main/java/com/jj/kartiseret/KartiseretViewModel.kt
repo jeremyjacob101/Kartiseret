@@ -223,12 +223,24 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
             account to prefs
         }.onSuccess { (account, prefs) ->
             if (generation == accountGeneration) mutableState.update { it.copy(user = account.user, preferences = prefs, selectedCity = prefs.location, accountLoading = false) }
-            if (generation == accountGeneration) loadAccountFeatures(token, account.user.id)
+            if (generation == accountGeneration) {
+                loadAccountFeatures(token, account.user.id)
+                val context = getApplication<Application>()
+                if (MoviePush.configured && MoviePush.enabled(context, account.user.id)) {
+                    try {
+                        MoviePush.register(context, api, token, account.user.id)
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // Refresh again on the next authenticated startup.
+                    }
+                }
+            }
         }.onFailure { error ->
             if (error is kotlinx.coroutines.CancellationException) throw error
             if (generation != accountGeneration) return@onFailure
             if ((error as? ApiException)?.status == 401) {
-                sessions.clear(); offlineTickets.clear()
+                sessions.clear(); offlineTickets.clear(); MoviePush.clear(getApplication<Application>())
                 accountGeneration++
                 mutableState.update {
                     it.copy(user = null, displayRules = emptyList(), ticketAlerts = emptyList(),
@@ -273,6 +285,7 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         val token = sessions.read(); val user = mutableState.value.user
         val parsed = runCatching { api.json.parseToJsonElement(value) }.getOrNull() ?: return@launch
         mutableState.update { old -> val prefs = when(key) {
+            "notificationDelivery" -> old.preferences.copy(notificationDelivery = parsed.toString().trim('"'))
             "location" -> old.preferences.copy(location = parsed.toString().trim('"'))
             "siteColor" -> old.preferences.copy(siteColor = parsed.toString().trim('"'))
             "hideReReleases" -> old.preferences.copy(hideReReleases = parsed.toString().toBoolean())
@@ -340,14 +353,23 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         val session = sessions.read(); val confirmation = mutableState.value.pendingDeletionToken
         if (session == null || confirmation == null) { mutableState.update { it.copy(accountError = "Sign in again before confirming deletion.") }; return@launch }
         runCatching { api.confirmDeletion(session, confirmation) }.onSuccess {
-            sessions.clear(); offlineTickets.clear(); accountGeneration++
+            sessions.clear(); offlineTickets.clear(); MoviePush.clear(getApplication<Application>()); accountGeneration++
             mutableState.update { it.copy(user = null, pendingDeletionToken = null, preferences = Preferences(location = it.selectedCity), ticketAlerts = emptyList(), watches = emptyList(), letterboxdSources = emptyList(), displayRules = emptyList(), accountError = "Account deleted.") }
         }.onFailure { e -> mutableState.update { it.copy(accountError = e.message) } }
     }
     fun signOut() = viewModelScope.launch {
-        val token = sessions.read(); accountGeneration++
+        val token = sessions.read()
+        try {
+            MoviePush.disable(getApplication<Application>(), api, token, mutableState.value.user?.id)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            mutableState.update { it.copy(accountError = "Could not remove this device for push alerts. Reconnect and try signing out again.") }
+            return@launch
+        }
+        accountGeneration++
         runCatching { token?.let { api.signOut(it) } }
-        sessions.clear(); offlineTickets.clear()
+        sessions.clear(); offlineTickets.clear(); MoviePush.clear(getApplication<Application>())
         val prefs = guestPreferences()
         mutableState.update { it.copy(user = null, preferences = prefs, selectedCity = prefs.location, displayRules = emptyList(), ticketAlerts = emptyList(), watches = emptyList(), letterboxdSources = emptyList(), accountError = null) }
     }
@@ -501,6 +523,15 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
 
     private fun ticketId(value: String) = java.util.UUID.fromString(value).toString()
 
+    internal fun isPushEnabled(user: String) = MoviePush.enabled(getApplication<Application>(), user)
+
+    internal suspend fun setPushEnabled(enabled: Boolean) = accountSecurityRequest { token ->
+        val id = mutableState.value.user?.id ?: error("Sign in to manage notifications.")
+        val context = getApplication<Application>()
+        if (enabled) MoviePush.register(context, api, token, id)
+        else MoviePush.disable(context, api, token, id)
+    }
+
     private suspend fun <T> accountSecurityRequest(operation: suspend (String) -> T): T {
         check(mutableState.value.isSignedIn) { "Sign in again to manage your sign-in methods." }
         val token = sessions.read() ?: error("Sign in again to manage your sign-in methods.")
@@ -531,6 +562,7 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         check(generation == accountGeneration) { "Your account changed. Sign in again." }
         offlineTickets.clear()
         sessions.save(next)
+        MoviePush.updateSession(getApplication<Application>(), token, next)
     }
 
     suspend fun giveaway() = api.giveaway()
