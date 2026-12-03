@@ -901,3 +901,9 @@ html[data-device-type="mobile"] .movie-search-results {
   margin: 0;
   list-style: none;
 }
+
+.navbar-actions
+  :is(.movie-search-trigger, .location-menu-trigger, .user-menu-trigger)
+  .app-accent-icon {
+  color: var(--navbar-icon-foreground, var(--main-app-color));
+}

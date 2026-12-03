@@ -541,6 +541,60 @@ test("the appearance language selector and ticket date stay visible at large tex
   );
 });
 
+test("saved ticket delete confirmation retains keyboard focus through cancel", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const id = "00000000-0000-4000-8000-000000000100";
+  const base = {
+    id,
+    tmdbId: null,
+    title: "Keyboard Audit Ticket",
+    city: "Jerusalem",
+    cinema: "Cinema City Jerusalem",
+    screeningDate: "2026-12-11",
+    screeningTime: "19:30",
+    reminderEnabled: false,
+    createdAt: "2026-12-01T12:00:00Z",
+    updatedAt: "2026-12-01T12:00:00Z",
+  };
+  await page.route("**/*", (route) =>
+    new URL(route.request().url()).hostname === "127.0.0.1"
+      ? route.continue()
+      : route.abort());
+  await page.route("**/api/v1/ticket-passes", (route) =>
+    route.fulfill({ json: { data: { tickets: [base] }, error: null } }));
+  await page.route("**/api/v1/ticket-passes/*/family", (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          ticket: {
+            ...base,
+            qrMessage: "local audit code",
+            qrCodes: [{ id, qrMessage: "local audit code" }],
+          },
+        },
+        error: null,
+      },
+    }));
+  await login(page);
+  await page.getByRole("button", { name: "My Tickets", exact: true }).click();
+  await page.getByRole("button", { name: /Keyboard Audit Ticket/ }).click();
+  const remove = page.getByRole("button", {
+    name: "Delete ticket",
+    exact: true,
+  });
+  await remove.focus();
+  await page.keyboard.press("Enter");
+  const confirm = page.getByRole("group", { name: "Confirm ticket deletion" });
+  await expect(confirm).toBeVisible();
+  const cancel = confirm.getByRole("button", { name: "Cancel" });
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(remove).toBeVisible();
+  await expect(remove).toBeFocused();
+});
+
 test("Hebrew account settings translate each tab and its expanded controls", async ({
   page,
 }) => {

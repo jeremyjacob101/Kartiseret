@@ -53,6 +53,33 @@ describe("site color contrast", () => {
     expect((light! + 0.05) / (dark! + 0.05)).toBeGreaterThanOrEqual(4.5);
   });
 
+  it.each(SITE_COLOR_OPTIONS.map(({ value }) => value))(
+    "keeps header icons readable on %s",
+    (accent) => {
+      const colors = getSiteColorVariables(accent);
+      const surface = [245, 239, 251].map((channel, index) => {
+        const start = 1 + index * 2;
+        return Math.floor(
+          channel * 0.96 +
+            Number.parseInt(
+              colors["--navbar-surface"]!.slice(start, start + 2),
+              16,
+            ) *
+              0.04,
+        );
+      });
+      const hex =
+        "#" +
+        surface
+          .map((channel) => channel.toString(16).padStart(2, "0"))
+          .join("");
+      expect(
+        (luminance(hex) + 0.05) /
+          (luminance(colors["--navbar-icon-foreground"]!) + 0.05),
+      ).toBeGreaterThanOrEqual(3);
+    },
+  );
+
   it("keeps the existing selected color and surface when contrast permits", () => {
     expect(getSiteColorVariables("#69b0e2")).toMatchObject({
       "--navbar-surface": "#69b0e2",

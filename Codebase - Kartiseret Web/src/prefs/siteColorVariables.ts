@@ -39,6 +39,19 @@ export function getSiteColorVariables(
       Math.round(channel + ((255 - channel) * tint) / 100));
   }
 
+  const iconSurface = [245, 239, 251].map((channel, index) =>
+    Math.floor(channel * 0.96 + background[index]! * 0.04));
+  const iconSurfaceLuminance = luminance(iconSurface);
+  let icon = channels;
+  for (
+    let shade = 1;
+    (iconSurfaceLuminance + 0.05) / (luminance(icon) + 0.05) < 3;
+    shade++
+  ) {
+    icon = channels.map((channel) =>
+      Math.floor((channel * (100 - shade)) / 100));
+  }
+
   const surfaceLuminance = luminance(background);
   const contrast = (foreground: number[]) =>
     (surfaceLuminance + 0.05) / (luminance(foreground) + 0.05);
@@ -49,6 +62,7 @@ export function getSiteColorVariables(
 
   const useExistingMuted = contrast([93, 84, 105]) >= 4.5;
   return {
+    "--navbar-icon-foreground": toHex(icon),
     "--accent-foreground": accentForeground,
     "--navbar-surface": toHex(background),
     "--navbar-current-weight": useExistingMuted ? "650" : "750",
