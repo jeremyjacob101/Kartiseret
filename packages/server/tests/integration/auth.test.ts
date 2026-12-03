@@ -1,4 +1,4 @@
-import { generateKeyPairSync } from "node:crypto";
+import { createHash, generateKeyPairSync } from "node:crypto";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import request from "supertest";
@@ -438,6 +438,70 @@ describe.sequential(
         (await request(app).get("/api/v1/catalog/now-playing")).status,
       ).toBe(200);
     });
+    it("exchanges a one-time PKCE-bound browser sign-in handoff for a live native session", async () => {
+      const member = await createVerifiedMember(
+        "pr5-native-handoff@example.test",
+      );
+      const verifier = "native-handoff-verifier-0123456789-ABCDEFGHIJK";
+      const codeChallenge = createHash("sha256")
+        .update(verifier)
+        .digest("base64url");
+      expect(codeChallenge).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(
+        (await post("/api/auth/native-handoff", { codeChallenge })).status,
+      ).toBe(401);
+
+      const created = await post(
+        "/api/auth/native-handoff",
+        { codeChallenge },
+        member.cookie,
+      );
+      expect(created.status).toBe(200);
+      expect(created.body.expiresInSeconds).toBe(120);
+      const { code } = created.body as { code: string };
+      expect(code).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      const exchange = (value: string, proof = verifier) =>
+        post("/api/auth/native-handoff/exchange", {
+          code: value,
+          codeVerifier: proof,
+        });
+
+      expect((await exchange(code, "x".repeat(43))).status).toBe(400);
+      const redeemed = await exchange(code);
+      expect(redeemed.status).toBe(200);
+      expect(redeemed.body.token).toEqual(expect.any(String));
+      const session = await request(app)
+        .get("/api/auth/get-session")
+        .set("Authorization", `Bearer ${redeemed.body.token}`);
+      expect(session.status).toBe(200);
+      expect(session.body.user.id).toBe(member.id);
+      expect((await exchange(code)).status).toBe(400);
+
+      const expired = await post(
+        "/api/auth/native-handoff",
+        { codeChallenge },
+        member.cookie,
+      );
+      const expiredCode = expired.body.code as string;
+      const expiredIdentifier =
+        "android-native-handoff:" +
+        createHash("sha256").update(expiredCode).digest("base64url");
+      await admin.pool.query(
+        "UPDATE app_auth.verifications SET expires_at=now()-interval '1 second' WHERE identifier=$1",
+        [expiredIdentifier],
+      );
+      expect((await exchange(expiredCode)).status).toBe(400);
+
+      const revoked = await post(
+        "/api/auth/native-handoff",
+        { codeChallenge },
+        member.cookie,
+      );
+      await admin.pool.query("DELETE FROM app_auth.sessions WHERE user_id=$1", [
+        member.id,
+      ]);
+      expect((await exchange(revoked.body.code as string)).status).toBe(401);
+    });
     it("rolls back a late credential failure during real signup", async () => {
       await admin.pool.query(
         `CREATE FUNCTION app_auth.pr5_reject_account() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF EXISTS(SELECT 1 FROM app_auth.users WHERE id=NEW.user_id AND email='pr5-rollback@example.test') THEN RAISE EXCEPTION 'controlled account write failure'; END IF; RETURN NEW; END $$; CREATE TRIGGER pr5_reject_account BEFORE INSERT ON app_auth.accounts FOR EACH ROW EXECUTE FUNCTION app_auth.pr5_reject_account()`,
@@ -743,6 +807,69 @@ describe.sequential(
         ),
       );
       const exchange = vi.spyOn(appleProvider, "validateAuthorizationCode");
+      const nativeAddress = "pr5-native-apple-signin@example.test";
+      const nativeToken = await new SignJWT({
+        email: nativeAddress,
+        email_verified: true,
+      })
+        .setProtectedHeader({ alg: "ES256", kid: "TESTKEY" })
+        .setSubject(`apple-${nativeAddress}`)
+        .setIssuer("https://appleid.apple.com")
+        .setAudience(appleClientId)
+        .setIssuedAt()
+        .setExpirationTime("5m")
+        .sign(appleKey.privateKey);
+      const nativeVerifier =
+        "native-apple-sign-in-verifier-0123456789-ABCDEFGHIJK";
+      const nativeChallenge = createHash("sha256")
+        .update(nativeVerifier)
+        .digest("base64url");
+      const nativeCallback =
+        `${origin}/android-auth-return.html?challenge=${nativeChallenge}` +
+        "&language=en";
+      const nativeStart = await post("/api/auth/sign-in/social", {
+        provider: "apple",
+        callbackURL: nativeCallback,
+        errorCallbackURL: nativeCallback,
+        disableRedirect: true,
+      });
+      expect(nativeStart.status).toBe(200);
+      const nativeOAuthState = new URL(nativeStart.body.url).searchParams.get(
+        "state",
+      )!;
+      exchange.mockReset().mockResolvedValueOnce({ idToken: nativeToken });
+      const nativeCallbackPost = await request(app)
+        .post("/api/auth/callback/apple")
+        .set("Origin", "https://appleid.apple.com")
+        .type("form")
+        .send({ code: "apple-native-test-code", state: nativeOAuthState });
+      expect(nativeCallbackPost.status).toBe(302);
+      const nativeCallbackURL = new URL(nativeCallbackPost.headers.location);
+      expect(nativeCallbackURL.pathname).toBe("/api/auth/callback/apple");
+      const nativeCallbackResponse = await request(app).get(
+        nativeCallbackURL.pathname + nativeCallbackURL.search,
+      );
+      expect(nativeCallbackResponse.status).toBe(302);
+      const nativeReturn = new URL(nativeCallbackResponse.headers.location);
+      expect(nativeReturn.pathname).toBe("/android-auth-return.html");
+      expect(nativeReturn.searchParams.get("challenge")).toBe(nativeChallenge);
+      const nativeHandoff = await post(
+        "/api/auth/native-handoff",
+        { codeChallenge: nativeChallenge },
+        cookies(nativeCallbackResponse),
+      );
+      expect(nativeHandoff.status).toBe(200);
+      const nativeSessionToken = await post(
+        "/api/auth/native-handoff/exchange",
+        { code: nativeHandoff.body.code, codeVerifier: nativeVerifier },
+      );
+      expect(nativeSessionToken.status).toBe(200);
+      const nativeSession = await request(app)
+        .get("/api/auth/get-session")
+        .set("Authorization", `Bearer ${nativeSessionToken.body.token}`);
+      expect(nativeSession.status).toBe(200);
+      expect(nativeSession.body.user.email).toBe(nativeAddress);
+
       const signIn = (token: string, provider = "apple") =>
         post("/api/auth/sign-in/social", {
           provider,
@@ -758,15 +885,14 @@ describe.sequential(
           },
           session,
         );
-      async function completeLink(
-        initiator: string,
-        activeSession: string,
+      async function finishLink(
+        state: string,
         token: string,
+        stateCookie = "",
       ) {
-        const start = await startLink(initiator);
-        expect(start.status).toBe(200);
-        const state = new URL(start.body.url).searchParams.get("state")!;
-        exchange.mockResolvedValueOnce({ idToken: token });
+        // Invalid/revoked state can stop before the token exchange, so discard
+        // any unused mock response before setting the next callback result.
+        exchange.mockReset().mockResolvedValueOnce({ idToken: token });
         const formPost = await request(app)
           .post("/api/auth/callback/apple")
           .set("Origin", "https://appleid.apple.com")
@@ -774,14 +900,19 @@ describe.sequential(
           .send({ code: "apple-test-code", state });
         expect(formPost.status).toBe(302);
         const redirect = new URL(formPost.headers.location);
-        const callback = await request(app)
-          .get(redirect.pathname + redirect.search)
-          .set(
-            "Cookie",
-            [activeSession, cookies(start)].filter(Boolean).join("; "),
-          );
+        const callbackRequest = request(app).get(
+          redirect.pathname + redirect.search,
+        );
+        if (stateCookie) callbackRequest.set("Cookie", stateCookie);
+        const callback = await callbackRequest;
         expect(callback.status).toBe(302);
         return new URL(callback.headers.location).searchParams;
+      }
+      async function completeLink(initiator: string, token: string) {
+        const start = await startLink(initiator);
+        expect(start.status).toBe(200);
+        const state = new URL(start.body.url).searchParams.get("state")!;
+        return finishLink(state, token, cookies(start));
       }
       try {
         const [sameEmailToken, relayToken] = tokens;
@@ -796,30 +927,52 @@ describe.sequential(
         const implicit = await signIn(sameEmailToken);
         expect(implicit.status).toBe(401);
         expect(implicit.body.message).toBe("account not linked");
-        for (const invalidSession of ["", secondSession, otherMember.cookie]) {
-          expect(
-            (await completeLink(member.cookie, invalidSession, relayToken)).get(
-              "error",
-            ),
-          ).toBe("link_session_changed");
-        }
+        const revokedStart = await startLink(secondSession);
+        expect(revokedStart.status).toBe(200);
+        const revokedState = new URL(revokedStart.body.url).searchParams.get(
+          "state",
+        )!;
+        const latestSession = await admin.pool.query(
+          "SELECT id FROM app_auth.sessions WHERE user_id=$1 ORDER BY created_at DESC LIMIT 1",
+          [member.id],
+        );
+        await admin.pool.query("DELETE FROM app_auth.sessions WHERE id=$1", [
+          latestSession.rows[0].id,
+        ]);
+        // The state cookie is valid, but the initiating server session has
+        // since been revoked, so the application rejects the link.
         expect(
-          (await completeLink(member.cookie, member.cookie, relayToken)).get(
-            "linked",
-          ),
-        ).toBe("1");
+          (
+            await finishLink(revokedState, relayToken, cookies(revokedStart))
+          ).get("error"),
+        ).toBe("link_session_changed");
+
+        // Android starts OAuth with its bearer session and returns from Apple's
+        // hosted authorization page without sharing a browser cookie with the app.
+        const nativeToken = created.headers["set-auth-token"] as string;
+        expect(nativeToken).toBeTruthy();
+        const nativeStart = await request(app)
+          .post("/api/auth/link-social")
+          .set("Origin", origin)
+          .set("Authorization", `Bearer ${nativeToken}`)
+          .send({
+            provider: "apple",
+            callbackURL: `${origin}/user?linked=android`,
+            errorCallbackURL: `${origin}/user?linkError=android`,
+            disableRedirect: true,
+          });
+        expect(nativeStart.status).toBe(200);
+        const nativeState = new URL(nativeStart.body.url).searchParams.get(
+          "state",
+        )!;
+        const nativeLinkResult = await finishLink(nativeState, relayToken);
+        expect(nativeLinkResult.get("linked")).toBe("android");
         const signedIn = await signIn(relayToken);
         expect(signedIn.status).toBe(200);
         expect(signedIn.body.user.id).toBe(member.id);
         expect(signedIn.body.user.email).toBe(address);
         expect(
-          (
-            await completeLink(
-              otherMember.cookie,
-              otherMember.cookie,
-              relayToken,
-            )
-          ).get("error"),
+          (await completeLink(otherMember.cookie, relayToken)).get("error"),
         ).toBe("account_already_linked_to_different_user");
         await admin.pool.query(
           "UPDATE app_auth.sessions SET created_at = now() - interval '2 days' WHERE user_id = $1",
@@ -845,11 +998,13 @@ describe.sequential(
         )!;
         expect((await unlink(relay.id)).status).toBe(200);
         expect(
-          (
-            await completeLink(member.cookie, member.cookie, sameEmailToken)
-          ).get("linked"),
+          (await completeLink(member.cookie, sameEmailToken)).get("linked"),
         ).toBe("1");
-        expect((await signIn(sameEmailToken)).body.user.id).toBe(member.id);
+        const linkedSignIn = await signIn(sameEmailToken);
+        expect(linkedSignIn.status, JSON.stringify(linkedSignIn.body)).toBe(
+          200,
+        );
+        expect(linkedSignIn.body.user.id).toBe(member.id);
 
         const linked = await listAccounts();
         const apple = linked.find((item) => item.providerId === "apple")!;
@@ -862,9 +1017,7 @@ describe.sequential(
           member.id,
         );
         expect(
-          (
-            await completeLink(member.cookie, member.cookie, sameEmailToken)
-          ).get("linked"),
+          (await completeLink(member.cookie, sameEmailToken)).get("linked"),
         ).toBe("1");
         const relinkedApple = (await listAccounts()).find(
           (item) => item.providerId === "apple",
