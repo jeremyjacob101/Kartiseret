@@ -222,7 +222,7 @@ function artworkDelivery(
 
 function mapSourceMovie(
   row: SourceMovie,
-  movieCode?: string,
+  movieCode: string | undefined,
   deliveryOrigin: string | undefined,
   expandedPosterVariants: boolean,
 ): Movie {
@@ -371,7 +371,7 @@ function parseComingSoonAlternatives(value: unknown) {
 
 function mapSourceComingSoonMovie(
   row: z.infer<typeof sourceComingSoonMovieSchema>,
-  movieCode?: string,
+  movieCode: string | undefined,
   deliveryOrigin: string | undefined,
   expandedPosterVariants: boolean,
 ): Movie {
