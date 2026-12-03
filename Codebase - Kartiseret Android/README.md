@@ -50,6 +50,10 @@ Pass a property at build time with `-PKEY=value`, or add it to the user's `~/.gr
 
 The staging API URL and staging link host can point at an existing environment; no registration is required to build or run the offline fixture. Production sign-in and verified links become usable once the matching server configuration, OAuth clients, and Digital Asset Links association exist.
 
+## Language
+
+Choose English or Hebrew in Kartiseret Preferences. Guests can change it from the You tab, and the app keeps that choice on the device. Signed-in accounts use the language saved to their Kartiseret preferences. The selection updates layout direction, translated copy, film artwork, showtime dates, and the preferred language of cinema booking links.
+
 ## Implementation notes
 
 - Account bearer tokens are encrypted with AES-GCM; the key is stored in Android Keystore. API requests use only the configured HTTPS origin and do not follow redirects.

@@ -285,6 +285,7 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         val token = sessions.read(); val user = mutableState.value.user
         val parsed = runCatching { api.json.parseToJsonElement(value) }.getOrNull() ?: return@launch
         mutableState.update { old -> val prefs = when(key) {
+            "language" -> old.preferences.copy(language = parsed.toString().trim('"').takeIf { it == "en" || it == "he" } ?: "en")
             "notificationDelivery" -> old.preferences.copy(notificationDelivery = parsed.toString().trim('"'))
             "location" -> old.preferences.copy(location = parsed.toString().trim('"'))
             "siteColor" -> old.preferences.copy(siteColor = parsed.toString().trim('"'))

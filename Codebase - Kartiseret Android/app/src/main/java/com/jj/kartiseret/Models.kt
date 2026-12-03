@@ -34,7 +34,7 @@ import kotlinx.serialization.Serializable
 @Serializable data class AccountData(val user: User, val isAdmin: Boolean = false)
 @Serializable data class User(val id: String, val email: String? = null, val name: String? = null)
 @Serializable data class Preferences(
-    val location: String = "Jerusalem", val siteColor: String = "#a66ae3",
+    val location: String = "Jerusalem", val language: String? = null, val siteColor: String = "#a66ae3",
     val ratingSources: List<String> = listOf("imdbRating", "rtAudienceRating", "rtCriticRating"),
     val hideReReleases: Boolean = false, val notificationDelivery: String = "email", val showtimePreferences: ShowtimePreferences = ShowtimePreferences()
 )
@@ -68,3 +68,10 @@ val ALL_CITIES = listOf("Afula", "Ashdod", "Ashkelon", "Ayalon", "Bat Yam", "Bee
 val FILTER_OPTIONS = mapOf("showType" to listOf("Regular", "VIP", "VIP Light", "Upgrade", "Prime", "Lounge", "Premium", "Not Just Cinema"), "screenFormat" to listOf("2D", "3D"), "screeningTech" to listOf("Standard", "HFR", "IMAX", "Atmos", "ONYX", "ScreenX", "4DX", "Infinity Vision"), "dubLanguage" to listOf("Original", "Hebrew", "French"))
 
 @Serializable internal data class LinkedSignInMethod(val id: String, val providerId: String)
+
+
+internal fun Screening.bookingLink(hebrew: Boolean): String? {
+    val preferred = if (hebrew) hebrewHref else englishHref
+    val fallback = if (hebrew) englishHref else hebrewHref
+    return preferred?.takeIf(String::isNotBlank) ?: fallback?.takeIf(String::isNotBlank)
+}

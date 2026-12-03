@@ -94,6 +94,42 @@ class MainActivity : ComponentActivity() {
 private fun KartiseretApp(incoming: IncomingLinkIntent?) {
     val vm: KartiseretViewModel = viewModel()
     val state by vm.state.collectAsState()
+    LocalizedKartiseret(state.preferences.language) {
+        KartiseretNavigation(incoming, vm, state)
+    }
+}
+
+@Composable
+private fun LocalizedKartiseret(language: String?, content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val locale = language?.takeIf { it == "en" || it == "he" }?.let(java.util.Locale::forLanguageTag)
+    val currentResources = androidx.compose.ui.platform.LocalResources.current
+    val currentDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
+    val localized = remember(context, configuration, locale) {
+        if (locale == null) configuration else android.content.res.Configuration(configuration).apply {
+            setLocale(locale)
+            setLayoutDirection(locale)
+        }
+    }
+    val resources = remember(context, localized, currentResources, locale) {
+        if (locale == null) currentResources else context.createConfigurationContext(localized).resources
+    }
+    CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalConfiguration provides localized,
+        androidx.compose.ui.platform.LocalResources provides resources,
+        androidx.compose.ui.platform.LocalLayoutDirection provides
+            when (locale?.language) {
+                "he" -> androidx.compose.ui.unit.LayoutDirection.Rtl
+                "en" -> androidx.compose.ui.unit.LayoutDirection.Ltr
+                else -> currentDirection
+            },
+        content = content
+    )
+}
+
+@Composable
+private fun KartiseretNavigation(incoming: IncomingLinkIntent?, vm: KartiseretViewModel, state: KartiseretState) {
     val nav = rememberNavController()
     val context = LocalContext.current
     val backStack by nav.currentBackStackEntryAsState()
@@ -262,7 +298,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
                             result = screenRequestOrNull { vm.enterGiveaway(email) } ?: "error"
                             submitting = false
                         }
-                    }) { Text(if (submitting) "Submitting…" else "Enter giveaway") }
+                    }) { Text(stringResource(if (submitting) R.string.copy_submitting else R.string.copy_enter_giveaway)) }
                     when (result) {
                         "invalid" -> Text(stringResource(R.string.copy_enter_a_valid_email_address))
                         "limited" -> Text(stringResource(R.string.copy_too_many_attempts_try_again_later))
@@ -285,7 +321,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
             Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(raised, canvas))).padding(horizontal = 22.dp, vertical = 24.dp)) {
                 Text(stringResource(R.string.copy_israeli_cinema_all_in_one_place), color = violet, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
                 Spacer(Modifier.height(8.dp)); Text("Find your next\nnight at the movies.", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold, lineHeight = 37.sp)
-                Spacer(Modifier.height(8.dp)); Text("${state.selectedCity}  ·  Films, showtimes, and local cinemas", color = secondaryText, fontSize = 14.sp)
+                Spacer(Modifier.height(8.dp)); Text(stringResource(R.string.copy_city_discover, state.selectedCity), color = secondaryText, fontSize = 14.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 14.dp)) {
                     Button(onClick = { openCatalog("now") }) { Text(stringResource(R.string.copy_now_playing)) }
                     OutlinedButton(onClick = { openCatalog("soon") }) { Text(stringResource(R.string.copy_coming_soon)) }
@@ -375,7 +411,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
         Column(Modifier.weight(1f).padding(start = 13.dp)) {
             Text(movie.localizedTitle(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Text(listOfNotNull(movie.year.takeIf { it > 0 }?.toString(), movie.runtime.takeIf { it > 0 }?.let { "$it min" }, movie.genres.firstOrNull()).joinToString(" · "), color = secondaryText, fontSize = 12.sp)
-            movie.releaseDate?.let { Text("Release date $it", color = secondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
+            movie.releaseDate?.let { Text(stringResource(R.string.copy_film_release_date, it), color = secondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
         }
         Icon(Icons.Default.ChevronRight, contentDescription = "Open ${movie.localizedTitle()}", tint = secondaryText)
     }
@@ -403,7 +439,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
                 Text(movie.localizedTitle(), color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Bold)
                 Text(listOfNotNull(movie.year.takeIf { it > 0 }?.toString(), movie.runtime.takeIf { it > 0 }?.let { "$it min" }, movie.genres.takeIf { it.isNotEmpty() }?.joinToString(" · ")).joinToString("  ·  "), color = secondaryText, modifier = Modifier.padding(top = 5.dp))
                 Ratings(movie, state.preferences.ratingSources)
-                movie.releaseDate?.let { Text("Release date · $it", color = secondaryText, modifier = Modifier.padding(top = 12.dp)) }
+                movie.releaseDate?.let { Text(stringResource(R.string.copy_film_release_date, it), color = secondaryText, modifier = Modifier.padding(top = 12.dp)) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 16.dp)) {
                     if (!isSoon) Button(onClick = openShowtimes) { Text(stringResource(R.string.copy_showtimes)) }
                     movie.trailerKey?.let { OutlinedButton(onClick = { openExternal(context, "https://www.youtube.com/watch?v=$it") }) { Icon(Icons.Default.PlayArrow, null); Text(stringResource(R.string.copy_trailer)) } }
@@ -413,8 +449,8 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
                 if (hasAlert) TextButton(onClick = { editingAlert = true }) { Icon(Icons.Default.NotificationsActive, null); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.copy_ticket_alert_active_edit_settings)) }
                 if (hasWatch) Text(stringResource(R.string.copy_release_date_watch_is_active), modifier = Modifier.padding(top = 12.dp), color = violet)
                 if (!isSoon) {
-                    Text("Showtimes in ${state.selectedCity}", Modifier.padding(top = 24.dp), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    if (rows.isEmpty()) Text("No screenings are listed for ${state.selectedDate}.", color = secondaryText, modifier = Modifier.padding(vertical = 12.dp))
+                    Text(stringResource(R.string.copy_showtimes_in_city, state.selectedCity), Modifier.padding(top = 24.dp), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    if (rows.isEmpty()) Text(stringResource(R.string.copy_no_screenings_date, state.selectedDate), color = secondaryText, modifier = Modifier.padding(vertical = 12.dp))
                     rows.sortedBy { KartiseretApi.sortShowtime(it.showtime) }.forEach { row -> ScreeningCard(row) { url -> openExternal(context, url); vm.rememberTicketScreening(movie, row) } }
                 }
             }
@@ -450,7 +486,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = { choosingCity = true; cityQuery = "" }, modifier = Modifier.weight(1f)) { Icon(Icons.Default.LocationOn, null); Spacer(Modifier.width(6.dp)); Text(state.selectedCity, maxLines = 1) }
             IconButton(onClick = { runCatching { vm.setDate(LocalDate.parse(state.selectedDate).minusDays(1)) } }) { Icon(Icons.Default.ChevronLeft, "Previous day") }
-            TextButton(onClick = { choosingDate = true }) { Text(LocalDate.parse(state.selectedDate).format(DateTimeFormatter.ofPattern("EEE, d MMM"))) }
+            TextButton(onClick = { choosingDate = true }) { Text(LocalDate.parse(state.selectedDate).format(DateTimeFormatter.ofPattern("EEE, d MMM", androidx.compose.ui.platform.LocalConfiguration.current.locales[0]))) }
             IconButton(onClick = { runCatching { vm.setDate(LocalDate.parse(state.selectedDate).plusDays(1)) } }) { Icon(Icons.Default.ChevronRight, "Next day") }
         }
         if (state.scheduleLoading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = violet)
@@ -499,7 +535,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
 @Composable private fun FlowRowChips(rows: List<Screening>, context: android.content.Context, onBooking: (Screening) -> Unit) {
     androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         rows.forEach { row ->
-            val ticket = row.englishHref ?: row.hebrewHref
+            val ticket = row.bookingLink(prefersHebrew())
             if (ticket == null) AssistChip(onClick = {}, label = { Text(row.showtime) }, leadingIcon = { Icon(Icons.Default.Schedule, null) })
             else AssistChip(onClick = { openExternal(context, ticket); onBooking(row) }, label = { Text(row.showtime) }, leadingIcon = { Icon(Icons.Default.ConfirmationNumber, null) })
             val metadata = listOfNotNull(row.screeningTech, row.screeningType, row.dubLanguage).filterNot { it.isBlank() || it.equals("regular", true) }
@@ -530,7 +566,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
         ScreenHeader(stringResource(R.string.copy_cinematheques), "Two-week cinema schedule")
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             val today = KartiseretApi.cinemaDay()
-            (0..13).forEach { index -> val day = today.plusDays(index.toLong()); FilterChip(selected = day.toString() == state.selectedDate, onClick = { vm.setDate(day) }, label = { Text(day.format(DateTimeFormatter.ofPattern("EEE d"))) }) }
+            (0..13).forEach { index -> val day = today.plusDays(index.toLong()); FilterChip(selected = day.toString() == state.selectedDate, onClick = { vm.setDate(day) }, label = { Text(day.format(DateTimeFormatter.ofPattern("EEE d", androidx.compose.ui.platform.LocalConfiguration.current.locales[0]))) }) }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp)) { state.cities.forEach { city -> FilterChip(state.selectedCity == city.name, { vm.selectCity(city.name) }, label = { Text(city.name) }) } }
         val visibleMovieIds = (state.allMovies + state.scheduleMovies).filter(vm::isMovieVisible).mapTo(mutableSetOf(), Movie::tmdbId)
@@ -541,7 +577,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
             Row(Modifier.fillMaxWidth().clickable { movie?.let(openMovie) }.padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                 MovieArtwork(movie?.localizedPoster(), movie?.localizedTitle() ?: "Film", Modifier.size(52.dp, 76.dp).clip(RoundedCornerShape(7.dp)).background(surface))
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text(movie?.localizedTitle() ?: "Film", color = Color.White, fontWeight = FontWeight.Bold); Text(screening.cinema, color = secondaryText); Text("${screening.showtime} · ${screening.screeningTech}", color = violet, fontSize = 12.sp) }
-                (screening.englishHref ?: screening.hebrewHref)?.let { url -> IconButton(onClick = { openExternal(context, url); vm.rememberTicketScreening(movie, screening) }) { Icon(Icons.AutoMirrored.Filled.OpenInNew, "Booking link") } }
+                (screening.bookingLink(prefersHebrew()))?.let { url -> IconButton(onClick = { openExternal(context, url); vm.rememberTicketScreening(movie, screening) }) { Icon(Icons.AutoMirrored.Filled.OpenInNew, "Booking link") } }
             val identity = CinemaIdentities.forScreening(screening.screeningCity, screening.cinema)
             if (identity != null) IconButton(onClick = { openCinema(identity.id) }) { Icon(Icons.Default.ChevronRight, "Cinema details") }
             }
@@ -565,7 +601,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
                 Row(Modifier.fillMaxWidth().clickable { openMovie(item.movie) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     MovieArtwork(item.movie.localizedPoster(), item.movie.localizedTitle(), Modifier.size(56.dp, 82.dp).clip(RoundedCornerShape(8.dp)).background(surface))
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text(item.movie.localizedTitle(), color = Color.White, fontWeight = FontWeight.Bold); Text("${item.screening.dateOfShowing} · ${item.screening.showtime}", color = secondaryText); Text(item.screening.screeningTech, color = violet, fontSize = 12.sp) }
-                    (item.screening.englishHref ?: item.screening.hebrewHref)?.let { TextButton(onClick = { openExternal(context, it); vm.rememberTicketScreening(item.movie, item.screening) }) { Text(stringResource(R.string.copy_tickets)) } }
+                    (item.screening.bookingLink(prefersHebrew()))?.let { TextButton(onClick = { openExternal(context, it); vm.rememberTicketScreening(item.movie, item.screening) }) { Text(stringResource(R.string.copy_tickets)) } }
                 }
                 HorizontalDivider(color = surface)
             } }
@@ -574,7 +610,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
 }
 
 @Composable private fun ScreeningCard(row: Screening, onTicket: (String) -> Unit) {
-    val url = row.englishHref ?: row.hebrewHref
+    val url = row.bookingLink(prefersHebrew())
     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { Text(row.cinema, color = Color.White, fontWeight = FontWeight.SemiBold); Text("${row.showtime} · ${row.screeningTech} · ${row.screeningType}", color = secondaryText, fontSize = 12.sp) }
         if (url != null) TextButton(onClick = { onTicket(url) }) { Text(stringResource(R.string.copy_tickets)) }
@@ -600,6 +636,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
                 Text(stringResource(R.string.copy_explore_deterministic_sample_films_screenings_cinema_pages_search_and_guest_preferences_without_contacting_kartiseret_or_a_production_account), color = secondaryText)
             }
             SectionCard(stringResource(R.string.copy_guest_preferences), "Choose your cinema city") { CitySelector(state, vm) }
+            LanguagePreference(state.preferences.language, vm)
         } else if (identity == null) {
             Column(Modifier.padding(horizontal = 18.dp)) {
                 if (vm.cachedTickets().isNotEmpty()) TextButton(onClick = { navigate("tickets") }) { Text(stringResource(R.string.copy_open_saved_tickets)) }
@@ -618,9 +655,9 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
                         busy = false
                     }
                 }, modifier = Modifier.fillMaxWidth().padding(top = 14.dp), enabled = !busy && email.isNotBlank() && password.length >= 8 && (!isSignup || name.isNotBlank())) {
-                    if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text(if (isSignup) "Create account" else "Sign in")
+                    if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text(stringResource(if (isSignup) R.string.copy_create_account else R.string.copy_sign_in))
                 }
-                TextButton(onClick = { isSignup = !isSignup; message = null }) { Text(if (isSignup) "Already have an account? Sign in" else "Create account") }
+                TextButton(onClick = { isSignup = !isSignup; message = null }) { Text(stringResource(if (isSignup) R.string.copy_already_registered else R.string.copy_create_account)) }
                 if ("google" in state.providers) OutlinedButton(onClick = {
                     if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isBlank()) { message = "Google sign-in needs a web client ID configured for this build."; return@OutlinedButton }
                     busy = true; message = null
@@ -635,6 +672,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
                 if (message != null) Text(message!!, Modifier.padding(vertical = 8.dp), color = if (message!!.startsWith("Check your email")) violet else secondaryText)
             }
             SectionCard(stringResource(R.string.copy_guest_preferences), "Choose your cinema city") { CitySelector(state, vm) }
+            LanguagePreference(state.preferences.language, vm)
         } else {
             Column(Modifier.padding(horizontal = 16.dp)) {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(surface).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -654,6 +692,19 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     }
 }
 
+@Composable private fun LanguagePreference(language: String?, vm: KartiseretViewModel) {
+    val selected = language ?: if (prefersHebrew()) "he" else "en"
+    SectionCard(stringResource(R.string.copy_app_language), stringResource(R.string.copy_app_language_description)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("en" to "English", "he" to "עברית").forEach { (tag, label) ->
+                FilterChip(selected = selected == tag,
+                    onClick = { vm.savePreference("language", vm.api.json.encodeToString(tag)) },
+                    label = { Text(label) })
+            }
+        }
+    }
+}
+
 @Composable private fun PreferencesScreen(state: KartiseretState, vm: KartiseretViewModel, onBack: () -> Unit) {
     var ruleQuery by rememberSaveable { mutableStateOf("") }
     val sources = listOf("imdbRating", "rtAudienceRating", "rtCriticRating", "lbRating", "tmdbRating")
@@ -661,6 +712,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(stringResource(R.string.copy_preferences), "Syncs with your Kartiseret account", onBack)
         LazyColumn(contentPadding = PaddingValues(bottom = 20.dp)) {
+            item { LanguagePreference(state.preferences.language, vm) }
             item { SectionCard(stringResource(R.string.copy_default_city), "Used for showtimes and ticket alerts") { CitySelector(state, vm) } }
             item { SectionCard(stringResource(R.string.copy_ratings), "Choose the rating sources shown on film cards") { sources.forEach { key -> Row(Modifier.fillMaxWidth().clickable { val next = state.preferences.ratingSources.toMutableList().also { if (key in it) it.remove(key) else it.add(key) }; vm.savePreference("ratingSources", vm.api.json.encodeToString(next)) }.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) { Checkbox(key in state.preferences.ratingSources, { checked -> val next = state.preferences.ratingSources.toMutableList().also { if (checked) it.add(key) else it.remove(key) }; vm.savePreference("ratingSources", vm.api.json.encodeToString(next)) }); Text(labels.getValue(key), color = Color.White) } } } }
             item { SectionCard(stringResource(R.string.copy_catalog), "Hide films from earlier release years in New Releases") { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text(stringResource(R.string.copy_hide_re_releases), Modifier.weight(1f), color = Color.White); Switch(state.preferences.hideReReleases, { vm.savePreference("hideReReleases", it.toString()) }) } } }
@@ -809,7 +861,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
                     context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                     permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                 } else changeDevice(!enabled)
-            }) { Text(if (enabled) "Disable push on this device" else "Enable push on this device") }
+            }) { Text(stringResource(if (enabled) R.string.copy_disable_device_push else R.string.copy_enable_device_push)) }
         }
         message?.let { Text(it) }
     }
@@ -880,7 +932,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
         Text(stringResource(R.string.copy_use_a_public_letterboxd_watchlist_or_list_url), Modifier.padding(horizontal = 18.dp, vertical = 5.dp), color = secondaryText, fontSize = 12.sp)
         if (state.letterboxdSources.isEmpty()) EmptyCard("No sources added", "Films matched to the catalogs appear in Coming Soon watches.") {}
         else LazyColumn { items(state.letterboxdSources, key = LetterboxdSource::id) { source ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(source.sourceUrl, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis); Text("${source.matchedFilmCount} matched of ${source.filmCount} films", color = secondaryText, fontSize = 12.sp); source.lastSyncError?.let { Text(it, color = Color(0xffff8a80), fontSize = 11.sp) } }; TextButton(onClick = { vm.deleteLetterboxdSource(source.id) }) { Text(stringResource(R.string.copy_remove)) } }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(source.sourceUrl, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(stringResource(R.string.copy_letterboxd_match_count, source.matchedFilmCount, source.filmCount), color = secondaryText, fontSize = 12.sp); source.lastSyncError?.let { Text(it, color = Color(0xffff8a80), fontSize = 11.sp) } }; TextButton(onClick = { vm.deleteLetterboxdSource(source.id) }) { Text(stringResource(R.string.copy_remove)) } }
             HorizontalDivider(color = surface)
         } }
     }

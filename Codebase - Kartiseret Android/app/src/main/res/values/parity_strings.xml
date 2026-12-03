@@ -146,4 +146,18 @@
     <string name="copy_continue">Continue</string>
     <string name="copy_verify_email">Verify email</string>
     <string name="copy_set_a_new_password">Set a new password</string>
+    <string name="copy_app_language">App language</string>
+    <string name="copy_app_language_description">Choose the language used in Kartiseret.</string>
+    <string name="copy_city_discover">%1$s · Films, showtimes, and local cinemas</string>
+    <string name="copy_film_release_date">Release date · %1$s</string>
+    <string name="copy_showtimes_in_city">Showtimes in %1$s</string>
+    <string name="copy_no_screenings_date">No screenings are listed for %1$s.</string>
+    <string name="copy_letterboxd_match_count">%1$d matched of %2$d films</string>
+    <string name="copy_disable_device_push">Disable push on this device</string>
+    <string name="copy_enable_device_push">Enable push on this device</string>
+    <string name="copy_create_account">Create account</string>
+    <string name="copy_sign_in">Sign in</string>
+    <string name="copy_already_registered">Already have an account? Sign in</string>
+    <string name="copy_submitting">Submitting…</string>
+    <string name="copy_enter_giveaway">Enter giveaway</string>
 </resources>

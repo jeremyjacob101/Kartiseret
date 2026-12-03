@@ -146,4 +146,18 @@
     <string name="copy_continue">המשך</string>
     <string name="copy_verify_email">אימות דוא״ל</string>
     <string name="copy_set_a_new_password">הגדרת סיסמה חדשה</string>
+    <string name="copy_app_language">שפת האפליקציה</string>
+    <string name="copy_app_language_description">בחרו את שפת התצוגה בכרטיסרט.</string>
+    <string name="copy_city_discover">%1$s · סרטים, הקרנות ובתי קולנוע</string>
+    <string name="copy_film_release_date">תאריך יציאה · %1$s</string>
+    <string name="copy_showtimes_in_city">הקרנות ב%1$s</string>
+    <string name="copy_no_screenings_date">אין הקרנות רשומות לתאריך %1$s.</string>
+    <string name="copy_letterboxd_match_count">נמצאו התאמות ל-%1$d מתוך %2$d סרטים</string>
+    <string name="copy_disable_device_push">כיבוי התראות במכשיר זה</string>
+    <string name="copy_enable_device_push">הפעלת התראות במכשיר זה</string>
+    <string name="copy_create_account">יצירת חשבון</string>
+    <string name="copy_sign_in">כניסה</string>
+    <string name="copy_already_registered">כבר יש לכם חשבון? היכנסו</string>
+    <string name="copy_submitting">ההרשמה נשלחת…</string>
+    <string name="copy_enter_giveaway">הרשמה להגרלה</string>
 </resources>
