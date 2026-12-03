@@ -52,6 +52,14 @@ private struct ShowtimeRow: View {
 
     private var ticketMetrics = ShowtimeTicketMetrics()
 
+    init(showtimes: [Showtime], cinemaName: String, city: String, movie: Movie, theme: ShowtimeTheme) {
+        self.showtimes = showtimes
+        self.cinemaName = cinemaName
+        self.city = city
+        self.movie = movie
+        self.theme = theme
+    }
+
     var body: some View {
         LazyVGrid(columns: ticketMetrics.columns, alignment: .leading, spacing: 7) {
             ForEach(showtimes) { showtime in

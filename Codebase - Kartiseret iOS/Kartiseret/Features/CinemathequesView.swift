@@ -52,25 +52,7 @@ struct CinemathequesView: View {
             VStack(alignment: .leading, spacing: 18) {
                 cityPicker
                 datePicker
-                if isLoading && snapshot == nil {
-                    LoadingState(message: "Loading cinematheque screenings…")
-                } else if let error, snapshot == nil {
-                    ErrorState(message: error) { Task { await load(force: true) } }
-                } else if schedule.isEmpty {
-                    EmptyState(title: "No screenings listed", message: "Try another day or city, or check back for the next programme.")
-                } else {
-                    ForEach(schedule) { section in
-                        VStack(alignment: .leading, spacing: 12) {
-                            cinemaHeader(section.cinema)
-                            ForEach(section.movies) { entry in
-                                CinemathequeMovieRow(movie: entry.movie, showtimes: entry.showtimes)
-                                .accessibilityIdentifier("cinematheques.movie.\(entry.movie.tmdbId)")
-                            }
-                        }
-                        .padding(14)
-                        .background(BrandStyle.surface, in: RoundedRectangle(cornerRadius: 18))
-                    }
-                }
+                screenings
                 if let error, snapshot != nil { InlineError(message: error) { Task { await load(force: true) } } }
             }
             .padding(16)
@@ -87,6 +69,34 @@ struct CinemathequesView: View {
             await load(force: true)
         }
         .refreshable { await load(force: true) }
+    }
+
+    @ViewBuilder
+    private var screenings: some View {
+        let sections = schedule
+        if isLoading && snapshot == nil {
+            LoadingState(message: "Loading cinematheque screenings…")
+        } else if let error, snapshot == nil {
+            ErrorState(message: error) { Task { await load(force: true) } }
+        } else if sections.isEmpty {
+            EmptyState(title: "No screenings listed", message: "Try another day or city, or check back for the next programme.")
+        } else {
+            ForEach(sections) { section in
+                screenings(at: section)
+            }
+        }
+    }
+
+    private func screenings(at section: CinemaScheduleSection) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            cinemaHeader(section.cinema)
+            ForEach(section.movies) { entry in
+                CinemathequeMovieRow(movie: entry.movie, showtimes: entry.showtimes)
+                    .accessibilityIdentifier("cinematheques.movie.\(entry.movie.tmdbId)")
+            }
+        }
+        .padding(14)
+        .background(BrandStyle.surface, in: RoundedRectangle(cornerRadius: 18))
     }
 
     private var cityPicker: some View {
@@ -187,6 +197,11 @@ private struct CinemathequeMovieRow: View {
     let showtimes: [Showtime]
     @Environment(AppStore.self) private var app
     @Environment(\.openURL) private var openURL
+
+    init(movie: Movie, showtimes: [Showtime]) {
+        self.movie = movie
+        self.showtimes = showtimes
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {

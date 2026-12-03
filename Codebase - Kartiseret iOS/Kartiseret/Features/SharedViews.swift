@@ -190,6 +190,13 @@ struct ShowtimeTicket: View {
 
     private var metrics = ShowtimeTicketMetrics()
 
+    init(time: String, theme: ShowtimeTheme, screeningType: String?, dubLanguage: String?) {
+        self.time = time
+        self.theme = theme
+        self.screeningType = screeningType
+        self.dubLanguage = dubLanguage
+    }
+
     var body: some View {
         ZStack {
             LinearGradient(
@@ -249,6 +256,12 @@ struct ShowtimeTicketCell: View {
     let theme: ShowtimeTheme
 
     private var metrics = ShowtimeTicketMetrics()
+
+    init(showtime: Showtime, theme: ShowtimeTheme) {
+        self.showtime = showtime
+        self.theme = theme
+    }
+
     private var technology: String? { ShowtimeLogic.technologyBadge(showtime.screeningTech) }
 
     var body: some View {
