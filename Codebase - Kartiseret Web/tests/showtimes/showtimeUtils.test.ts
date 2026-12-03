@@ -50,6 +50,18 @@ describe("showtime presentation utilities", () => {
     expect(metrics[3]?.href).toBe("https://letterboxd.com/film/sample-movie/");
   });
 
+  it("keeps the rotten critic label and styling with the smaller badge", () => {
+    const [metric] = getMetricDisplays({ ...sampleMovie, rtCriticRating: 40 }, [
+      "rtCriticRating",
+    ]);
+
+    expect(metric).toMatchObject({
+      ariaLabel: "Rotten Tomatoes critic score 40%, Rotten",
+      logoSrc: "/logos/rtCriticBad.webp",
+      logoClassName: "details-metric-logo details-metric-logo--rt-critic-bad",
+    });
+  });
+
   it("chooses showtime dates without losing a valid user preference", () => {
     expect(getShowtimeDateLabel(fixedAppDateString)).toBe("Today");
     expect(getShowtimeDateLabel(addCalendarDays(fixedAppDateString, 1)!)).toBe(

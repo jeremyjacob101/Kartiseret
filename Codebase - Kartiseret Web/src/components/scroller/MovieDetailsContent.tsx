@@ -309,7 +309,7 @@ function getCriticBadge(
         description: "Fresh",
       }
     : {
-        src: "/logos/rtCriticBad.svg",
+        src: "/logos/rtCriticBad.webp",
         description: "Rotten",
       };
 }
@@ -388,7 +388,7 @@ function getMetricDisplay(
     case "rtCriticRating": {
       const logoSrc = criticBadge?.src ?? "/logos/rtCriticGood.svg";
       const logoClassName =
-        logoSrc === "/logos/rtCriticBad.svg"
+        logoSrc === "/logos/rtCriticBad.webp"
           ? "details-metric-logo details-metric-logo--rt-critic-bad"
           : logoSrc === "/logos/rtCriticHot.svg"
             ? "details-metric-logo details-metric-logo--rt-critic-hot"

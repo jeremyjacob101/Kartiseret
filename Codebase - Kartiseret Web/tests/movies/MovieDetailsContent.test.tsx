@@ -91,6 +91,16 @@ beforeEach(() => {
 });
 
 describe("MovieDetailsContent", () => {
+  it("uses the smaller rotten critic badge in movie details", () => {
+    const { container } = renderDetails({
+      movie: { ...sampleMovie, rtCriticRating: 40 },
+    });
+
+    expect(
+      container.querySelector("img.details-metric-logo--rt-critic-bad"),
+    ).toHaveAttribute("src", "/logos/rtCriticBad.webp");
+  });
+
   it("loads the full targeted window for the active movie and city", () => {
     const loadWindow = vi
       .spyOn(movieCatalog, "loadAdditionalShowtimeDays")
