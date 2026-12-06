@@ -40,11 +40,31 @@ describe("site information", () => {
     expect(
       screen.getByRole("link", { name: "third-party software notices" }),
     ).toHaveAttribute("href", "/third-party-licenses.txt");
+    expect(screen.getByText(/Rights in screening listings/)).toHaveTextContent(
+      "Kartiseret claims no ownership of these materials.",
+    );
+    expect(
+      screen.getByText(/no partnership, sponsorship, or affiliation/),
+    ).toBeVisible();
+    expect(screen.getByText(/report suspected infringement/)).toBeVisible();
     expect(
       screen.getByRole("link", { name: "jeremyjacob101@gmail.com" }),
     ).toHaveAttribute(
       "href",
       expect.stringContaining("mailto:jeremyjacob101@gmail.com"),
+    );
+  });
+
+  it("explains why showtimes are compiled and where to verify them", () => {
+    const terms = siteInformationPages.find(({ path }) => path === "/terms")!;
+    render(
+      <MemoryRouter>
+        <SiteInformation page={terms} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText(/to help you plan your visit/)).toHaveTextContent(
+      "Check the cinema’s listing",
     );
   });
 
