@@ -1006,6 +1006,28 @@ try {
   await mobilePoster.waitFor({ state: "visible" });
   const posterBeforeHydration = await mobilePoster.boundingBox();
   assert.ok(posterBeforeHydration);
+  const switcherDisplacement = await mobileHydrationPage
+    .getByRole("group", { name: "Now Playing release category" })
+    .evaluate((switcher) => {
+      const grid = switcher
+        .closest(".catalog-browser-page")
+        ?.querySelector(".poster-grid-page");
+      if (!(grid instanceof HTMLElement)) {
+        throw new Error("Missing server-rendered catalog grid");
+      }
+      const topWithGrid = switcher.getBoundingClientRect().top;
+      const previousDisplay = grid.style.display;
+      grid.style.display = "none";
+      try {
+        return switcher.getBoundingClientRect().top - topWithGrid;
+      } finally {
+        grid.style.display = previousDisplay;
+      }
+    });
+  assert.ok(
+    Math.abs(switcherDisplacement) < 1,
+    "the mobile category switcher stays in place if the grid is briefly absent",
+  );
   if (screenshotDir) {
     await mobileHydrationPage.evaluate(
       () =>
