@@ -293,7 +293,7 @@ describe("homepage featured carousel", () => {
     ).toEqual(["2", "3", "4", "5", "6", "9"]);
   });
 
-  it("slides by dot and keyboard, and restarts the five-second rotation after manual navigation", async () => {
+  it("slides by dot, arrows and keyboard, and restarts rotation after manual navigation", async () => {
     vi.useFakeTimers();
     const config = featuredConfig({
       promotions: [
@@ -338,13 +338,21 @@ describe("homepage featured carousel", () => {
     const dots = screen.getAllByRole("button", { name: /^Show featured item/ });
     expect(frame).toContainElement(dots[0]);
     expect(dots[0]).toHaveAttribute("aria-current", "true");
-    expect(
-      screen.queryByRole("button", { name: /^(Previous|Next) featured item$/ }),
-    ).not.toBeInTheDocument();
+    const previous = screen.getByRole("button", {
+      name: "Previous featured item",
+    });
+    const next = screen.getByRole("button", { name: "Next featured item" });
     expect(
       screen.getByRole("button", { name: "Pause slideshow" }),
     ).toBeVisible();
     expect(screen.getByRole("heading", { name: "One" })).toBeVisible();
+
+    fireEvent.click(previous);
+    expect(dots.at(-1)).toHaveAttribute("aria-current", "true");
+    expect(frame).toHaveAttribute("data-direction", "backward");
+    fireEvent.click(next);
+    expect(dots[0]).toHaveAttribute("aria-current", "true");
+    expect(frame).toHaveAttribute("data-direction", "forward");
 
     await act(async () => vi.advanceTimersByTime(4_000));
     fireEvent.click(dots[1]!);
@@ -406,6 +414,12 @@ describe("homepage featured carousel", () => {
       fireEvent.keyDown(carousel, { key: "ArrowLeft" });
       expect(screen.getByRole("heading", { name: "Two" })).toBeVisible();
       fireEvent.keyDown(carousel, { key: "ArrowRight" });
+      expect(screen.getByRole("heading", { name: "One" })).toBeVisible();
+      fireEvent.click(screen.getByRole("button", { name: "הפריט המומלץ הבא" }));
+      expect(screen.getByRole("heading", { name: "Two" })).toBeVisible();
+      fireEvent.click(
+        screen.getByRole("button", { name: "הפריט המומלץ הקודם" }),
+      );
       expect(screen.getByRole("heading", { name: "One" })).toBeVisible();
     } finally {
       unmount();

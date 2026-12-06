@@ -1,11 +1,11 @@
 import { homepageAdminQueryOptions, homepagePromotionMutationOptions, type HomepageMovieHighlight, type HomepagePromotion, type HomepagePromotionUpsert } from "../data/homepageFeatured";
 import { homepageFeatureRating, MAX_HOMEPAGE_FEATURE_RATING } from "@kartiseret/contracts/homepage-featured";
 import { buildHomepageFeaturedSlides, type HomepageFeaturedSlide } from "../data/homepageFeaturedSlides";
+import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play, Plus, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { HomepageFeaturedResponse } from "@kartiseret/contracts/homepage-featured";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getHorizontalNavigationStep } from "../i18n/keyboardDirection";
-import { ArrowRight, Pause, Play, Plus, X } from "lucide-react";
 import { localizePathname } from "../i18n/localeRouting";
 import { useModalFocus } from "../hooks/useModalFocus";
 import type { CSSProperties, FormEvent } from "react";
@@ -323,6 +323,7 @@ export function HomepageFeaturedCarousel({
   onAdminRemoveHomepageHighlight: (tmdbId: string) => Promise<void>;
 }) {
   const { language, movieTitle, t } = useLocale();
+  const isRtl = language === "he";
   const slides = useMemo(
     () =>
       buildHomepageFeaturedSlides(config, nowPlayingMovies, comingSoonMovies),
@@ -582,11 +583,21 @@ export function HomepageFeaturedCarousel({
                   <Play size={16} aria-hidden="true" />
                 )}
               </button>
+              <button
+                type="button"
+                className="homepage-featured-arrow"
+                aria-label={t(
+                  isRtl ? "Next featured item" : "Previous featured item",
+                )}
+                onClick={() => navigate({ step: isRtl ? 1 : -1 })}
+              >
+                <ChevronLeft size={16} aria-hidden="true" />
+              </button>
               <div
                 className="homepage-featured-dots"
                 role="group"
                 aria-label={t("Choose featured item")}
-                dir={language === "he" ? "rtl" : "ltr"}
+                dir={isRtl ? "rtl" : "ltr"}
               >
                 {slides.map((item, index) => (
                   <button
@@ -600,6 +611,16 @@ export function HomepageFeaturedCarousel({
                   />
                 ))}
               </div>
+              <button
+                type="button"
+                className="homepage-featured-arrow"
+                aria-label={t(
+                  isRtl ? "Previous featured item" : "Next featured item",
+                )}
+                onClick={() => navigate({ step: isRtl ? -1 : 1 })}
+              >
+                <ChevronRight size={16} aria-hidden="true" />
+              </button>
             </div>
           ) : null}
           <div

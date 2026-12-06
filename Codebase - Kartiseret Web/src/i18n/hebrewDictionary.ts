@@ -616,6 +616,8 @@ const HEBREW_TEXT: Readonly<Record<string, string>> = {
   "Saving…": "שומר…",
   "ticket link unavailable": "קישור הכרטיסים אינו זמין",
   "Choose featured item": "בחירת פריט מומלץ",
+  "Previous featured item": "הפריט המומלץ הקודם",
+  "Next featured item": "הפריט המומלץ הבא",
   "Show featured item {index} of {count}":
     "הצגת פריט מומלץ {index} מתוך {count}",
   "Last updated": "עדכון אחרון",

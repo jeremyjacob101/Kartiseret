@@ -230,6 +230,10 @@ test("featured rotation requires explicit Play after keyboard focus or Pause", a
   await page.keyboard.press("Space");
   await expect(play).toBeFocused();
   await page.keyboard.press("Tab");
+  await expect(
+    carousel.getByRole("button", { name: "Previous featured item" }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
   const firstDot = carousel.getByRole("button", {
     name: /Show featured item 1 of/,
   });

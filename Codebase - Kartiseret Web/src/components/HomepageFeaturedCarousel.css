@@ -180,6 +180,11 @@ html[dir="rtl"] .homepage-featured-frame[data-direction="backward"] {
   color: #fff;
 }
 
+.homepage-featured-controls .homepage-featured-arrow {
+  width: 32px;
+  color: #fff;
+}
+
 .homepage-featured-controls button {
   position: relative;
   display: grid;
