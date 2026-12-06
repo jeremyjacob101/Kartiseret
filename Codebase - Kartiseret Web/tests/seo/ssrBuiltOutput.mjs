@@ -276,6 +276,25 @@ if (isStandalone) {
       markup.includes(expectedContent),
       `${pathname} has ${expectedContent}`,
     );
+    if (pathname === "/showtimes") {
+      const posters = markup.match(
+        /<img\b[^>]*class="all-showtimes-poster"[^>]*>/g,
+      );
+      assert.ok(
+        posters?.length,
+        "Showtimes renders its movie poster before hydration",
+      );
+      assert.match(posters[0], /fetchPriority="high"/i);
+      assert.ok(
+        posters
+          .slice(1)
+          .every((poster) => !/fetchPriority="high"/i.test(poster)),
+      );
+      assert.match(
+        markup,
+        /<link\b[^>]*rel="preload"[^>]*fetchPriority="high"[^>]*poster\.jpg[^>]*>|<link\b[^>]*rel="preload"[^>]*poster\.jpg[^>]*fetchPriority="high"[^>]*>/i,
+      );
+    }
     if (pathname === "/") {
       assert.ok(
         markup.includes('href="/movies"'),

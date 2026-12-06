@@ -13,8 +13,10 @@ export function ShowtimesMovieRow({
   screeningDate,
   sources,
   onOpenTrailer,
+  prioritizePoster = false,
 }: {
   movie: Movie;
+  prioritizePoster?: boolean;
   theaters: readonly TheaterShowtimes[];
   city?: string;
   screeningDate: string;
@@ -44,6 +46,7 @@ export function ShowtimesMovieRow({
             imageSrcSet={movie.imageSrcSet}
             imageSizes="(max-width: 640px) 97px, 124px"
             alt={title}
+            fetchPriority={prioritizePoster ? "high" : undefined}
             className="all-showtimes-poster"
             fallbackClassName="all-showtimes-poster"
             draggable={false}

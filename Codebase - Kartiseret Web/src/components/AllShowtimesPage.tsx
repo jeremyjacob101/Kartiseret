@@ -619,7 +619,9 @@ export function AllShowtimesPage({
     >
       {!showtimePreferencesReady ? (
         <p
-          className="app-inline-note"
+          className={
+            showtimePreferencesLoadError ? "app-inline-note" : "visually-hidden"
+          }
           role={showtimePreferencesLoadError ? "alert" : "status"}
         >
           {showtimePreferencesLoadError
@@ -850,13 +852,14 @@ export function AllShowtimesPage({
                   </div>
                 ) : (
                   <div className="all-showtimes-movie-list">
-                    {effectiveSelectedDayPanel.movies.map(({
-                      movie,
-                      theaters,
-                    }) => (
+                    {effectiveSelectedDayPanel.movies.map((
+                      { movie, theaters },
+                      index,
+                    ) => (
                       <ShowtimesMovieRow
                         key={`${effectiveSelectedDayPanel.date}-${movie.tmdbId}`}
                         movie={movie}
+                        prioritizePoster={index === 0}
                         theaters={theaters}
                         city={location}
                         screeningDate={effectiveSelectedDayPanel.date}
