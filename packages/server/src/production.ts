@@ -66,7 +66,7 @@ function createProductionRuntime(
     ),
     onDiagnostic: reportRateLimitDiagnostic,
   };
-  const createGiveawayRateLimitStore = () =>
+  const createMinuteRateLimitStore = () =>
     new PostgresProtectedRateLimitStore(
       database.pool,
       authConfig.secret,
@@ -74,8 +74,8 @@ function createProductionRuntime(
       reportRateLimitDiagnostic,
     );
   const giveawayRouter = createGiveawayRouter(database.pool, {
-    status: createGiveawayRateLimitStore(),
-    entries: createGiveawayRateLimitStore(),
+    status: createMinuteRateLimitStore(),
+    entries: createMinuteRateLimitStore(),
   });
   const publicRoutes = new PostgresPublicRouteRegistry(publicRoutePool);
 
@@ -94,6 +94,7 @@ function createProductionRuntime(
     trustedOrigins: authConfig.trustedOrigins,
     socialProviderIds: authConfig.socialProviderIds,
     protectedRateLimit,
+    publicRouteShareRateLimitStore: createMinuteRateLimitStore(),
     recipientRouter: createRecipientRouter(
       database.pool,
       authConfig.internalSecret,
@@ -161,6 +162,7 @@ export function createProductionApp(
     trustedOrigins: runtime.trustedOrigins,
     socialProviderIds: runtime.socialProviderIds,
     protectedRateLimit: runtime.protectedRateLimit,
+    publicRouteShareRateLimitStore: runtime.publicRouteShareRateLimitStore,
     recipientRouter: runtime.recipientRouter,
     notificationUnsubscribeRouter: runtime.notificationUnsubscribeRouter,
     artworkStore: runtime.artworkStore,

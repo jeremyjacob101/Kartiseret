@@ -16,7 +16,7 @@ import { z } from "zod";
 import { createHash } from "node:crypto";
 import { attachMoviePublicRouteCodes } from "./page-routes.js";
 import { getPublicRouteRenderPath } from "@kartiseret/contracts/public-routes";
-import { ipKeyGenerator, rateLimit } from "express-rate-limit";
+import { ipKeyGenerator, rateLimit, type Store } from "express-rate-limit";
 import { isIP } from "node:net";
 import { movieShowtimeShareStateSchema } from "@kartiseret/contracts/showtime-links";
 import { CINEMA_IDENTITIES } from "@kartiseret/contracts/cinema-identities";
@@ -89,6 +89,7 @@ export interface AppDependencies {
   socialProviderIds?: readonly SocialProviderId[];
   tmdbSearch?: TmdbSearchProvider;
   protectedRateLimit?: ProtectedRateLimitOptions;
+  publicRouteShareRateLimitStore?: Store;
   artworkStore?: R2ImageStore | null;
   homepageFeatures?: HomepageFeaturedService;
   publicRoutes?: PublicRouteRegistry;
@@ -169,6 +170,7 @@ export function createApp({
   socialProviderIds = [],
   tmdbSearch,
   protectedRateLimit,
+  publicRouteShareRateLimitStore,
   artworkStore,
   homepageFeatures,
   publicRoutes,
@@ -210,7 +212,9 @@ export function createApp({
     const publicRouteShareLimiter = rateLimit({
       windowMs: 60_000,
       limit: 30,
-      ...(protectedRateLimit?.store ? { store: protectedRateLimit.store } : {}),
+      ...(publicRouteShareRateLimitStore
+        ? { store: publicRouteShareRateLimitStore }
+        : {}),
       standardHeaders: "draft-6",
       legacyHeaders: false,
       passOnStoreError: true,
