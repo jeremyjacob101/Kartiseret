@@ -36,6 +36,36 @@ function createMovie(): Movie {
 }
 
 describe("PosterGridPage", () => {
+  it.each([true, false])(
+    "prioritizes only the first poster (public shortlink: %s)",
+    (hasShortlink) => {
+      const first = {
+        ...createMovie(),
+        publicRouteCode: hasShortlink ? "movie123" : undefined,
+      };
+      const next = {
+        ...createMovie(),
+        tmdbId: "202",
+        publicRouteCode: "movie456",
+        title: "Next Movie",
+      };
+      render(
+        <PosterGridPage
+          title="Now Playing"
+          movies={[first, next]}
+          onPosterSelect={vi.fn()}
+        />,
+      );
+
+      const firstPoster = screen.getByRole("img", { name: first.title });
+      const nextPoster = screen.getByRole("img", { name: next.title });
+      expect(firstPoster).toHaveAttribute("loading", "eager");
+      expect(firstPoster).toHaveAttribute("fetchpriority", "high");
+      expect(nextPoster).toHaveAttribute("loading", "lazy");
+      expect(nextPoster).not.toHaveAttribute("fetchpriority");
+    },
+  );
+
   it("defaults a new homepage feature rating to five and saves the selected rating", async () => {
     const user = userEvent.setup();
     const save = vi.fn().mockResolvedValue(undefined);

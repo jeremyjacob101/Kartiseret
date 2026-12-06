@@ -254,7 +254,7 @@ export function PosterGridPage({
     >
       <h3 className="poster-grid-page-heading section-title">{title}</h3>
       <div ref={gridRef} className="poster-grid-page-grid" aria-label={title}>
-        {posterEntries.map(({ movie, rowIndex }) => (
+        {posterEntries.map(({ movie, rowIndex }, index) => (
           <div
             key={movie.tmdbId}
             className="poster-grid-page-tile"
@@ -343,7 +343,8 @@ export function PosterGridPage({
                   imageSrcSet={movie.imageSrcSet}
                   imageSizes="(max-width: 640px) 42vw, 210px"
                   alt={movieTitle(movie)}
-                  loading="lazy"
+                  loading={index === 0 ? "eager" : "lazy"}
+                  fetchPriority={index === 0 ? "high" : undefined}
                   decoding="async"
                   className="poster-grid-page-image"
                 />
@@ -365,7 +366,8 @@ export function PosterGridPage({
                   imageSrcSet={movie.imageSrcSet}
                   imageSizes="(max-width: 640px) 42vw, 210px"
                   alt={movieTitle(movie)}
-                  loading="lazy"
+                  loading={index === 0 ? "eager" : "lazy"}
+                  fetchPriority={index === 0 ? "high" : undefined}
                   decoding="async"
                   className="poster-grid-page-image"
                 />
