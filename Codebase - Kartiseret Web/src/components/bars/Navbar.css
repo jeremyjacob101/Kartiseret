@@ -475,12 +475,13 @@ html[data-high-contrast] .navbar-quick-preferences-panel select {
   align-items: center;
   block-size: var(--search-trigger-size);
   border-radius: 999px;
-  background: #fff;
-  box-shadow: inset 0 0 0 2px var(--border);
-  transition: box-shadow var(--search-motion);
+  transition:
+    background-color var(--search-motion),
+    box-shadow var(--search-motion);
 }
 
 .movie-search-panel.is-open .movie-search-field {
+  background: #fff;
   box-shadow: 0 8px 20px rgba(26, 20, 38, 0.24);
   overflow: clip;
 }
@@ -492,6 +493,9 @@ html[data-high-contrast] .navbar-quick-preferences-panel select {
 
 .movie-search-field .movie-search-trigger {
   flex: 0 0 var(--search-trigger-size);
+}
+
+.movie-search-field .movie-search-trigger.is-open {
   border-color: transparent;
   background: transparent;
 }

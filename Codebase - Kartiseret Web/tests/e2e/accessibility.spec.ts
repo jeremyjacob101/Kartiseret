@@ -144,9 +144,17 @@ test("the search trigger expands into a white pill that fits the viewport", asyn
     for (const path of ["/movies", "/he/movies"]) {
       await page.goto(path);
       const trigger = page.locator(".movie-search-trigger");
+      const field = page.locator(".movie-search-field");
+      const map = page.locator(".navbar-actions .location-menu-trigger");
+      await expect(field).toHaveCSS("box-shadow", "none");
+      await expect(trigger).toHaveCSS(
+        "background-color",
+        await map.evaluate(
+          (button) => getComputedStyle(button).backgroundColor,
+        ),
+      );
       const closedBox = (await trigger.boundingBox())!;
       await trigger.click();
-      const field = page.locator(".movie-search-field");
       const input = page.getByRole("searchbox");
       await expect(input).toBeFocused();
       await expect(input).toHaveCSS("border-radius", "0px");
