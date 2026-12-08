@@ -68,6 +68,7 @@ class ArtworkBackfillTests(unittest.TestCase):
             "finalMovies": [{"en_poster": poster, "backdrop": None}],
             "finalThequeMovies": [{"en_poster": poster, "backdrop": backdrop}],
             "finalSoons": [],
+            "retained_movie_pages": [{"poster_path": f"/api/images/v1/poster/{'c' * 64}/342.webp"}],
         }
         with patch.object(
             backfill, "each_row", side_effect=lambda _client, table, _columns: iter(by_table[table])
@@ -78,6 +79,7 @@ class ArtworkBackfillTests(unittest.TestCase):
             keys,
             {
                 *(f"artwork/v1/poster/{'a' * 64}/{width}.webp" for width in backfill.VARIANTS["poster"]),
+                *(f"artwork/v1/poster/{'c' * 64}/{width}.webp" for width in backfill.VARIANTS["poster"]),
                 *(f"artwork/v1/backdrop/{'b' * 64}/{width}.webp" for width in backfill.VARIANTS["backdrop"]),
             },
         )

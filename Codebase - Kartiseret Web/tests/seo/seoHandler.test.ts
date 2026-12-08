@@ -979,7 +979,7 @@ describe("SEO request handler", () => {
     expect(mocks.renderBuiltPublicApplication).not.toHaveBeenCalled();
   });
 
-  it("does not publish cinematheque-only movie codes as public movie links", async () => {
+  it("publishes cinematheque-only movie codes as public movie links", async () => {
     mocks.getMovieCatalog.mockImplementation(async (_repository, mode) =>
       catalog([], mode));
     mocks.getCinemathequeData.mockResolvedValue({
@@ -997,8 +997,10 @@ describe("SEO request handler", () => {
     );
 
     expect(response.statusCode).toBe(200);
-    expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow");
-    expect(response.body).not.toContain('href="/Ab1"');
+    expect(response.headers.get("x-robots-tag")).toBe("index, follow");
+    expect(mocks.renderBuiltPublicApplication.mock.calls[0]?.[0]).toMatchObject(
+      { cinematheques: { data: { movies: [sampleMovie] } } },
+    );
   });
 
   it("returns uncached 404s for invalid short codes and unknown cinema identities", async () => {
@@ -1054,6 +1056,11 @@ describe("SEO request handler", () => {
   });
 
   it("builds a fixed-origin sitemap without request-host or encoded selection URLs", async () => {
+    mocks.getProductionPublicDataRepository.mockReturnValue({
+      findShowtimeEligibilityCandidates:
+        mocks.findShowtimeEligibilityCandidates,
+      listActiveCinemathequeMovieCodes: vi.fn().mockResolvedValue(["Cq3"]),
+    });
     const date = addCalendarDays(getJerusalemCinemaDate(), 1)!;
     const laterDate = addCalendarDays(getJerusalemCinemaDate(), 20)!;
     mocks.findShowtimeEligibilityCandidates.mockResolvedValue(
@@ -1085,6 +1092,7 @@ describe("SEO request handler", () => {
       (match) => match[1],
     );
     expect(urls).toContain("https://seret.site/Ab1");
+    expect(urls).toContain("https://seret.site/Cq3");
     expect(mocks.publicRouteRecords.size).toBe(0);
     expect(urls).toEqual(
       expect.arrayContaining([

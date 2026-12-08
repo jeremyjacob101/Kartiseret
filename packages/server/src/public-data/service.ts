@@ -586,7 +586,23 @@ export async function getMovieShowtimes(
   fromDate: string,
 ): Promise<PublicShowtime[]> {
   const expectedTmdbId = tmdbIdSchema.parse(tmdbId);
-  const rows = await repository.findMovieShowtimeRows(expectedTmdbId, fromDate);
+  const [commercialRows, cinemathequeRows] = await Promise.all([
+    repository.findMovieShowtimeRows(expectedTmdbId, fromDate),
+    repository.findCinemathequeRows({
+      tmdbId: expectedTmdbId,
+      startDate: fromDate,
+    }),
+  ]);
+  const rows = [
+    ...commercialRows,
+    ...cinemathequeRows.flatMap((row) => {
+      const parsed = databaseCinemathequeRowSchema.safeParse(row);
+      return parsed.success &&
+        readField(parsed.data.movie, "soloUpdate") !== true
+        ? [parsed.data.showtime]
+        : [];
+    }),
+  ];
   return rows
     .filter((value) => {
       const rowTmdbId = readField(value, "tmdbId");
@@ -726,9 +742,20 @@ export async function getPublicTheaterData(
   return mapTheaterCityRows(await repository.findTheaterCityRows());
 }
 
+function hasUpcomingScreening(row: unknown, instant: Date): boolean {
+  const date = readField(row, "dateOfShowing");
+  const time = readField(row, "showtime");
+  return (
+    typeof date === "string" &&
+    typeof time === "string" &&
+    shouldIncludeShowtime(date, time.trim().slice(0, 5), instant)
+  );
+}
+
 export async function getMovieByPermanentCode(
   repository: PublicDataRepository,
   movieCode: string,
+  instant = new Date(),
 ): Promise<{ movie: Movie; isComingSoon: boolean } | null> {
   const parsedCode = parseBoundary(movieCodeSchema, movieCode, "movie code");
   const tmdbId = await repository.findMovieCodeByCode(parsedCode);
@@ -748,6 +775,54 @@ export async function getMovieByPermanentCode(
     repository.findComingSoonMovieById(parsedId),
     repository.findRetainedMovieById?.(parsedId),
   ]);
+  const today = getCinemaDayDate(instant);
+  if (nowPlayingRow !== null && !retained?.inactiveSince) {
+    return {
+      movie: toNowPlayingMovie(nowPlayingRow, parsedCode),
+      isComingSoon: false,
+    };
+  }
+  const [cinemathequeRows, commercialRows] = await Promise.all([
+    repository.findCinemathequeRows({ tmdbId: parsedId, startDate: today }),
+    retained?.inactiveSince && nowPlayingRow !== null
+      ? repository.findMovieShowtimeRows(parsedId, today)
+      : [],
+  ]);
+  if (
+    nowPlayingRow !== null &&
+    commercialRows.some((row) => hasUpcomingScreening(row, instant))
+  ) {
+    return {
+      movie: toNowPlayingMovie(nowPlayingRow, parsedCode),
+      isComingSoon: false,
+    };
+  }
+  for (const row of cinemathequeRows) {
+    const parsed = databaseCinemathequeRowSchema.safeParse(row);
+    if (
+      parsed.success &&
+      tmdbIdSchema.safeParse(readField(parsed.data.movie, "tmdbId")).data ===
+        parsedId &&
+      readField(parsed.data.movie, "soloUpdate") !== true &&
+      hasUpcomingScreening(parsed.data.showtime, instant)
+    ) {
+      return {
+        movie: toNowPlayingMovie(parsed.data.movie, parsedCode),
+        isComingSoon: false,
+      };
+    }
+  }
+  const comingSoon =
+    comingSoonRow === null
+      ? null
+      : toComingSoonMovie(comingSoonRow, parsedCode);
+  if (
+    comingSoon &&
+    (!retained?.inactiveSince || (comingSoon.releaseDate ?? "") >= today)
+  ) {
+    return { movie: comingSoon, isComingSoon: true };
+  }
+
   if (retained?.title?.trim() && retained.inactiveSince) {
     return {
       isComingSoon: false,
@@ -773,18 +848,6 @@ export async function getMovieByPermanentCode(
         popularity: 0,
         altOptions: [],
       }),
-    };
-  }
-  if (nowPlayingRow !== null) {
-    return {
-      movie: movieSchema.parse(toNowPlayingMovie(nowPlayingRow, parsedCode)),
-      isComingSoon: false,
-    };
-  }
-  if (comingSoonRow !== null) {
-    return {
-      movie: movieSchema.parse(toComingSoonMovie(comingSoonRow, parsedCode)),
-      isComingSoon: true,
     };
   }
   return null;

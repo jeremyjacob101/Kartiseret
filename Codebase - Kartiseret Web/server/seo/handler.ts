@@ -431,6 +431,7 @@ async function getMoviePage(
     const result = await getMovieByPermanentCode(
       repository,
       selection.movieCode,
+      instant,
     );
     if (!result || (expectedTmdbId && result.movie.tmdbId !== expectedTmdbId))
       return null;
@@ -776,14 +777,10 @@ async function buildListingPage(
         })),
     };
   } else if (path === "/cinematheques") {
-    const [data, nowPlaying, comingSoon] = await Promise.all([
-      getCinemathequeData(repository, {
-        city: DEFAULT_LOCATION,
-        startDate: getCinemaDayDate(instant),
-      }),
-      catalogs?.nowPlaying ?? getMovieCatalog(repository, "nowPlaying"),
-      catalogs?.comingSoon ?? getMovieCatalog(repository, "comingSoon"),
-    ]);
+    const data = await getCinemathequeData(repository, {
+      city: DEFAULT_LOCATION,
+      startDate: getCinemaDayDate(instant),
+    });
     cinemathequeData =
       preferredCity === DEFAULT_LOCATION
         ? data
@@ -791,18 +788,9 @@ async function buildListingPage(
             city: preferredCity,
             startDate: getCinemaDayDate(instant),
           });
-    const publicMovies = new Map(
-      [...nowPlaying.movies, ...comingSoon.movies]
-        .filter((movie) => movie.movieCode)
-        .map((movie) => [movie.tmdbId, movie]),
-    );
-    const movies = data.movies.flatMap((movie) => {
-      const publicMovie = publicMovies.get(movie.tmdbId);
-      return publicMovie ? [publicMovie] : [];
-    });
     title = "Cinematheque movie showtimes | Kartiseret";
     description = "Browse upcoming cinematheque movie screenings in Israel.";
-    indexable = movies.length > 0;
+    indexable = data.movies.some(({ movieCode }) => Boolean(movieCode));
   } else if (path === "/showtimes") {
     const startDate = getCinemaDayDate(instant);
     const catalog =
@@ -931,13 +919,19 @@ async function renderSitemap(response: VercelResponse): Promise<void> {
   try {
     const repository = getProductionPublicDataRepository();
     const paths = await withPublicationSnapshot(repository, async () => {
-      const [nowPlaying, comingSoon, theaterData, retainedCodes] =
-        await Promise.all([
-          getMovieCatalog(repository, "nowPlaying"),
-          getMovieCatalog(repository, "comingSoon"),
-          getPublicTheaterData(repository),
-          repository.listRetainedMovieCodes?.() ?? [],
-        ]);
+      const [
+        nowPlaying,
+        comingSoon,
+        theaterData,
+        retainedCodes,
+        cinemathequeCodes,
+      ] = await Promise.all([
+        getMovieCatalog(repository, "nowPlaying"),
+        getMovieCatalog(repository, "comingSoon"),
+        getPublicTheaterData(repository),
+        repository.listRetainedMovieCodes?.() ?? [],
+        repository.listActiveCinemathequeMovieCodes?.(renderInstant) ?? [],
+      ]);
       if (
         nowPlaying.movieCodesStatus !== "ready" ||
         comingSoon.movieCodesStatus !== "ready"
@@ -990,6 +984,7 @@ async function renderSitemap(response: VercelResponse): Promise<void> {
         ...cinemaPaths,
         ...moviePaths,
         ...retainedCodes.map((code) => `/${code}`),
+        ...cinemathequeCodes.map((code) => `/${code}`),
       ];
     });
     const xml = buildSitemapXml(paths);

@@ -476,6 +476,28 @@ export class DrizzleCatalogRepository
     }
   }
 
+  async listActiveCinemathequeMovieCodes(
+    instant: Date,
+  ): Promise<readonly string[]> {
+    const localTime = sql`(${instant.toISOString()}::timestamptz AT TIME ZONE 'Asia/Jerusalem')`;
+    const rows = await this.db
+      .selectDistinct({ code: movieCodes.movieCode })
+      .from(finalTheques)
+      .innerJoin(
+        finalThequeMovies,
+        eq(finalThequeMovies.tmdbId, finalTheques.tmdbId),
+      )
+      .innerJoin(movieCodes, sql`${movieCodes.tmdbId} = ${finalTheques.tmdbId}`)
+      .where(
+        and(
+          eq(finalThequeMovies.soloUpdate, false),
+          sql`${finalTheques.dateOfShowing} >= ${localTime}::date`,
+          sql`${finalTheques.dateOfShowing} + ${finalTheques.showtime} >= ${localTime}`,
+        ),
+      );
+    return rows.map(({ code }) => code);
+  }
+
   async listRetainedMovieCodes(): Promise<readonly string[]> {
     const rows = await this.db
       .select({ code: movieCodes.movieCode })

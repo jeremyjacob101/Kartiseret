@@ -14,6 +14,10 @@ import { DrizzleCatalogRepository } from "../../src/catalog/drizzle-repository.j
 import { DrizzleTicketLinkClickWriter } from "../../src/analytics/ticket-link-clicks.js";
 import { createDatabase } from "../../src/db/client.js";
 import * as schema from "../../src/db/schema.js";
+import {
+  getMovieByPermanentCode,
+  getMovieShowtimes,
+} from "../../src/public-data/service.js";
 
 const connectionString = process.env.TEST_DATABASE_URL;
 const runtimeConnectionString = process.env.DATABASE_URL;
@@ -243,7 +247,18 @@ describe("recyclable movie URLs", () => {
          VALUES ($1, current_date + 1, '20:00') RETURNING id`,
         [oldId],
       );
-      await client.query("SELECT public.refresh_movie_url_retention()");
+      // A single successful category reactivates the movie without waiting
+      // for the full-run retention reconciliation.
+      const publication = await client.query(
+        `INSERT INTO public.pipeline_publications
+          (publication_id, category, run_id, fingerprint, part_count)
+         VALUES (gen_random_uuid(), 'nowplayings', 9900131, repeat('a', 64), 1)
+         RETURNING publication_id`,
+      );
+      await client.query(
+        "UPDATE public.pipeline_publications SET status = 'applied' WHERE publication_id = $1",
+        [publication.rows[0].publication_id],
+      );
       expect(
         (
           await client.query(
@@ -1795,6 +1810,48 @@ describe("PostgreSQL 17 integration", () => {
     await expect(
       runtimeDatabase.db.select().from(schema.adminUsers).limit(1),
     ).rejects.toThrow();
+  });
+
+  it("resolves a cinematheque-only short URL and includes it in active movie codes", async () => {
+    const code = "Cq3";
+    const tmdbId = 9100012n;
+    await adminDatabase.db
+      .insert(schema.movieCodes)
+      .values({ tmdbId, movieCode: code });
+    try {
+      const instant = new Date();
+      await expect(
+        runtimeRepository.listActiveCinemathequeMovieCodes(instant),
+      ).resolves.toContain(code);
+      await expect(
+        getMovieByPermanentCode(runtimeRepository, code, instant),
+      ).resolves.toMatchObject({
+        movie: {
+          tmdbId: String(tmdbId),
+          title: "Dev Cinematheque Film",
+          movieCode: code,
+        },
+        isComingSoon: false,
+      });
+      await expect(
+        getMovieShowtimes(
+          runtimeRepository,
+          String(tmdbId),
+          instant.toISOString().slice(0, 10),
+        ),
+      ).resolves.toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            cinema: "Development Cinematheque",
+            showtime: "20:00",
+          }),
+        ]),
+      );
+    } finally {
+      await adminDatabase.db
+        .delete(schema.movieCodes)
+        .where(eq(schema.movieCodes.tmdbId, tmdbId));
+    }
   });
 
   it("serves seeded cinematheque screenings through the restricted API runtime", async () => {
