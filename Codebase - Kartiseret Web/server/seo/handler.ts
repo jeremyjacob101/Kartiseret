@@ -415,6 +415,7 @@ async function getMoviePage(
   requestedDate?: string,
   preferredCity: AppLocation = DEFAULT_LOCATION,
   storedShareSearch?: string,
+  expectedTmdbId?: string,
 ) {
   const selection = resolvePreviewRouteSelection(
     routeCode,
@@ -431,7 +432,8 @@ async function getMoviePage(
       repository,
       selection.movieCode,
     );
-    if (!result) return null;
+    if (!result || (expectedTmdbId && result.movie.tmdbId !== expectedTmdbId))
+      return null;
     const movie = result.movie;
     const isComingSoon = result.isComingSoon;
     const parsedRoute = parseMovieRouteCode(routeCode);
@@ -440,7 +442,10 @@ async function getMoviePage(
     const hasExactShareSelection =
       parsedRoute?.kind === "encoded" ||
       parsedRoute?.kind === "structured-share";
-    if (!isComingSoon || hasExactShareSelection) {
+    if (
+      !movie.noCurrentShowtimes &&
+      (!isComingSoon || hasExactShareSelection)
+    ) {
       const fromDate = getCinemaDayDate(instant);
       allMovieShowtimes = await getMovieShowtimes(
         repository,
@@ -525,7 +530,9 @@ async function getMoviePage(
       isComingSoon,
       bootstrap,
       page: {
-        title: `${movie.title}${isComingSoon ? " — Coming soon" : " showtimes in Israel"} | Kartiseret`,
+        title: movie.noCurrentShowtimes
+          ? `${movie.title} | Kartiseret`
+          : `${movie.title}${isComingSoon ? " — Coming soon" : " showtimes in Israel"} | Kartiseret`,
         description,
         canonicalPath: `/${selection.movieCode}`,
         openGraphPath: `/${routeCode}`,
@@ -924,11 +931,13 @@ async function renderSitemap(response: VercelResponse): Promise<void> {
   try {
     const repository = getProductionPublicDataRepository();
     const paths = await withPublicationSnapshot(repository, async () => {
-      const [nowPlaying, comingSoon, theaterData] = await Promise.all([
-        getMovieCatalog(repository, "nowPlaying"),
-        getMovieCatalog(repository, "comingSoon"),
-        getPublicTheaterData(repository),
-      ]);
+      const [nowPlaying, comingSoon, theaterData, retainedCodes] =
+        await Promise.all([
+          getMovieCatalog(repository, "nowPlaying"),
+          getMovieCatalog(repository, "comingSoon"),
+          getPublicTheaterData(repository),
+          repository.listRetainedMovieCodes?.() ?? [],
+        ]);
       if (
         nowPlaying.movieCodesStatus !== "ready" ||
         comingSoon.movieCodesStatus !== "ready"
@@ -980,6 +989,7 @@ async function renderSitemap(response: VercelResponse): Promise<void> {
         ...eligibleCityPaths,
         ...cinemaPaths,
         ...moviePaths,
+        ...retainedCodes.map((code) => `/${code}`),
       ];
     });
     const xml = buildSitemapXml(paths);
@@ -1172,7 +1182,11 @@ export default async function handler(
         const runtime = getProductionDataRuntime();
         const routeRecord = await new PostgresPublicRouteRegistry(
           runtime.publicRoutePool,
-        ).getOrCreate(input);
+        ).getOrCreate({
+          ...input,
+          destinationKey: `${input.destinationKey}:tmdb:${movie.movie.tmdbId}`,
+          payload: { ...input.payload, tmdbId: movie.movie.tmdbId },
+        });
         response
           .status(308)
           .setHeader("Cache-Control", "public, max-age=300")
@@ -1199,7 +1213,12 @@ export default async function handler(
       const renderPath = storedRoute
         ? getPublicRouteRenderPath(storedRoute)
         : null;
-      if (!storedRoute || !renderPath) {
+      if (
+        !storedRoute ||
+        !renderPath ||
+        storedRoute.kind === "movie" ||
+        storedRoute.kind === "cinema"
+      ) {
         response
           .status(404)
           .setHeader("Content-Type", "text/plain; charset=utf-8")
@@ -1212,19 +1231,6 @@ export default async function handler(
       if (storedRoute.kind === "page" || storedRoute.kind === "city") {
         route = "page";
         request.query.path = renderPath;
-      } else if (storedRoute.kind === "movie") {
-        response
-          .status(308)
-          .setHeader("Cache-Control", "public, max-age=300")
-          .setHeader(
-            "Location",
-            localizePathname(renderPath, localizedRoute ? "he" : "en"),
-          )
-          .send("");
-        return;
-      } else if (storedRoute.kind === "cinema") {
-        route = "cinema";
-        request.query.cinemaId = storedRoute.destinationId;
       } else {
         route = "movie";
         const shareUrl = new URL(renderPath, SITE_ORIGIN);
@@ -1388,6 +1394,10 @@ export default async function handler(
               : undefined,
             resolvedRoute?.route.kind === "share"
               ? new URL(resolvedRoute.renderPath, SITE_ORIGIN).search
+              : undefined,
+            resolvedRoute?.route.kind === "share" &&
+              typeof resolvedRoute.route.payload.tmdbId === "string"
+              ? resolvedRoute.route.payload.tmdbId
               : undefined,
           );
           pageResult = movie

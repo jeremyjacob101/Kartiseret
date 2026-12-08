@@ -743,10 +743,38 @@ export async function getMovieByPermanentCode(
   if (BigInt(parsedId) > 2_147_483_647n) {
     return null;
   }
-  const [nowPlayingRow, comingSoonRow] = await Promise.all([
+  const [nowPlayingRow, comingSoonRow, retained] = await Promise.all([
     repository.findNowPlayingMovieById(parsedId),
     repository.findComingSoonMovieById(parsedId),
+    repository.findRetainedMovieById?.(parsedId),
   ]);
+  if (retained?.title?.trim() && retained.inactiveSince) {
+    return {
+      isComingSoon: false,
+      movie: movieSchema.parse({
+        tmdbId: parsedId,
+        movieCode: parsedCode,
+        title: retained.title.trim(),
+        hebrewTitle: retained.hebrewTitle?.trim() || null,
+        year: Math.max(0, retained.releaseYear ?? 0),
+        imageSrc: retained.posterPath ?? "",
+        noCurrentShowtimes: true,
+        genres: [],
+        imdbRating: null,
+        lbRating: null,
+        lbVotes: null,
+        tmdbRating: null,
+        tmdbVotes: null,
+        rtCriticRating: null,
+        rtCriticVotes: null,
+        rtAudienceRating: null,
+        rtAudienceVotes: null,
+        runtime: 0,
+        popularity: 0,
+        altOptions: [],
+      }),
+    };
+  }
   if (nowPlayingRow !== null) {
     return {
       movie: movieSchema.parse(toNowPlayingMovie(nowPlayingRow, parsedCode)),

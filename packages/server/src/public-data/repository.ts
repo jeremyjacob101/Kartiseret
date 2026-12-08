@@ -26,6 +26,14 @@ export interface PublicDataRepository extends CatalogRepository {
     fromDate: string,
   ): Promise<readonly unknown[]>;
   findTheaterCityRows(): Promise<readonly unknown[]>;
+  listRetainedMovieCodes?(): Promise<readonly string[]>;
+  findRetainedMovieById?(tmdbId: string): Promise<{
+    title: string | null;
+    hebrewTitle: string | null;
+    posterPath: string | null;
+    releaseYear: number | null;
+    inactiveSince: Date | null;
+  } | null>;
   findMovieCodeByCode(movieCode: string): Promise<string | null>;
   findNowPlayingMovieById(tmdbId: string): Promise<unknown | null>;
   findComingSoonMovieById(tmdbId: string): Promise<unknown | null>;

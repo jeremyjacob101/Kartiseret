@@ -60,7 +60,11 @@ async function htmlFor(
   display,
 ) {
   const markup = await renderPublicApplication(bootstrap, 12_000, display);
-  const canonicalPath = pathname;
+  const route = bootstrap.resolvedRoute?.route;
+  const canonicalPath =
+    route?.kind === "share"
+      ? `${pathname.startsWith("/he/") ? "/he" : ""}/${route.destinationId}`
+      : pathname;
   const canonical = `https://seret.site${canonicalPath === "/" ? "/" : canonicalPath}`;
   const title = pageTitle(pathname, bootstrap);
   const metadata = `<!-- SEO_META_START --><title>${title}</title><meta name="description" content="${title}" /><link rel="canonical" href="${escapeAttribute(canonical)}" /><meta name="robots" content="index, follow" /><!-- SEO_META_END -->`;
@@ -1358,7 +1362,7 @@ try {
   assert.equal(await page.locator('link[rel="canonical"]').count(), 1);
   assert.equal(
     await page.locator('link[rel="canonical"]').getAttribute("href"),
-    "https://seret.site/share000",
+    "https://seret.site/Ab1",
   );
   await page.close();
 

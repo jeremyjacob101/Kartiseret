@@ -69,6 +69,7 @@ const expectedTableNames = [
   "homepage_promotions",
   "movieCodes",
   "movie_release_dates",
+  "retained_movie_pages",
   "tableFixes",
   "tableSkips",
   "theaters",
@@ -87,6 +88,7 @@ const expectedTableNames = [
 // These private pipeline and operational tables deliberately stay out of
 // Drizzle's applicationTables, which is granted to the public API runtime.
 const expectedPipelineTableColumns = {
+  movie_code_assignments: ["tmdb_id", "movie_code", "assigned_at"],
   archived_movie_ratings_cache: [
     "tmdb_id",
     "provider",
@@ -198,6 +200,96 @@ function normalizeSqlType(type: string): string {
     .replace(/(time|timestamp)(\(\d+\))? without time zone/g, "$1$2")
     .replaceAll(", ", ",");
 }
+
+describe("recyclable movie URLs", () => {
+  it("keeps the page for 60 days, restarts the clock for new screenings, and records reuse", async () => {
+    const client = await adminDatabase.pool.connect();
+    const oldId = 9900131;
+    const newId = 9900132;
+    const code = "Zq7";
+    try {
+      await client.query("BEGIN");
+      await client.query(
+        `INSERT INTO public."finalMovies" (tmdb_id, english_title)
+         VALUES ($1, 'Retained film')`,
+        [oldId],
+      );
+      await client.query(
+        `INSERT INTO public."movieCodes" (tmdb_id, movie_code) VALUES ($1, $2)`,
+        [oldId, code],
+      );
+      await client.query("SELECT public.refresh_movie_url_retention()");
+      await client.query(
+        `DELETE FROM public."finalMovies" WHERE tmdb_id = $1`,
+        [oldId],
+      );
+      await client.query(
+        `UPDATE public.retained_movie_pages SET inactive_since = now() - interval '59 days'
+          WHERE tmdb_id = $1`,
+        [oldId],
+      );
+      await client.query("SELECT public.refresh_movie_url_retention()");
+      const retained = await client.query(
+        "SELECT title, inactive_since FROM public.retained_movie_pages WHERE tmdb_id = $1",
+        [oldId],
+      );
+      expect(retained.rows[0]).toEqual({
+        title: "Retained film",
+        inactive_since: expect.any(Date),
+      });
+
+      const showtime = await client.query(
+        `INSERT INTO public."finalShowtimes" (tmdb_id, date_of_showing, showtime)
+         VALUES ($1, current_date + 1, '20:00') RETURNING id`,
+        [oldId],
+      );
+      await client.query("SELECT public.refresh_movie_url_retention()");
+      expect(
+        (
+          await client.query(
+            "SELECT inactive_since FROM public.retained_movie_pages WHERE tmdb_id = $1",
+            [oldId],
+          )
+        ).rows[0],
+      ).toEqual({ inactive_since: null });
+
+      await client.query(`DELETE FROM public."finalShowtimes" WHERE id = $1`, [
+        showtime.rows[0].id,
+      ]);
+      await client.query("SELECT public.refresh_movie_url_retention()");
+      await client.query(
+        `UPDATE public.retained_movie_pages SET inactive_since = now() - interval '60 days'
+          WHERE tmdb_id = $1`,
+        [oldId],
+      );
+      await client.query("SELECT public.refresh_movie_url_retention()");
+      expect(
+        (
+          await client.query(
+            "SELECT tmdb_id FROM public.retained_movie_pages WHERE tmdb_id = $1",
+            [oldId],
+          )
+        ).rowCount,
+      ).toBe(0);
+
+      await client.query(
+        `INSERT INTO public."movieCodes" (tmdb_id, movie_code) VALUES ($1, $2)`,
+        [newId, code],
+      );
+      const history = await client.query(
+        "SELECT tmdb_id FROM public.movie_code_assignments WHERE movie_code = $1 ORDER BY assigned_at",
+        [code],
+      );
+      expect(history.rows.map(({ tmdb_id }) => Number(tmdb_id))).toEqual([
+        oldId,
+        newId,
+      ]);
+    } finally {
+      await client.query("ROLLBACK");
+      client.release();
+    }
+  });
+});
 
 describe("PostgreSQL 17 integration", () => {
   beforeAll(async () => {

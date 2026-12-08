@@ -73,6 +73,7 @@ const HEBREW_TEXT: Readonly<Record<string, string>> = {
     "אין הקרנות שתואמות למסננים שנבחרו ב־",
   "No showtimes match current filters on":
     "אין הקרנות שתואמות למסננים שנבחרו בתאריך",
+  "No current showtimes": "אין הקרנות כרגע",
   "No showtimes on": "אין הקרנות בתאריך",
   "No showtimes at": "אין הקרנות ב־",
   "No showtimes in": "אין הקרנות ב־",

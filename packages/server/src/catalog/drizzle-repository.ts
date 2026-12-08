@@ -15,6 +15,7 @@ import {
   finalSoons,
   movieReleaseDates,
   movieCodes,
+  retainedMoviePages,
   theaters,
 } from "../db/schema.js";
 import { CatalogDatabaseError } from "./errors.js";
@@ -473,6 +474,29 @@ export class DrizzleCatalogRepository
     } catch (error) {
       throw new CatalogDatabaseError(error);
     }
+  }
+
+  async listRetainedMovieCodes(): Promise<readonly string[]> {
+    const rows = await this.db
+      .select({ code: movieCodes.movieCode })
+      .from(retainedMoviePages)
+      .innerJoin(movieCodes, eq(movieCodes.tmdbId, retainedMoviePages.tmdbId))
+      .where(
+        and(
+          isNotNull(retainedMoviePages.inactiveSince),
+          isNotNull(retainedMoviePages.title),
+        ),
+      );
+    return rows.map(({ code }) => code);
+  }
+
+  async findRetainedMovieById(tmdbId: string) {
+    const [row] = await this.db
+      .select()
+      .from(retainedMoviePages)
+      .where(eq(retainedMoviePages.tmdbId, BigInt(tmdbId)))
+      .limit(1);
+    return row ?? null;
   }
 
   async findMovieCodeByCode(movieCode: string): Promise<string | null> {

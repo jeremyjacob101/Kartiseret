@@ -4,7 +4,7 @@ import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
 import { usePublicationRevision } from "../../hooks/usePublicationRevision";
 import { useUserPreferencesStore } from "../../stores/userPreferencesStore";
 import { normalizeTicketAlertTmdbId } from "../../domain/ticketAlerts";
-import { getShowtimeSharePath } from "../../data/publicRoutes.js";
+import { getShowtimeSelectionPath } from "../../data/publicRoutes.js";
 import { Bell, Check, LoaderCircle, Ticket } from "lucide-react";
 import { localizePathname } from "../../i18n/localeRouting";
 import { requestAuthMenuOpen } from "../../lib/authMenu";
@@ -136,7 +136,7 @@ function TicketAlertControlContent({
     ],
     queryFn: async () =>
       state.availability?.shareState
-        ? getShowtimeSharePath(state.availability.shareState)
+        ? getShowtimeSelectionPath(state.availability.shareState)
         : "/showtimes",
     enabled: Boolean(state.availability),
     staleTime: 5 * 60_000,

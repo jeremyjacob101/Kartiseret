@@ -251,6 +251,26 @@ describe("public movie catalog service", () => {
     expect(repository.findComingSoonMovieById).toHaveBeenCalledWith("9100001");
   });
 
+  it("renders retained metadata after a film leaves the active catalogs", async () => {
+    const repository = createRepository({
+      findNowPlayingMovieById: vi.fn(async () => null),
+      findComingSoonMovieById: vi.fn(async () => null),
+      findRetainedMovieById: vi.fn(async () => ({
+        title: "Retained",
+        hebrewTitle: null,
+        posterPath: "https://example.test/poster.jpg",
+        releaseYear: 2026,
+        inactiveSince: new Date(),
+      })),
+    });
+    await expect(
+      getMovieByPermanentCode(repository, "Ab1"),
+    ).resolves.toMatchObject({
+      isComingSoon: false,
+      movie: { movieCode: "Ab1", title: "Retained", noCurrentShowtimes: true },
+    });
+  });
+
   it("does not round a bigint code target beyond the movie-table integer range", async () => {
     const repository = createRepository({
       findMovieCodeByCode: vi.fn(async () => "9007199254740993"),

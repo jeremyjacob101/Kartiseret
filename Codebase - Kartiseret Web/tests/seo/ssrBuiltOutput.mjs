@@ -316,6 +316,13 @@ if (isStandalone) {
     );
   }
 
+  const retainedBootstrap = makeBootstrap("/Ab1");
+  retainedBootstrap.movieDetail.movie.noCurrentShowtimes = true;
+  const retainedMarkup = await renderPublicApplication(retainedBootstrap);
+  assert.ok(retainedMarkup.includes("No current showtimes"));
+  assert.ok(retainedMarkup.includes("SSR Test Movie"));
+  assert.ok(!retainedMarkup.includes("Choose showtime day"));
+
   const privateHomeMarkup = await renderPublicApplication(
     makeBootstrap("/"),
     12_000,

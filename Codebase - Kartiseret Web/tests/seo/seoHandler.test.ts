@@ -549,13 +549,9 @@ describe("SEO request handler", () => {
   });
 
   it.each([
-    ["/api/route-code", { code: "movie000" }, "/Ab1"],
-    ["/api/localized-page", { path: "/he/movie000" }, "/he/Ab1"],
-  ])("redirects plain movie aliases through %s", async (
-    route,
-    query,
-    target,
-  ) => {
+    ["/api/route-code", { code: "movie000" }],
+    ["/api/localized-page", { path: "/he/movie000" }],
+  ])("retires plain movie aliases through %s", async (route, query) => {
     mocks.publicRouteRecords.set("movie-code:Ab1", {
       code: "movie000",
       destinationKey: "movie-code:Ab1",
@@ -567,8 +563,8 @@ describe("SEO request handler", () => {
 
     await seoHandler(createRequest(route, query), response);
 
-    expect(response.statusCode).toBe(308);
-    expect(response.headers.get("location")).toBe(target);
+    expect(response.statusCode).toBe(404);
+    expect(response.headers.get("location")).toBeUndefined();
     expect(mocks.renderBuiltPublicApplication).not.toHaveBeenCalled();
   });
 
@@ -599,6 +595,30 @@ describe("SEO request handler", () => {
         resolvedRoute: { route },
       },
     );
+  });
+
+  it("returns 404 for a stored share after its short code is reassigned", async () => {
+    const route = {
+      code: "share000",
+      destinationKey: "share:pinned",
+      kind: "share" as const,
+      destinationId: "Ab1",
+      payload: {
+        movieCode: "Ab1",
+        tmdbId: "987",
+        city: "Haifa",
+        date: addCalendarDays(getJerusalemCinemaDate(), 2)!,
+        filterMask: 1,
+      },
+    };
+    mocks.publicRouteRecords.set(route.destinationKey, route);
+    const response = createResponse();
+    await seoHandler(
+      createRequest("/api/route-code", { code: route.code }),
+      response,
+    );
+    expect(response.statusCode).toBe(404);
+    expect(mocks.renderBuiltPublicApplication).not.toHaveBeenCalled();
   });
 
   it("renders structured movie shares directly without allocating an opaque route", async () => {
@@ -938,7 +958,7 @@ describe("SEO request handler", () => {
     );
   });
 
-  it("uses the opaque cinema URL for canonical, Open Graph, and structured metadata", async () => {
+  it("retires old opaque cinema URLs", async () => {
     const route = {
       code: "cinema00",
       destinationKey: `cinema:${cinema.id}`,
@@ -954,14 +974,9 @@ describe("SEO request handler", () => {
       response as never,
     );
 
-    expect(response.statusCode).toBe(200);
-    expect(response.body).toContain(
-      '<link rel="canonical" href="https://seret.site/cinema00" />',
-    );
-    expect(response.body).toContain(
-      '<meta property="og:url" content="https://seret.site/cinema00" />',
-    );
-    expect(response.body).toContain('"url":"https://seret.site/cinema00"');
+    expect(response.statusCode).toBe(404);
+    expect(response.headers.get("location")).toBeUndefined();
+    expect(mocks.renderBuiltPublicApplication).not.toHaveBeenCalled();
   });
 
   it("does not publish cinematheque-only movie codes as public movie links", async () => {
