@@ -311,6 +311,15 @@ export const finalTheques = pgTable("finalTheques", {
   runId: integer("run_id").notNull(),
 });
 
+export const retainedMoviePages = pgTable("retained_movie_pages", {
+  tmdbId: bigint("tmdb_id", { mode: "bigint" }).primaryKey(),
+  title: text("title"),
+  hebrewTitle: text("hebrew_title"),
+  posterPath: text("poster_path"),
+  releaseYear: integer("release_year"),
+  inactiveSince: timestamp("inactive_since", { withTimezone: true }),
+});
+
 export const movieCodes = pgTable(
   "movieCodes",
   {
@@ -818,6 +827,7 @@ export const applicationTables = {
   finalSoons,
   finalThequeMovies,
   finalTheques,
+  retainedMoviePages,
   movieCodes,
   movieReleaseDates,
   tableFixes,

@@ -4,6 +4,7 @@ import {
   movieCodeSchema,
   nonEmptyTrimmedStringSchema,
   safeParseJson,
+  tmdbIdSchema,
 } from "./runtime.js";
 import { getCinemaDayDate, SHOWTIME_TIME_ZONE } from "./showtime-day.js";
 import { CINEMA_IDENTITIES } from "./cinema-identities.js";
@@ -180,6 +181,7 @@ const encodedMovieRouteStateSchema = z.object({
 });
 export const movieShowtimeShareStateSchema = z.object({
   movieCode: movieCodeSchema,
+  tmdbId: tmdbIdSchema.optional(),
   city: nonEmptyTrimmedStringSchema,
   date: isoDateStringSchema,
   filterMask: supportedFilterMaskSchema,

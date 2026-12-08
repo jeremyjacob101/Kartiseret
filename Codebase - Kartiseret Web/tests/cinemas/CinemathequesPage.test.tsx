@@ -73,7 +73,12 @@ describe("CinemathequesPage", () => {
     const key = cinemathequeQueryKeys.data(DEFAULT_LOCATION);
     const current = queryClient.getQueryData<CinemathequeData>(key)!;
     const first = current.showtimes[0]!;
-    const earlier = { ...sampleMovie, tmdbId: "102", title: "Earlier Film" };
+    const earlier = {
+      ...sampleMovie,
+      tmdbId: "102",
+      movieCode: "Cd2",
+      title: "Earlier Film",
+    };
     queryClient.setQueryData(key, {
       ...current,
       movies: [sampleMovie, earlier],
@@ -92,19 +97,25 @@ describe("CinemathequesPage", () => {
     );
     const tiles = [...container.querySelectorAll(".cinematheques-poster-tile")];
     expect(
-      within(tiles[0] as HTMLElement).getByRole("button", {
+      within(tiles[0] as HTMLElement).getByRole("link", {
         name: "View details for Earlier Film",
       }),
-    ).toBeInTheDocument();
+    ).toHaveAttribute("href", "/Cd2");
     expect(within(tiles[1] as HTMLElement).getAllByRole("link")).toHaveLength(
-      2,
+      3,
     );
     expect(
       screen.queryByRole("heading", { name: sampleMovie.title }),
     ).not.toBeInTheDocument();
   });
 
-  it("opens and closes details for a cinematheque-only movie", () => {
+  it("opens and closes details for a cinematheque movie without a short code", () => {
+    const key = cinemathequeQueryKeys.data(DEFAULT_LOCATION);
+    const current = queryClient.getQueryData<CinemathequeData>(key)!;
+    queryClient.setQueryData(key, {
+      ...current,
+      movies: [{ ...sampleMovie, movieCode: undefined }],
+    });
     render(
       <QueryClientProvider client={queryClient}>
         <MemoryRouter>

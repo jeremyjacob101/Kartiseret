@@ -44,6 +44,7 @@ export const movieAltOptionSchema = z.object({
 export const movieSchema = z.object({
   tmdbId: tmdbIdSchema,
   movieCode: movieCodeSchema.optional(),
+  noCurrentShowtimes: z.literal(true).optional(),
   /** Opaque, human-facing URL code. The permanent movieCode remains an internal ID. */
   publicRouteCode: z
     .string()

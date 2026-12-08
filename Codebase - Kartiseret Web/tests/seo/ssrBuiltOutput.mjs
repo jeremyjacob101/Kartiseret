@@ -259,6 +259,7 @@ export const cases = [
   ["/showtimes", "SSR Test Movie"],
   ["/showtimes/jerusalem", "Movie showtimes in Jerusalem"],
   ["/cinematheques", "Cinematheque Showtimes"],
+  ["/Ab1", "SSR Test Movie"],
   ["/movie000", "SSR Test Movie"],
   ["/cinema00", cinemaIdentity.displayName],
   ["/cinemas/cinema-city-jerusalem", cinemaIdentity.displayName],
@@ -301,8 +302,8 @@ if (isStandalone) {
         "Home links directly to Now Playing before hydration",
       );
       assert.ok(
-        markup.includes('href="/movie000"'),
-        "Home links to the opaque movie route before hydration",
+        markup.includes('href="/Ab1"'),
+        "Home links to the permanent movie route before hydration",
       );
       assert.ok(
         markup.includes("home-poster-row"),
@@ -314,6 +315,13 @@ if (isStandalone) {
       `${pathname} has no separate SEO fallback`,
     );
   }
+
+  const retainedBootstrap = makeBootstrap("/Ab1");
+  retainedBootstrap.movieDetail.movie.noCurrentShowtimes = true;
+  const retainedMarkup = await renderPublicApplication(retainedBootstrap);
+  assert.ok(retainedMarkup.includes("No current showtimes"));
+  assert.ok(retainedMarkup.includes("SSR Test Movie"));
+  assert.ok(!retainedMarkup.includes("Choose showtime day"));
 
   const privateHomeMarkup = await renderPublicApplication(
     makeBootstrap("/"),
@@ -340,18 +348,18 @@ if (isStandalone) {
       ],
     },
   );
-  assert.ok(!privateHomeMarkup.includes('href="/movie000"'));
+  assert.ok(!privateHomeMarkup.includes('href="/Ab1"'));
   assert.ok(!privateHomeMarkup.includes(">Re-Releases</h2>"));
-  assert.ok(privateHomeMarkup.includes('href="/soon0000"'));
+  assert.ok(privateHomeMarkup.includes('href="/Cd2"'));
 
   const movieListingMarkup = await renderPublicApplication(
     makeBootstrap("/movies"),
   );
-  assert.ok(movieListingMarkup.includes('href="/movie000"'));
+  assert.ok(movieListingMarkup.includes('href="/Ab1"'));
   const cinemaMarkup = await renderPublicApplication(
     makeBootstrap("/cinema00"),
   );
-  assert.ok(cinemaMarkup.includes('href="/movie000"'));
+  assert.ok(cinemaMarkup.includes('href="/Ab1"'));
 
   const encodedMarkup = await renderPublicApplication(
     makeBootstrap("/share000"),

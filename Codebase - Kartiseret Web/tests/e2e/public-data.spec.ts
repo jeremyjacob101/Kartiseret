@@ -151,12 +151,12 @@ test("catalog API supports search and permanent short-code movie details", async
   await expect(
     page.getByRole("heading", { name: "Dev Catalog Film" }),
   ).toBeVisible();
-  await expect(page).toHaveURL(/\/[a-z0-9]{8}$/);
+  await expect(page).toHaveURL(/\/D01$/);
   const moviePageUrl = page.url();
   await expect(page.locator('link[rel="canonical"]')).toHaveCount(1);
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
     "href",
-    `https://seret.site${new URL(moviePageUrl).pathname}`,
+    "https://seret.site/D01",
   );
 
   expect(
@@ -383,7 +383,7 @@ test("cinematheque showings appear after commercial cinemas in movie showtimes",
     await page
       .getByRole("button", { name: `${title} Now Playing • 2026` })
       .click();
-    await expect(page).toHaveURL(/\/[a-z0-9]{8}$/);
+    await expect(page).toHaveURL(`/${movieCode}`);
     await expect(
       page.getByRole("heading", { name: title, exact: true }),
     ).toBeVisible();
@@ -821,7 +821,7 @@ test("an encoded Tel Aviv share link opens on mobile with targeted showtimes", a
   ).toBeVisible();
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
     "href",
-    `https://seret.site${sharePath}`,
+    "https://seret.site/D01",
   );
   await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
     "content",

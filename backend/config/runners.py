@@ -772,7 +772,7 @@ def runPlan(run_id: int, plan: list[tuple], header_renderable: RenderableType | 
         if getattr(cls, "MAIN_TABLE_NAME", None)
     )
     failed_categories: set[str] = set()
-    catalog_publication_committed = False
+    committed_catalog_categories: set[str] = set()
     homepage_catalog_committed = False
     try:
         if scrape_items:
@@ -839,7 +839,7 @@ def runPlan(run_id: int, plan: list[tuple], header_renderable: RenderableType | 
                             "comingSoonsData",
                             "cinemathequeData",
                         }:
-                            catalog_publication_committed = True
+                            committed_catalog_categories.add(key)
                         if key in {"nowPlayingData", "comingSoonsData"}:
                             homepage_catalog_committed = True
                         console.print(
@@ -863,7 +863,14 @@ def runPlan(run_id: int, plan: list[tuple], header_renderable: RenderableType | 
                         overall_ok = False
             console.print()
 
-        if "social_previews" in maintenance_options or (not explicit_selection and catalog_publication_committed):
+        if overall_ok and committed_catalog_categories == {
+            "nowPlayingData", "comingSoonsData", "cinemathequeData",
+        }:
+            from backend.dataflow.utils.MovieCodes import refresh_movie_url_retention
+
+            refresh_movie_url_retention()
+
+        if "social_previews" in maintenance_options or (not explicit_selection and committed_catalog_categories):
             from backend.dataflow.social_previews import refresh_configured_social_previews
 
             preview_stats = run_timed_stage(

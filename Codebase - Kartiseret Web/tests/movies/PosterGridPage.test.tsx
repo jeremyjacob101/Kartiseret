@@ -41,7 +41,7 @@ describe("PosterGridPage", () => {
     (hasShortlink) => {
       const first = {
         ...createMovie(),
-        publicRouteCode: hasShortlink ? "movie123" : undefined,
+        movieCode: hasShortlink ? "Ab1" : undefined,
       };
       const next = {
         ...createMovie(),
@@ -112,7 +112,7 @@ describe("PosterGridPage", () => {
     const tile = screen.getByRole("link", {
       name: "Open Original Movie movie page",
     });
-    expect(tile).toHaveAttribute("href", "/movie123");
+    expect(tile).toHaveAttribute("href", "/Ab1");
     expect(tile).toHaveAttribute("title", "Original Movie");
     await user.click(tile);
     expect(onPosterSelect).toHaveBeenCalledWith(movie);

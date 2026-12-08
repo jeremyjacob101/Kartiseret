@@ -651,11 +651,11 @@ export function HomepageFeaturedCarousel({
                             : t("Coming soon")}
                         </p>
                         <h2>{movieTitle(item.movie)}</h2>
-                        {item.movie.publicRouteCode ? (
+                        {item.movie.movieCode ? (
                           <a
                             className="homepage-featured-cta"
                             href={localizePathname(
-                              `/${item.movie.publicRouteCode}`,
+                              `/${item.movie.movieCode}`,
                               language,
                             )}
                           >
