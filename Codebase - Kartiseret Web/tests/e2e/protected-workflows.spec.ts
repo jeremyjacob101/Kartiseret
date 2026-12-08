@@ -17,12 +17,17 @@ async function expectTextInsideViewport(control: Locator) {
   ).toBe(true);
 }
 
-async function login(page: Page, email = "browser@example.test") {
-  await page.goto("/");
-  await expect(page).toHaveURL("/");
+async function openSignIn(page: Page) {
+  await page.getByLabel("Language and city settings").click();
   await page
     .getByRole("button", { name: "Sign up or log in", exact: true })
     .click();
+}
+
+async function login(page: Page, email = "browser@example.test") {
+  await page.goto("/");
+  await expect(page).toHaveURL("/");
+  await openSignIn(page);
   await page.getByLabel("Email address", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill("local-fixture-only");
   const signedIn = page.waitForResponse((response) =>
@@ -32,6 +37,9 @@ async function login(page: Page, email = "browser@example.test") {
   await expect(
     page.getByRole("button", { name: "Open User Preferences" }),
   ).toBeVisible();
+  const actions = page.locator(".navbar-actions");
+  await expect(actions.locator(":scope > div")).toHaveCount(3);
+  await expect(actions.getByLabel("Language and city settings")).toHaveCount(0);
   await page
     .getByRole("button", { name: "Open User Preferences", exact: true })
     .click();
@@ -146,9 +154,7 @@ test("account settings, failed save rollback, alerts, refresh and logout use pro
   ).toHaveCount(0);
   await page.getByRole("button", { name: "Account", exact: true }).click();
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
-  await expect(
-    page.getByRole("button", { name: "Sign up or log in", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByLabel("Language and city settings")).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "User Preferences", exact: true }),
   ).toHaveCount(0);
@@ -283,9 +289,7 @@ test("real signup verification, current-password change and signed-out one-time 
   }
   try {
     await page.goto("/");
-    await page
-      .getByRole("button", { name: "Sign up or log in", exact: true })
-      .click();
+    await openSignIn(page);
     await page
       .getByRole("tab", { name: "Create account", exact: true })
       .click();
@@ -310,9 +314,7 @@ test("real signup verification, current-password change and signed-out one-time 
       page.getByText("Your Kartiseret email address is confirmed."),
     ).toBeVisible();
     await page.getByRole("link", { name: "Continue to Kartiseret" }).click();
-    await page
-      .getByRole("button", { name: "Sign up or log in", exact: true })
-      .click();
+    await openSignIn(page);
     await page.getByLabel("Email address", { exact: true }).fill(email);
     await page
       .getByLabel("Password", { exact: true })
@@ -348,9 +350,7 @@ test("real signup verification, current-password change and signed-out one-time 
     ).toBeVisible();
     await page.getByRole("button", { name: "Account", exact: true }).click();
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
-    await page
-      .getByRole("button", { name: "Sign up or log in", exact: true })
-      .click();
+    await openSignIn(page);
     await page
       .getByRole("button", { name: "Forgot password?", exact: true })
       .click();

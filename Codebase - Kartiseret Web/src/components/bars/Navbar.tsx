@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type MouseEventHandler } from "react";
-import { Clock8, Film, SlidersHorizontal } from "lucide-react";
+import { Clock8, Film, Settings } from "lucide-react";
 import { Link } from "react-router";
 import "./Navbar.css";
 import { MovieSearchMenu, type MovieSearchCollection, type MovieSearchResult } from "../MovieSearchMenu";
 import { useUserPreferencesStore } from "../../stores/userPreferencesStore";
 import { usePublicRouteLocation } from "../../routing/PublicRouteLocation";
 import { TheaterMapDialog } from "../maps/TheaterMapDialog";
+import { requestAuthMenuOpen } from "../../lib/authMenu";
 import { useLocale } from "../../i18n/locale";
 import { UserMenu } from "../UserMenu";
 
@@ -15,7 +16,6 @@ function QuickPreferences() {
     (state) => state.preferences.location,
   );
   const allLocations = useUserPreferencesStore((state) => state.allLocations);
-  const user = useUserPreferencesStore((state) => state.user);
   const syncing = useUserPreferencesStore((state) => state.syncing);
   const saveLocation = useUserPreferencesStore((state) => state.saveLocation);
 
@@ -53,7 +53,12 @@ function QuickPreferences() {
         aria-label={t("Language and city settings")}
         title={t("Language and city settings")}
       >
-        <SlidersHorizontal size={19} aria-hidden="true" />
+        <Settings
+          size={20}
+          strokeWidth={2.75}
+          className="app-accent-icon"
+          aria-hidden="true"
+        />
       </summary>
       <div
         className="navbar-quick-preferences-panel"
@@ -89,13 +94,19 @@ function QuickPreferences() {
             ))}
           </select>
         </label>
-        <p>
-          {t(
-            user
-              ? "Your language preference is saved to your account."
-              : "Your preferences are saved on this device.",
-          )}
-        </p>
+        <button
+          type="button"
+          className="navbar-quick-preferences-sign-in"
+          aria-haspopup="dialog"
+          onClick={() => {
+            if (detailsRef.current) detailsRef.current.open = false;
+            summaryRef.current?.focus();
+            requestAuthMenuOpen();
+          }}
+        >
+          {t("Sign up or log in")}
+        </button>
+        <p>{t("Your preferences are saved on this device.")}</p>
       </div>
     </details>
   );
@@ -131,6 +142,7 @@ function NavbarActions({
   onSearchOpen,
   onSelectResult,
 }: NavbarActionsProps) {
+  const isSignedIn = useUserPreferencesStore((state) => Boolean(state.user));
   return (
     <div className="navbar-actions">
       <div>
@@ -145,8 +157,8 @@ function NavbarActions({
       <div>
         <TheaterMapDialog />
       </div>
-      <QuickPreferences />
       <div>
+        {isSignedIn ? null : <QuickPreferences />}
         <UserMenu />
       </div>
     </div>

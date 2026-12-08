@@ -77,7 +77,21 @@ test("search, account tabs, and the city map handle keyboard focus", async ({
   await page.keyboard.press("Escape");
   await expect(search).toBeFocused();
 
-  const authTrigger = page.getByRole("button", { name: "Sign up or log in" });
+  const actions = page.locator(".navbar-actions");
+  const settings = actions.getByLabel("Language and city settings");
+  const authTrigger = actions.getByRole("button", {
+    name: "Sign up or log in",
+  });
+  await expect(actions.locator(":scope > div")).toHaveCount(3);
+  await expect(authTrigger).toHaveCount(0);
+  await expect(settings.locator("svg")).toHaveCSS(
+    "color",
+    await search
+      .locator("svg")
+      .evaluate((icon) => getComputedStyle(icon).color),
+  );
+  await settings.focus();
+  await page.keyboard.press("Enter");
   await authTrigger.focus();
   await page.keyboard.press("Enter");
   const login = page.getByRole("tab", { name: "Log in" });
@@ -98,7 +112,7 @@ test("search, account tabs, and the city map handle keyboard focus", async ({
     page.getByRole("textbox", { name: "Name", exact: true }),
   ).toBeFocused();
   await page.keyboard.press("Escape");
-  await expect(authTrigger).toBeFocused();
+  await expect(settings).toBeFocused();
 
   const trigger = page
     .getByRole("button", { name: /Open city selector/ })
@@ -518,17 +532,17 @@ test.describe("narrow navigation dialogs", () => {
           content: `html {font-size:${size}% !important}`,
         });
         const quick = page.locator(".navbar-quick-preferences summary");
+        const signIn = page.locator(".navbar-quick-preferences-sign-in");
         await quick.click();
         for (const control of [
           page.locator(".navbar-quick-preferences-panel"),
+          signIn,
           ...(await page
             .locator(".navbar-quick-preferences-panel select")
             .all()),
         ]) {
           await expect(control).toBeInViewport({ ratio: 0.99 });
         }
-        await page.keyboard.press("Escape");
-        const signIn = page.locator(".user-menu-trigger");
         await signIn.click();
         const dialog = page.locator(".user-menu-dialog");
         const close = dialog.locator(".user-menu-close");

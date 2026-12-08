@@ -340,15 +340,6 @@ span.topnav-icon {
 }
 
 .navbar-quick-preferences-trigger {
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  border: 2px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface-strong);
-  color: var(--text-main);
-  cursor: pointer;
   list-style: none;
 }
 
@@ -396,6 +387,19 @@ span.topnav-icon {
   font-size: 0.82rem;
 }
 
+.navbar-quick-preferences-sign-in {
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid rgba(93, 84, 105, 0.38);
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.navbar-quick-preferences-trigger,
 .movie-search-trigger,
 .location-menu-trigger {
   display: grid;
@@ -415,6 +419,8 @@ span.topnav-icon {
     color 180ms ease;
 }
 
+.navbar-quick-preferences-trigger:hover,
+.navbar-quick-preferences[open] > .navbar-quick-preferences-trigger,
 .movie-search-trigger:hover,
 .movie-search-trigger.is-open,
 .location-menu-trigger:hover,
@@ -729,7 +735,9 @@ html[data-device-type="mobile"] .navbar-actions {
 }
 
 html[data-device-type="mobile"] .navbar-actions .movie-search-trigger,
-html[data-device-type="mobile"] .navbar-actions .location-menu-trigger {
+html[data-device-type="mobile"] .navbar-actions .navbar-quick-preferences-trigger,
+html[data-device-type="mobile"] .navbar-actions .location-menu-trigger,
+html[data-device-type="mobile"] .navbar-actions .user-menu-trigger {
   width: 44px;
   height: 44px;
 }
@@ -742,7 +750,9 @@ html[data-device-type="mobile"] .navbar-quick-preferences-panel {
   inset-inline-end: auto;
   left: 50%;
   transform: translateX(-50%);
-  max-height: min(60dvh, 420px);
+  max-height: min(55dvh, 420px);
+  gap: 6px;
+  padding: 12px;
   overflow: auto;
   text-align: start;
   overflow-wrap: anywhere;
@@ -903,7 +913,12 @@ html[data-device-type="mobile"] .movie-search-results {
 }
 
 .navbar-actions
-  :is(.movie-search-trigger, .location-menu-trigger, .user-menu-trigger)
+  :is(
+    .movie-search-trigger,
+    .location-menu-trigger,
+    .navbar-quick-preferences-trigger,
+    .user-menu-trigger
+  )
   .app-accent-icon {
   color: var(--navbar-icon-foreground, var(--main-app-color));
 }
