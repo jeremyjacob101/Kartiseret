@@ -160,13 +160,13 @@ export function CinemathequesPage() {
                         className="cinematheques-poster-tile"
                         key={movie.tmdbId}
                       >
-                        {movie.publicRouteCode &&
+                        {movie.movieCode &&
                         movie.movieCode &&
                         findMovieByCode(movie.movieCode, queryClient)?.movie
                           .tmdbId === movie.tmdbId ? (
                           <Link
                             className="cinematheques-poster-button"
-                            to={`/${movie.publicRouteCode}`}
+                            to={`/${movie.movieCode}`}
                             aria-label={`${t("View details for")} ${movieTitle(movie)}`}
                           >
                             <MoviePosterArtwork

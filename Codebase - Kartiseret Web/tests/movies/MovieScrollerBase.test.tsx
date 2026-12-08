@@ -235,7 +235,11 @@ describe("MovieScrollerBase virtualization and interaction", () => {
   it("keeps cards interactive immediately when reduced motion is requested", () => {
     configureReducedMotion(true);
     const onSelectMovie = vi.fn();
-    const movie = { ...sampleMovie, publicRouteCode: "movie123" };
+    const movie = {
+      ...sampleMovie,
+      movieCode: "Ab1",
+      publicRouteCode: "movie123",
+    };
     const { container } = render(
       <MovieScrollerBase
         movieItems={[movie]}
@@ -254,7 +258,7 @@ describe("MovieScrollerBase virtualization and interaction", () => {
       .find((element) => element.classList.contains("is-visible"));
     expect(card).toBeDefined();
     expect(card).toHaveClass("is-visible");
-    expect(card).toHaveAttribute("href", "/movie123");
+    expect(card).toHaveAttribute("href", "/Ab1");
     expect(container.querySelector("section")).not.toHaveStyle({
       pointerEvents: "none",
     });

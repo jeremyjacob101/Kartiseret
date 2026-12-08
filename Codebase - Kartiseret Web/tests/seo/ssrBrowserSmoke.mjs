@@ -1,9 +1,9 @@
 import { cases, legacyPathToCode, makeBootstrap, publicRouteFixtures, renderPublicApplication } from "./ssrBuiltOutput.mjs";
+import { addCalendarDays, decodeStructuredShowtimeShareCode } from "@kartiseret/contracts/showtime-links";
 import { DEFAULT_SHOWTIME_PREFERENCES } from "@kartiseret/contracts/showtime-preferences";
 import { getShowtimesCityFromPath } from "@kartiseret/contracts/showtime-routes";
 import { PUBLICATION_REVISION_HEADER } from "@kartiseret/contracts/public-data";
 import { CINEMA_IDENTITIES } from "@kartiseret/contracts/cinema-identities";
-import { addCalendarDays } from "@kartiseret/contracts/showtime-links";
 import { chromium, expect } from "@playwright/test";
 import { mkdir, readFile } from "node:fs/promises";
 import { relative, resolve } from "node:path";
@@ -227,8 +227,12 @@ const server = createServer(async (request, response) => {
         renderedAt: new Date(Date.now() - 10 * 60 * 1000).toISOString(),
       };
     }
+    const privateHome =
+      pathname === "/" && url.searchParams.get("private-home") === "1";
+    const privateMovie =
+      pathname === "/Ab1" && url.searchParams.get("private-movie") === "1";
     const display =
-      pathname === "/" && url.searchParams.get("private-home") === "1"
+      privateHome || privateMovie
         ? {
             version: 1,
             accountKey: "0".repeat(64),
@@ -241,15 +245,17 @@ const server = createServer(async (request, response) => {
               ratingSources: [],
               showtimePreferences: DEFAULT_SHOWTIME_PREFERENCES,
             },
-            movieTreatments: [
-              {
-                tmdbId: "101",
-                title: "SSR Test Movie",
-                releaseYear: null,
-                treatment: "remove",
-                hideBackdrop: false,
-              },
-            ],
+            movieTreatments: privateMovie
+              ? []
+              : [
+                  {
+                    tmdbId: "101",
+                    title: "SSR Test Movie",
+                    releaseYear: null,
+                    treatment: "remove",
+                    hideBackdrop: false,
+                  },
+                ],
           }
         : undefined;
     const html = await htmlFor(pathname, bootstrap, clientBootstrap, display);
@@ -292,13 +298,10 @@ try {
   );
   assert.doesNotMatch(await privateHomeResponse.text(), /href="\/Ab1"/);
   await privateHome
-    .locator('.movie-scroller-card[href="/soon0000"]')
+    .locator('.movie-scroller-card[href="/Cd2"]')
     .first()
     .waitFor();
-  assert.equal(
-    await privateHome.locator('main a[href="/movie000"]').count(),
-    0,
-  );
+  assert.equal(await privateHome.locator('main a[href="/Ab1"]').count(), 0);
   assert.equal(
     await privateHome.evaluate(() =>
       getComputedStyle(document.documentElement)
@@ -308,6 +311,46 @@ try {
   );
   assert.deepEqual(privateHomeErrors, []);
   await privateHome.close();
+
+  const personalizedMovie = await browser.newPage();
+  await personalizedMovie.route("**/api/auth/get-session", (route) =>
+    route.fulfill({ status: 503, json: { error: "Offline session fixture" } }));
+  const { catalogs: movieCatalogs } = makeBootstrap("/");
+  await personalizedMovie.route("**/api/v1/catalog/*", (route) => {
+    const catalog = new URL(route.request().url()).pathname.endsWith(
+      "/now-playing",
+    )
+      ? movieCatalogs.nowPlaying
+      : movieCatalogs.comingSoon;
+    return route.fulfill({
+      headers: { [PUBLICATION_REVISION_HEADER]: "7" },
+      json: { data: catalog, error: null },
+    });
+  });
+  await personalizedMovie.route("**/api/v1/showtimes?**", (route) =>
+    route.fulfill({
+      headers: { [PUBLICATION_REVISION_HEADER]: "7" },
+      json: { data: { showtimes: [] }, error: null },
+    }));
+  await personalizedMovie.goto(baseUrl + "/Ab1?private-movie=1");
+  await personalizedMovie.waitForURL(/\/Ab1[A-Za-z0-9]{7}$/);
+  const selection = decodeStructuredShowtimeShareCode(
+    new URL(personalizedMovie.url()).pathname.slice(1),
+  );
+  assert.equal(selection?.city, "Tel Aviv");
+  await expect(
+    personalizedMovie.locator('link[rel="canonical"]'),
+  ).toHaveAttribute("href", "https://seret.site/Ab1");
+  await personalizedMovie.close();
+
+  const defaultMovie = await browser.newPage();
+  await defaultMovie.goto(baseUrl + "/Ab1");
+  await expect(defaultMovie.locator('link[rel="canonical"]')).toHaveAttribute(
+    "href",
+    "https://seret.site/Ab1",
+  );
+  await expect(defaultMovie).toHaveURL(baseUrl + "/Ab1");
+  await defaultMovie.close();
 
   const hebrewPage = await browser.newPage({
     reducedMotion: "reduce",
@@ -380,7 +423,7 @@ try {
       name: "עמוד הסרט: SSR Test Movie",
       exact: true,
     }),
-  ).toHaveAttribute("href", "/he/movie000");
+  ).toHaveAttribute("href", "/he/Ab1");
   await hebrewPage.locator(".navbar-quick-preferences summary").click();
   await hebrewPage
     .locator(".navbar-quick-preferences select")
@@ -614,7 +657,7 @@ try {
       .count(),
     1,
   );
-  assert.equal(await noScriptPage.locator('a[href="/movie000"]').count(), 1);
+  assert.equal(await noScriptPage.locator('a[href="/Ab1"]').count(), 1);
   if (screenshotDir) {
     await noScriptPage.screenshot({
       path: join(screenshotDir, "movies-desktop-without-javascript.png"),
@@ -929,7 +972,7 @@ try {
       .count(),
     1,
   );
-  assert.equal(await mobilePage.locator('a[href="/movie000"]').count(), 1);
+  assert.equal(await mobilePage.locator('a[href="/Ab1"]').count(), 1);
   if (screenshotDir) {
     await mobilePage.screenshot({
       path: join(screenshotDir, "movies-mobile-without-javascript.png"),
@@ -1164,7 +1207,7 @@ try {
   await desktopPoster.waitFor({ state: "visible" });
   const desktopPosterBeforeHydration = await desktopPoster.boundingBox();
   assert.ok(desktopPosterBeforeHydration);
-  assert.equal(await page.locator('a[href="/movie000"]').count(), 1);
+  assert.equal(await page.locator('a[href="/Ab1"]').count(), 1);
   if (screenshotDir) {
     await page.evaluate(
       () =>
@@ -1276,7 +1319,7 @@ try {
       .count(),
     1,
   );
-  assert.equal(await delayedApiPage.locator('a[href="/movie000"]').count(), 1);
+  assert.equal(await delayedApiPage.locator('a[href="/Ab1"]').count(), 1);
   assert.ok(
     delayedApiRequests.includes("/api/v1/catalog/now-playing"),
     "stale catalog data refetches",
@@ -1292,7 +1335,7 @@ try {
       .count(),
     1,
   );
-  assert.equal(await delayedApiPage.locator('a[href="/movie000"]').count(), 1);
+  assert.equal(await delayedApiPage.locator('a[href="/Ab1"]').count(), 1);
   assert.deepEqual(delayedApiHydrationErrors, []);
   await delayedApiPage.close();
 
@@ -1307,10 +1350,7 @@ try {
       .count(),
     1,
   );
-  assert.equal(
-    await failedScriptPage.locator('a[href="/movie000"]').count(),
-    1,
-  );
+  assert.equal(await failedScriptPage.locator('a[href="/Ab1"]').count(), 1);
   await failedScriptPage.close();
 
   await page.goto(`${baseUrl}/share000`, { waitUntil: "load" });
@@ -1336,10 +1376,7 @@ try {
       .getAttribute("href"),
     "https://seret.site/showtimes/jerusalem",
   );
-  assert.equal(
-    await cityShowtimesPage.locator('a[href="/movie000"]').count(),
-    1,
-  );
+  assert.equal(await cityShowtimesPage.locator('a[href="/Ab1"]').count(), 1);
   await cityShowtimesPage.close();
 
   const obsoleteCinemaPage = await browser.newPage({
@@ -1360,7 +1397,7 @@ try {
       .count(),
     1,
   );
-  assert.equal(await cinemaPage.locator('a[href="/movie000"]').count(), 1);
+  assert.equal(await cinemaPage.locator('a[href="/Ab1"]').count(), 1);
   assert.equal(
     await cinemaPage.locator('link[rel="canonical"]').getAttribute("href"),
     "https://seret.site/cinemas/cinema-city-jerusalem",
@@ -1432,7 +1469,7 @@ try {
     await hydratedPage.waitForTimeout(100);
     assert.equal(
       await hydratedPage
-        .locator(`a[href="${isHebrew ? "/he" : ""}/movie000"]`)
+        .locator(`a[href="${isHebrew ? "/he" : ""}/Ab1"]`)
         .count(),
       1,
       `${pathname} retains its server-rendered movie link after hydration`,

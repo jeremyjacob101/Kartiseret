@@ -55,9 +55,9 @@ export function ShowtimesMovieRow({
 
         <div className="details-copy all-showtimes-copy">
           <h3 className="details-title all-showtimes-title">
-            {movie.publicRouteCode ? (
+            {movie.movieCode ? (
               <Link
-                to={`/${movie.publicRouteCode}`}
+                to={`/${movie.movieCode}`}
                 title={`${t("Open")} ${title} ${t("movie page")}`}
                 className="all-showtimes-title-link"
               >

@@ -947,11 +947,11 @@ export function MovieScrollerBase({
             onBlur: () => setFocusedCardIndex(null),
           };
 
-          return movie.publicRouteCode ? (
+          return movie.movieCode ? (
             <a
               key={`${i}:${movie.tmdbId}`}
               {...cardData}
-              href={localizePathname(`/${movie.publicRouteCode}`, language)}
+              href={localizePathname(`/${movie.movieCode}`, language)}
               onClick={handleSelectMovie}
               tabIndex={isTabbable ? 0 : -1}
               aria-label={`${t("Open")} ${movieTitle(movie)} ${t("details")}`}

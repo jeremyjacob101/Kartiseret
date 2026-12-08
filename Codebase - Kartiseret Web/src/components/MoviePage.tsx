@@ -419,7 +419,7 @@ export function MoviePage({
         mode: "edit",
       };
 
-      commitQueryState(nextState, false);
+      commitQueryState(nextState, nextState.location !== DEFAULT_LOCATION);
       return;
     }
 
@@ -565,7 +565,7 @@ export function MoviePage({
             ? `${localizedTitle} ${t("showtimes in")} ${cityName(location)} | Kartiseret`
             : `${localizedTitle} ${t("showtimes in Israel")} | Kartiseret`;
       const canonicalPath = localizePathname(
-        `/${publicRoute?.code ?? routeMovie.publicRouteCode ?? candidateMovieCode}`,
+        `/${candidateMovieCode}`,
         getRouteLanguage(window.location.pathname),
       );
       const safeMovieImageUrl = safeSeoUrl(routeMovie.imageSrc);

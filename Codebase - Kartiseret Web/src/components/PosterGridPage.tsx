@@ -309,11 +309,11 @@ export function PosterGridPage({
                 </button>
               </>
             ) : null}
-            {movie.publicRouteCode ? (
+            {movie.movieCode ? (
               <a
                 className="poster-grid-page-tile-link"
                 data-catalog-poster={movie.tmdbId}
-                href={localizePathname(`/${movie.publicRouteCode}`, language)}
+                href={localizePathname(`/${movie.movieCode}`, language)}
                 aria-label={
                   language === "he"
                     ? `${t("Movie page")}: ${movieTitle(movie)}`

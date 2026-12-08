@@ -548,6 +548,59 @@ describe("SEO request handler", () => {
     expect(mocks.renderBuiltPublicApplication).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    ["/api/route-code", { code: "movie000" }, "/Ab1"],
+    ["/api/localized-page", { path: "/he/movie000" }, "/he/Ab1"],
+  ])("redirects plain movie aliases through %s", async (
+    route,
+    query,
+    target,
+  ) => {
+    mocks.publicRouteRecords.set("movie-code:Ab1", {
+      code: "movie000",
+      destinationKey: "movie-code:Ab1",
+      kind: "movie",
+      destinationId: "Ab1",
+      payload: {},
+    });
+    const response = createResponse();
+
+    await seoHandler(createRequest(route, query), response);
+
+    expect(response.statusCode).toBe(308);
+    expect(response.headers.get("location")).toBe(target);
+    expect(mocks.renderBuiltPublicApplication).not.toHaveBeenCalled();
+  });
+
+  it("preserves stored share state and points its canonical at the movie", async () => {
+    const date = addCalendarDays(getJerusalemCinemaDate(), 2)!;
+    const route = {
+      code: "share000",
+      destinationKey: "share:test",
+      kind: "share" as const,
+      destinationId: "Ab1",
+      payload: { movieCode: "Ab1", city: "Haifa", date, filterMask: 1 },
+    };
+    mocks.publicRouteRecords.set(route.destinationKey, route);
+    const response = createResponse();
+
+    await seoHandler(
+      createRequest("/api/route-code", { code: route.code }),
+      response,
+    );
+
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toContain(
+      'rel="canonical" href="https://seret.site/Ab1"',
+    );
+    expect(mocks.renderBuiltPublicApplication.mock.calls[0]?.[0]).toMatchObject(
+      {
+        pathname: "/share000",
+        resolvedRoute: { route },
+      },
+    );
+  });
+
   it("renders structured movie shares directly without allocating an opaque route", async () => {
     const date = addCalendarDays(getJerusalemCinemaDate(), 140)!;
     const routeCode = encodeStructuredShowtimeShareCode({
@@ -1016,7 +1069,8 @@ describe("SEO request handler", () => {
     const urls = [...response.body.matchAll(/<loc>([^<]+)<\/loc>/g)].map(
       (match) => match[1],
     );
-    expect(urls.length).toBeGreaterThan(0);
+    expect(urls).toContain("https://seret.site/Ab1");
+    expect(mocks.publicRouteRecords.size).toBe(0);
     expect(urls).toEqual(
       expect.arrayContaining([
         "https://seret.site/",
