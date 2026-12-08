@@ -435,19 +435,16 @@ html[data-high-contrast] .navbar-quick-preferences-panel select {
 }
 
 .movie-search-panel {
+  --search-entry-origin: right;
   position: absolute;
-  top: calc(100% + 10px);
-  inset-inline-end: 0;
+  inset-block-start: 0;
+  inset-inline-end: calc(100% + 8px);
   z-index: 180;
-  width: min(400px, calc(100vw - 24px));
-  padding: 14px;
-  border: 1px solid rgba(129, 95, 170, 0.45);
-  border-radius: 16px;
-  background: rgba(245, 239, 251, 0.98);
-  color: var(--text-main);
-  box-shadow:
-    0 24px 42px rgba(26, 20, 38, 0.28),
-    0 1px 0 rgba(255, 255, 255, 0.85) inset;
+  width: min(284px, 40vw);
+}
+
+html[dir="rtl"] .movie-search-panel {
+  --search-entry-origin: left;
 }
 
 .location-menu-panel {
@@ -467,27 +464,29 @@ html[data-high-contrast] .navbar-quick-preferences-panel select {
 }
 
 .movie-search-field {
-  display: grid;
-  gap: 7px;
+  animation: movie-search-kick-out 160ms ease-out both;
+  transform-origin: var(--search-entry-origin) center;
 }
 
-.movie-search-title {
-  font-size: 0.78rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: rgba(72, 57, 92, 0.72);
+@keyframes movie-search-kick-out {
+  from {
+    opacity: 0;
+    transform: scaleX(0.82);
+  }
 }
 
 .movie-search-field input {
+  display: block;
   width: 100%;
-  border: 1px solid color-mix(in srgb, var(--main-app-color) 34%, transparent);
-  border-bottom-left-radius: 12px;
-  border-bottom-right-radius: 12px;
+  height: 42px;
+  min-height: 42px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
   background: #fff;
   color: #241f2b;
-  padding: 11px 12px;
-  font-size: 0.94rem;
+  padding-inline: 14px;
+  font: inherit;
+  box-shadow: 0 8px 20px rgba(26, 20, 38, 0.24);
 }
 
 .movie-search-field input:focus {
@@ -498,14 +497,25 @@ html[data-high-contrast] .navbar-quick-preferences-panel select {
 .movie-search-results {
   display: grid;
   gap: 8px;
-  margin-top: 12px;
-  max-height: min(56vh, 420px);
+  margin-top: 8px;
+  padding: 8px;
+  max-height: min(45dvh, 360px);
   overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid rgba(129, 95, 170, 0.45);
+  border-radius: 14px;
+  background: #f5effb;
+  color: var(--text-main);
+  box-shadow: 0 16px 28px rgba(26, 20, 38, 0.24);
+}
+
+.movie-search-results[hidden] {
+  display: none;
 }
 
 .movie-search-empty {
   margin: 0;
-  padding: 10px 4px 2px;
+  padding: 4px;
   font-size: 0.88rem;
   color: rgba(72, 57, 92, 0.74);
 }
@@ -755,17 +765,9 @@ html[data-device-type="mobile"] .navbar-quick-preferences-panel {
   overflow-wrap: anywhere;
 }
 
-html[data-device-type="mobile"] .movie-search-panel {
-  width: min(360px, calc(100vw - 20px));
-  padding: 12px;
-}
-
 html[data-device-type="mobile"] .movie-search-field input {
-  font-size: 16px;
-}
-
-html[data-device-type="mobile"] .movie-search-results {
-  max-height: min(56dvh, 420px);
+  min-height: 44px;
+  font-size: max(16px, 1rem);
 }
 
 @media (min-width: 700px) {
@@ -860,18 +862,23 @@ html[data-device-type="mobile"] .movie-search-results {
 }
 
 @media (max-width: 699px) {
-  html[data-device-type="mobile"] .navbar-actions .movie-search {
-    position: static;
+  html[data-device-type="mobile"] .movie-search-panel {
+    --search-entry-origin: left;
+    inset-inline-start: calc(100% + 6px);
+    inset-inline-end: auto;
+    width: min(270px, calc(50vw + 12px));
   }
 
-  html[data-device-type="mobile"] .navbar-actions .movie-search-panel {
-    inset-inline-end: auto;
-    left: 50%;
-    transform: translateX(-50%);
+  html[data-device-type="mobile"][dir="rtl"] .movie-search-panel {
+    --search-entry-origin: right;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .movie-search-field {
+    animation: none;
+  }
+
   .navbar.is-intro {
     border-color: var(--border);
     background: var(--navbar-surface, #a66ae3);

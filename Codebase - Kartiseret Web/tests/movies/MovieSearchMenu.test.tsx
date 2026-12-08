@@ -77,10 +77,11 @@ describe("MovieSearchMenu", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Search movies" }));
-    expect(
-      screen.getByText("Type a movie title to search."),
-    ).toBeInTheDocument();
-    await user.type(screen.getByRole("searchbox"), "unknown");
+    const input = screen.getByRole("searchbox", { name: "Search movies" });
+    expect(input).toHaveFocus();
+    expect(input).not.toHaveAttribute("placeholder");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    await user.type(input, "unknown");
     expect(screen.getByText("Loading movie library...")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Outside" }));
@@ -89,6 +90,26 @@ describe("MovieSearchMenu", () => {
     await user.click(screen.getByRole("button", { name: "Search movies" }));
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("opens the first matching movie on Enter", async () => {
+    const user = userEvent.setup();
+    const onSelectResult = vi.fn();
+    render(
+      <MovieSearchMenu
+        collections={collections}
+        onSelectResult={onSelectResult}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Search movies" }));
+    await user.keyboard("{Enter}");
+    expect(onSelectResult).not.toHaveBeenCalled();
+    await user.type(screen.getByRole("searchbox"), "sample{Enter}");
+    expect(onSelectResult).toHaveBeenCalledWith(
+      expect.objectContaining({ tmdbId: sampleMovie.tmdbId }),
+    );
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
   });
 
   it.each([false, true])(

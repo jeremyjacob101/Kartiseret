@@ -135,6 +135,38 @@ test("search, account tabs, and the city map handle keyboard focus", async ({
   await expect(trigger).toBeFocused();
 });
 
+test("the white search field opens beside its trigger and fits the viewport", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const path of ["/movies", "/he/movies"]) {
+      await page.goto(path);
+      const trigger = page.locator(".movie-search-trigger");
+      await trigger.click();
+      const input = page.getByRole("searchbox");
+      await expect(input).toBeFocused();
+      await expect(input).toHaveCSS("background-color", "rgb(255, 255, 255)");
+      await expect(input).toBeInViewport({ ratio: 0.99 });
+      await expect(page.locator(".movie-search-results")).toBeHidden();
+      const triggerBox = (await trigger.boundingBox())!;
+      const inputBox = (await input.boundingBox())!;
+      expect(Math.abs(triggerBox.y - inputBox.y)).toBeLessThan(2);
+      expect(
+        inputBox.x + inputBox.width <= triggerBox.x ||
+          triggerBox.x + triggerBox.width <= inputBox.x,
+      ).toBe(true);
+      await input.fill("Dev Catalog Film");
+      await expect(
+        page.getByRole("listitem").filter({ hasText: /Dev Catalog Film/ }),
+      ).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(trigger).toBeFocused();
+    }
+  }
+});
+
 test("cached navbar contrast is present before the client mounts", async ({
   page,
 }) => {

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { MoviePosterArtwork } from "./MoviePosterArtwork";
 import { type Movie } from "../data/movieCatalog";
 import { useLocale } from "../i18n/locale";
+import { flushSync } from "react-dom";
 import { Search } from "lucide-react";
 
 export type MovieSearchMode = "nowPlaying" | "comingSoon" | "cinematheque";
@@ -78,6 +79,7 @@ export function MovieSearchMenu({
   const { t, movieTitle } = useLocale();
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const panelId = useId();
   const menuRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -86,13 +88,6 @@ export function MovieSearchMenu({
     if (!isOpen) {
       return;
     }
-
-    onOpen?.();
-
-    const focusTimer = window.setTimeout(() => {
-      inputRef.current?.focus({ preventScroll: true });
-      inputRef.current?.select();
-    }, 0);
 
     function handleOutsidePointerDown(event: PointerEvent) {
       const target = event.target;
@@ -122,11 +117,10 @@ export function MovieSearchMenu({
     document.addEventListener("keydown", handleEscape);
 
     return () => {
-      window.clearTimeout(focusTimer);
       window.removeEventListener("pointerdown", handleOutsidePointerDown);
       document.removeEventListener("keydown", handleEscape);
     };
-  }, [isOpen, onOpen]);
+  }, [isOpen]);
 
   const normalizedQuery = normalizeSearchText(query);
 
@@ -185,10 +179,6 @@ export function MovieSearchMenu({
       .map((entry) => entry.result);
   }, [collections, normalizedQuery]);
 
-  function handleQueryChange(event: ChangeEvent<HTMLInputElement>) {
-    setQuery(event.target.value);
-  }
-
   function handleResultSelect(result: MovieSearchResult) {
     onSelectResult(result);
     setIsOpen(false);
@@ -213,9 +203,18 @@ export function MovieSearchMenu({
         className={`movie-search-trigger${isOpen ? " is-open" : ""}`}
         aria-haspopup="dialog"
         aria-expanded={isOpen}
+        aria-controls={isOpen ? panelId : undefined}
         aria-label={t("Search movies")}
         onClick={() => {
-          setIsOpen((open) => !open);
+          if (isOpen) {
+            setIsOpen(false);
+            return;
+          }
+          // Focus during the activating event so touch browsers open the keyboard.
+          flushSync(() => setIsOpen(true));
+          inputRef.current?.focus({ preventScroll: true });
+          inputRef.current?.select();
+          onOpen?.();
         }}
       >
         <Search size={20} strokeWidth={2.75} className="app-accent-icon" />
@@ -223,22 +222,29 @@ export function MovieSearchMenu({
 
       {isOpen ? (
         <div
+          id={panelId}
           className="movie-search-panel"
           role="dialog"
           aria-label={t("Search movies")}
         >
-          <label className="movie-search-field">
-            <span className="movie-search-title">{t("Search movies")}</span>
+          <form
+            className="movie-search-field"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const firstResult = results[0];
+              if (firstResult) handleResultSelect(firstResult);
+            }}
+          >
             <input
               ref={inputRef}
               type="search"
+              aria-label={t("Search movies")}
               value={query}
-              onChange={handleQueryChange}
-              placeholder={t("Search movies and cinematheque titles")}
+              onChange={(event) => setQuery(event.currentTarget.value)}
             />
-          </label>
+          </form>
 
-          <div className="movie-search-results">
+          <div className="movie-search-results" hidden={!normalizedQuery}>
             <p
               className={
                 normalizedQuery && results.length === 0
@@ -259,11 +265,7 @@ export function MovieSearchMenu({
                       loading ? "Loading movie library..." : "No movies found.",
                     ))}
             </p>
-            {!normalizedQuery ? (
-              <p className="movie-search-empty">
-                {t("Type a movie title to search.")}
-              </p>
-            ) : results.length > 0 ? (
+            {results.length > 0 ? (
               <ul className="movie-search-result-list" role="list">
                 {results.map((result) => (
                   <li key={`${result.mode}-${result.tmdbId}`}>
