@@ -62,6 +62,33 @@ test("the shared skip link is the first stop and page headings describe their ro
   }
 });
 
+test("only the current primary navigation icon uses the heavier stroke", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/movies");
+  const navigation = page.getByRole("navigation", { name: "Primary" });
+  const tabs = ["Now Playing", "Coming Soon", "All Showtimes"];
+  const icons = navigation.locator(".topnav-icon");
+  const iconSizes = await icons.evaluateAll((elements) =>
+    elements.map((icon) => [icon.clientWidth, icon.clientHeight]));
+  for (const tab of tabs) {
+    const active = navigation.getByRole("link", { name: tab, exact: true });
+    await active.click();
+    await expect(active).toHaveAttribute("aria-current", "page");
+    await expect(active.locator("svg")).toHaveCSS("stroke-width", "3.2px");
+    const inactive = navigation.locator("a:not([aria-current]) svg");
+    await expect(inactive).toHaveCount(2);
+    for (const icon of await inactive.all()) {
+      await expect(icon).toHaveCSS("stroke-width", "2px");
+    }
+    expect(
+      await icons.evaluateAll((elements) =>
+        elements.map((icon) => [icon.clientWidth, icon.clientHeight])),
+    ).toEqual(iconSizes);
+  }
+});
+
 test("search, account tabs, and the city map handle keyboard focus", async ({
   page,
 }) => {

@@ -282,31 +282,16 @@
 .topnav-icon {
   flex: none;
   display: block;
+  width: auto;
   height: 20px;
+  overflow: visible;
   color: currentColor;
+  stroke-width: 2;
+  transition: stroke-width 160ms ease;
 }
 
-svg.topnav-icon {
-  width: auto;
-}
-
-span.topnav-icon {
-  width: auto;
-  aspect-ratio: var(--topnav-icon-aspect, 1 / 1);
-}
-
-.topnav-icon--soon {
-  --topnav-icon-aspect: 15 / 22;
-  display: inline-block;
-  background-color: currentColor;
-  -webkit-mask-image: url("/icons/hourglass.svg");
-  mask-image: url("/icons/hourglass.svg");
-  -webkit-mask-position: center;
-  mask-position: center;
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-  -webkit-mask-size: contain;
-  mask-size: contain;
+.topnav-link--active .topnav-icon {
+  stroke-width: 3.2;
 }
 
 .topnav-button {
@@ -896,6 +881,7 @@ html[data-device-type="mobile"] .movie-search {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .topnav-icon,
   .movie-search-panel,
   .movie-search-field {
     transition: none;

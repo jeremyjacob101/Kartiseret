@@ -238,10 +238,32 @@ export function Navbar({
               }`}
               onClick={onSoonsNavClick}
             >
-              <span
-                className="topnav-icon topnav-icon--soon"
+              <svg
+                className="topnav-icon"
+                width="15"
+                height="22"
+                viewBox="4.5 1 15 22"
+                fill="none"
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeLinejoin="round"
                 aria-hidden="true"
-              />
+              >
+                <path d="M5.5 22h13M5.5 2h13" />
+                <path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22" />
+                <path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2" />
+                <path
+                  strokeWidth="2"
+                  d="M10.43 5.3h3.14M10.43 5.6h3.14M10.57 5.8h2.86M10.75 6h2.5M10.92 6.2h2.16M11.1 6.4h1.8M11.28 6.6h1.44"
+                />
+                <circle
+                  cx="12"
+                  cy="19.2"
+                  r="0.8"
+                  fill="currentColor"
+                  stroke="none"
+                />
+              </svg>
               <span className="topnav-label">{t("Coming Soon")}</span>
             </Link>
             <Link
