@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { loadCityLocationPicker, preloadCityLocationPicker } from "./loadCityLocationPicker";
 import { useUserPreferencesStore } from "../../stores/userPreferencesStore";
+import { useReducedMotion } from "../../prefs/accessibilityPreferences";
 import { type AppLocation } from "../../prefs/definitions/locations";
 import { useModalFocus } from "../../hooks/useModalFocus";
 import { useShallow } from "zustand/react/shallow";
@@ -75,6 +76,7 @@ export function TheaterMapDialog({
   triggerLabel?: string;
 }) {
   const { cityName, t } = useLocale();
+  const reduceMotion = useReducedMotion();
   const {
     location: preferenceLocation,
     syncing: preferenceSyncing,
@@ -176,6 +178,11 @@ export function TheaterMapDialog({
       return;
     }
 
+    if (reduceMotion) {
+      finishCloseDialog();
+      return;
+    }
+
     clearPinFlightAnimation();
     setIsClosing(true);
 
@@ -220,12 +227,14 @@ export function TheaterMapDialog({
     isClosing,
     isOpen,
     mapIconAnchor,
+    reduceMotion,
   ]);
 
   useLayoutEffect(() => {
     if (
       !isOpen ||
       isClosing ||
+      reduceMotion ||
       !mapIconAnchor ||
       openAnimationStartedRef.current
     ) {
@@ -284,7 +293,7 @@ export function TheaterMapDialog({
       setFlyingMapIcon(null);
       pendingFlightOriginRef.current = null;
     }, OPEN_TRANSITION_MS + FLY_ICON_FADE_OUT_MS);
-  }, [clearPinFlightAnimation, isClosing, isOpen, mapIconAnchor]);
+  }, [clearPinFlightAnimation, isClosing, isOpen, mapIconAnchor, reduceMotion]);
 
   useEffect(() => clearPinFlightAnimation, [clearPinFlightAnimation]);
 
@@ -371,9 +380,9 @@ export function TheaterMapDialog({
           );
           setMapIconAnchor(null);
           setFlyingMapIcon(null);
-          setShowMapPinButton(false);
+          setShowMapPinButton(reduceMotion);
           setIsClosing(false);
-          setIsDialogVisible(false);
+          setIsDialogVisible(reduceMotion);
           setStatusMessage(null);
           setIsOpen(true);
         }}

@@ -9,6 +9,7 @@ import { UserMovieDisplayPreferences } from "./UserMovieDisplayPreferences";
 import { useUserPreferencesStore } from "../stores/userPreferencesStore";
 import { loadCityLocationPicker } from "./maps/loadCityLocationPicker";
 import { type RatingSource } from "../prefs/definitions/ratingSources";
+import { AccessibilityPreferences } from "./AccessibilityPreferences";
 import { AccountSecuritySettings } from "./AccountSecuritySettings";
 import { UserShowtimePreferences } from "./UserShowtimePreferences";
 import { type AppLocation } from "../prefs/definitions/locations";
@@ -392,6 +393,7 @@ export function UserPreferencesPage() {
 
             {activeCategory === "appearance" ? (
               <div className="prefs-settings-stack">
+                <AccessibilityPreferences />
                 <section
                   className="prefs-language-setting"
                   aria-labelledby="prefs-language-heading"

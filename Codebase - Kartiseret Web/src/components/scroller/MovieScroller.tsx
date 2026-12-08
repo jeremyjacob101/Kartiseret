@@ -5,6 +5,7 @@ import { movieCollectionQueryOptions, selectMovies, type Movie } from "../../dat
 import { useMovieDisplayPreferences } from "../../contexts/MovieDisplayPreferencesContext";
 import { applyMovieDisplayPreferences } from "../../data/movieDisplayPreferences";
 import { filterMaskFromUnchecked } from "@kartiseret/contracts/showtime-links";
+import { prefersReducedMotion } from "../../prefs/accessibilityPreferences";
 import { getHorizontalNavigationStep } from "../../i18n/keyboardDirection";
 import { getScrollerOffset, setScrollerOffset } from "./scrollerOffset";
 import { useDeviceStore } from "../../device/useDeviceType";
@@ -1278,10 +1279,8 @@ function MovieScrollerContent({
   const openMovieFromExternalRequest = useCallback(
     (movieIndex: number, behavior: ScrollBehavior = "smooth") => {
       const itemIndex = collapsedMiddleStartIndex + mod(movieIndex, movieCount);
-      const prefersReducedMotion =
-        typeof window !== "undefined" &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      const shouldAnimateTravel = behavior !== "auto" && !prefersReducedMotion;
+      const shouldAnimateTravel =
+        behavior !== "auto" && !prefersReducedMotion();
       const scroller = getCollapsedScrollerElement();
       const shellRect = shellRef.current?.getBoundingClientRect() ?? null;
       const currentScrollTop = getPageScrollTop();

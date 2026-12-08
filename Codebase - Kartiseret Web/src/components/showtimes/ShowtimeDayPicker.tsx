@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { getScrollerOffset, setScrollerOffset, toNativeScrollLeft } from "../scroller/scrollerOffset";
+import { prefersReducedMotion } from "../../prefs/accessibilityPreferences";
 import { usePublicRenderClock } from "../../contexts/PublicRenderClock";
 import { getShowtimeDateLabel } from "./showtimeUtils";
 import { useLocale } from "../../i18n/locale";
@@ -162,10 +163,7 @@ function TrailingPlaceholderDay({
 }
 
 function getPreferredScrollBehavior(): ScrollBehavior {
-  if (
-    typeof window !== "undefined" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  ) {
+  if (prefersReducedMotion()) {
     return "auto";
   }
 

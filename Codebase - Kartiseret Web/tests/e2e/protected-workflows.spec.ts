@@ -18,7 +18,6 @@ async function expectTextInsideViewport(control: Locator) {
 }
 
 async function openSignIn(page: Page) {
-  await page.getByLabel("Language and city settings").click();
   await page
     .getByRole("button", { name: "Sign up or log in", exact: true })
     .click();
@@ -38,11 +37,12 @@ async function login(page: Page, email = "browser@example.test") {
     page.getByRole("button", { name: "Open User Preferences" }),
   ).toBeVisible();
   const actions = page.locator(".navbar-actions");
-  await expect(actions.locator(":scope > div")).toHaveCount(3);
-  await expect(actions.getByLabel("Language and city settings")).toHaveCount(0);
+  await expect(actions.locator(":scope > *")).toHaveCount(3);
+  await expect(actions.locator(".navbar-quick-preferences")).toHaveCount(0);
   await page
     .getByRole("button", { name: "Open User Preferences", exact: true })
     .click();
+  await expect(page).toHaveURL("/user?tab=account");
   await expect(
     page.getByRole("heading", { name: "User Preferences", exact: true }),
   ).toBeVisible();
@@ -83,6 +83,55 @@ test("My Tickets opens and stays selected after refreshing its readable URL", as
   await page.reload();
   await expect(tickets).toHaveAttribute("aria-pressed", "true");
   await expect(importHeading).toBeVisible();
+});
+
+test("signed-in appearance exposes the same device accessibility settings", async ({
+  page,
+}) => {
+  await page.route("https://basemaps.cartocdn.com/**/style.json", (route) =>
+    route.fulfill({ json: { version: 8, sources: {}, layers: [] } }),
+  );
+  await page.goto("/");
+  await page.locator(".navbar-quick-preferences summary").click();
+  await page.getByRole("checkbox", { name: "Larger text" }).check();
+  await login(page);
+  const actions = page.locator(".navbar-actions");
+  const search = actions.getByRole("button", { name: "Search movies" });
+  await search.click();
+  await expect(
+    page.getByRole("dialog", { name: "Search movies" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  const map = actions.getByRole("button", { name: /Open city selector/ });
+  await map.click();
+  await expect(
+    page.getByRole("dialog", { name: "Select a city" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(map).toBeFocused();
+  await expect(
+    actions.getByRole("button", { name: "Sign up or log in" }),
+  ).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Appearance", exact: true }).click();
+  await expect(page).toHaveURL("/user?tab=appearance");
+  const accessibility = page.getByRole("group", { name: "Accessibility" });
+  await expect(
+    accessibility.getByRole("checkbox", { name: "Larger text" }),
+  ).toBeChecked();
+  await accessibility.getByRole("checkbox", { name: "Larger text" }).uncheck();
+  await accessibility.getByRole("checkbox", { name: "Reduce motion" }).check();
+  await accessibility.getByRole("checkbox", { name: "High contrast" }).check();
+  await page.reload();
+  await expect(
+    accessibility.getByRole("checkbox", { name: "Larger text" }),
+  ).not.toBeChecked();
+  await expect(
+    accessibility.getByRole("checkbox", { name: "Reduce motion" }),
+  ).toBeChecked();
+  await expect(
+    accessibility.getByRole("checkbox", { name: "High contrast" }),
+  ).toBeChecked();
 });
 
 test("account settings, failed save rollback, alerts, refresh and logout use protected APIs", async ({
@@ -154,7 +203,9 @@ test("account settings, failed save rollback, alerts, refresh and logout use pro
   ).toHaveCount(0);
   await page.getByRole("button", { name: "Account", exact: true }).click();
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
-  await expect(page.getByLabel("Language and city settings")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Sign up or log in" }),
+  ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "User Preferences", exact: true }),
   ).toHaveCount(0);

@@ -7,6 +7,13 @@
   --prefs-surface-hover: rgba(255, 255, 255, 0.065);
 }
 
+html[data-high-contrast] {
+  --prefs-foreground: #fff;
+  --prefs-secondary: #fff;
+  --prefs-muted: #fff;
+  --prefs-divider: #fff;
+}
+
 .theater-map-panel--embedded {
   gap: 14px;
 }
@@ -648,6 +655,11 @@ html[dir="rtl"] .prefs-switch-row input:checked + .prefs-switch-visual::after {
   min-width: 0;
   padding: 8px 0 21px;
   border-bottom: 1px solid var(--prefs-divider);
+}
+
+.prefs-settings-stack > .accessibility-preferences {
+  padding-block-end: 16px;
+  border-block-end: 1px solid var(--prefs-divider);
 }
 
 .prefs-language-setting .prefs-color-copy {

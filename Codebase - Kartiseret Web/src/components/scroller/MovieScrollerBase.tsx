@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, type CSSProperties, type KeyboardEvent, type MouseEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { getHardwareDeviceType, useDeviceStore } from "../../device/useDeviceType";
+import { prefersReducedMotion } from "../../prefs/accessibilityPreferences";
 import { getHorizontalNavigationStep } from "../../i18n/keyboardDirection";
 import { getScrollerOffset, setScrollerOffset } from "./scrollerOffset";
 import { localizePathname } from "../../i18n/localeRouting";
@@ -125,9 +126,7 @@ function getInitialIntroPhase(): IntroPhase {
     return "done";
   }
 
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ? "done"
-    : "pre";
+  return prefersReducedMotion() ? "done" : "pre";
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -982,9 +981,7 @@ export function MovieScrollerBase({
     if (!element) return;
     element.scrollBy({
       left: step * itemSpan * (direction === "rtl" ? -1 : 1),
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-        ? "instant"
-        : "smooth",
+      behavior: prefersReducedMotion() ? "instant" : "smooth",
     });
   };
 

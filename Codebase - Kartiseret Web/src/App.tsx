@@ -24,6 +24,7 @@ import type { ApplicationIdentity } from "@kartiseret/contracts/private-data";
 import { applyMovieDisplayPreferences } from "./data/movieDisplayPreferences";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { backdropPreloader } from "./components/scroller/backdropPreloader";
+import { prefersReducedMotion } from "./prefs/accessibilityPreferences";
 import { useUserPreferencesStore } from "./stores/userPreferencesStore";
 import { usePublicationRevision } from "./hooks/usePublicationRevision";
 import { type MovieSearchResult } from "./components/MovieSearchMenu";
@@ -1280,7 +1281,7 @@ function MainApplication() {
         tmdbId,
         mode,
         nonce: Date.now(),
-        behavior: "smooth",
+        behavior: prefersReducedMotion() ? "auto" : "smooth",
       });
 
       if (mode === "nowPlaying") {
@@ -1378,10 +1379,7 @@ function MainApplication() {
     }
 
     window.requestAnimationFrame(() => {
-      const behavior = window.matchMedia("(prefers-reduced-motion: reduce)")
-        .matches
-        ? "auto"
-        : "smooth";
+      const behavior = prefersReducedMotion() ? "auto" : "smooth";
 
       window.scrollTo({ top: 0, behavior });
     });

@@ -5,19 +5,15 @@ import "./Navbar.css";
 import { MovieSearchMenu, type MovieSearchCollection, type MovieSearchResult } from "../MovieSearchMenu";
 import { useUserPreferencesStore } from "../../stores/userPreferencesStore";
 import { usePublicRouteLocation } from "../../routing/PublicRouteLocation";
+import { useReducedMotion } from "../../prefs/accessibilityPreferences";
+import { AccessibilityPreferences } from "../AccessibilityPreferences";
 import { TheaterMapDialog } from "../maps/TheaterMapDialog";
-import { requestAuthMenuOpen } from "../../lib/authMenu";
 import { useLocale } from "../../i18n/locale";
 import { UserMenu } from "../UserMenu";
 
 function QuickPreferences() {
-  const { language, setLanguage, t, cityName } = useLocale();
-  const location = useUserPreferencesStore(
-    (state) => state.preferences.location,
-  );
-  const allLocations = useUserPreferencesStore((state) => state.allLocations);
+  const { language, setLanguage, t } = useLocale();
   const syncing = useUserPreferencesStore((state) => state.syncing);
-  const saveLocation = useUserPreferencesStore((state) => state.saveLocation);
 
   const detailsRef = useRef<HTMLDetailsElement>(null);
   const summaryRef = useRef<HTMLElement>(null);
@@ -50,8 +46,8 @@ function QuickPreferences() {
       <summary
         ref={summaryRef}
         className="navbar-quick-preferences-trigger"
-        aria-label={t("Language and city settings")}
-        title={t("Language and city settings")}
+        aria-label={t("Language and accessibility settings")}
+        title={t("Language and accessibility settings")}
       >
         <Settings
           size={20}
@@ -63,7 +59,7 @@ function QuickPreferences() {
       <div
         className="navbar-quick-preferences-panel"
         role="group"
-        aria-label={t("Set preferred city and language")}
+        aria-label={t("Language and accessibility settings")}
       >
         <label>
           <span>{t("Language")}</span>
@@ -80,32 +76,7 @@ function QuickPreferences() {
             <option value="he">{t("Hebrew")}</option>
           </select>
         </label>
-        <label>
-          <span>{t("Preferred city")}</span>
-          <select
-            value={location}
-            disabled={syncing}
-            onChange={(event) => void saveLocation(event.currentTarget.value)}
-          >
-            {allLocations.map((city) => (
-              <option key={city} value={city}>
-                {cityName(city)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button
-          type="button"
-          className="navbar-quick-preferences-sign-in"
-          aria-haspopup="dialog"
-          onClick={() => {
-            if (detailsRef.current) detailsRef.current.open = false;
-            summaryRef.current?.focus();
-            requestAuthMenuOpen();
-          }}
-        >
-          {t("Sign up or log in")}
-        </button>
+        <AccessibilityPreferences />
         <p>{t("Your preferences are saved on this device.")}</p>
       </div>
     </details>
@@ -157,10 +128,8 @@ function NavbarActions({
       <div>
         <TheaterMapDialog />
       </div>
-      <div>
-        {isSignedIn ? null : <QuickPreferences />}
-        <UserMenu />
-      </div>
+      {isSignedIn ? null : <QuickPreferences />}
+      <UserMenu />
     </div>
   );
 }
@@ -182,6 +151,7 @@ export function Navbar({
   const isShowtimesRoute =
     isCurrentRoute("/showtimes") || currentPath.startsWith("/showtimes/");
   const [showNavbarIntro, setShowNavbarIntro] = useState(true);
+  const reduceMotion = useReducedMotion();
 
   useEffect(() => {
     const introTimeout = window.setTimeout(() => {
@@ -223,7 +193,9 @@ export function Navbar({
 
   return (
     <div className="navbar-shell">
-      <header className={`navbar${showNavbarIntro ? " is-intro" : ""}`}>
+      <header
+        className={`navbar${showNavbarIntro && !reduceMotion ? " is-intro" : ""}`}
+      >
         <div className="navbar-intro-mark" aria-hidden="true">
           {language === "he" ? (
             <span className="brand-hebrew-initial brand-hebrew-initial--intro" />

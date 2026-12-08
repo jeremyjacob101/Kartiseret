@@ -78,20 +78,18 @@ test("search, account tabs, and the city map handle keyboard focus", async ({
   await expect(search).toBeFocused();
 
   const actions = page.locator(".navbar-actions");
-  const settings = actions.getByLabel("Language and city settings");
+  const settings = actions.locator(".navbar-quick-preferences summary");
   const authTrigger = actions.getByRole("button", {
     name: "Sign up or log in",
   });
-  await expect(actions.locator(":scope > div")).toHaveCount(3);
-  await expect(authTrigger).toHaveCount(0);
+  await expect(actions.locator(":scope > *")).toHaveCount(4);
+  await expect(authTrigger).toBeVisible();
   await expect(settings.locator("svg")).toHaveCSS(
     "color",
     await search
       .locator("svg")
       .evaluate((icon) => getComputedStyle(icon).color),
   );
-  await settings.focus();
-  await page.keyboard.press("Enter");
   await authTrigger.focus();
   await page.keyboard.press("Enter");
   const login = page.getByRole("tab", { name: "Log in" });
@@ -112,7 +110,7 @@ test("search, account tabs, and the city map handle keyboard focus", async ({
     page.getByRole("textbox", { name: "Name", exact: true }),
   ).toBeFocused();
   await page.keyboard.press("Escape");
-  await expect(settings).toBeFocused();
+  await expect(authTrigger).toBeFocused();
 
   const trigger = page
     .getByRole("button", { name: /Open city selector/ })
@@ -256,6 +254,16 @@ test("featured rotation requires explicit Play after keyboard focus or Pause", a
   await expect(firstDot).toHaveAttribute("aria-current", "true");
   await page.clock.runFor(5_100);
   await expect(firstDot).toHaveAttribute("aria-current", "true");
+
+  await play.click();
+  await expect(pause).toBeVisible();
+  await page.locator(".navbar-quick-preferences summary").click();
+  const reduceMotion = page.getByRole("checkbox", { name: "Reduce motion" });
+  await reduceMotion.check();
+  await expect(play).toBeVisible();
+  await page.clock.runFor(5_100);
+  await expect(firstDot).toHaveAttribute("aria-current", "true");
+  await reduceMotion.uncheck();
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/he");
@@ -532,13 +540,13 @@ test.describe("narrow navigation dialogs", () => {
           content: `html {font-size:${size}% !important}`,
         });
         const quick = page.locator(".navbar-quick-preferences summary");
-        const signIn = page.locator(".navbar-quick-preferences-sign-in");
+        const signIn = page.locator(".user-menu-trigger");
         await quick.click();
         for (const control of [
           page.locator(".navbar-quick-preferences-panel"),
           signIn,
           ...(await page
-            .locator(".navbar-quick-preferences-panel select")
+            .locator(".navbar-quick-preferences-panel :is(select, input)")
             .all()),
         ]) {
           await expect(control).toBeInViewport({ ratio: 0.99 });
@@ -553,6 +561,35 @@ test.describe("narrow navigation dialogs", () => {
       }
     });
   }
+});
+
+test("guest settings apply and retain accessibility choices and language", async ({
+  page,
+}) => {
+  await page.goto("/movies");
+  const html = page.locator("html");
+  const originalSize = await html.evaluate((element) =>
+    parseFloat(getComputedStyle(element).fontSize));
+  const gear = page.locator(".navbar-quick-preferences summary");
+  const panel = page.locator(".navbar-quick-preferences-panel");
+  await gear.click();
+  await expect(panel.getByRole("combobox")).toHaveCount(1);
+  await expect(panel.getByRole("combobox", { name: "Language" })).toBeVisible();
+  await panel.getByRole("checkbox", { name: "Larger text" }).check();
+  await expect(html).toHaveCSS("font-size", `${originalSize * 1.2}px`);
+  await panel.getByRole("checkbox", { name: "Reduce motion" }).check();
+  await expect(page.locator(".navbar")).not.toHaveClass(/is-intro/);
+  await panel.getByRole("checkbox", { name: "High contrast" }).check();
+  await expect(html).toHaveCSS("background-color", "rgb(0, 0, 0)");
+
+  await page.reload();
+  await gear.click();
+  for (const name of ["Larger text", "Reduce motion", "High contrast"]) {
+    await expect(panel.getByRole("checkbox", { name })).toBeChecked();
+  }
+  await panel.getByRole("combobox", { name: "Language" }).selectOption("he");
+  await expect(page).toHaveURL(/\/he\/movies$/);
+  await expect(html).toHaveAttribute("dir", "rtl");
 });
 
 test("quick settings, movie search, and the city list expose their next keyboard step", async ({
@@ -604,6 +641,14 @@ test("quick settings, movie search, and the city list expose their next keyboard
   await expect(map.getByRole("listbox")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(mapTrigger).toBeFocused();
+  await mapTrigger.click();
+  await cityTrigger.click();
+  const city = map.getByRole("option", { name: "Tel Aviv", exact: true });
+  await city.click();
+  await expect(map).toHaveCount(0);
+  await expect(mapTrigger).toHaveAccessibleName(/Tel Aviv/);
+  await page.reload();
+  await expect(mapTrigger).toHaveAccessibleName(/Tel Aviv/);
 });
 
 test("Hebrew filters fit at a phone width and page text stays in bounds", async ({

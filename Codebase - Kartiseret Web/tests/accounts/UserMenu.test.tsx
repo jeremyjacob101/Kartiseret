@@ -2,7 +2,6 @@ import { useUserPreferencesStore } from "../../src/stores/userPreferencesStore";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { saveGuestLocation } from "../../src/prefs/definitions/locations";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { requestAuthMenuOpen } from "../../src/lib/authMenu";
 import { MemoryRouter, useLocation } from "react-router";
 import { UserMenu } from "../../src/components/UserMenu";
 import userEvent from "@testing-library/user-event";
@@ -31,9 +30,6 @@ function PathLabel() {
 function renderMenu(path = "/") {
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <button type="button" onClick={requestAuthMenuOpen}>
-        Sign up or log in
-      </button>
       <UserMenu />
       <PathLabel />
     </MemoryRouter>,

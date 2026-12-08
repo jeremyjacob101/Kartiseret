@@ -663,21 +663,28 @@ export function UserMenu() {
         )
       : null;
 
-  return user ? (
+  return (
     <div className="user-menu">
       <button
         type="button"
-        className="user-menu-trigger"
-        aria-label={t("Open User Preferences")}
+        className={`user-menu-trigger${isOpen ? " is-open" : ""}`}
+        aria-haspopup={user ? undefined : "dialog"}
+        aria-expanded={user ? undefined : isOpen}
+        aria-label={t(user ? "Open User Preferences" : "Sign up or log in")}
         onClick={() => {
-          setIsOpen(false);
-          navigate("/user?tab=account");
+          if (user) {
+            setIsOpen(false);
+            navigate("/user?tab=account");
+            return;
+          }
+          setAuthError(null);
+          setAuthMessage(null);
+          setIsOpen((open) => !open);
         }}
       >
         <User size={20} strokeWidth={2.75} className="app-accent-icon" />
       </button>
+      {authDialog}
     </div>
-  ) : (
-    authDialog
   );
 }

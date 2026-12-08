@@ -349,8 +349,10 @@ const HEBREW_TEXT: Readonly<Record<string, string>> = {
   "Save changes": "שמירת שינויים",
   Close: "סגירה",
   "Select language": "בחירת שפה",
-  "Language and city settings": "הגדרות שפה ועיר",
-  "Set preferred city and language": "בחירת עיר ושפה מועדפות",
+  "Language and accessibility settings": "הגדרות שפה ונגישות",
+  "Larger text": "טקסט מוגדל",
+  "Reduce motion": "הפחתת תנועה",
+  "High contrast": "ניגודיות גבוהה",
   "Movie posters are shown in English for now.":
     "כרזות הסרטים מוצגות באנגלית בשלב זה.",
   IMDb: "IMDb",

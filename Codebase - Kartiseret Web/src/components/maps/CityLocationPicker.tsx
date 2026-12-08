@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { INITIAL_MAP_ZOOM, MAP_MAX_ZOOM, MAP_STYLE_URL, PRIMARY_CITY_COLLISION_PADDING, SECONDARY_CITIES, SELECTED_CITY_Z_INDEX, SINGLE_CITY_FOCUS_ZOOM, THEATER_DOT_COLORS, THEATER_MARKER_Z_INDEX, THEATER_POPUP_OFFSET, buildBounds, buildCityEntries, buildCityRevealConfig, chooseTheaterPopupAnchor, cityMatchesSearchQuery, configureBaseLabels, estimateCityBubbleSize, estimateSecondaryCityLabelSize, getCityLabelOpacity, getCityMarkerZIndex, getCityPriority, getFitPadding, getGeolocationErrorMessage, getInitialMapCenter, getMaxVisibleSecondaryCities, getNearestCityLocation, getSearchCityMarkerZIndex, getSecondaryCityCollisionPadding, getStartBounds, getTheaterPopupMaxWidth, isCityLabelRevealed, isMapAtStartingView, normalizeCitySearchQuery, normalizeTheaterChain, rectanglesOverlap, styleCityLabel, styleSecondaryCityLabel, styleTheaterDot, type CityMarkerState, type SecondaryCityMarkerState, type TheaterMarkerState } from "./cityLocationMapUtils";
 import { selectTheaters, theaterDataQueryOptions } from "../../data/theaters";
+import { prefersReducedMotion } from "../../prefs/accessibilityPreferences";
 import { type AppLocation } from "../../prefs/definitions/locations";
 import { useLocale } from "../../i18n/locale";
 
@@ -141,7 +142,10 @@ export function CityLocationPicker({
 
     map.fitBounds(getStartBounds(), {
       padding: getFitPadding(),
-      duration: options.animate === false ? 0 : (options.duration ?? 720),
+      duration:
+        options.animate === false || prefersReducedMotion()
+          ? 0
+          : (options.duration ?? 720),
       easing: (progress) => 1 - (1 - progress) ** 3,
       maxZoom: 6.9,
       essential: true,
@@ -171,11 +175,13 @@ export function CityLocationPicker({
         return;
       }
 
+      const duration =
+        options.animate === false || prefersReducedMotion() ? 0 : 720;
       if (points.length === 1) {
         map.easeTo({
           center: firstPoint,
           zoom: SINGLE_CITY_FOCUS_ZOOM,
-          duration: options.animate === false ? 0 : 720,
+          duration,
           essential: true,
         });
         return;
@@ -189,7 +195,7 @@ export function CityLocationPicker({
 
       map.fitBounds(bounds, {
         padding: getFitPadding(),
-        duration: options.animate === false ? 0 : 720,
+        duration,
         maxZoom: 8.3,
         essential: true,
       });

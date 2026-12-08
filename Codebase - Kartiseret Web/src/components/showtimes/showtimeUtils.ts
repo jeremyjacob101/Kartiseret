@@ -1,4 +1,5 @@
 import { APP_TIME_ZONE, fixedAppDateString, type Movie, type MovieShowtimeDay } from "../../data/movieCatalog";
+import { prefersReducedMotion } from "../../prefs/accessibilityPreferences";
 import { type RatingSource } from "../../prefs/definitions/ratingSources";
 import type { AppLanguage } from "@kartiseret/contracts/preferences";
 
@@ -405,10 +406,7 @@ export function getFirstShowtimeDate(
 }
 
 export function getScrollBehavior(): ScrollBehavior {
-  if (
-    typeof window !== "undefined" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  ) {
+  if (prefersReducedMotion()) {
     return "auto";
   }
 

@@ -1,4 +1,5 @@
 import { homepageAdminQueryOptions, homepagePromotionMutationOptions, type HomepageMovieHighlight, type HomepagePromotion, type HomepagePromotionUpsert } from "../data/homepageFeatured";
+import { prefersReducedMotion as isReducedMotionEnabled, subscribeToReducedMotion, useReducedMotion } from "../prefs/accessibilityPreferences";
 import { homepageFeatureRating, MAX_HOMEPAGE_FEATURE_RATING } from "@kartiseret/contracts/homepage-featured";
 import { buildHomepageFeaturedSlides, type HomepageFeaturedSlide } from "../data/homepageFeaturedSlides";
 import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play, Plus, X } from "lucide-react";
@@ -339,7 +340,7 @@ export function HomepageFeaturedCarousel({
     null,
   );
   const [tabHidden, setTabHidden] = useState(false);
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+  const prefersReducedMotion = useReducedMotion();
   const promotionTriggerRef = useRef<HTMLButtonElement>(null);
   const featureTriggerRef = useRef<HTMLButtonElement>(null);
   const featureDialogRef = useRef<HTMLFormElement>(null);
@@ -363,17 +364,16 @@ export function HomepageFeaturedCarousel({
     },
   );
 
-  useEffect(() => {
-    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
-    function update() {
-      setPrefersReducedMotion(media.matches);
-      if (media.matches)
-        setRotationOverride((current) => (current === true ? false : current));
-    }
-    update();
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
+  useEffect(
+    () =>
+      subscribeToReducedMotion(() => {
+        if (isReducedMotionEnabled()) {
+          setRotationOverride((current) =>
+            current === true ? false : current);
+        }
+      }),
+    [],
+  );
 
   useEffect(() => {
     const updateVisibility = () =>

@@ -363,7 +363,7 @@ span.topnav-icon {
   box-shadow: 0 24px 42px rgba(26, 20, 38, 0.28);
 }
 
-.navbar-quick-preferences-panel label {
+.navbar-quick-preferences-panel > label {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 5px;
@@ -387,16 +387,13 @@ span.topnav-icon {
   font-size: 0.82rem;
 }
 
-.navbar-quick-preferences-sign-in {
-  min-height: 40px;
-  padding: 6px 10px;
-  border: 1px solid rgba(93, 84, 105, 0.38);
-  border-radius: 8px;
+html[data-high-contrast] .navbar-quick-preferences-panel {
+  border-color: #000;
   background: #fff;
-  color: inherit;
-  font: inherit;
-  font-weight: 650;
-  cursor: pointer;
+}
+
+html[data-high-contrast] .navbar-quick-preferences-panel select {
+  border-color: #000;
 }
 
 .navbar-quick-preferences-trigger,

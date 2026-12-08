@@ -1,6 +1,7 @@
 import { initializeUserPreferencesStore, preparePublicPagePreferenceState } from "./stores/userPreferencesStore";
 import { privatePageDisplaySchema, type PrivatePageDisplay } from "@kartiseret/contracts/public-render";
 import { parsePublicPageBootstrap, seedPublicPageQueries } from "./publicRenderBootstrap";
+import { initializeAccessibilityPreferences } from "./prefs/accessibilityPreferences";
 import { preloadPublicRouteModules } from "./routing/preloadPublicRouteModules";
 import { getRouteLanguage, stripHebrewRoutePrefix } from "./i18n/localeRouting";
 import { loadGuestLanguage } from "./prefs/definitions/language";
@@ -11,6 +12,7 @@ import { queryClient } from "./lib/queryClient";
 const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("The application root element is missing.");
 const root: HTMLElement = rootElement;
+initializeAccessibilityPreferences();
 
 const bootstrapElement = document.getElementById("kartiseret-bootstrap");
 let bootstrap: ReturnType<typeof parsePublicPageBootstrap> = null;
