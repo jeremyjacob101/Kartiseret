@@ -23,6 +23,7 @@ import { z } from "zod";
 import { account, authSchema, user } from "./schema.js";
 import type { AuthMailer } from "./mail.js";
 import { getOpaqueEmailActionUrl } from "./email-links.js";
+import { isDisposableEmail } from "./disposable-email.js";
 import {
   createAppleClientSecret,
   exchangeNativeAppleCode,
@@ -30,6 +31,11 @@ import {
 } from "./apple.js";
 import type { SocialProviderEnvironment } from "./env.js";
 import { bearer } from "better-auth/plugins";
+
+const disposableEmailError = {
+  code: "disposable_email_domain",
+  message: "Use a permanent email address to sign up.",
+};
 
 export interface ApplicationAuthOptions {
   baseURL: string;
@@ -163,6 +169,13 @@ function createApplicationAuthOptions(
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        if (
+          ctx.path === "/sign-up/email" &&
+          typeof ctx.body?.email === "string" &&
+          isDisposableEmail(ctx.body.email)
+        ) {
+          throw APIError.from("FORBIDDEN", disposableEmailError);
+        }
         if (ctx.path !== "/link-social") return;
         // A before hook runs before the bearer plugin's translated headers
         // reach this endpoint. Dispatch session lookup through its own hooks.
@@ -274,14 +287,24 @@ function createApplicationAuthOptions(
       },
     },
     user: {
-      validateUserInfo: async ({ user: linkingUser, source }, ctx) => {
+      validateUserInfo: async ({ user: identity, source }, ctx) => {
+        if (
+          source.action === "create-user" &&
+          identity.email !== undefined &&
+          isDisposableEmail(identity.email)
+        ) {
+          return {
+            error: disposableEmailError.code,
+            errorDescription: disposableEmailError.message,
+          };
+        }
         if (source.action !== "link-account" || source.method !== "oauth")
           return;
         const state = await getOAuthState();
         const session = await getAuthoritativeSessionFromCtx(ctx);
         if (
           !session ||
-          session.user.id !== linkingUser.id ||
+          session.user.id !== identity.id ||
           session.session.id !== state?.serverContext?.linkingSessionId
         ) {
           return {
