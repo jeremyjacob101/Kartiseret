@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { generateKeyPairSync } from "node:crypto";
 import request from "supertest";
 import { createApp } from "../app.js";
 import { HttpError } from "../http-errors.js";
@@ -12,6 +13,7 @@ import {
 import { DEFAULT_SHOWTIME_PREFERENCES } from "@kartiseret/contracts/showtime-preferences";
 const id = "00000000-0000-4000-8000-000000000001";
 const sourceId = "00000000-0000-4000-8000-000000000099";
+afterEach(() => vi.unstubAllEnvs());
 const preferences = {
   ratingSources: ["imdbRating" as const],
   location: "Haifa",
@@ -323,6 +325,93 @@ describe("protected HTTP contracts", () => {
       .set("Cookie", "valid");
     expect(family.status).toBe(200);
     expect(family.body.data.ticket.qrCodes).toHaveLength(2);
+  });
+
+  it("returns one Google Wallet save link for every admission in a booking", async () => {
+    const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    vi.stubEnv("GOOGLE_WALLET_CLASS_ID", "101.kartiseret");
+    vi.stubEnv("GOOGLE_WALLET_SERVICE_ACCOUNT_EMAIL", "wallet@example.test");
+    vi.stubEnv(
+      "GOOGLE_WALLET_PRIVATE_KEY",
+      privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+    );
+    const { app, workflows } = setup();
+    vi.mocked(workflows.walletTicket).mockResolvedValue({
+      id,
+      tmdbId: null,
+      title: "Test Movie",
+      city: "Jerusalem",
+      cinema: "Test Cinema",
+      screeningDate: "2026-12-01",
+      screeningTime: "19:30",
+      reminderEnabled: false,
+      createdAt: "2026-11-26T10:00:00.000Z",
+      updatedAt: "2026-11-26T10:00:00.000Z",
+      qrMessage: "primary",
+      qrCodes: [
+        { id, qrMessage: "primary" },
+        { id: sourceId, qrMessage: "second-seat" },
+      ],
+    });
+
+    const result = await request(app)
+      .post(`/api/v1/ticket-passes/${id}/google-wallet`)
+      .set("Cookie", "valid")
+      .set("Origin", "http://localhost")
+      .send({});
+
+    expect(result.status).toBe(200);
+    expect(result.headers["cache-control"]).toBe("no-store");
+    const saveUrl = new URL(result.body.data.saveUrl);
+    expect(saveUrl.origin).toBe("https://pay.google.com");
+    const claims = JSON.parse(
+      Buffer.from(
+        saveUrl.pathname.split("/").at(-1)!.split(".")[1]!,
+        "base64url",
+      ).toString(),
+    );
+    expect(claims.payload.genericObjects).toHaveLength(2);
+    expect(workflows.walletTicket).toHaveBeenCalledWith(
+      { id, email: "qa@example.test" },
+      id,
+    );
+  });
+
+  it("rejects a batch link that exceeds the safe Wallet URL size", async () => {
+    const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    vi.stubEnv("GOOGLE_WALLET_CLASS_ID", "101.kartiseret");
+    vi.stubEnv("GOOGLE_WALLET_SERVICE_ACCOUNT_EMAIL", "wallet@example.test");
+    vi.stubEnv(
+      "GOOGLE_WALLET_PRIVATE_KEY",
+      privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+    );
+    const { app, workflows } = setup();
+    vi.mocked(workflows.walletTicket).mockResolvedValue({
+      id,
+      tmdbId: null,
+      title: "Test Movie",
+      city: "Jerusalem",
+      cinema: "Test Cinema",
+      screeningDate: "2026-12-01",
+      screeningTime: "19:30",
+      reminderEnabled: false,
+      createdAt: "2026-11-26T10:00:00.000Z",
+      updatedAt: "2026-11-26T10:00:00.000Z",
+      qrMessage: "primary",
+      qrCodes: Array.from({ length: 3 }, (_, index) => ({
+        id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+        qrMessage: `seat-${index}-${"x".repeat(900)}`,
+      })),
+    });
+
+    const result = await request(app)
+      .post(`/api/v1/ticket-passes/${id}/google-wallet`)
+      .set("Cookie", "valid")
+      .set("Origin", "http://localhost")
+      .send({});
+
+    expect(result.status).toBe(413);
+    expect(result.body.error.code).toBe("google_wallet_batch_too_large");
   });
 
   it("rejects ticket imports containing more than ten QR codes", () => {

@@ -63,6 +63,53 @@ const events = async () =>
   ).rows;
 
 describe.sequential("shared first availability notifications", () => {
+  it("registers and removes a case-sensitive Android token through the existing device store", async () => {
+    const workflows = new ProtectedWorkflows(
+      runtime.db,
+      new DrizzleCatalogRepository(runtime.db),
+    );
+    const token = "Fcm_MixedCase:registration-123456789";
+    await expect(
+      workflows.registerPushDevice(user, { token, environment: "android" }),
+    ).resolves.toEqual({ registered: true });
+    await expect(workflows.pushDeviceStatus(user, token)).resolves.toEqual({
+      registered: true,
+    });
+    await expect(
+      workflows.pushDeviceStatus(user, token.toLowerCase()),
+    ).resolves.toEqual({ registered: false });
+    const row = await admin.pool.query(
+      "select environment from public.apns_devices where user_id=$1 and device_token=$2",
+      [user.id, token],
+    );
+    expect(row.rows).toEqual([{ environment: "android" }]);
+    await workflows.patchPreferences(user, { notificationDelivery: "iphone" });
+    await queue([candidate()]);
+    const batch = await claim();
+    const pending = await admin.pool.query(
+      "select id from public.movie_notification_push_deliveries where delivery_id=$1",
+      [batch.id],
+    );
+    expect(pending.rows).toHaveLength(1);
+    const started = await admin.pool.query(
+      "select * from public.start_movie_notification_push_delivery($1,$2::jsonb)",
+      [
+        pending.rows[0].id,
+        JSON.stringify({ url: "https://seret.site/abcd1234" }),
+      ],
+    );
+    expect(started.rows[0]).toMatchObject({
+      device_token: token,
+      environment: "android",
+    });
+    await expect(workflows.unregisterPushDevice(user, token)).resolves.toEqual({
+      registered: false,
+    });
+    await expect(workflows.pushDeviceStatus(user, token)).resolves.toEqual({
+      registered: false,
+    });
+  });
+
   beforeAll(async () => {
     await admin.pool.query(
       "insert into app_auth.users(id,name,email,email_verified) values($1,'Notifications',$2,true)",

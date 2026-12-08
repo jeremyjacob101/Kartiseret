@@ -119,6 +119,10 @@
   ],
   "rewrites": [
     {
+      "source": "/.well-known/assetlinks.json",
+      "destination": "/api/dispatch?__vercel_route=v1/android/assetlinks"
+    },
+    {
       "source": "/.well-known/apple-app-site-association",
       "destination": "/apple-app-site-association"
     },
