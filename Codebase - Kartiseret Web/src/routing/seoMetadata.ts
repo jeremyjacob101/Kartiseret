@@ -1,8 +1,8 @@
 import { getRouteLanguage, localizePathname } from "../i18n/localeRouting";
 
 const SITE_ORIGIN = "https://seret.site";
-const OPAQUE_PAGE_PATH =
-  /^\/(?:he\/)?(?:[a-z0-9]{8}|[A-Za-z0-9]{3}|[A-Za-z0-9]{10})$/;
+const OPAQUE_PAGE_PATH = /^\/(?:he\/)?[a-z0-9]{8}$/;
+const PERMANENT_MOVIE_PATH = /^\/(?:he\/)?[A-Za-z0-9]{3}$/;
 
 type SeoMetadata = {
   title: string;
@@ -75,7 +75,8 @@ function rewriteJsonLdPageUrls(value: unknown, canonicalUrl: string): unknown {
 export function setSeoMetadata(metadata: SeoMetadata): void {
   const currentPath =
     typeof window !== "undefined" &&
-    OPAQUE_PAGE_PATH.test(window.location.pathname)
+    OPAQUE_PAGE_PATH.test(window.location.pathname) &&
+    !PERMANENT_MOVIE_PATH.test(metadata.canonicalPath)
       ? window.location.pathname
       : null;
   const localizedCanonicalPath =

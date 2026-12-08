@@ -385,7 +385,7 @@ test("keyboard movie activation focuses details and restores the catalog poster"
   });
   await result.focus();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/[a-z0-9]{8}$/);
+  await expect(page).toHaveURL(/\/D01$/);
   await expect(title).toBeFocused();
 });
 

@@ -78,13 +78,14 @@ struct MovieDetailView: View {
     }
 
     private var publicShareRequest: PublicRouteShareRequest? {
-        guard let code = movie?.movieCode,
+        guard let movie, let code = movie.movieCode,
               UniversalMovieLink.isSupportedRouteCode(code) else { return nil }
         let cinemaIDs = Array(Set(showtimePreferences.excludedCinemaIds.filter {
             CinemaIdentity.byID($0) != nil
         })).sorted()
         return PublicRouteShareRequest(
             movieCode: code,
+            tmdbId: movie.tmdbId,
             city: request.city,
             date: request.day.isoDate,
             filterMask: SharedShowtimeLinkContext.filterMask(from: showtimePreferences.screeningFilters),
@@ -143,7 +144,7 @@ struct MovieDetailView: View {
             await store.loadShowtimes(request)
         }
         .task(id: PublicShareTaskIdentity(request: publicShareRequest, retryCount: shareRetryCount)) {
-            let fallback = movie?.publicRouteCode.flatMap {
+            let fallback = movie?.movieCode.flatMap {
                 URL(string: "https://seret.site/\($0)")
             }
             guard let publicShareRequest else {

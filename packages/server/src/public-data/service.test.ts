@@ -251,6 +251,81 @@ describe("public movie catalog service", () => {
     expect(repository.findComingSoonMovieById).toHaveBeenCalledWith("9100001");
   });
 
+  it("renders retained metadata after a film leaves the active catalogs", async () => {
+    const repository = createRepository({
+      findNowPlayingMovieById: vi.fn(async () => null),
+      findComingSoonMovieById: vi.fn(async () => null),
+      findRetainedMovieById: vi.fn(async () => ({
+        title: "Retained",
+        hebrewTitle: null,
+        posterPath: "https://example.test/poster.jpg",
+        releaseYear: 2026,
+        inactiveSince: new Date(),
+      })),
+    });
+    await expect(
+      getMovieByPermanentCode(repository, "Ab1"),
+    ).resolves.toMatchObject({
+      isComingSoon: false,
+      movie: { movieCode: "Ab1", title: "Retained", noCurrentShowtimes: true },
+    });
+  });
+
+  it("shows a returning commercial movie before its retention flag is cleared", async () => {
+    const repository = createRepository({
+      findComingSoonMovieById: vi.fn(async () => null),
+      findRetainedMovieById: vi.fn(async () => ({
+        title: "Formerly retained",
+        hebrewTitle: null,
+        posterPath: null,
+        releaseYear: 2026,
+        inactiveSince: new Date("2026-10-01"),
+      })),
+      findMovieShowtimeRows: vi.fn(async () => [
+        { ...databaseShowtime, showtime: "19:30:00" },
+      ]),
+    });
+    const result = await getMovieByPermanentCode(
+      repository,
+      "Ab1",
+      new Date("2026-10-20T10:00:00Z"),
+    );
+    expect(result?.movie.title).toBe("Now Playing");
+    expect(result?.movie.noCurrentShowtimes).toBeUndefined();
+  });
+
+  it("resolves a cinematheque-only movie and returns its screenings", async () => {
+    const repository = createRepository({
+      findNowPlayingMovieById: vi.fn(async () => null),
+      findComingSoonMovieById: vi.fn(async () => null),
+      findMovieShowtimeRows: vi.fn(async () => []),
+      findCinemathequeRows: vi.fn(async () => [
+        {
+          movie: { ...nowPlaying, englishTitle: "Cinematheque-only film" },
+          showtime: {
+            ...databaseShowtime,
+            cinema: "Jerusalem Cinematheque",
+            showtime: "19:30:00",
+          },
+        },
+      ]),
+    });
+    const result = await getMovieByPermanentCode(
+      repository,
+      "Ab1",
+      new Date("2026-10-20T10:00:00Z"),
+    );
+    expect(result?.movie).toMatchObject({
+      title: "Cinematheque-only film",
+      movieCode: "Ab1",
+    });
+    await expect(
+      getMovieShowtimes(repository, "9100001", "2026-10-20"),
+    ).resolves.toMatchObject([
+      { cinema: "Jerusalem Cinematheque", showtime: "19:30" },
+    ]);
+  });
+
   it("does not round a bigint code target beyond the movie-table integer range", async () => {
     const repository = createRepository({
       findMovieCodeByCode: vi.fn(async () => "9007199254740993"),

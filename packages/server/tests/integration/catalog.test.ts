@@ -14,6 +14,10 @@ import { DrizzleCatalogRepository } from "../../src/catalog/drizzle-repository.j
 import { DrizzleTicketLinkClickWriter } from "../../src/analytics/ticket-link-clicks.js";
 import { createDatabase } from "../../src/db/client.js";
 import * as schema from "../../src/db/schema.js";
+import {
+  getMovieByPermanentCode,
+  getMovieShowtimes,
+} from "../../src/public-data/service.js";
 
 const connectionString = process.env.TEST_DATABASE_URL;
 const runtimeConnectionString = process.env.DATABASE_URL;
@@ -69,6 +73,7 @@ const expectedTableNames = [
   "homepage_promotions",
   "movieCodes",
   "movie_release_dates",
+  "retained_movie_pages",
   "tableFixes",
   "tableSkips",
   "theaters",
@@ -87,6 +92,7 @@ const expectedTableNames = [
 // These private pipeline and operational tables deliberately stay out of
 // Drizzle's applicationTables, which is granted to the public API runtime.
 const expectedPipelineTableColumns = {
+  movie_code_assignments: ["tmdb_id", "movie_code", "assigned_at"],
   archived_movie_ratings_cache: [
     "tmdb_id",
     "provider",
@@ -198,6 +204,128 @@ function normalizeSqlType(type: string): string {
     .replace(/(time|timestamp)(\(\d+\))? without time zone/g, "$1$2")
     .replaceAll(", ", ",");
 }
+
+describe("recyclable movie URLs", () => {
+  it("uses the cinema day and minute-based grace period for screening visibility", async () => {
+    const { rows } = await runtimeDatabase.pool.query<{ visible: boolean }>(`
+      SELECT public.is_visible_cinema_showtime(date '2026-12-08', showtime, local_now) AS visible
+      FROM (VALUES
+        (1, time '00:30', timestamp '2026-12-08 23:20'),
+        (2, time '00:30', timestamp '2026-12-09 00:45:59'),
+        (3, time '00:30', timestamp '2026-12-09 00:46'),
+        (4, time '01:05', timestamp '2026-12-08 23:20'),
+        (5, time '23:55', timestamp '2026-12-09 00:05')
+      ) AS cases(position, showtime, local_now)
+      ORDER BY position
+    `);
+    expect(rows.map(({ visible }) => visible)).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it("keeps the page for 60 days, restarts the clock for new screenings, and records reuse", async () => {
+    const client = await adminDatabase.pool.connect();
+    const oldId = 9900131;
+    const newId = 9900132;
+    const code = "Zq7";
+    try {
+      await client.query("BEGIN");
+      await client.query(
+        `INSERT INTO public."finalMovies" (tmdb_id, english_title)
+         VALUES ($1, 'Retained film')`,
+        [oldId],
+      );
+      await client.query(
+        `INSERT INTO public."movieCodes" (tmdb_id, movie_code) VALUES ($1, $2)`,
+        [oldId, code],
+      );
+      await client.query("SELECT public.refresh_movie_url_retention()");
+      await client.query(
+        `DELETE FROM public."finalMovies" WHERE tmdb_id = $1`,
+        [oldId],
+      );
+      await client.query(
+        `UPDATE public.retained_movie_pages SET inactive_since = now() - interval '59 days'
+          WHERE tmdb_id = $1`,
+        [oldId],
+      );
+      await client.query("SELECT public.refresh_movie_url_retention()");
+      const retained = await client.query(
+        "SELECT title, inactive_since FROM public.retained_movie_pages WHERE tmdb_id = $1",
+        [oldId],
+      );
+      expect(retained.rows[0]).toEqual({
+        title: "Retained film",
+        inactive_since: expect.any(Date),
+      });
+
+      const showtime = await client.query(
+        `INSERT INTO public."finalShowtimes" (tmdb_id, date_of_showing, showtime)
+         VALUES ($1, current_date + 1, '20:00') RETURNING id`,
+        [oldId],
+      );
+      // A single successful category reactivates the movie without waiting
+      // for the full-run retention reconciliation.
+      const publication = await client.query(
+        `INSERT INTO public.pipeline_publications
+          (publication_id, category, run_id, fingerprint, part_count)
+         VALUES (gen_random_uuid(), 'nowplayings', 9900131, repeat('a', 64), 1)
+         RETURNING publication_id`,
+      );
+      await client.query(
+        "UPDATE public.pipeline_publications SET status = 'applied' WHERE publication_id = $1",
+        [publication.rows[0].publication_id],
+      );
+      expect(
+        (
+          await client.query(
+            "SELECT inactive_since FROM public.retained_movie_pages WHERE tmdb_id = $1",
+            [oldId],
+          )
+        ).rows[0],
+      ).toEqual({ inactive_since: null });
+
+      await client.query(`DELETE FROM public."finalShowtimes" WHERE id = $1`, [
+        showtime.rows[0].id,
+      ]);
+      await client.query("SELECT public.refresh_movie_url_retention()");
+      await client.query(
+        `UPDATE public.retained_movie_pages SET inactive_since = now() - interval '60 days'
+          WHERE tmdb_id = $1`,
+        [oldId],
+      );
+      await client.query("SELECT public.refresh_movie_url_retention()");
+      expect(
+        (
+          await client.query(
+            "SELECT tmdb_id FROM public.retained_movie_pages WHERE tmdb_id = $1",
+            [oldId],
+          )
+        ).rowCount,
+      ).toBe(0);
+
+      await client.query(
+        `INSERT INTO public."movieCodes" (tmdb_id, movie_code) VALUES ($1, $2)`,
+        [newId, code],
+      );
+      const history = await client.query(
+        "SELECT tmdb_id FROM public.movie_code_assignments WHERE movie_code = $1 ORDER BY assigned_at",
+        [code],
+      );
+      expect(history.rows.map(({ tmdb_id }) => Number(tmdb_id))).toEqual([
+        oldId,
+        newId,
+      ]);
+    } finally {
+      await client.query("ROLLBACK");
+      client.release();
+    }
+  });
+});
 
 describe("PostgreSQL 17 integration", () => {
   beforeAll(async () => {
@@ -1703,6 +1831,60 @@ describe("PostgreSQL 17 integration", () => {
     await expect(
       runtimeDatabase.db.select().from(schema.adminUsers).limit(1),
     ).rejects.toThrow();
+  });
+
+  it("resolves a cinematheque-only short URL and includes it in active movie codes", async () => {
+    const code = "Cq3";
+    const tmdbId = 9100012n;
+    await adminDatabase.db
+      .insert(schema.movieCodes)
+      .values({ tmdbId, movieCode: code });
+    try {
+      const { rows } = await adminDatabase.pool.query<{ instant: Date }>(
+        `
+        UPDATE public."finalTheques" SET showtime = time '00:30'
+        WHERE tmdb_id = $1
+        RETURNING (date_of_showing + time '23:20') AT TIME ZONE 'Asia/Jerusalem' AS instant
+      `,
+        [tmdbId],
+      );
+      const instant = rows[0]!.instant;
+      await expect(
+        runtimeRepository.listActiveCinemathequeMovieCodes(instant),
+      ).resolves.toContain(code);
+      await expect(
+        getMovieByPermanentCode(runtimeRepository, code, instant),
+      ).resolves.toMatchObject({
+        movie: {
+          tmdbId: String(tmdbId),
+          title: "Dev Cinematheque Film",
+          movieCode: code,
+        },
+        isComingSoon: false,
+      });
+      await expect(
+        getMovieShowtimes(
+          runtimeRepository,
+          String(tmdbId),
+          instant.toISOString().slice(0, 10),
+        ),
+      ).resolves.toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            cinema: "Development Cinematheque",
+            showtime: "00:30",
+          }),
+        ]),
+      );
+    } finally {
+      await adminDatabase.pool.query(
+        `UPDATE public."finalTheques" SET showtime = time '20:00' WHERE tmdb_id = $1`,
+        [tmdbId],
+      );
+      await adminDatabase.db
+        .delete(schema.movieCodes)
+        .where(eq(schema.movieCodes.tmdbId, tmdbId));
+    }
   });
 
   it("serves seeded cinematheque screenings through the restricted API runtime", async () => {

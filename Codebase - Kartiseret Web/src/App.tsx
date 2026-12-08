@@ -55,10 +55,6 @@ const publicRouteResponseSchema = z.object({
   }),
   error: z.null(),
 });
-const legacyRouteResponseSchema = z.object({
-  data: z.object({ path: z.string().regex(/^\/[a-z0-9]{8}$/) }),
-  error: z.null(),
-});
 const MOBILE_SCROLLER_CARD_WIDTH = 160;
 const MOBILE_SCROLLER_CARD_HEIGHT = 240;
 const MOBILE_SCROLLER_GAP = 18;
@@ -437,8 +433,8 @@ function HomePosterRow({
         );
         return (
           <li key={movie.tmdbId}>
-            {movie.publicRouteCode ? (
-              <a href={localizePathname(`/${movie.publicRouteCode}`, language)}>
+            {movie.movieCode ? (
+              <a href={localizePathname(`/${movie.movieCode}`, language)}>
                 {card}
               </a>
             ) : (
@@ -1305,20 +1301,7 @@ function MainApplication() {
         return;
       }
       if (result.movieCode) {
-        const movie = [
-          ...(nowPlayingQuery.data?.movies ?? []),
-          ...(comingSoonQuery.data?.movies ?? []),
-        ].find((candidate) => candidate.movieCode === result.movieCode);
-        if (movie?.publicRouteCode) {
-          navigate(`/${movie.publicRouteCode}`);
-        } else if (movie) {
-          void getApiResponse(
-            `/api/v1/public-routes/legacy?path=${encodeURIComponent(`/${movie.movieCode}`)}`,
-            legacyRouteResponseSchema,
-          )
-            .then((response) => navigate(response.data.path))
-            .catch(() => undefined);
-        }
+        navigate(`/${result.movieCode}`);
         return;
       }
 
@@ -1334,14 +1317,7 @@ function MainApplication() {
         navigate(targetPath);
       }
     },
-    [
-      comingSoonQuery.data?.movies,
-      handleReleaseCategoryChange,
-      navigate,
-      nowPlayingQuery.data?.movies,
-      openCatalogMovie,
-      pathname,
-    ],
+    [handleReleaseCategoryChange, navigate, openCatalogMovie, pathname],
   );
 
   const handleMoviesNavClick = useCallback<

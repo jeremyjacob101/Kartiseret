@@ -548,6 +548,79 @@ describe("SEO request handler", () => {
     expect(mocks.renderBuiltPublicApplication).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    ["/api/route-code", { code: "movie000" }],
+    ["/api/localized-page", { path: "/he/movie000" }],
+  ])("retires plain movie aliases through %s", async (route, query) => {
+    mocks.publicRouteRecords.set("movie-code:Ab1", {
+      code: "movie000",
+      destinationKey: "movie-code:Ab1",
+      kind: "movie",
+      destinationId: "Ab1",
+      payload: {},
+    });
+    const response = createResponse();
+
+    await seoHandler(createRequest(route, query), response);
+
+    expect(response.statusCode).toBe(404);
+    expect(response.headers.get("location")).toBeUndefined();
+    expect(mocks.renderBuiltPublicApplication).not.toHaveBeenCalled();
+  });
+
+  it("preserves stored share state and points its canonical at the movie", async () => {
+    const date = addCalendarDays(getJerusalemCinemaDate(), 2)!;
+    const route = {
+      code: "share000",
+      destinationKey: "share:test",
+      kind: "share" as const,
+      destinationId: "Ab1",
+      payload: { movieCode: "Ab1", city: "Haifa", date, filterMask: 1 },
+    };
+    mocks.publicRouteRecords.set(route.destinationKey, route);
+    const response = createResponse();
+
+    await seoHandler(
+      createRequest("/api/route-code", { code: route.code }),
+      response,
+    );
+
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toContain(
+      'rel="canonical" href="https://seret.site/Ab1"',
+    );
+    expect(mocks.renderBuiltPublicApplication.mock.calls[0]?.[0]).toMatchObject(
+      {
+        pathname: "/share000",
+        resolvedRoute: { route },
+      },
+    );
+  });
+
+  it("returns 404 for a stored share after its short code is reassigned", async () => {
+    const route = {
+      code: "share000",
+      destinationKey: "share:pinned",
+      kind: "share" as const,
+      destinationId: "Ab1",
+      payload: {
+        movieCode: "Ab1",
+        tmdbId: "987",
+        city: "Haifa",
+        date: addCalendarDays(getJerusalemCinemaDate(), 2)!,
+        filterMask: 1,
+      },
+    };
+    mocks.publicRouteRecords.set(route.destinationKey, route);
+    const response = createResponse();
+    await seoHandler(
+      createRequest("/api/route-code", { code: route.code }),
+      response,
+    );
+    expect(response.statusCode).toBe(404);
+    expect(mocks.renderBuiltPublicApplication).not.toHaveBeenCalled();
+  });
+
   it("renders structured movie shares directly without allocating an opaque route", async () => {
     const date = addCalendarDays(getJerusalemCinemaDate(), 140)!;
     const routeCode = encodeStructuredShowtimeShareCode({
@@ -885,7 +958,7 @@ describe("SEO request handler", () => {
     );
   });
 
-  it("uses the opaque cinema URL for canonical, Open Graph, and structured metadata", async () => {
+  it("retires old opaque cinema URLs", async () => {
     const route = {
       code: "cinema00",
       destinationKey: `cinema:${cinema.id}`,
@@ -901,17 +974,12 @@ describe("SEO request handler", () => {
       response as never,
     );
 
-    expect(response.statusCode).toBe(200);
-    expect(response.body).toContain(
-      '<link rel="canonical" href="https://seret.site/cinema00" />',
-    );
-    expect(response.body).toContain(
-      '<meta property="og:url" content="https://seret.site/cinema00" />',
-    );
-    expect(response.body).toContain('"url":"https://seret.site/cinema00"');
+    expect(response.statusCode).toBe(404);
+    expect(response.headers.get("location")).toBeUndefined();
+    expect(mocks.renderBuiltPublicApplication).not.toHaveBeenCalled();
   });
 
-  it("does not publish cinematheque-only movie codes as public movie links", async () => {
+  it("publishes cinematheque-only movie codes as public movie links", async () => {
     mocks.getMovieCatalog.mockImplementation(async (_repository, mode) =>
       catalog([], mode));
     mocks.getCinemathequeData.mockResolvedValue({
@@ -929,8 +997,10 @@ describe("SEO request handler", () => {
     );
 
     expect(response.statusCode).toBe(200);
-    expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow");
-    expect(response.body).not.toContain('href="/Ab1"');
+    expect(response.headers.get("x-robots-tag")).toBe("index, follow");
+    expect(mocks.renderBuiltPublicApplication.mock.calls[0]?.[0]).toMatchObject(
+      { cinematheques: { data: { movies: [sampleMovie] } } },
+    );
   });
 
   it("returns uncached 404s for invalid short codes and unknown cinema identities", async () => {
@@ -986,6 +1056,11 @@ describe("SEO request handler", () => {
   });
 
   it("builds a fixed-origin sitemap without request-host or encoded selection URLs", async () => {
+    mocks.getProductionPublicDataRepository.mockReturnValue({
+      findShowtimeEligibilityCandidates:
+        mocks.findShowtimeEligibilityCandidates,
+      listActiveCinemathequeMovieCodes: vi.fn().mockResolvedValue(["Cq3"]),
+    });
     const date = addCalendarDays(getJerusalemCinemaDate(), 1)!;
     const laterDate = addCalendarDays(getJerusalemCinemaDate(), 20)!;
     mocks.findShowtimeEligibilityCandidates.mockResolvedValue(
@@ -1016,7 +1091,9 @@ describe("SEO request handler", () => {
     const urls = [...response.body.matchAll(/<loc>([^<]+)<\/loc>/g)].map(
       (match) => match[1],
     );
-    expect(urls.length).toBeGreaterThan(0);
+    expect(urls).toContain("https://seret.site/Ab1");
+    expect(urls).toContain("https://seret.site/Cq3");
+    expect(mocks.publicRouteRecords.size).toBe(0);
     expect(urls).toEqual(
       expect.arrayContaining([
         "https://seret.site/",

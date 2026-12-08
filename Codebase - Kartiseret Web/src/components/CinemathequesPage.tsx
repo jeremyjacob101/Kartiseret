@@ -86,12 +86,8 @@ export function CinemathequesPage() {
 
   useLayoutEffect(() => {
     if (isLoading || !cinemathequeQuery.data) return;
-    const hasPublicMovieLinks = cinemathequeQuery.data.movies.some(
-      (movie) =>
-        movie.movieCode &&
-        findMovieByCode(movie.movieCode, queryClient)?.movie.tmdbId ===
-          movie.tmdbId,
-    );
+    const hasPublicMovieLinks = cinemathequeQuery.data.movies.some((movie) =>
+      Boolean(movie.movieCode));
     setSeoMetadata({
       title: `${t("Cinematheque showtimes in")} ${cityName(location)} | Kartiseret`,
       description: `${t("Browse upcoming cinematheque movie screenings in")} ${cityName(location)}.`,
@@ -102,7 +98,7 @@ export function CinemathequesPage() {
           ? "index, follow"
           : "noindex, nofollow",
     });
-  }, [cinemathequeQuery.data, cityName, isLoading, location, queryClient, t]);
+  }, [cinemathequeQuery.data, cityName, isLoading, location, t]);
 
   return (
     <section
@@ -160,13 +156,14 @@ export function CinemathequesPage() {
                         className="cinematheques-poster-tile"
                         key={movie.tmdbId}
                       >
-                        {movie.publicRouteCode &&
-                        movie.movieCode &&
-                        findMovieByCode(movie.movieCode, queryClient)?.movie
-                          .tmdbId === movie.tmdbId ? (
+                        {movie.movieCode ? (
                           <Link
                             className="cinematheques-poster-button"
-                            to={`/${movie.publicRouteCode}`}
+                            to={`/${movie.movieCode}`}
+                            reloadDocument={
+                              findMovieByCode(movie.movieCode, queryClient)
+                                ?.movie.tmdbId !== movie.tmdbId
+                            }
                             aria-label={`${t("View details for")} ${movieTitle(movie)}`}
                           >
                             <MoviePosterArtwork

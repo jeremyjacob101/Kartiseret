@@ -115,10 +115,10 @@ function UserTicketAlertItem({
         />
       </div>
       <div className="prefs-alert-copy">
-        {movie?.publicRouteCode ? (
+        {movie?.movieCode ? (
           <Link
             className="prefs-alert-title"
-            to={`/${movie.publicRouteCode}`}
+            to={`/${movie.movieCode}`}
             aria-label={t("Edit alert for {title}", { title })}
           >
             {title}
