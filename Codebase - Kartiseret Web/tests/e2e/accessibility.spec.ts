@@ -161,7 +161,7 @@ test("navbar bold labels and icon strokes ease in and out together", async ({
       return { duration, frames };
     });
   });
-  expect(samples.map(({ duration }) => duration)).toEqual([120, 120]);
+  expect(samples.map(({ duration }) => duration)).toEqual([150, 150]);
   const [outgoing, incoming] = samples.map(({ frames }) => frames);
   expect(outgoing![1]!.text).toBeGreaterThan(outgoing![2]!.text);
   expect(outgoing![1]!.text).toBeLessThan(outgoing![0]!.text);

@@ -273,7 +273,7 @@
 
 .topnav-link {
   --topnav-emphasis: 0;
-  --topnav-transition: 120ms ease-in-out;
+  --topnav-transition: 150ms ease-in-out;
   display: inline-flex;
   align-items: center;
   gap: 5px;
