@@ -289,6 +289,11 @@ export function CatalogRoute({
   const routeLabel = t(
     jumpMode === "nowPlaying" ? "Now Playing" : "Coming Soon",
   );
+  const pageHeading = t(
+    jumpMode === "nowPlaying"
+      ? "Now Playing in Israel"
+      : "Coming Soon in Israel",
+  );
   const releaseLabel = t(MOVIE_RELEASE_CATEGORY_LABELS[releaseCategory]);
   const catalogRef = useRef<HTMLElement>(null);
   const lastPosterId = useRef<string | null>(null);
@@ -372,7 +377,7 @@ export function CatalogRoute({
     >
       <div className="catalog-page-header">
         <div>
-          <h1 className="section-kicker">{routeLabel}</h1>
+          <h1 className="section-kicker">{pageHeading}</h1>
           <h2 className="section-title">{releaseLabel}</h2>
         </div>
         {showReleaseCategorySwitcher ? (
@@ -1438,16 +1443,7 @@ function MainApplication() {
           onSoonsNavClick={handleSoonsNavClick}
         />
 
-        <main
-          id="main-content"
-          tabIndex={-1}
-          className={[
-            "app-main",
-            isShowtimesPage ? "app-main--showtimes" : null,
-          ]
-            .filter(Boolean)
-            .join(" ")}
-        >
+        <main id="main-content" tabIndex={-1} className="app-main">
           <Routes
             location={
               routeCode

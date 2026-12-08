@@ -265,6 +265,12 @@ export const cases = [
   ["/share000", "SSR Test Movie"],
 ];
 
+const catalogHeadings = {
+  "/movies": "Now Playing in Israel",
+  "/soons": "Coming Soon in Israel",
+  "/showtimes": "All Showtimes in Israel",
+};
+
 if (isStandalone) {
   for (const [pathname, expectedContent] of cases) {
     const markup = await renderPublicApplication(makeBootstrap(pathname));
@@ -276,6 +282,14 @@ if (isStandalone) {
       markup.includes(expectedContent),
       `${pathname} has ${expectedContent}`,
     );
+    const catalogHeading = catalogHeadings[pathname];
+    if (catalogHeading) {
+      assert.deepEqual(markup.match(/<h1\b[^>]*>[^<]*<\/h1>/g), [
+        `<h1 class="section-kicker">${catalogHeading}</h1>`,
+      ]);
+      assert.ok(markup.includes('<h2 class="section-title">New Releases</h2>'));
+      assert.ok(!markup.includes("poster-grid-page-heading"));
+    }
     if (pathname === "/showtimes") {
       const posters = markup.match(
         /<img\b[^>]*class="all-showtimes-poster"[^>]*>/g,

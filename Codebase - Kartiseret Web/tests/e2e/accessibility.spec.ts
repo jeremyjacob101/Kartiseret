@@ -22,11 +22,13 @@ test("the shared skip link is the first stop and page headings describe their ro
   await page.emulateMedia({ reducedMotion: "reduce" });
   for (const [path, heading] of [
     ["/", "New Releases"],
-    ["/movies", "Now Playing"],
-    ["/soons", "Coming Soon"],
+    ["/movies", "Now Playing in Israel"],
+    ["/soons", "Coming Soon in Israel"],
     ["/showtimes", "All Showtimes in Israel"],
     ["/D01", "Dev Catalog Film"],
     ["/privacy", "Privacy Policy"],
+    ["/he/movies", "מוצגים כעת בישראל"],
+    ["/he/soons", "בקרוב בישראל"],
     ["/he/showtimes", "כל ההקרנות בישראל"],
   ]) {
     await page.goto(path);
@@ -59,6 +61,34 @@ test("the shared skip link is the first stop and page headings describe their ro
     // An information page has its own section links, and other tested routes
     // have interactive content immediately after the shared header.
     expect(next).toBe(true);
+  }
+});
+
+test("catalog and all showtimes headers align and show the release heading once", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const headerPositions = [];
+    for (const path of ["/movies", "/soons", "/showtimes"]) {
+      await page.goto(path);
+      const header = page.locator(".catalog-page-header");
+      await expect(
+        header.getByRole("heading", { name: "New Releases" }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("heading", { name: /New Releases/, level: 3 }),
+      ).toHaveCount(0);
+      const { x, y } = (await header
+        .getByRole("heading", { level: 1 })
+        .boundingBox())!;
+      headerPositions.push({ x, y });
+    }
+    expect(headerPositions.slice(1)).toEqual([
+      headerPositions[0],
+      headerPositions[0],
+    ]);
   }
 });
 
@@ -780,7 +810,9 @@ test("quick settings, movie search, and the city list expose their next keyboard
   const preferences = page.locator(".navbar-quick-preferences");
   const quick = preferences.locator("summary");
   await quick.click();
-  await page.getByRole("heading", { name: "Now Playing", exact: true }).click();
+  await page
+    .getByRole("heading", { name: "Now Playing in Israel", exact: true })
+    .click();
   await expect(preferences).not.toHaveAttribute("open", "");
   await quick.click();
   await page.keyboard.press("Tab");

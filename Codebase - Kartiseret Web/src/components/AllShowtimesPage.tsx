@@ -658,7 +658,7 @@ export function AllShowtimesPage({
           </div>
         </header>
       ) : null}
-      <div className="catalog-page-header all-showtimes-page-header">
+      <div className="catalog-page-header">
         <div>
           {cinema ? (
             <p className="section-kicker">

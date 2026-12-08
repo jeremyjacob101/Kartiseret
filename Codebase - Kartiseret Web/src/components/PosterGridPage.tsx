@@ -252,7 +252,6 @@ export function PosterGridPage({
       aria-label={title}
       tabIndex={-1}
     >
-      <h3 className="poster-grid-page-heading section-title">{title}</h3>
       <div ref={gridRef} className="poster-grid-page-grid" aria-label={title}>
         {posterEntries.map(({ movie, rowIndex }, index) => (
           <div

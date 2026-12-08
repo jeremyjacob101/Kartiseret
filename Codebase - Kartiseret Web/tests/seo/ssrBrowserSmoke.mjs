@@ -11,6 +11,7 @@ import { createServer } from "node:http";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 
+const nowPlayingHeading = "Now Playing in Israel";
 const distRoot = resolve("dist");
 const baseHtml = await readFile(resolve(distRoot, "index.html"), "utf8");
 const screenshotDir = process.env.SSR_BROWSER_SCREENSHOT_DIR;
@@ -610,7 +611,11 @@ try {
   assert.equal(await noScriptPage.locator("#root[data-ssr='true']").count(), 1);
   assert.equal(
     await noScriptPage
-      .getByRole("heading", { name: "Now Playing", exact: true, level: 1 })
+      .getByRole("heading", {
+        name: nowPlayingHeading,
+        exact: true,
+        level: 1,
+      })
       .count(),
     1,
   );
@@ -925,7 +930,11 @@ try {
   await mobilePage.goto(`${baseUrl}/movies`);
   assert.equal(
     await mobilePage
-      .getByRole("heading", { name: "Now Playing", exact: true, level: 1 })
+      .getByRole("heading", {
+        name: nowPlayingHeading,
+        exact: true,
+        level: 1,
+      })
       .count(),
     1,
   );
@@ -992,7 +1001,7 @@ try {
     1,
   );
   const mobileHeading = mobileHydrationPage.getByRole("heading", {
-    name: "Now Playing",
+    name: nowPlayingHeading,
     exact: true,
     level: 1,
   });
@@ -1152,7 +1161,7 @@ try {
   const root = page.locator("#root[data-ssr='true']");
   assert.equal(await root.count(), 1);
   const desktopHeading = page.getByRole("heading", {
-    name: "Now Playing",
+    name: nowPlayingHeading,
     exact: true,
     level: 1,
   });
@@ -1268,11 +1277,19 @@ try {
   });
   await delayedApiPage.waitForLoadState("load");
   await delayedApiPage
-    .getByRole("heading", { name: "Now Playing", exact: true, level: 1 })
+    .getByRole("heading", {
+      name: nowPlayingHeading,
+      exact: true,
+      level: 1,
+    })
     .waitFor({ state: "visible", timeout: 5_000 });
   assert.equal(
     await delayedApiPage
-      .getByRole("heading", { name: "Now Playing", exact: true, level: 1 })
+      .getByRole("heading", {
+        name: nowPlayingHeading,
+        exact: true,
+        level: 1,
+      })
       .count(),
     1,
   );
@@ -1288,7 +1305,11 @@ try {
   await delayedApiPage.waitForTimeout(850);
   assert.equal(
     await delayedApiPage
-      .getByRole("heading", { name: "Now Playing", exact: true, level: 1 })
+      .getByRole("heading", {
+        name: nowPlayingHeading,
+        exact: true,
+        level: 1,
+      })
       .count(),
     1,
   );
@@ -1303,7 +1324,11 @@ try {
   await failedScriptPage.waitForTimeout(300);
   assert.equal(
     await failedScriptPage
-      .getByRole("heading", { name: "Now Playing", exact: true, level: 1 })
+      .getByRole("heading", {
+        name: nowPlayingHeading,
+        exact: true,
+        level: 1,
+      })
       .count(),
     1,
   );

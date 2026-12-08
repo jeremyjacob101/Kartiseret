@@ -2,6 +2,8 @@ const HEBREW_TEXT: Readonly<Record<string, string>> = {
   Kartiseret: "כרטיסרט",
   "Now Playing": "מוצגים כעת",
   "Coming Soon": "בקרוב",
+  "Now Playing in Israel": "מוצגים כעת בישראל",
+  "Coming Soon in Israel": "בקרוב בישראל",
   "All Showtimes": "כל ההקרנות",
   Primary: "ניווט ראשי",
   Footer: "קישורים בתחתית העמוד",

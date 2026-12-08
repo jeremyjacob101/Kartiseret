@@ -1,11 +1,8 @@
 .all-showtimes-page {
   width: min(100%, 1100px);
   display: grid;
+  align-content: start;
   gap: 20px;
-}
-
-.all-showtimes-page-header {
-  padding: 0 20px;
 }
 
 .cinema-showtimes-page {

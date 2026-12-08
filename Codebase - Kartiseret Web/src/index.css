@@ -219,10 +219,6 @@ button {
   margin: 28px auto 0;
 }
 
-.app-main.app-main--showtimes {
-  margin-top: 15px;
-}
-
 html[data-device-type="mobile"] .app-shell {
   padding-inline: 10px;
   padding-bottom: 10px;
@@ -292,11 +288,6 @@ html[data-device-type="mobile"] .scroller-slot {
   overflow-wrap: anywhere;
   gap: 24px;
   justify-items: center;
-}
-
-.poster-grid-page-heading {
-  width: 100%;
-  margin-inline: 0;
 }
 
 .poster-grid-page-grid {
