@@ -149,6 +149,8 @@ test("the search trigger expands into a white pill that fits the viewport", asyn
       const field = page.locator(".movie-search-field");
       const input = page.getByRole("searchbox");
       await expect(input).toBeFocused();
+      await expect(input).toHaveCSS("border-radius", "0px");
+      await expect(input).toHaveCSS("padding-inline-start", "6px");
       await expect(field).toHaveCSS("background-color", "rgb(255, 255, 255)");
       await expect(field).toBeInViewport({ ratio: 0.99 });
       await expect(page.locator(".movie-search-results")).toBeHidden();
@@ -174,44 +176,46 @@ test("the search trigger expands into a white pill that fits the viewport", asyn
   }
 });
 
-test("the magnifier travels with the leading edge of the opening search pill", async ({
+test("the search pill and magnifier move together in both directions", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/movies");
   await page.locator(".movie-search-trigger").click();
-  const samples = await page.locator(".movie-search-panel").evaluate((
-    panel,
-  ) => {
-    const animation = panel
-      .getAnimations()
-      .find(
-        (candidate) =>
-          candidate instanceof CSSAnimation &&
-          candidate.animationName === "movie-search-kick-out",
-      )!;
-    const duration = Number(animation.effect!.getComputedTiming().duration);
-    const icon = panel.querySelector(".movie-search-trigger svg")!;
-    animation.pause();
-    const snapshots = [0, duration / 2, duration].map((time) => {
-      animation.currentTime = time;
-      const pill = panel.getBoundingClientRect();
-      return {
-        left: pill.left,
-        width: pill.width,
-        iconOffset: icon.getBoundingClientRect().left - pill.left,
-      };
+  const panel = page.locator(".movie-search-panel");
+  const sampleTransition = () =>
+    panel.evaluate((element) => {
+      const transitions = element.getAnimations();
+      const duration = Number(
+        transitions[0]!.effect!.getComputedTiming().duration,
+      );
+      const icon = element.querySelector(".movie-search-trigger svg")!;
+      transitions.forEach((transition) => transition.pause());
+      const snapshots = [0, duration / 2, duration].map((time) => {
+        transitions.forEach((transition) => {
+          transition.currentTime = time;
+        });
+        const pill = element.getBoundingClientRect();
+        return {
+          left: pill.left,
+          width: pill.width,
+          iconOffset: icon.getBoundingClientRect().left - pill.left,
+        };
+      });
+      transitions.forEach((transition) => transition.finish());
+      return snapshots;
     });
-    animation.finish();
-    return snapshots;
-  });
-  const [start, middle, end] = samples;
+  const opening = await sampleTransition();
+  const [start, middle, end] = opening;
   expect(start!.width).toBeLessThan(middle!.width);
   expect(middle!.width).toBeLessThan(end!.width);
   expect(start!.left).toBeGreaterThan(middle!.left);
   expect(middle!.left).toBeGreaterThan(end!.left);
   expect(middle!.iconOffset).toBeCloseTo(start!.iconOffset);
   expect(end!.iconOffset).toBeCloseTo(start!.iconOffset);
+  await page.keyboard.press("Escape");
+  const closing = await sampleTransition();
+  expect(closing).toEqual([...opening].reverse());
 });
 
 test("cached navbar contrast is present before the client mounts", async ({
