@@ -197,44 +197,43 @@ export function MovieSearchMenu({
           setIsOpen(false);
       }}
     >
-      <button
-        ref={triggerRef}
-        type="button"
-        className={`movie-search-trigger${isOpen ? " is-open" : ""}`}
-        aria-haspopup="dialog"
-        aria-expanded={isOpen}
-        aria-controls={isOpen ? panelId : undefined}
-        aria-label={t("Search movies")}
-        onClick={() => {
-          if (isOpen) {
-            setIsOpen(false);
-            return;
-          }
-          // Focus during the activating event so touch browsers open the keyboard.
-          flushSync(() => setIsOpen(true));
-          inputRef.current?.focus({ preventScroll: true });
-          inputRef.current?.select();
-          onOpen?.();
-        }}
+      <div
+        id={panelId}
+        className={`movie-search-panel${isOpen ? " is-open" : ""}`}
+        role={isOpen ? "dialog" : undefined}
+        aria-label={isOpen ? t("Search movies") : undefined}
       >
-        <Search size={20} strokeWidth={2.75} className="app-accent-icon" />
-      </button>
-
-      {isOpen ? (
-        <div
-          id={panelId}
-          className="movie-search-panel"
-          role="dialog"
-          aria-label={t("Search movies")}
+        <form
+          className="movie-search-field"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const firstResult = results[0];
+            if (firstResult) handleResultSelect(firstResult);
+          }}
         >
-          <form
-            className="movie-search-field"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const firstResult = results[0];
-              if (firstResult) handleResultSelect(firstResult);
+          <button
+            ref={triggerRef}
+            type="button"
+            className={`movie-search-trigger${isOpen ? " is-open" : ""}`}
+            aria-haspopup="dialog"
+            aria-expanded={isOpen}
+            aria-controls={isOpen ? panelId : undefined}
+            aria-label={t("Search movies")}
+            onClick={() => {
+              if (isOpen) {
+                setIsOpen(false);
+                return;
+              }
+              // Focus during the activating event so touch browsers open the keyboard.
+              flushSync(() => setIsOpen(true));
+              inputRef.current?.focus({ preventScroll: true });
+              inputRef.current?.select();
+              onOpen?.();
             }}
           >
+            <Search size={20} strokeWidth={2.75} className="app-accent-icon" />
+          </button>
+          {isOpen ? (
             <input
               ref={inputRef}
               type="search"
@@ -242,8 +241,10 @@ export function MovieSearchMenu({
               value={query}
               onChange={(event) => setQuery(event.currentTarget.value)}
             />
-          </form>
+          ) : null}
+        </form>
 
+        {isOpen ? (
           <div className="movie-search-results" hidden={!normalizedQuery}>
             <p
               className={
@@ -317,8 +318,8 @@ export function MovieSearchMenu({
               </p>
             ) : null}
           </div>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
     </div>
   );
 }

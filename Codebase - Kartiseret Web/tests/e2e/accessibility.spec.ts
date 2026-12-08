@@ -135,7 +135,7 @@ test("search, account tabs, and the city map handle keyboard focus", async ({
   await expect(trigger).toBeFocused();
 });
 
-test("the white search field opens beside its trigger and fits the viewport", async ({
+test("the search trigger expands into a white pill that fits the viewport", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -144,19 +144,26 @@ test("the white search field opens beside its trigger and fits the viewport", as
     for (const path of ["/movies", "/he/movies"]) {
       await page.goto(path);
       const trigger = page.locator(".movie-search-trigger");
+      const closedBox = (await trigger.boundingBox())!;
       await trigger.click();
+      const field = page.locator(".movie-search-field");
       const input = page.getByRole("searchbox");
       await expect(input).toBeFocused();
-      await expect(input).toHaveCSS("background-color", "rgb(255, 255, 255)");
-      await expect(input).toBeInViewport({ ratio: 0.99 });
+      await expect(field).toHaveCSS("background-color", "rgb(255, 255, 255)");
+      await expect(field).toBeInViewport({ ratio: 0.99 });
       await expect(page.locator(".movie-search-results")).toBeHidden();
       const triggerBox = (await trigger.boundingBox())!;
+      const fieldBox = (await field.boundingBox())!;
       const inputBox = (await input.boundingBox())!;
-      expect(Math.abs(triggerBox.y - inputBox.y)).toBeLessThan(2);
-      expect(
-        inputBox.x + inputBox.width <= triggerBox.x ||
-          triggerBox.x + triggerBox.width <= inputBox.x,
-      ).toBe(true);
+      expect(fieldBox.width).toBeGreaterThan(closedBox.width);
+      expect(triggerBox.y).toBe(inputBox.y);
+      if (path.startsWith("/he")) {
+        expect(triggerBox.x).toBeGreaterThan(closedBox.x);
+        expect(triggerBox.x).toBeCloseTo(inputBox.x + inputBox.width);
+      } else {
+        expect(triggerBox.x).toBeLessThan(closedBox.x);
+        expect(triggerBox.x + triggerBox.width).toBeCloseTo(inputBox.x);
+      }
       await input.fill("Dev Catalog Film");
       await expect(
         page.getByRole("listitem").filter({ hasText: /Dev Catalog Film/ }),
@@ -165,6 +172,46 @@ test("the white search field opens beside its trigger and fits the viewport", as
       await expect(trigger).toBeFocused();
     }
   }
+});
+
+test("the magnifier travels with the leading edge of the opening search pill", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/movies");
+  await page.locator(".movie-search-trigger").click();
+  const samples = await page.locator(".movie-search-panel").evaluate((
+    panel,
+  ) => {
+    const animation = panel
+      .getAnimations()
+      .find(
+        (candidate) =>
+          candidate instanceof CSSAnimation &&
+          candidate.animationName === "movie-search-kick-out",
+      )!;
+    const duration = Number(animation.effect!.getComputedTiming().duration);
+    const icon = panel.querySelector(".movie-search-trigger svg")!;
+    animation.pause();
+    const snapshots = [0, duration / 2, duration].map((time) => {
+      animation.currentTime = time;
+      const pill = panel.getBoundingClientRect();
+      return {
+        left: pill.left,
+        width: pill.width,
+        iconOffset: icon.getBoundingClientRect().left - pill.left,
+      };
+    });
+    animation.finish();
+    return snapshots;
+  });
+  const [start, middle, end] = samples;
+  expect(start!.width).toBeLessThan(middle!.width);
+  expect(middle!.width).toBeLessThan(end!.width);
+  expect(start!.left).toBeGreaterThan(middle!.left);
+  expect(middle!.left).toBeGreaterThan(end!.left);
+  expect(middle!.iconOffset).toBeCloseTo(start!.iconOffset);
+  expect(end!.iconOffset).toBeCloseTo(start!.iconOffset);
 });
 
 test("cached navbar contrast is present before the client mounts", async ({
