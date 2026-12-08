@@ -15,14 +15,14 @@ BEGIN
     (NEW.category = 'nowplayings' AND EXISTS (
       SELECT 1 FROM public."finalShowtimes" AS screening
       WHERE screening.tmdb_id = page.tmdb_id
-        AND screening.date_of_showing >= local_time::date
-        AND screening.date_of_showing + screening.showtime >= local_time
+        AND screening.date_of_showing >= local_time::date - 1
+        AND public.is_visible_cinema_showtime(screening.date_of_showing, screening.showtime, local_time)
     )) OR
     (NEW.category = 'cinematheques' AND EXISTS (
       SELECT 1 FROM public."finalTheques" AS screening
       WHERE screening.tmdb_id = page.tmdb_id
-        AND screening.date_of_showing >= local_time::date
-        AND screening.date_of_showing + screening.showtime >= local_time
+        AND screening.date_of_showing >= local_time::date - 1
+        AND public.is_visible_cinema_showtime(screening.date_of_showing, screening.showtime, local_time)
     )) OR
     (NEW.category = 'comingsoons' AND EXISTS (
       SELECT 1 FROM public."finalSoons" AS release

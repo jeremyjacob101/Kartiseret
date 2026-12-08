@@ -43,6 +43,22 @@ GRANT SELECT ON public.retained_movie_pages TO kartiseret_runtime;
 CREATE POLICY read_retained_movie_pages ON public.retained_movie_pages
 FOR SELECT TO kartiseret_runtime USING (true);
 
+-- Match the cinema-day cutoff and grace period in contracts/src/showtime-day.ts.
+CREATE FUNCTION public.is_visible_cinema_showtime(
+  cinema_day date, screening_time time, local_now timestamp
+) RETURNS boolean
+LANGUAGE sql IMMUTABLE STRICT SET search_path = ''
+AS $$
+  SELECT screening_time < time '24:00'
+    AND cinema_day + date_trunc('minute', screening_time - time '00:00')
+      + CASE WHEN screening_time < time '01:05' THEN interval '1 day' ELSE interval '0' END
+      >= greatest(local_now::date::timestamp, date_trunc('minute', local_now) - interval '15 minutes');
+$$;
+REVOKE ALL ON FUNCTION public.is_visible_cinema_showtime(date, time, timestamp)
+FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.is_visible_cinema_showtime(date, time, timestamp)
+TO kartiseret_runtime;
+
 -- Run after a successful full catalog publication, outside the category
 -- workspaces. Freeze published inputs while calculating state and freeing codes.
 CREATE FUNCTION public.refresh_movie_url_retention() RETURNS integer
@@ -74,10 +90,12 @@ BEGIN
     ORDER BY tmdb_id, priority, release_date, title, hebrew_title, poster_path, release_year
   ), available AS (
     SELECT tmdb_id FROM public."finalShowtimes"
-    WHERE date_of_showing >= local_time::date AND date_of_showing + showtime >= local_time
+    WHERE date_of_showing >= local_time::date - 1
+      AND public.is_visible_cinema_showtime(date_of_showing, showtime, local_time)
     UNION
     SELECT tmdb_id FROM public."finalTheques"
-    WHERE date_of_showing >= local_time::date AND date_of_showing + showtime >= local_time
+    WHERE date_of_showing >= local_time::date - 1
+      AND public.is_visible_cinema_showtime(date_of_showing, showtime, local_time)
     UNION
     SELECT tmdb_id FROM public."finalSoons"
     WHERE NOT solo_update AND release_date >= local_time::date

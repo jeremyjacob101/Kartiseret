@@ -491,8 +491,8 @@ export class DrizzleCatalogRepository
       .where(
         and(
           eq(finalThequeMovies.soloUpdate, false),
-          sql`${finalTheques.dateOfShowing} >= ${localTime}::date`,
-          sql`${finalTheques.dateOfShowing} + ${finalTheques.showtime} >= ${localTime}`,
+          sql`${finalTheques.dateOfShowing} >= ${localTime}::date - 1`,
+          sql`public.is_visible_cinema_showtime(${finalTheques.dateOfShowing}, ${finalTheques.showtime}, ${localTime})`,
         ),
       );
     return rows.map(({ code }) => code);

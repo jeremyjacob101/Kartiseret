@@ -206,6 +206,27 @@ function normalizeSqlType(type: string): string {
 }
 
 describe("recyclable movie URLs", () => {
+  it("uses the cinema day and minute-based grace period for screening visibility", async () => {
+    const { rows } = await runtimeDatabase.pool.query<{ visible: boolean }>(`
+      SELECT public.is_visible_cinema_showtime(date '2026-12-08', showtime, local_now) AS visible
+      FROM (VALUES
+        (1, time '00:30', timestamp '2026-12-08 23:20'),
+        (2, time '00:30', timestamp '2026-12-09 00:45:59'),
+        (3, time '00:30', timestamp '2026-12-09 00:46'),
+        (4, time '01:05', timestamp '2026-12-08 23:20'),
+        (5, time '23:55', timestamp '2026-12-09 00:05')
+      ) AS cases(position, showtime, local_now)
+      ORDER BY position
+    `);
+    expect(rows.map(({ visible }) => visible)).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+    ]);
+  });
+
   it("keeps the page for 60 days, restarts the clock for new screenings, and records reuse", async () => {
     const client = await adminDatabase.pool.connect();
     const oldId = 9900131;
@@ -1819,7 +1840,15 @@ describe("PostgreSQL 17 integration", () => {
       .insert(schema.movieCodes)
       .values({ tmdbId, movieCode: code });
     try {
-      const instant = new Date();
+      const { rows } = await adminDatabase.pool.query<{ instant: Date }>(
+        `
+        UPDATE public."finalTheques" SET showtime = time '00:30'
+        WHERE tmdb_id = $1
+        RETURNING (date_of_showing + time '23:20') AT TIME ZONE 'Asia/Jerusalem' AS instant
+      `,
+        [tmdbId],
+      );
+      const instant = rows[0]!.instant;
       await expect(
         runtimeRepository.listActiveCinemathequeMovieCodes(instant),
       ).resolves.toContain(code);
@@ -1843,11 +1872,15 @@ describe("PostgreSQL 17 integration", () => {
         expect.arrayContaining([
           expect.objectContaining({
             cinema: "Development Cinematheque",
-            showtime: "20:00",
+            showtime: "00:30",
           }),
         ]),
       );
     } finally {
+      await adminDatabase.pool.query(
+        `UPDATE public."finalTheques" SET showtime = time '20:00' WHERE tmdb_id = $1`,
+        [tmdbId],
+      );
       await adminDatabase.db
         .delete(schema.movieCodes)
         .where(eq(schema.movieCodes.tmdbId, tmdbId));
