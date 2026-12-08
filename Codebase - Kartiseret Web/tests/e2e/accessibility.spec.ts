@@ -62,7 +62,7 @@ test("the shared skip link is the first stop and page headings describe their ro
   }
 });
 
-test("only the current primary navigation icon uses the heavier stroke", async ({
+test("only the current primary navigation tab uses heavier text and icon strokes", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -77,6 +77,10 @@ test("only the current primary navigation icon uses the heavier stroke", async (
     await active.click();
     await expect(active).toHaveAttribute("aria-current", "page");
     await expect(active.locator("svg")).toHaveCSS("stroke-width", "3.2px");
+    await expect(active.locator(".topnav-label")).not.toHaveCSS(
+      "-webkit-text-stroke-width",
+      "0px",
+    );
     const inactive = navigation.locator("a:not([aria-current]) svg");
     await expect(inactive).toHaveCount(2);
     for (const icon of await inactive.all()) {
@@ -87,6 +91,55 @@ test("only the current primary navigation icon uses the heavier stroke", async (
         elements.map((icon) => [icon.clientWidth, icon.clientHeight])),
     ).toEqual(iconSizes);
   }
+});
+
+test("navbar text and icon strokes ease in and out together", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/movies");
+  const navigation = page.getByRole("navigation", { name: "Primary" });
+  const comingSoon = navigation.getByRole("link", { name: "Coming Soon" });
+  await comingSoon.click();
+  await expect(comingSoon).toHaveAttribute("aria-current", "page");
+  const samples = await navigation.evaluate((nav) => {
+    return [...nav.querySelectorAll(".topnav-link")].slice(0, 2).map((link) => {
+      const motion = link
+        .getAnimations()
+        .find(
+          (animation) =>
+            animation instanceof CSSTransition &&
+            animation.transitionProperty === "--topnav-emphasis",
+        )!;
+      const duration = Number(motion.effect!.getComputedTiming().duration);
+      const label = link.querySelector(".topnav-label")!;
+      const icon = link.querySelector(".topnav-icon")!;
+      motion.pause();
+      const frames = [0, duration / 2, duration].map((time) => {
+        motion.currentTime = time;
+        return {
+          text: parseFloat(getComputedStyle(label).webkitTextStrokeWidth),
+          icon: parseFloat(getComputedStyle(icon).strokeWidth),
+          width: label.getBoundingClientRect().width,
+        };
+      });
+      motion.finish();
+      return frames;
+    });
+  });
+  const [outgoing, incoming] = samples;
+  expect(outgoing![1]!.text).toBeGreaterThan(outgoing![2]!.text);
+  expect(outgoing![1]!.text).toBeLessThan(outgoing![0]!.text);
+  expect(incoming![1]!.text).toBeGreaterThan(incoming![0]!.text);
+  expect(incoming![1]!.text).toBeLessThan(incoming![2]!.text);
+  expect(incoming![1]!.icon).toBeCloseTo(2.6);
+  expect(outgoing![1]!.icon).toBeCloseTo(2.6);
+  expect(outgoing!.map((sample) => sample.width)).toEqual(
+    Array(3).fill(outgoing![0]!.width),
+  );
+  expect(incoming!.map((sample) => sample.width)).toEqual(
+    Array(3).fill(incoming![0]!.width),
+  );
 });
 
 test("search, account tabs, and the city map handle keyboard focus", async ({

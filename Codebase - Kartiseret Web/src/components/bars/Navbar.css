@@ -257,6 +257,12 @@
   block-size: calc(var(--navbar-intro-core-size) * 0.75);
 }
 
+@property --topnav-emphasis {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
 .topnav {
   display: flex;
   flex-wrap: wrap;
@@ -266,6 +272,7 @@
 }
 
 .topnav-link {
+  --topnav-emphasis: 0;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -273,10 +280,14 @@
   font-size: 1.08rem;
   font-weight: 650;
   text-decoration: none;
+  transition:
+    --topnav-emphasis 200ms ease-in-out,
+    color 200ms ease-in-out;
 }
 
 .topnav-label {
   margin-bottom: -1.5px;
+  -webkit-text-stroke: calc(var(--navbar-current-label-stroke, 0.75px) * var(--topnav-emphasis)) currentColor;
 }
 
 .topnav-icon {
@@ -286,12 +297,7 @@
   height: 20px;
   overflow: visible;
   color: currentColor;
-  stroke-width: 2;
-  transition: stroke-width 160ms ease;
-}
-
-.topnav-link--active .topnav-icon {
-  stroke-width: 3.2;
+  stroke-width: calc(2px + 1.2px * var(--topnav-emphasis));
 }
 
 .topnav-button {
@@ -303,8 +309,8 @@
 }
 
 .topnav-link--active {
+  --topnav-emphasis: 1;
   color: var(--navbar-current-foreground, #141414);
-  font-weight: var(--navbar-current-weight, 750);
 }
 
 .topnav-link:focus-visible {
@@ -881,7 +887,7 @@ html[data-device-type="mobile"] .movie-search {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .topnav-icon,
+  .topnav-link,
   .movie-search-panel,
   .movie-search-field {
     transition: none;
