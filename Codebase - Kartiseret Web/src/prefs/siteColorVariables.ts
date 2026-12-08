@@ -65,7 +65,6 @@ export function getSiteColorVariables(
     "--navbar-icon-foreground": toHex(icon),
     "--accent-foreground": accentForeground,
     "--navbar-surface": toHex(background),
-    "--navbar-current-label-stroke": useExistingMuted ? "0.5px" : "0.75px",
     "--navbar-current-foreground": toHex(
       gray(Math.min(current, unselected - shadeGap)),
     ),

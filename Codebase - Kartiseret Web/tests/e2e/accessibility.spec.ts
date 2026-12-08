@@ -62,7 +62,7 @@ test("the shared skip link is the first stop and page headings describe their ro
   }
 });
 
-test("only the current primary navigation tab uses heavier text and icon strokes", async ({
+test("only the current primary navigation tab shows bold text and a heavier icon", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -77,9 +77,12 @@ test("only the current primary navigation tab uses heavier text and icon strokes
     await active.click();
     await expect(active).toHaveAttribute("aria-current", "page");
     await expect(active.locator("svg")).toHaveCSS("stroke-width", "3.2px");
-    await expect(active.locator(".topnav-label")).not.toHaveCSS(
-      "-webkit-text-stroke-width",
-      "0px",
+    const bold = active.locator(".topnav-label-bold");
+    await expect(bold).toHaveCSS("font-weight", "750");
+    await expect(bold).toHaveCSS("opacity", "1");
+    await expect(active.locator(".topnav-label-regular")).toHaveCSS(
+      "opacity",
+      "0",
     );
     const inactive = navigation.locator("a:not([aria-current]) svg");
     await expect(inactive).toHaveCount(2);
@@ -93,7 +96,7 @@ test("only the current primary navigation tab uses heavier text and icon strokes
   }
 });
 
-test("navbar text and icon strokes ease in and out together", async ({
+test("navbar bold labels and icon strokes ease in and out together", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -113,21 +116,23 @@ test("navbar text and icon strokes ease in and out together", async ({
         )!;
       const duration = Number(motion.effect!.getComputedTiming().duration);
       const label = link.querySelector(".topnav-label")!;
+      const bold = label.querySelector(".topnav-label-bold")!;
       const icon = link.querySelector(".topnav-icon")!;
       motion.pause();
       const frames = [0, duration / 2, duration].map((time) => {
         motion.currentTime = time;
         return {
-          text: parseFloat(getComputedStyle(label).webkitTextStrokeWidth),
+          text: parseFloat(getComputedStyle(bold).opacity),
           icon: parseFloat(getComputedStyle(icon).strokeWidth),
           width: label.getBoundingClientRect().width,
         };
       });
       motion.finish();
-      return frames;
+      return { duration, frames };
     });
   });
-  const [outgoing, incoming] = samples;
+  expect(samples.map(({ duration }) => duration)).toEqual([120, 120]);
+  const [outgoing, incoming] = samples.map(({ frames }) => frames);
   expect(outgoing![1]!.text).toBeGreaterThan(outgoing![2]!.text);
   expect(outgoing![1]!.text).toBeLessThan(outgoing![0]!.text);
   expect(incoming![1]!.text).toBeGreaterThan(incoming![0]!.text);

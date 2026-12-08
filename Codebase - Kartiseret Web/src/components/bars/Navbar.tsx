@@ -134,6 +134,17 @@ function NavbarActions({
   );
 }
 
+function TopnavLabel({ children }: { children: string }) {
+  return (
+    <span className="topnav-label">
+      <span className="topnav-label-regular">{children}</span>
+      <span className="topnav-label-bold" aria-hidden="true">
+        {children}
+      </span>
+    </span>
+  );
+}
+
 export function Navbar({
   catalogReady,
   searchLoading = false,
@@ -228,7 +239,7 @@ export function Navbar({
               onClick={onMoviesNavClick}
             >
               <Film className="topnav-icon" aria-hidden="true" />
-              <span className="topnav-label">{t("Now Playing")}</span>
+              <TopnavLabel>{t("Now Playing")}</TopnavLabel>
             </Link>
             <Link
               to="/soons"
@@ -264,7 +275,7 @@ export function Navbar({
                   stroke="none"
                 />
               </svg>
-              <span className="topnav-label">{t("Coming Soon")}</span>
+              <TopnavLabel>{t("Coming Soon")}</TopnavLabel>
             </Link>
             <Link
               to="/showtimes"
@@ -280,7 +291,7 @@ export function Navbar({
               }`}
             >
               <Clock8 className="topnav-icon" aria-hidden="true" />
-              <span className="topnav-label">{t("All Showtimes")}</span>
+              <TopnavLabel>{t("All Showtimes")}</TopnavLabel>
             </Link>
           </nav>
           <NavbarActions

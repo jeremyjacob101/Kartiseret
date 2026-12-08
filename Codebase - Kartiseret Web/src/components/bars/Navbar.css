@@ -273,6 +273,7 @@
 
 .topnav-link {
   --topnav-emphasis: 0;
+  --topnav-transition: 120ms ease-in-out;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -281,13 +282,26 @@
   font-weight: 650;
   text-decoration: none;
   transition:
-    --topnav-emphasis 200ms ease-in-out,
-    color 200ms ease-in-out;
+    --topnav-emphasis var(--topnav-transition),
+    color var(--topnav-transition);
 }
 
 .topnav-label {
+  display: grid;
   margin-bottom: -1.5px;
-  -webkit-text-stroke: calc(var(--navbar-current-label-stroke, 0.75px) * var(--topnav-emphasis)) currentColor;
+}
+
+.topnav-label > span {
+  grid-area: 1 / 1;
+}
+
+.topnav-label-regular {
+  opacity: calc(1 - var(--topnav-emphasis));
+}
+
+.topnav-label-bold {
+  font-weight: 750;
+  opacity: var(--topnav-emphasis);
 }
 
 .topnav-icon {
