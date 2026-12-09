@@ -1,4 +1,4 @@
-import { createEmptyShowtimeCityData, fixedAppDateString, findMovieByCode, getMovieShowtimeDays, mergeShowtimeCityData, movieCatalogQueryKeys, movieCollectionQueryOptions, selectCityHasAnyShowtimesOnDate, setAppRenderInstant, showtimeCityQueryOptions, showtimeRangeQueryOptions } from "../../src/data/movieCatalog";
+import { createEmptyShowtimeCityData, fixedAppDateString, findMovieByCode, getMovieShowtimeDays, mergeMovieShowtimeRangeResult, mergeShowtimeCityData, movieCatalogQueryKeys, movieCollectionQueryOptions, selectBroadMovieShowtimeDays, selectCityHasAnyShowtimesOnDate, setAppRenderInstant, showtimeCityQueryOptions, showtimeRangeQueryOptions } from "../../src/data/movieCatalog";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { queryClient } from "../../src/lib/queryClient";
 import { QueryClient } from "@tanstack/react-query";
@@ -334,4 +334,46 @@ describe("showtime range loading guards", () => {
     expect(rows).toEqual([]);
     expect(fetchMock).not.toHaveBeenCalled();
   });
+});
+
+it("merges a standalone cinematheque movie's next day without adding it to a catalog or broad coverage", () => {
+  const standalone = movie();
+  const date = "2026-11-27";
+  const city = "Jerusalem";
+
+  const merged = mergeMovieShowtimeRangeResult(
+    standalone,
+    { city, startDate: date, endDate: date },
+    [
+      {
+        tmdbId: standalone.tmdbId,
+        screeningCity: city,
+        dateOfShowing: date,
+        cinema: "Sam Spiegel Cinema",
+        showtime: "20:00",
+        englishHref: "https://tickets.example.test/booking",
+        hebrewHref: null,
+        screeningTech: "2D",
+        screeningType: "Regular",
+        dubLanguage: null,
+      },
+    ],
+  );
+
+  expect(
+    getMovieShowtimeDays(standalone.tmdbId, city).find(
+      (day) => day.date === date,
+    ),
+  ).toMatchObject({
+    theaters: [
+      { theater: "Sam Spiegel Cinema", showtimes: [{ time: "20:00" }] },
+    ],
+  });
+  expect(selectBroadMovieShowtimeDays(merged, standalone.tmdbId)).toEqual([]);
+  expect(
+    queryClient.getQueryData(movieCatalogQueryKeys.collection("nowPlaying")),
+  ).toBeUndefined();
+  expect(
+    queryClient.getQueryData(movieCatalogQueryKeys.collection("comingSoon")),
+  ).toBeUndefined();
 });

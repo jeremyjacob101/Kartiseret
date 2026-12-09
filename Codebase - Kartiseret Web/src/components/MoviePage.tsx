@@ -242,6 +242,7 @@ export function MoviePage({
     catalogReady && movieCodesReady && hasValidMovieCode
       ? findMovieByCode(candidateMovieCode, queryClient)
       : null;
+  const catalogMovie = catalogRouteMatch?.movie;
   const routePreference = catalogRouteMatch
     ? displayPreferences.preferencesById.get(catalogRouteMatch.movie.tmdbId)
     : undefined;
@@ -643,10 +644,12 @@ export function MoviePage({
       !showtimeCity ||
       !showtimeDay ||
       !showtimeMovieId ||
+      !catalogMovie ||
       !exactShowtimeQuery.data
     )
       return;
     mergeMovieShowtimeRangeResult(
+      catalogMovie,
       {
         city: showtimeCity,
         startDate: showtimeDay,
@@ -659,6 +662,7 @@ export function MoviePage({
   }, [
     exactShowtimeQuery.data,
     publicationRevision,
+    catalogMovie,
     showtimeCity,
     showtimeDay,
     showtimeMovieId,

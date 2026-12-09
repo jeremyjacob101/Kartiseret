@@ -1002,24 +1002,18 @@ export function isMovieShowtimeDateLoaded(
 }
 
 export function mergeMovieShowtimeRangeResult(
-  range: ShowtimeRange & { tmdbId: string },
+  movie: Movie,
+  range: ShowtimeRange,
   rows: readonly ShowtimeRow[],
-): ShowtimeCityData | null {
-  const movie = getCachedMovieByTmdbId(range.tmdbId);
-
-  if (!movie) {
-    return null;
-  }
-
-  const visibleDayCount = SHOWTIME_WINDOW_DAY_COUNT;
-
+): ShowtimeCityData {
   return mergeShowtimeCache({
     city: range.city,
     dates: buildDateRange(range.startDate, range.endDate),
     movies: [movie],
     rows,
-    scope: { tmdbId: range.tmdbId },
-    visibleDayCount,
+    scope: { tmdbId: movie.tmdbId },
+    publicationRevision: range.publicationRevision,
+    visibleDayCount: SHOWTIME_WINDOW_DAY_COUNT,
   });
 }
 
