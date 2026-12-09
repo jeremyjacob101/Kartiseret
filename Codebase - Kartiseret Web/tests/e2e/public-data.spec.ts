@@ -535,9 +535,7 @@ test("cinematheque showings appear after commercial cinemas in movie showtimes",
       has: page.getByRole("heading", { name: title, exact: true }),
     });
     await expect(movieRow).toBeVisible();
-    const venueNames = movieRow.locator(
-      ".details-theater-name > span:last-child",
-    );
+    const venueNames = movieRow.locator(".details-theater-name > :last-child");
     await expect(venueNames).toHaveText([
       "Planet Cinema",
       "Cinema City",
@@ -718,6 +716,10 @@ test("cinematheque showings appear after commercial cinemas in movie showtimes",
     await hebrewDay.press("Enter", { timeout: 5_000 });
     await expect(hebrewDay).toHaveAttribute("aria-checked", "true");
     await expect(venueNames.first()).toHaveText("פלאנט סינמה");
+    await expect(venueNames.first()).toHaveAttribute(
+      "href",
+      "/he/cinemas/planet-cinema-jerusalem",
+    );
     await expect(
       movieRow.getByText("קומדיה, פשע, מתח", { exact: true }),
     ).toBeVisible();
@@ -918,6 +920,18 @@ test("showtimes browse a real city/date and the active filter changes results", 
   await expect(
     page.getByRole("region", { name: "All showtimes in Tel Aviv" }),
   ).toBeVisible();
+
+  const dayPicker = page.locator(".all-showtimes-day-picker-shell");
+  const cinemathequeLink = dayPicker.getByRole("link", {
+    name: "Cinematheque showtimes",
+  });
+  await expect(cinemathequeLink).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(
+    dayPicker.getByRole("button", { name: "Filter showtimes" }),
+  ).toBeVisible();
+  await cinemathequeLink.click();
+  await expect(page).toHaveURL("/cinematheques");
 });
 
 test("an encoded Tel Aviv share link opens on mobile with targeted showtimes", async ({

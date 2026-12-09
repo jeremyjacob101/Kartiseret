@@ -1,11 +1,13 @@
 import { type Movie, type ShowtimeEntry, type TheaterShowtimes } from "../../data/movieCatalog";
 import { getDubBadge, getScreeningTypeBadgeLabel, type MetricDisplay } from "./showtimeUtils";
 import { type CSSProperties, type MouseEventHandler, type RefObject, useRef } from "react";
+import { findCinemaIdentityForScreening } from "@kartiseret/contracts/cinema-identities";
 import { useUserPreferencesStore } from "../../stores/userPreferencesStore";
 import { getShowtimeBookingLink } from "../../data/showtimeBookingLink";
 import { recordWalletShowtimeClick } from "../../data/walletTickets";
 import { recordTicketLinkClick } from "../../data/ticketLinkClicks";
 import { getTheaterTheme, type TheaterTheme } from "./theaterTheme";
+import { CinemaRouteLink } from "../../routing/CinemaRouteLink";
 import { getShowtimeTechLabel } from "./showtimeTechLabels";
 import { useModalFocus } from "../../hooks/useModalFocus";
 import { ShowtimeBadges } from "./ShowtimeBadges";
@@ -283,6 +285,7 @@ type ShowtimeTheatersProps = {
   movie: Movie;
   theaters: readonly TheaterShowtimes[];
   city?: string;
+  verifiedCinemaIds?: ReadonlySet<string>;
   screeningDate: string;
 };
 
@@ -290,6 +293,7 @@ export function ShowtimeTheaters({
   movie,
   theaters,
   city,
+  verifiedCinemaIds,
   screeningDate,
 }: ShowtimeTheatersProps) {
   const userId = useUserPreferencesStore((state) => state.user?.id ?? null);
@@ -302,6 +306,9 @@ export function ShowtimeTheaters({
     <div className="details-theaters showtime-theaters">
       {theaters.map((theater, theaterIndex) => {
         const colors = getTheaterTheme(theater.theater, theaterIndex, city);
+        const cinema = verifiedCinemaIds
+          ? findCinemaIdentityForScreening(screeningCity, theater.theater)
+          : null;
 
         return (
           <section className="details-theater" key={theater.theater}>
@@ -313,7 +320,16 @@ export function ShowtimeTheaters({
                   boxShadow: `0 0 18px ${colors.glow}`,
                 }}
               />
-              <span>{t(theater.theater)}</span>
+              {cinema && verifiedCinemaIds?.has(cinema.id) ? (
+                <CinemaRouteLink
+                  className="details-cinema-link"
+                  cinemaId={cinema.id}
+                >
+                  {t(theater.theater)}
+                </CinemaRouteLink>
+              ) : (
+                <span>{t(theater.theater)}</span>
+              )}
             </div>
 
             <div className="details-time-grid">

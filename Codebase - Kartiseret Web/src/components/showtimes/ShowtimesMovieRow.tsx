@@ -10,6 +10,7 @@ export function ShowtimesMovieRow({
   movie,
   theaters,
   city,
+  verifiedCinemaIds,
   screeningDate,
   sources,
   onOpenTrailer,
@@ -19,6 +20,7 @@ export function ShowtimesMovieRow({
   prioritizePoster?: boolean;
   theaters: readonly TheaterShowtimes[];
   city?: string;
+  verifiedCinemaIds?: ReadonlySet<string>;
   screeningDate: string;
   sources: readonly RatingSource[];
   onOpenTrailer: (movieId: string, trigger: HTMLButtonElement) => void;
@@ -102,6 +104,7 @@ export function ShowtimesMovieRow({
           movie={movie}
           theaters={theaters}
           city={city}
+          verifiedCinemaIds={verifiedCinemaIds}
           screeningDate={screeningDate}
         />
       </div>

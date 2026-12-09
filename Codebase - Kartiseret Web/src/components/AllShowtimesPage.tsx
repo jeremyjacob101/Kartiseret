@@ -20,8 +20,8 @@ import { theaterDataQueryOptions } from "../data/theaters";
 import { TheaterMapDialog } from "./maps/TheaterMapDialog";
 import { useShallow } from "zustand/react/shallow";
 import "./AllShowtimesPage.css";
+import { cinemaIdForLocation, getCinemaIdentitiesForCity } from "@kartiseret/contracts/cinema-identities";
 import { getShowtimesCityFromPath, getShowtimesCityPath } from "@kartiseret/contracts/showtime-routes";
-import { getCinemaIdentitiesForCity } from "@kartiseret/contracts/cinema-identities";
 import { useShowtimeViewPreferences } from "./showtimes/useShowtimeViewPreferences";
 import { type PublicCinemaPageData } from "@kartiseret/contracts/public-data";
 import { usePublicRouteLocation } from "../routing/PublicRouteLocation";
@@ -29,8 +29,8 @@ import { addCalendarDays } from "@kartiseret/contracts/showtime-links";
 import { normalizeLocation } from "../prefs/definitions/locations";
 import { CinemaRouteLink } from "../routing/CinemaRouteLink";
 import { Link, useNavigate } from "react-router";
+import { Landmark, MapPin } from "lucide-react";
 import { useLocale } from "../i18n/locale";
-import { MapPin } from "lucide-react";
 
 type ShowtimesDayPanel = {
   date: string;
@@ -159,6 +159,15 @@ export function AllShowtimesPage({
       : requestedLocation;
   const selectedCityShowtimeData = showtimeDataByCity.get(location);
   const { data: theaterData } = useQuery(theaterDataQueryOptions());
+  const verifiedCinemaIds = useMemo(
+    () =>
+      new Set(
+        (theaterData?.theaters ?? [])
+          .map((theater) => cinemaIdForLocation(theater.location))
+          .filter((id): id is string => id !== null),
+      ),
+    [theaterData?.theaters],
+  );
   const cities = useMemo(
     () => theaterData?.cities ?? [],
     [theaterData?.cities],
@@ -616,6 +625,22 @@ export function AllShowtimesPage({
     };
   }, [cinema, dayPanels.length, location]);
 
+  const cinemathequeLink = (
+    <Link
+      to="/cinematheques"
+      className="showtime-filter-trigger"
+      aria-label={t("Cinematheque showtimes")}
+      title={t("Cinematheque showtimes")}
+    >
+      <Landmark
+        size={20}
+        strokeWidth={2.75}
+        className="app-accent-icon"
+        aria-hidden="true"
+      />
+    </Link>
+  );
+
   return (
     <section
       className={`all-showtimes-page${cinema ? " cinema-showtimes-page" : ""}`}
@@ -693,6 +718,7 @@ export function AllShowtimesPage({
             routeLabel={t("All Showtimes")}
           />
         )}
+        {nowPlayingMovies.length === 0 ? cinemathequeLink : null}
       </div>
 
       {nowPlayingMovies.length > 0 ? (
@@ -735,19 +761,23 @@ export function AllShowtimesPage({
                 setSelectedShowtimeDate(date);
               }}
             />
-            <ShowtimeFilterMenu
-              className="all-showtimes-day-picker-filter"
-              options={showtimeFilterOptions}
-              selections={showtimeFilterSelections}
-              onToggleOption={handleShowtimeFilterToggle}
-              onToggleGroup={handleShowtimeFilterGroupToggle}
-              cinemas={cinema ? [] : getCinemaIdentitiesForCity(location)}
-              excludedCinemaIds={cinema ? new Set() : excludedCinemaIds}
-              onToggleCinema={cinema ? undefined : handleCinemaToggle}
-              onToggleCinemaGroup={cinema ? undefined : handleCinemaGroupToggle}
-              onShowEverything={showEverything}
-              onRestoreDefaults={handleRestoreDefaults}
-            />
+            <div className="all-showtimes-day-picker-actions">
+              <ShowtimeFilterMenu
+                options={showtimeFilterOptions}
+                selections={showtimeFilterSelections}
+                onToggleOption={handleShowtimeFilterToggle}
+                onToggleGroup={handleShowtimeFilterGroupToggle}
+                cinemas={cinema ? [] : getCinemaIdentitiesForCity(location)}
+                excludedCinemaIds={cinema ? new Set() : excludedCinemaIds}
+                onToggleCinema={cinema ? undefined : handleCinemaToggle}
+                onToggleCinemaGroup={
+                  cinema ? undefined : handleCinemaGroupToggle
+                }
+                onShowEverything={showEverything}
+                onRestoreDefaults={handleRestoreDefaults}
+              />
+              {cinemathequeLink}
+            </div>
           </div>
 
           <section
@@ -870,6 +900,9 @@ export function AllShowtimesPage({
                         prioritizePoster={index === 0}
                         theaters={theaters}
                         city={location}
+                        verifiedCinemaIds={
+                          cinema ? undefined : verifiedCinemaIds
+                        }
                         screeningDate={effectiveSelectedDayPanel.date}
                         sources={sources}
                         onOpenTrailer={(movieId, trigger) => {
@@ -948,12 +981,6 @@ export function AllShowtimesPage({
           ) : null}
         </nav>
       ) : null}
-
-      <div className="all-showtimes-cinematheque-link">
-        <Link className="cinematheque-link-button" to="/cinematheques">
-          Cinematheque showtimes
-        </Link>
-      </div>
 
       <MovieTrailerModal
         movieTitle={openTrailerMovie?.title ?? ""}
