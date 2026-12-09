@@ -727,6 +727,114 @@ test("the homepage exposes each visible poster once even when the shelf loops", 
   await expect(poster).toBeFocused();
 });
 
+test("Tab crosses the visible homepage posters once before reaching the right arrow", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.route("**/api/v1/catalog/now-playing", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const [movie] = body.data.movies;
+    body.data.movies = Array.from({ length: 12 }, (_, index) => ({
+      ...movie,
+      tmdbId: String(9200000 + index),
+      title: `Focus test movie ${index + 1}`,
+      movieCode: undefined,
+      publicRouteCode: undefined,
+    }));
+    await route.fulfill({ response, json: body });
+  });
+  for (const width of [1280, 850, 650]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    const row = page.locator(".movie-scroller-arrow-row").first();
+    const left = row.getByRole("button", { name: "Scroll posters left" });
+    const right = row.getByRole("button", { name: "Scroll posters right" });
+    const shelf = row.locator(".movie-scroller-collapsed");
+    await expect(left).toBeEnabled();
+    await expect(right).toBeEnabled();
+    const tabbablePosters = shelf.locator(".movie-scroller-card[tabindex='0']");
+    const initialPoster = await tabbablePosters
+      .first()
+      .getAttribute("data-movie-scroller-item-index");
+    await right.click();
+    await expect(tabbablePosters.first()).not.toHaveAttribute(
+      "data-movie-scroller-item-index",
+      initialPoster!,
+    );
+    await left.focus();
+    const start = await shelf.evaluate((element) => element.scrollLeft);
+    const posters = await tabbablePosters.all();
+    expect(posters.length).toBeGreaterThan(1);
+    for (const poster of posters) {
+      await page.keyboard.press("Tab");
+      await expect(poster).toBeFocused();
+      await expect
+        .poll(
+          () =>
+            poster.evaluate((element) => {
+              const poster = element.getBoundingClientRect();
+              const shelf = element
+                .closest(".movie-scroller-collapsed")!
+                .getBoundingClientRect();
+              return Math.max(
+                shelf.left - poster.left,
+                poster.right - shelf.right,
+                0,
+              );
+            }),
+          { message: `Focused poster fits the shelf at ${width}px` },
+        )
+        .toBeLessThanOrEqual(1.5);
+    }
+    await page.keyboard.press("Tab");
+    await expect(right).toBeFocused();
+    expect(await shelf.evaluate((element) => element.scrollLeft)).toBe(start);
+    await page.keyboard.press("Shift+Tab");
+    await expect(posters.at(-1)!).toBeFocused();
+  }
+});
+
+test("carousel Get Tickets opens the canonical movie showtimes page", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.route("**/api/v1/homepage/featured", (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          lineup: {
+            weekStart: "2026-11-30",
+            nowPlayingIds: ["9100001"],
+            comingSoonIds: [],
+          },
+          highlights: [],
+          promotions: [],
+          ranking: {
+            asOf: "2026-12-01",
+            localReleaseDates: {},
+            ticketedUpcomingIds: [],
+          },
+        },
+        error: null,
+      },
+    }));
+  await page.goto("/");
+  const carousel = page.getByRole("region", {
+    name: "Featured movies and cinema offers",
+  });
+  await expect(
+    carousel.getByRole("heading", { name: "Dev Catalog Film" }),
+  ).toBeVisible();
+  const tickets = carousel.getByRole("link", { name: "Get tickets" });
+  await expect(tickets).toHaveAttribute("href", "/D01");
+  await tickets.click();
+  await expect(page).toHaveURL("/D01");
+  await expect(
+    page.getByLabel("Dev Catalog Film showtimes in Jerusalem"),
+  ).toBeVisible();
+});
+
 test.describe("narrow navigation dialogs", () => {
   test.use({
     viewport: { width: 320, height: 680 },

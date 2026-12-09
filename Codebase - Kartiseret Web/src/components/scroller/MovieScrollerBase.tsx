@@ -711,9 +711,39 @@ export function MovieScrollerBase({
     Math.max(waveRadius * 1.72, itemSpan * 3.2),
   );
 
+  function getWaveLift(signedDistance: number): number {
+    const radius = signedDistance < 0 ? leftWaveRadius : rightWaveRadius;
+    if (effectiveViewportWidth <= 0 || radius <= focusPlateau) return 0;
+    const progress = clamp(
+      1 -
+        Math.max(Math.abs(signedDistance) - focusPlateau, 0) /
+          (radius - focusPlateau),
+      0,
+      1,
+    );
+    return Math.sin((progress * Math.PI) / 2);
+  }
+
+  function fitsInViewport(index: number): boolean {
+    const center = gap + index * itemSpan + cardWidth / 2;
+    const scale =
+      1 + focusedScaleBoost * getWaveLift(center - focusTrackCenter);
+    const halfWidth = (cardWidth * scale) / 2;
+    return (
+      center - halfWidth >= effectiveScrollLeft - 1 &&
+      center + halfWidth <= effectiveScrollLeft + effectiveViewportWidth + 1
+    );
+  }
+
+  // Keep the render overscan out of the tab order so focusing a card doesn't scroll the shelf.
   // One copy per visible movie is exposed even when the shelf repeats a short lineup.
   const accessibleCards = new Map<string, number>();
-  for (let i = visibleStart; movieCount > 0 && i <= visibleEnd; i += 1) {
+  for (
+    let i = effectiveRange.start;
+    movieCount > 0 && i <= effectiveRange.end;
+    i += 1
+  ) {
+    if (!fitsInViewport(i)) continue;
     const movie = allMovies[i % movieCount];
     const current = accessibleCards.get(movie.tmdbId);
     const distance = (index: number) =>
@@ -721,6 +751,24 @@ export function MovieScrollerBase({
     if (current === undefined || distance(i) < distance(current)) {
       accessibleCards.set(movie.tmdbId, i);
     }
+  }
+  let fallbackTabCard: number | null = null;
+  if (movieCount > 0 && accessibleCards.size === 0) {
+    fallbackTabCard = clamp(
+      Math.round(
+        (effectiveScrollLeft +
+          effectiveViewportWidth / 2 -
+          gap -
+          cardWidth / 2) /
+          itemSpan,
+      ),
+      effectiveRange.start,
+      effectiveRange.end,
+    );
+    accessibleCards.set(
+      allMovies[fallbackTabCard % movieCount].tmdbId,
+      fallbackTabCard,
+    );
   }
   if (
     movieCount > 0 &&
@@ -785,20 +833,7 @@ export function MovieScrollerBase({
               : opacity;
           const introOpacity =
             isIntroPre && shouldAnimateIntroCard ? 0 : renderedOpacity;
-          const directionalWaveRadius = isBeforeFocusOnTrack
-            ? leftWaveRadius
-            : rightWaveRadius;
-          const waveProgress =
-            effectiveViewportWidth > 0 && directionalWaveRadius > focusPlateau
-              ? clamp(
-                  1 -
-                    Math.max(distanceFromCenter - focusPlateau, 0) /
-                      (directionalWaveRadius - focusPlateau),
-                  0,
-                  1,
-                )
-              : 0;
-          const waveLift = Math.sin((waveProgress * Math.PI) / 2);
+          const waveLift = getWaveLift(signedDistanceFromFocus);
           const scale = 1 + focusedScaleBoost * waveLift;
           const cardState: MovieScrollerCardState = {
             itemIndex: i,
@@ -817,7 +852,10 @@ export function MovieScrollerBase({
             introInteractive &&
             selectedItemIndex === null;
           const isAccessibleCard = accessibleCards.get(movie.tmdbId) === i;
-          const isTabbable = isKeyboardInteractive && isAccessibleCard;
+          const isTabbable =
+            isKeyboardInteractive &&
+            isAccessibleCard &&
+            (i === fallbackTabCard || fitsInViewport(i));
           const activateMovie = (target: HTMLElement) => {
             const rect = target.getBoundingClientRect();
 
@@ -989,7 +1027,9 @@ export function MovieScrollerBase({
     <section
       ref={scrollerRef}
       dir={direction}
-      tabIndex={introInteractive && movieCount > 1 ? 0 : undefined}
+      tabIndex={
+        introInteractive && movieCount > 1 && !showDesktopArrows ? 0 : -1
+      }
       onKeyDown={(event) => {
         if (
           !introInteractive ||
