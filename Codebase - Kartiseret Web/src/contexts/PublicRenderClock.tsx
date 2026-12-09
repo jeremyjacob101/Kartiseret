@@ -7,6 +7,7 @@ export type PublicRenderClock = {
 };
 
 const PublicRenderClockContext = createContext<PublicRenderClock | null>(null);
+const PublicRenderInstantContext = createContext<Date | null>(null);
 
 function parseInstant(value: string | Date | undefined): Date {
   const parsed =
@@ -21,31 +22,27 @@ export function PublicRenderClockProvider({
   initialInstant?: string | Date;
   children: ReactNode;
 }) {
-  const [instant] = useState(() => parseInstant(initialInstant));
-  const [cinemaDate, setCinemaDate] = useState(() =>
-    getCinemaDayDate(instant, SHOWTIME_TIME_ZONE));
+  const [instant, setInstant] = useState(() => parseInstant(initialInstant));
 
   useEffect(() => {
     const refresh = () => {
       const currentInstant = new Date();
       setAppRenderInstant(currentInstant);
-      const currentCinemaDate = getCinemaDayDate(
-        currentInstant,
-        SHOWTIME_TIME_ZONE,
-      );
-      setCinemaDate((current) =>
-        current === currentCinemaDate ? current : currentCinemaDate);
+      setInstant(currentInstant);
     };
     refresh();
     const interval = window.setInterval(refresh, 60_000);
     return () => window.clearInterval(interval);
   }, []);
 
+  const cinemaDate = getCinemaDayDate(instant, SHOWTIME_TIME_ZONE);
   const value = useMemo(() => ({ cinemaDate }), [cinemaDate]);
 
   return (
     <PublicRenderClockContext.Provider value={value}>
-      {children}
+      <PublicRenderInstantContext.Provider value={instant}>
+        {children}
+      </PublicRenderInstantContext.Provider>
     </PublicRenderClockContext.Provider>
   );
 }
@@ -59,4 +56,11 @@ export function usePublicRenderClock(): PublicRenderClock {
   return {
     cinemaDate: getCinemaDayDate(instant, SHOWTIME_TIME_ZONE),
   };
+}
+
+// oxlint-disable-next-line react/only-export-components
+export function usePublicRenderInstant(): Date {
+  const instant = useContext(PublicRenderInstantContext);
+  // oxlint-disable-next-line react/purity -- Standalone consumers use the current instant.
+  return instant ?? new Date();
 }

@@ -1,3 +1,4 @@
+import { createShowtimeInclusionPredicate } from "@kartiseret/contracts/showtime-day";
 import type { Movie, ShowtimeEntry, TheaterShowtimes } from "./movieCatalog";
 import type { PublicShowtime } from "@kartiseret/contracts/public-data";
 
@@ -96,6 +97,7 @@ export function buildCinemathequeShowtimesByDate(
 export function buildCinemathequeSchedule(
   movies: readonly Movie[],
   showtimes: readonly PublicShowtime[],
+  instant: Date,
 ): Array<{
   date: string;
   cinemas: Array<{
@@ -103,10 +105,13 @@ export function buildCinemathequeSchedule(
     movies: CinemathequeShowtimesDay["movies"];
   }>;
 }> {
+  const shouldInclude = createShowtimeInclusionPredicate(instant);
+  const upcoming = showtimes.filter(({ dateOfShowing, showtime }) =>
+    shouldInclude(dateOfShowing, showtime));
   const dates = [
-    ...new Set(showtimes.map((showtime) => showtime.dateOfShowing)),
+    ...new Set(upcoming.map((showtime) => showtime.dateOfShowing)),
   ].sort();
-  return buildCinemathequeShowtimesByDate(movies, showtimes, dates).flatMap((
+  return buildCinemathequeShowtimesByDate(movies, upcoming, dates).flatMap((
     day,
   ) => {
     const cinemas = new Map<string, CinemathequeShowtimesDay["movies"]>();

@@ -23,8 +23,16 @@ describe("cinematheque showtimes", () => {
         row,
         { ...row, cinema: "Jaffa Cinema" },
         { ...row, dateOfShowing: "2027-01-01" },
+        { ...row, dateOfShowing: "2027-01-01", showtime: "11:00" },
+        { ...row, dateOfShowing: "2026-12-31", showtime: "21:00" },
       ],
+      new Date("2027-01-01T15:00:00+02:00"),
     );
+    expect(
+      result[0]?.cinemas[0]?.movies[0]?.theaters[0]?.showtimes.map(
+        ({ time }) => time,
+      ),
+    ).toEqual(["20:00"]);
     expect(result.map((day) => day.date)).toEqual(["2027-01-01", "2028-01-01"]);
     expect(result[1]?.cinemas.map((cinema) => cinema.cinema)).toEqual([
       "Jaffa Cinema",

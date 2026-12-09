@@ -57,6 +57,8 @@ function seedData() {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(`${fixedAppDateString}T09:00:00Z`));
   queryClient.clear();
   useUserPreferencesStore.setState((state) => ({
     preferences: { ...state.preferences, location: DEFAULT_LOCATION },
@@ -65,10 +67,43 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   queryClient.clear();
 });
 
 describe("CinemathequesPage", () => {
+  it("renders the matching page header and hides expired screenings", () => {
+    const key = cinemathequeQueryKeys.data(DEFAULT_LOCATION);
+    const current = queryClient.getQueryData<CinemathequeData>(key)!;
+    queryClient.setQueryData(key, {
+      ...current,
+      showtimes: [
+        ...current.showtimes,
+        { ...current.showtimes[0]!, showtime: "09:00" },
+      ],
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <CinemathequesPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByText("All Showtimes in Israel")).toHaveClass(
+      "section-kicker",
+    );
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Cinematheque Showtimes" }),
+    ).toHaveClass("section-title");
+    expect(
+      screen.queryByRole("link", { name: /09:00 showtime/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /20:00 showtime/ }),
+    ).toBeInTheDocument();
+  });
+
   it("sorts poster tiles by earliest time and shows all ticket times", () => {
     const key = cinemathequeQueryKeys.data(DEFAULT_LOCATION);
     const current = queryClient.getQueryData<CinemathequeData>(key)!;

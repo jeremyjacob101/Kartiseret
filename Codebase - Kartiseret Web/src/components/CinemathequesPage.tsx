@@ -1,4 +1,5 @@
 import { getShowtimeDateLabel, getTrailerEmbedUrl, getMetricDisplays, getMovieInfoParts } from "./showtimes/showtimeUtils";
+import { usePublicRenderClock, usePublicRenderInstant } from "../contexts/PublicRenderClock";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMovieDisplayPreferences } from "../contexts/MovieDisplayPreferencesContext";
 import { MovieMetricsRow, MovieTrailerModal } from "./showtimes/ShowtimeShared";
@@ -7,7 +8,6 @@ import { usePublicationRevision } from "../hooks/usePublicationRevision";
 import { useUserPreferencesStore } from "../stores/userPreferencesStore";
 import { cinemathequeQueryOptions } from "../data/cinemathequeCatalog";
 import { getShowtimeBookingLink } from "../data/showtimeBookingLink";
-import { usePublicRenderClock } from "../contexts/PublicRenderClock";
 import { findMovieByCode, type Movie } from "../data/movieCatalog";
 import { buildCinemathequeSchedule } from "../data/cinematheques";
 import { recordTicketLinkClick } from "../data/ticketLinkClicks";
@@ -24,6 +24,7 @@ import "./CinemathequesPage.css";
 export function CinemathequesPage() {
   const { cityName, language, movieTitle, t } = useLocale();
   const { cinemaDate } = usePublicRenderClock();
+  const instant = usePublicRenderInstant();
   const publicationRevision = usePublicationRevision();
   const queryClient = useQueryClient();
   const displayPreferences = useMovieDisplayPreferences();
@@ -58,9 +59,10 @@ export function CinemathequesPage() {
         ? buildCinemathequeSchedule(
             nowPlayingMovies,
             cinemathequeQuery.data.showtimes,
+            instant,
           )
         : [],
-    [cinemathequeQuery.data, nowPlayingMovies],
+    [cinemathequeQuery.data, instant, nowPlayingMovies],
   );
   const openTrailerMovie = useMemo(
     () =>
@@ -105,9 +107,12 @@ export function CinemathequesPage() {
       className="all-showtimes-page cinematheques-page"
       aria-label={t("Cinematheque showtimes")}
     >
-      <h1 className="cinematheques-page-title">
-        {t("Cinematheque Showtimes")}
-      </h1>
+      <header className="catalog-page-header">
+        <div>
+          <p className="section-kicker">{t("All Showtimes in Israel")}</p>
+          <h1 className="section-title">{t("Cinematheque Showtimes")}</h1>
+        </div>
+      </header>
 
       <div
         className="details-showtimes all-showtimes-day-picker-shell"
