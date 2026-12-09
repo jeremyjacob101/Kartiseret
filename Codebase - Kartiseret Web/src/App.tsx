@@ -27,6 +27,8 @@ import { backdropPreloader } from "./components/scroller/backdropPreloader";
 import { prefersReducedMotion } from "./prefs/accessibilityPreferences";
 import { useUserPreferencesStore } from "./stores/userPreferencesStore";
 import { usePublicationRevision } from "./hooks/usePublicationRevision";
+import { indexUpcomingCinemathequeCities } from "./data/cinematheques";
+import { usePublicRenderInstant } from "./contexts/PublicRenderClock";
 import { type MovieSearchResult } from "./components/MovieSearchMenu";
 import { MoviePosterArtwork } from "./components/MoviePosterArtwork";
 import { siteInformationPages } from "./routing/siteInformation";
@@ -1297,10 +1299,25 @@ function MainApplication() {
     [handleCatalogLoadRequest],
   );
 
+  const searchInstant = usePublicRenderInstant();
+  const cinemathequeSearchCities = useMemo(
+    () =>
+      indexUpcomingCinemathequeCities(
+        cinemathequeSearchQuery.data?.showtimes ?? [],
+        searchInstant,
+      ),
+    [cinemathequeSearchQuery.data?.showtimes, searchInstant],
+  );
+
   const handleMovieSearchSelect = useCallback(
     (result: MovieSearchResult) => {
       if (result.mode === "cinematheque") {
-        navigate("/cinematheques", { state: { focusMainContent: true } });
+        const cities = cinemathequeSearchCities.get(result.tmdbId);
+        if (cities?.length) {
+          navigate("/cinematheques", {
+            state: { cinemathequeJump: { tmdbId: result.tmdbId, cities } },
+          });
+        }
         return;
       }
       if (result.movieCode) {
@@ -1320,7 +1337,13 @@ function MainApplication() {
         navigate(targetPath);
       }
     },
-    [handleReleaseCategoryChange, navigate, openCatalogMovie, pathname],
+    [
+      cinemathequeSearchCities,
+      handleReleaseCategoryChange,
+      navigate,
+      openCatalogMovie,
+      pathname,
+    ],
   );
 
   const handleMoviesNavClick = useCallback<
@@ -1383,7 +1406,9 @@ function MainApplication() {
     {
       mode: "cinematheque" as const,
       label: "Cinematheque",
-      movies: cinemathequeSearchQuery.data?.movies ?? [],
+      movies:
+        cinemathequeSearchQuery.data?.movies.filter((movie) =>
+          cinemathequeSearchCities.has(movie.tmdbId)) ?? [],
     },
   ];
 

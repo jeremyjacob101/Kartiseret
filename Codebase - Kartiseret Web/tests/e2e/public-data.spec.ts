@@ -338,10 +338,12 @@ test("catalog API supports search and permanent short-code movie details", async
   await shortLinkPage.close();
 });
 
-test("nationwide cinematheque search leaves the existing cinema page unchanged", async ({
+test("nationwide cinematheque search switches cities and highlights the first screening", async ({
   page,
 }) => {
   const requests = addApiRequestCapture(page);
+  await page.addInitScript(() =>
+    localStorage.setItem("guest_location_v1", "Tel Aviv"));
   await page.goto("/movies");
 
   await page.getByRole("button", { name: "Search movies" }).click();
@@ -368,7 +370,16 @@ test("nationwide cinematheque search leaves the existing cinema page unchanged",
   await expect(
     page.getByRole("heading", { name: "Cinematheque Showtimes" }),
   ).toBeVisible();
-  await expect(page.locator(".cinematheques-focus-controls")).toHaveCount(0);
+  const poster = page.locator('[data-cinematheque-movie="9100012"]').first();
+  await expect(poster.locator(".cinematheques-search-trace")).toBeVisible();
+  await expect(poster.locator(".cinematheques-poster-button")).toBeFocused();
+  await expect(poster).toBeInViewport();
+  await expect(
+    page.getByRole("region", { name: "Cinematheque showtimes in Jerusalem" }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => localStorage.getItem("guest_location_v1")),
+  ).toBe("Tel Aviv");
   await expect(
     page.getByRole("heading", { name: "Development Cinematheque" }),
   ).toBeVisible();

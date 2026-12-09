@@ -1,24 +1,26 @@
+import { buildCinemathequeSchedule, chooseCinemathequeSearchCity, type CinemathequeSearchJump } from "../data/cinematheques";
 import { getShowtimeDateLabel, getTrailerEmbedUrl, getMetricDisplays, getMovieInfoParts } from "./showtimes/showtimeUtils";
 import { MovieMetricsRow, MovieTrailerModal, ShowtimeTicketFace } from "./showtimes/ShowtimeShared";
 import { usePublicRenderClock, usePublicRenderInstant } from "../contexts/PublicRenderClock";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMovieDisplayPreferences } from "../contexts/MovieDisplayPreferencesContext";
 import { applyMovieDisplayPreferences } from "../data/movieDisplayPreferences";
+import { prefersReducedMotion } from "../prefs/accessibilityPreferences";
 import { usePublicationRevision } from "../hooks/usePublicationRevision";
 import { useUserPreferencesStore } from "../stores/userPreferencesStore";
 import { cinemathequeQueryOptions } from "../data/cinemathequeCatalog";
 import { getShowtimeBookingLink } from "../data/showtimeBookingLink";
 import { findMovieByCode, type Movie } from "../data/movieCatalog";
-import { buildCinemathequeSchedule } from "../data/cinematheques";
 import { recordTicketLinkClick } from "../data/ticketLinkClicks";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { theaterDataQueryOptions } from "../data/theaters";
 import { getTheaterTheme } from "./showtimes/theaterTheme";
 import { TheaterMapDialog } from "./maps/TheaterMapDialog";
 import { MoviePosterArtwork } from "./MoviePosterArtwork";
 import { setSeoMetadata } from "../routing/seoMetadata";
 import { useShallow } from "zustand/react/shallow";
+import { Link, useLocation } from "react-router";
 import { useLocale } from "../i18n/locale";
-import { Link } from "react-router";
 import "./AllShowtimesPage.css";
 import "./CinemathequesPage.css";
 
@@ -35,7 +37,36 @@ export function CinemathequesPage() {
       sources: state.preferences.ratingSources,
     })),
   );
-  const [location, setLocation] = useState(preferenceLocation);
+  const { key: navigationKey, state } = useLocation();
+  const [chosenLocation, setLocation] = useState<string>();
+  const selectedLocation = chosenLocation ?? preferenceLocation;
+  const [handledJump, setHandledJump] = useState<{
+    navigationKey: string;
+    posterKey?: string;
+  }>();
+  const jump =
+    handledJump?.navigationKey === navigationKey
+      ? undefined
+      : (state?.cinemathequeJump as CinemathequeSearchJump | undefined);
+  const needsNeighbors = Boolean(
+    jump && jump.cities.length > 1 && !jump.cities.includes(selectedLocation),
+  );
+  const theaterQuery = useQuery({
+    ...theaterDataQueryOptions(),
+    enabled: needsNeighbors,
+  });
+  const destination =
+    jump && (!needsNeighbors || !theaterQuery.isPending)
+      ? chooseCinemathequeSearchCity(
+          selectedLocation,
+          theaterQuery.data?.cities.find(
+            (city) => city.name === selectedLocation,
+          )?.neighboringCities ?? [],
+          jump.cities,
+        )
+      : undefined;
+  const location = destination ?? selectedLocation;
+  const scheduleRef = useRef<HTMLElement>(null);
   const detailTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [resumeTrailerTrigger, setResumeTrailerTrigger] = useState(false);
   const [detailMovie, setDetailMovie] = useState<Movie | null>(null);
@@ -66,6 +97,14 @@ export function CinemathequesPage() {
             cinemas: day.cinemas.map((venue) => ({
               ...venue,
               colors: getTheaterTheme(venue.cinema, 0, location),
+              movies: venue.movies.map((entry) => ({
+                ...entry,
+                posterKey: JSON.stringify([
+                  day.date,
+                  venue.cinema,
+                  entry.movie.tmdbId,
+                ]),
+              })),
             })),
           }))
         : [],
@@ -80,16 +119,66 @@ export function CinemathequesPage() {
   );
   const openTrailerEmbedUrl = getTrailerEmbedUrl(openTrailerMovie?.trailerKey);
 
-  const handleLocationChange = useCallback(async (
-    nextLocation: typeof location,
-  ) => {
-    setLocation(nextLocation);
-    return true;
-  }, []);
+  const handleLocationChange = useCallback(
+    async (nextLocation: typeof location) => {
+      setHandledJump({ navigationKey });
+      setLocation(nextLocation);
+      return true;
+    },
+    [navigationKey],
+  );
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "auto" });
   }, []);
+
+  useEffect(() => {
+    if (!jump || !destination || !cinemathequeQuery.isSuccess) return;
+
+    const poster = scheduleRef.current?.querySelector<HTMLElement>(
+      `[data-cinematheque-movie="${CSS.escape(jump.tmdbId)}"]`,
+    );
+    if (!poster) return;
+
+    const link = poster.querySelector<HTMLElement>(
+      ".cinematheques-poster-button",
+    );
+    let timeout: number | undefined;
+    const finish = () => {
+      document.removeEventListener("scrollend", finish);
+      window.clearTimeout(timeout);
+      link?.focus({ preventScroll: true });
+      setLocation(destination);
+      setHandledJump({
+        navigationKey,
+        posterKey: poster.dataset.cinemathequePoster,
+      });
+    };
+    const frame = window.requestAnimationFrame(() => {
+      const reduceMotion = prefersReducedMotion();
+      if (!reduceMotion) {
+        document.addEventListener("scrollend", finish, { once: true });
+        timeout = window.setTimeout(finish, 1000);
+      }
+      poster.scrollIntoView({
+        block: "center",
+        behavior: reduceMotion ? "instant" : "smooth",
+      });
+      if (reduceMotion) finish();
+    });
+
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timeout);
+      document.removeEventListener("scrollend", finish);
+    };
+  }, [
+    cinemathequeQuery.isSuccess,
+    dayPanels,
+    destination,
+    jump,
+    navigationKey,
+  ]);
 
   const isLoading = cinemathequeQuery.isPending;
 
@@ -134,6 +223,7 @@ export function CinemathequesPage() {
       </div>
 
       <section
+        ref={scheduleRef}
         className="details-showtimes all-showtimes-browser"
         aria-label={`${t("Cinematheque showtimes in")} ${cityName(location)}`}
       >
@@ -163,11 +253,22 @@ export function CinemathequesPage() {
                 >
                   <h3 className="cinematheques-cinema-title">{t(cinema)}</h3>
                   <div className="cinematheques-poster-grid">
-                    {movies.map(({ movie, theaters }) => (
+                    {movies.map(({ movie, theaters, posterKey }) => (
                       <article
                         className="cinematheques-poster-tile"
                         key={movie.tmdbId}
+                        data-cinematheque-movie={movie.tmdbId}
+                        data-cinematheque-poster={posterKey}
                       >
+                        {handledJump?.navigationKey === navigationKey &&
+                        handledJump.posterKey === posterKey ? (
+                          <svg
+                            className="cinematheques-search-trace"
+                            aria-hidden="true"
+                          >
+                            <rect x="2" y="2" rx="9" pathLength="1" />
+                          </svg>
+                        ) : null}
                         {movie.movieCode ? (
                           <Link
                             className="cinematheques-poster-button"

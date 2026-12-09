@@ -1,4 +1,4 @@
-import { createShowtimeInclusionPredicate } from "@kartiseret/contracts/showtime-day";
+import { createShowtimeInclusionPredicate, getShowtimeSortValue } from "@kartiseret/contracts/showtime-day";
 import type { Movie, ShowtimeEntry, TheaterShowtimes } from "./movieCatalog";
 import type { PublicShowtime } from "@kartiseret/contracts/public-data";
 
@@ -141,4 +141,48 @@ export function buildCinemathequeSchedule(
         ]
       : [];
   });
+}
+
+export type CinemathequeSearchJump = {
+  tmdbId: string;
+  cities: readonly string[];
+};
+
+export function indexUpcomingCinemathequeCities(
+  showtimes: readonly PublicShowtime[],
+  instant: Date,
+): ReadonlyMap<string, readonly string[]> {
+  const isUpcoming = createShowtimeInclusionPredicate(instant);
+  const upcoming = showtimes
+    .filter(
+      (row) =>
+        isCinemathequeTheaterName(row.cinema) &&
+        isUpcoming(row.dateOfShowing, row.showtime),
+    )
+    .sort(
+      (left, right) =>
+        left.dateOfShowing.localeCompare(right.dateOfShowing) ||
+        getShowtimeSortValue(left.showtime) -
+          getShowtimeSortValue(right.showtime) ||
+        left.screeningCity.localeCompare(right.screeningCity),
+    );
+  const citiesByMovie = new Map<string, Set<string>>();
+  for (const row of upcoming) {
+    const cities = citiesByMovie.get(row.tmdbId) ?? new Set<string>();
+    cities.add(row.screeningCity);
+    citiesByMovie.set(row.tmdbId, cities);
+  }
+  return new Map([...citiesByMovie].map(([id, cities]) => [id, [...cities]]));
+}
+
+export function chooseCinemathequeSearchCity(
+  currentCity: string,
+  neighboringCities: readonly string[],
+  availableCities: readonly string[],
+): string | undefined {
+  if (availableCities.includes(currentCity)) return currentCity;
+  return (
+    neighboringCities.find((city) => availableCities.includes(city)) ??
+    availableCities[0]
+  );
 }

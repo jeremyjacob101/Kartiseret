@@ -1,4 +1,4 @@
-import { buildCinemathequeSchedule, buildCinemathequeShowtimesByDate, isCinemathequeTheaterName } from "../../src/data/cinematheques";
+import { buildCinemathequeSchedule, buildCinemathequeShowtimesByDate, chooseCinemathequeSearchCity, indexUpcomingCinemathequeCities, isCinemathequeTheaterName } from "../../src/data/cinematheques";
 import type { PublicShowtime } from "@kartiseret/contracts/public-data";
 import { describe, expect, it } from "vitest";
 import { sampleMovie } from "../fixtures";
@@ -150,4 +150,53 @@ describe("cinematheque showtimes", () => {
       },
     ]);
   });
+});
+
+it("prefers the selected city, then a listed neighbor, then the earliest remaining city", () => {
+  expect(
+    chooseCinemathequeSearchCity(
+      "Jerusalem",
+      ["Holon"],
+      ["Haifa", "Holon", "Jerusalem"],
+    ),
+  ).toBe("Jerusalem");
+  expect(
+    chooseCinemathequeSearchCity("Jerusalem", ["Holon"], ["Haifa", "Holon"]),
+  ).toBe("Holon");
+  expect(
+    chooseCinemathequeSearchCity("Jerusalem", ["Holon"], ["Haifa", "Tel Aviv"]),
+  ).toBe("Haifa");
+  expect(chooseCinemathequeSearchCity("Jerusalem", [], [])).toBeUndefined();
+});
+
+it("indexes only movies with a remaining cinematheque screening", () => {
+  const row: PublicShowtime = {
+    tmdbId: sampleMovie.tmdbId,
+    screeningCity: "Jerusalem",
+    dateOfShowing: "2026-12-09",
+    cinema: "Sam Spiegel Cinema",
+    showtime: "20:00",
+    englishHref: null,
+    hebrewHref: null,
+    screeningTech: "",
+    screeningType: "",
+    dubLanguage: null,
+  };
+  const result = indexUpcomingCinemathequeCities(
+    [
+      row,
+      { ...row, tmdbId: "202", showtime: "10:00" },
+      { ...row, tmdbId: "303", cinema: "Planet Cinema" },
+      {
+        ...row,
+        screeningCity: "Tel Aviv",
+        cinema: "Jaffa Cinema",
+        showtime: "18:00",
+      },
+    ],
+    new Date("2026-12-09T16:00:00+02:00"),
+  );
+  expect([...result]).toEqual([
+    [sampleMovie.tmdbId, ["Tel Aviv", "Jerusalem"]],
+  ]);
 });

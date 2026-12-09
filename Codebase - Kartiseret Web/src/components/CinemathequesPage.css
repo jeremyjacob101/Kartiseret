@@ -31,8 +31,48 @@
 }
 
 .cinematheques-poster-tile {
+  position: relative;
   min-width: 0;
 }
+.cinematheques-search-trace {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 3;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.cinematheques-search-trace rect {
+  width: calc(100% - 4px);
+  height: calc(100% - 4px);
+  fill: none;
+  stroke: var(--main-app-color);
+  stroke-width: 4px;
+  stroke-dasharray: 1;
+  animation: cinematheques-trace-poster 800ms ease-out;
+}
+
+@keyframes cinematheques-trace-poster {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cinematheques-search-trace rect {
+    animation: none;
+  }
+}
+
+html[data-reduce-motion] .cinematheques-search-trace rect {
+  animation: none;
+}
+
 .cinematheques-poster-button {
   position: relative;
   display: block;
