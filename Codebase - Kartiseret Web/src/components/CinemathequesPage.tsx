@@ -168,9 +168,6 @@ export function CinemathequesPage() {
                         className="cinematheques-poster-tile"
                         key={movie.tmdbId}
                       >
-                        <span className="poster-find-title" aria-hidden="true">
-                          {movieTitle(movie)}
-                        </span>
                         {movie.movieCode ? (
                           <Link
                             className="cinematheques-poster-button"
@@ -181,6 +178,12 @@ export function CinemathequesPage() {
                             }
                             aria-label={`${t("View details for")} ${movieTitle(movie)}`}
                           >
+                            <span
+                              className="poster-find-title"
+                              aria-hidden="true"
+                            >
+                              {movieTitle(movie)}
+                            </span>
                             <MoviePosterArtwork
                               title={movieTitle(movie)}
                               tmdbId={movie.tmdbId}
@@ -204,6 +207,12 @@ export function CinemathequesPage() {
                               setDetailMovie(movie);
                             }}
                           >
+                            <span
+                              className="poster-find-title"
+                              aria-hidden="true"
+                            >
+                              {movieTitle(movie)}
+                            </span>
                             <MoviePosterArtwork
                               title={movieTitle(movie)}
                               tmdbId={movie.tmdbId}

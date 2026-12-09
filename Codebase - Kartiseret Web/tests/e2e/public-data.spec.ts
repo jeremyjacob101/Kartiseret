@@ -258,7 +258,7 @@ for (const [path, title] of [
     const titleText = page
       .getByText(title, { exact: true })
       .and(page.locator(".poster-find-title"));
-    await expect(titleText.first()).toBeAttached();
+    await expect(titleText.first()).toHaveCSS("inset-block-end", "8px");
     const foundPosterTitle = await page.evaluate((query) => {
       const browser = window as Window & { find?: (text: string) => boolean };
       const selection = window.getSelection();

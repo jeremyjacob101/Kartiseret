@@ -1082,7 +1082,6 @@ export function MovieScrollerBase({
                     gap + (middleSetStartIndex + index) * itemSpan + 8,
                   insetInlineEnd: "auto",
                   width: cardWidth - 16,
-                  insetBlockStart: maxCardHeight - cardHeight + 8,
                 }}
               >
                 {movieTitle(movie)}
