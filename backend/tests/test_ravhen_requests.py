@@ -23,6 +23,11 @@ class RavHenRequestsTests(TestCase):
             'bookingLink': 'https://tickets.example/api/order/123?lang=en',
             'attributeIds': ['2d', 'subbed'], 'languages': {'dubbed': []},
         }
+        self.events = [self.event, self.event.copy()]
+        self.films = {'film': {
+            'id': 'film', 'name': 'סרט', 'releaseYear': '2026', 'length': 90,
+            'languages': {'original': ['en']}, 'ageRestrictionName': '12-plus',
+        }}
 
     def response(self, url, **kwargs):
         response = Mock()
@@ -30,16 +35,13 @@ class RavHenRequestsTests(TestCase):
             response.text = 'apiSitesList = [{"externalCode":"1058","name":"רב חן גבעתיים"}], '
             return response
         if '/feed/' in url:
-            response.json.return_value = {'body': {'posters': [{'code': 'film'}]}}
+            response.json.return_value = {'body': {'posters': [{'code': film_id} for film_id in self.films]}}
         elif '/dates/in-cinema/' in url:
             response.json.return_value = {'body': {'dates': ['2027-01-01']}}
         elif '/film-events/' in url:
-            response.json.return_value = {'body': {'events': [self.event, self.event.copy()]}}
+            response.json.return_value = {'body': {'events': self.events}}
         elif '/films/byDistributorCode/' in url:
-            response.json.return_value = {'body': {'filmDetails': {
-                'id': 'film', 'name': 'סרט', 'releaseYear': '2026', 'length': 90,
-                'languages': {'original': ['en']}, 'ageRestrictionName': '12-plus',
-            }}}
+            response.json.return_value = {'body': {'filmDetails': self.films[url.rsplit('/', 1)[-1]]}}
         else:
             raise AssertionError(url)
         return response
@@ -66,6 +68,27 @@ class RavHenRequestsTests(TestCase):
         self.event['attributeIds'].append('vip')
         with self.assertRaisesRegex(ValueError, 'premium format'):
             self.run_collector()
+
+    def test_russian_screenings_do_not_affect_non_russian_films_with_the_same_title(self):
+        self.films['other'] = dict(self.films['film'], id='other', length=105)
+        self.events.append(dict(self.event, id='456', filmId='other', languages={'subtitles': ['he']}))
+        for language in ('dubbed', 'voiceover', 'subtitles'):
+            self.events.append(dict(self.event, filmId='unlisted-russian-variant', languages={language: ['ru']}))
+
+        self.run_collector()
+
+        self.assertEqual(self.scraper.gathering_info['hebrew_title'], ['סרט'] * 3)
+        self.assertEqual(self.scraper.gathering_info['runtime'], [90, 90, 105])
+        self.assertEqual(self.scraper._coverage['russian_screenings_skipped'], 3)
+
+    def test_all_russian_screenings_are_confirmed_as_filtered_empty(self):
+        self.events = [dict(self.event, languages={'dubbed': ['ru']})]
+
+        self.run_collector()
+
+        self.assertEqual(self.scraper.gathering_info['showtime'], [])
+        self.assertEqual(self.scraper._coverage['russian_screenings_skipped'], 1)
+        self.assertIn('Russian-language', self.scraper._empty_snapshot_evidence)
 
     def test_french_original_language_matches_existing_browser_normalization(self):
         respond = self.response
@@ -104,3 +127,43 @@ class RavHenRequestsTests(TestCase):
         self.event['filmId'] = 'not-in-catalog'
         with self.assertRaisesRegex(ValueError, 'absent from the catalog'):
             self.run_collector()
+
+
+class RavHenBrowserTests(TestCase):
+    def setUp(self):
+        self.scraper = RavHen.__new__(RavHen)
+        InitializeBaseCinema.__init__(self.scraper)
+        self.scraper.run_id = 1
+        self.scraper.screening_city = 'לוח הקרנות ב רב חן גבעתיים'
+        self.scraper.date_of_showing = '2026-12-16'
+        self.scraper.clearQuickbookMovieFilter = Mock()
+        self.scraper.driver = Mock()
+        self.scraper.hebrew_titles = ['סרט', 'סרט']
+        self.scraper.english_titles = ['סרט', 'סרט']
+        self.scraper.original_languages = ['English', 'English']
+        self.scraper.release_years = [2026, 2026]
+        self.scraper.ratings = [None, None]
+        self.scraper.runtimes = [90, 105]
+        self.scraper.hebrew_poster_links = [None, None]
+        self.screening = {
+            'title': 'סרט', 'filmLink': 'https://www.rav-hen.co.il/films/film/first#/buy-tickets?for-movie=first',
+            'language': 'אנגלית (כתוביות: עברית)', 'tech': '2D', 'time': '14:00',
+            'href': 'https://tickets.example/api/order/123?lang=en',
+        }
+
+    def test_uses_link_ids_and_skips_russian_before_metadata_lookup(self):
+        other = dict(self.screening, filmLink='/films/other/second/?lang=he', time='15:00')
+        russian = dict(self.screening, filmLink='/films/russian/unknown', language='מדובב: רוסית', time='16:00')
+        self.scraper.driver.execute_script.return_value = [self.screening, other, russian]
+
+        self.scraper.scrapeQuickbookShowtimes({'first': 0, 'second': 1})
+
+        self.scraper.clearQuickbookMovieFilter.assert_called_once()
+        self.assertEqual(self.scraper.gathering_info['showtime'], ['14:00', '15:00'])
+        self.assertEqual(self.scraper.gathering_info['runtime'], [90, 105])
+
+    def test_unknown_bookable_film_fails_instead_of_using_same_title_metadata(self):
+        self.scraper.driver.execute_script.return_value = [self.screening]
+
+        with self.assertRaisesRegex(ValueError, 'no catalog film ID'):
+            self.scraper.scrapeQuickbookShowtimes({'second': 1})

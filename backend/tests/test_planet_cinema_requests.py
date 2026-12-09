@@ -11,28 +11,37 @@ class PlanetCinemaRequestsTests(TestCase):
         self.original_languages = ['en']
         self.event = {'id': '1', 'filmId': 'film', 'cinemaId': '1025', 'businessDay': '2026-11-02',
                       'eventDateTime': '2026-11-02T18:30:00', 'bookingLink': 'https://tickets.example/api/order/1?lang=en',
-                      'attributeIds': ['2d'], 'languages': {'dubbed': [], 'subtitles': []}}
+                      'attributeIds': ['2d'], 'languages': {'dubbed': [], 'subtitles': ['he']}}
 
     def response(self, url, **kwargs):
         response = Mock()
         if url == 'https://www.planetcinema.co.il/':
             response.text = 'apiSitesList = [{"externalCode":"1025","name":"Planet Ayalon"}], '
         elif '/feed/' in url:
-            posters = [{'code': 'film', 'featureTitle': 'Film'}, {'code': 'variant', 'featureTitle': 'Film'}] if 'now-playing' in url else [{'code': 'soon', 'featureTitle': 'Soon'}]
+            if 'now-playing' in url:
+                posters = [{'code': 'film', 'featureTitle': 'Film'}]
+            else:
+                posters = [{'code': 'soon', 'featureTitle': 'Soon'}, {'code': 'variant', 'featureTitle': 'Film'}]
             response.json.return_value = {'body': {'posters': posters}}
         elif '/films/byDistributorCode/' in url:
             fid = url.rsplit('/', 1)[-1]
             he = kwargs.get('params', {}).get('lang') == 'he_IL'
-            data = {'id': fid, 'name': ('Russian variant' if fid == 'variant' else 'סרט') if he else ('Soon' if fid == 'soon' else 'Film'),
+            data = {'id': fid, 'name': ('Фильм' if fid == 'variant' else 'סרט') if he else ('Soon' if fid == 'soon' else 'Film'),
                     'releaseYear': '2026', 'directors': 'Director', 'languages': {'original': [] if fid == 'variant' else self.original_languages},
                     'ageRestrictionName': '12-plus', 'length': 95}
+            if fid == 'variant':
+                data['languages']['dubbed'] = ['ru']
             response.json.return_value = {'body': {'filmDetails': data}}
         elif '/dates/in-cinema/' in url:
             response.json.return_value = {'body': {'dates': ['2026-11-02']}}
         elif '/film-events/' in url:
-            russian = dict(self.event, id='2', languages={'dubbed': ['ru']})
             event_title = 'Soon' if self.event['filmId'] == 'soon' else 'Film'
-            response.json.return_value = {'body': {'films': [{'id': self.event['filmId'], 'name': event_title}], 'events': [self.event, russian]}}
+            films = [{'id': self.event['filmId'], 'name': event_title}, {'id': 'variant', 'name': 'Film'}]
+            russian = [
+                dict(self.event, id=str(index), filmId='variant', languages={language: ['ru']})
+                for index, language in enumerate(('dubbed', 'voiceover', 'subtitles'), start=2)
+            ]
+            response.json.return_value = {'body': {'films': films, 'events': [self.event, *russian]}}
         else:
             raise AssertionError(url)
         return response
@@ -48,14 +57,15 @@ class PlanetCinemaRequestsTests(TestCase):
             factory.return_value.__enter__.return_value = session
             self.scraper.requests_logic()
 
-    def test_last_duplicate_title_supplies_metadata_and_russian_dub_is_excluded(self):
+    def test_same_title_russian_variant_does_not_replace_regular_screening_metadata(self):
         self.run_collector()
         data = self.scraper.gathering_info
-        self.assertEqual(data['hebrew_title'], ['Russian variant'])
-        self.assertEqual(data['original_language'], ['Hebrew'])
+        self.assertEqual(data['hebrew_title'], ['סרט'])
+        self.assertEqual(data['original_language'], ['English'])
         self.assertEqual(data['screening_city'], ['Ayalon'])
         self.assertEqual(data['english_href'], ['https://tickets.example/order/1?lang=en'])
-        self.assertEqual(self.scraper._coverage['russian_screenings_skipped'], 1)
+        self.assertEqual(self.scraper._coverage['russian_screenings_skipped'], 3)
+        self.assertEqual(self.scraper._coverage['unlisted_films_skipped'], 0)
 
     def test_preserves_every_language_when_hebrew_is_one_of_multiple_original_languages(self):
         self.original_languages = ['am', 'he']

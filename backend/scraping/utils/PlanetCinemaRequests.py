@@ -8,6 +8,7 @@ import requests
 
 from backend.scraping.utils.HebrewPoster import record_poster
 from backend.scraping.utils.InitializeBaseCinema import CHROME_USER_AGENT
+from backend.scraping.utils.QuickbookHelpers import has_russian_screening_language
 from backend.scraping.utils.ScrapeRequests import configure_scrape_session
 
 
@@ -40,8 +41,7 @@ def collect_planet_cinema(scraper):
             raise ValueError('Planet Cinema cinema list is empty')
         scraper._coverage['cinemas_expected'] = len(cinemas)
 
-        # The Selenium collector keys film metadata by the displayed English
-        # card title; later duplicate titles replace earlier entries.
+        # Language variants can share the same English title.
         catalog = {}
         for feed in ('now-playing', 'coming-soon'):
             posters = body(f'/feed/10100/byName/{feed}', lang='en_GB').get('posters')
@@ -59,7 +59,7 @@ def collect_planet_cinema(scraper):
                     if not isinstance(value, dict) or value.get('id') != fid or not value.get('name'):
                         raise ValueError(f'Planet Cinema film details are missing or inconsistent: {fid}')
                     metadata[language] = value
-                catalog[title.lower()] = (title, metadata)
+                catalog[fid] = (title, metadata)
                 scraper._coverage['catalog_films_completed'] += 1
 
         current = scraper.today_date.date()
@@ -81,25 +81,26 @@ def collect_planet_cinema(scraper):
                 films, events = result.get('films'), result.get('events')
                 if not isinstance(films, list) or not isinstance(events, list):
                     raise ValueError('Planet Cinema date response is missing films or events')
-                names = {}
+                film_ids = set()
                 for film in films:
                     if not film.get('id') or not isinstance(film.get('name'), str):
                         raise ValueError('Planet Cinema date film is missing its ID or name')
-                    names[film['id']] = film['name']
+                    film_ids.add(film['id'])
                 for event in events:
-                    if event.get('cinemaId') != cid or event.get('businessDay') != day or event.get('filmId') not in names:
+                    film_id = event.get('filmId')
+                    if event.get('cinemaId') != cid or event.get('businessDay') != day or film_id not in film_ids:
                         raise ValueError('Planet Cinema event does not belong to the requested cinema/date/film')
-                    found = catalog.get(names[event['filmId']].lower())
+                    event_languages = event.get('languages') or {}
+                    if has_russian_screening_language(event_languages):
+                        scraper._coverage['russian_screenings_skipped'] += 1
+                        continue
+                    found = catalog.get(film_id)
                     if not found:
                         scraper._coverage['unlisted_films_skipped'] += 1
                         continue
                     attr = event.get('attributeIds')
                     if not isinstance(attr, list) or not ({'2d', '3d'} & set(attr)):
                         raise ValueError('Planet Cinema screening format is missing')
-                    event_languages = event.get('languages') or {}
-                    if any('ru' in (event_languages.get(key) or []) for key in ('dubbed', 'voiceover', 'subtitles')):
-                        scraper._coverage['russian_screenings_skipped'] += 1
-                        continue
                     supported_special = {'vip', 'vip-light', 'imax', '4dx', 'screenx', 'infinity-vision'}
                     present = set(attr) & supported_special
                     infinity_formats = {

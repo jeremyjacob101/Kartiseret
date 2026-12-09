@@ -8,12 +8,13 @@ import requests
 
 from backend.scraping.utils.HebrewPoster import record_poster
 from backend.scraping.utils.InitializeBaseCinema import CHROME_USER_AGENT
+from backend.scraping.utils.QuickbookHelpers import has_russian_screening_language
 from backend.scraping.utils.ScrapeRequests import configure_scrape_session
 
 
 def collect_rav_hen(scraper):
     base = 'https://www.rav-hen.co.il/rh/data-api-service/v1'
-    scraper._coverage = {'cinemas_completed': 0, 'dates_completed': 0, 'film_details_completed': 0}
+    scraper._coverage = {'cinemas_completed': 0, 'dates_completed': 0, 'film_details_completed': 0, 'russian_screenings_skipped': 0}
     with requests.Session() as session:
         configure_scrape_session(session, stats=getattr(scraper, '_http_stats', None))
         session.headers.update({'User-Agent': CHROME_USER_AGENT})
@@ -75,6 +76,9 @@ def collect_rav_hen(scraper):
                 for event in result['events']:
                     if event.get('cinemaId') != cid or event.get('businessDay') != day:
                         raise ValueError('Rav-Hen event does not belong to the requested cinema/date')
+                    if has_russian_screening_language(event.get('languages')):
+                        scraper._coverage['russian_screenings_skipped'] += 1
+                        continue
                     if event.get('filmId') not in catalog:
                         raise ValueError('Rav-Hen event film is absent from the catalog')
                     events.append((event, city))
@@ -82,6 +86,9 @@ def collect_rav_hen(scraper):
             scraper._coverage['cinemas_completed'] += 1
 
         if not events:
+            if scraper._coverage['russian_screenings_skipped']:
+                scraper.confirmEmptySnapshot('All advertised Rav-Hen screenings were Russian-language screenings')
+                return
             raise ValueError('Rav-Hen returned no screenings without explicit empty evidence')
         metadata = {}
         for fid in {event['filmId'] for event, _ in events}:
@@ -91,13 +98,6 @@ def collect_rav_hen(scraper):
             metadata[fid] = details
             scraper._coverage['film_details_completed'] += 1
 
-        names = {}
-        for fid, details in metadata.items():
-            title = details['name']
-            if title in names and names[title] != fid:
-                raise ValueError(f'Rav-Hen has multiple film IDs for one title: {title}')
-            names[title] = fid
-
         languages = {'en': 'English', 'he': 'Hebrew', 'cs': 'צ׳כית', 'fr': 'French'}
         for event, city in events:
             details = metadata[event['filmId']]
@@ -106,7 +106,7 @@ def collect_rav_hen(scraper):
                 raise ValueError('Rav-Hen screening format is missing')
             if set(attrs) & {'vip', 'vip-light', 'imax', '4dx', 'screenx'}:
                 raise ValueError('Rav-Hen screening has an unhandled premium format')
-            dubbed = event.get('languages', {}).get('dubbed', [])
+            dubbed = (event.get('languages') or {}).get('dubbed') or []
             if dubbed and dubbed != ['he']:
                 raise ValueError('Rav-Hen screening has an unhandled dub language')
             original = details.get('languages', {}).get('original') or ['he']
