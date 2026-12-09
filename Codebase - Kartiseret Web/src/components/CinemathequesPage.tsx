@@ -156,6 +156,9 @@ export function CinemathequesPage() {
                         className="cinematheques-poster-tile"
                         key={movie.tmdbId}
                       >
+                        <span className="poster-find-title" aria-hidden="true">
+                          {movieTitle(movie)}
+                        </span>
                         {movie.movieCode ? (
                           <Link
                             className="cinematheques-poster-button"

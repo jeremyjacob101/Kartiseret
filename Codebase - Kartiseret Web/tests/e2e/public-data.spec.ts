@@ -245,6 +245,37 @@ test("navbar city changes All Showtimes and keeps the selected date", async ({
   await expect(page).toHaveURL("/showtimes");
 });
 
+for (const [path, title] of [
+  ["/", "Dev Coming Soon"],
+  ["/movies", "Dev Catalog Film"],
+  ["/soons", "Dev Coming Soon"],
+  ["/cinematheques", "Dev Cinematheque Film"],
+]) {
+  test(`browser Find can locate the poster title on ${path}`, async ({
+    page,
+  }) => {
+    await page.goto(path);
+    const titleText = page
+      .getByText(title, { exact: true })
+      .and(page.locator(".poster-find-title"));
+    await expect(titleText.first()).toBeAttached();
+    const foundPosterTitle = await page.evaluate((query) => {
+      const browser = window as Window & { find?: (text: string) => boolean };
+      const selection = window.getSelection();
+      selection?.collapse(document.body, 0);
+      for (let match = 0; match < 10 && browser.find?.(query); match += 1) {
+        if (
+          selection?.anchorNode?.parentElement?.closest(".poster-find-title")
+        ) {
+          return true;
+        }
+      }
+      return false;
+    }, title);
+    expect(foundPosterTitle).toBe(true);
+  });
+}
+
 test("catalog API supports search and permanent short-code movie details", async ({
   page,
 }) => {

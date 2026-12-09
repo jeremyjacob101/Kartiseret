@@ -264,6 +264,9 @@ export function PosterGridPage({
               } as CSSProperties
             }
           >
+            <span className="poster-find-title" aria-hidden="true">
+              {movieTitle(movie)}
+            </span>
             {isAdmin ? (
               <>
                 <button

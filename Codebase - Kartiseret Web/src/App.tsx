@@ -502,6 +502,7 @@ export function HomeRoute({
               mode="nowPlaying"
               movieItems={nowPlayingMovies}
               showScrollArrows
+              findableTitles
               cardWidth={cardWidth}
               cardHeight={cardHeight}
               gap={gap}
@@ -529,6 +530,7 @@ export function HomeRoute({
               mode="comingSoon"
               movieItems={comingSoonMovies}
               showScrollArrows
+              findableTitles
               cardWidth={cardWidth}
               cardHeight={cardHeight}
               gap={gap}
@@ -560,6 +562,7 @@ export function HomeRoute({
                   mode="nowPlaying"
                   movieItems={nowPlayingReReleaseMovies}
                   showScrollArrows
+                  findableTitles
                   cardWidth={cardWidth}
                   cardHeight={cardHeight}
                   gap={gap}

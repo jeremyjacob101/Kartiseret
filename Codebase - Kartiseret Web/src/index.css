@@ -720,3 +720,15 @@ html[data-home-intro="pending"] .home-poster-row {
 .theater-map-dialog:focus {
   outline: none;
 }
+
+/* Keep real text in the layout so browser Find can scroll to its poster. */
+.poster-find-title {
+  position: absolute;
+  inset-inline: 8px;
+  inset-block-start: 8px;
+  z-index: 1;
+  color: transparent;
+  text-align: center;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}

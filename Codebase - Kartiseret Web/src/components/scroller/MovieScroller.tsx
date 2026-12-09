@@ -590,6 +590,7 @@ function MovieScrollerContent({
   gap = 16,
   maxWidth = "100%",
   showScrollArrows,
+  findableTitles,
   focusOffsetItemSpans = 1,
   className,
 }: MovieScrollerContentProps) {
@@ -2435,6 +2436,7 @@ function MovieScrollerContent({
           gap={gap}
           maxWidth={maxWidth}
           showScrollArrows={showScrollArrows}
+          findableTitles={findableTitles}
           focusOffsetItemSpans={focusOffsetItemSpans}
           anchorItemIndex={collapsedAnchorItemIndex}
           scrollRequest={collapsedScrollRequest}

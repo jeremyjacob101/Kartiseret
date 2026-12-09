@@ -30,6 +30,7 @@ export type MovieScrollerBaseProps = {
   gap?: number;
   maxWidth?: number | string;
   showScrollArrows?: boolean;
+  findableTitles?: boolean;
   className?: string;
   focusOffsetItemSpans?: number;
   anchorItemIndex?: number | null;
@@ -169,6 +170,7 @@ export function MovieScrollerBase({
   gap = 16,
   maxWidth = "100%",
   showScrollArrows = false,
+  findableTitles = false,
   className,
   focusOffsetItemSpans = 1,
   anchorItemIndex = null,
@@ -1069,6 +1071,24 @@ export function MovieScrollerBase({
           width: trackWidth,
         }}
       >
+        {findableTitles
+          ? allMovies.map((movie, index) => (
+              <span
+                key={`${index}:${movie.tmdbId}`}
+                className="poster-find-title"
+                aria-hidden="true"
+                style={{
+                  insetInlineStart:
+                    gap + (middleSetStartIndex + index) * itemSpan + 8,
+                  insetInlineEnd: "auto",
+                  width: cardWidth - 16,
+                  insetBlockStart: maxCardHeight - cardHeight + 8,
+                }}
+              >
+                {movieTitle(movie)}
+              </span>
+            ))
+          : null}
         {cards}
       </div>
     </section>

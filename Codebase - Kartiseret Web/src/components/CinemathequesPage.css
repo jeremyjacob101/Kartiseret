@@ -42,6 +42,7 @@ html[data-device-type="mobile"] .cinematheques-page-title {
 }
 
 .cinematheques-poster-tile {
+  position: relative;
   min-width: 0;
 }
 .cinematheques-poster-button {
