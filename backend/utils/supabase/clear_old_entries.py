@@ -19,6 +19,7 @@ FINAL_SHOWTIMES_CUTOFF_DAYS_AGO = 1
 FINAL_SOONS_CUTOFF_DAYS_AGO = 0
 FINAL_THEQUES_CUTOFF_DAYS_AGO = 1
 DELETE_CHUNK_SIZE = 200
+PRODUCTION_SHOWTIMES_RETENTION_BATCH_SIZE = 50
 SNAPSHOT_TABLES = {"allShowtimes", "allSoons", "allTheques"}
 
 
@@ -161,7 +162,7 @@ def _clear_old_entries(category=None, showtimes_days_ago=ALL_SHOWTIMES_CUTOFF_DA
 _CLEANUP_SIGNATURE = signature(_clear_old_entries)
 
 
-def _retire_table(sb, table, cutoff, *, apply, lease_guard):
+def _retire_table(sb, table, cutoff, *, apply, lease_guard, batch_size=DELETE_CHUNK_SIZE):
     from backend.utils.log.shared_cleanup import verify_lease
     from backend.utils.log.cloudflare_storage import redact_secrets
     total = 0
@@ -174,14 +175,14 @@ def _retire_table(sb, table, cutoff, *, apply, lease_guard):
               "cutoff": cutoff, "apply": apply, "batch": batch}), flush=True)
         try:
             result = sb.rpc("retire_expired_rows", {"p_table": table, "p_cutoff": cutoff,
-                            "p_apply": apply, "p_batch_size": DELETE_CHUNK_SIZE}).execute().data
+                            "p_apply": apply, "p_batch_size": batch_size}).execute().data
             if (not isinstance(result, dict) or result.get("table") != table
                     or type(result.get("eligible")) is not int or result["eligible"] < 0
                     or type(result.get("deleted")) is not int
-                    or not 0 <= result["deleted"] <= DELETE_CHUNK_SIZE
+                    or not 0 <= result["deleted"] <= batch_size
                     or type(result.get("has_more")) is not bool
                     or (not apply and (result["deleted"] or result["has_more"]))
-                    or (apply and result["has_more"] != (result["deleted"] == DELETE_CHUNK_SIZE))):
+                    or (apply and result["has_more"] != (result["deleted"] == batch_size))):
                 raise RuntimeError("Retention RPC returned an invalid result; outcome must be reconciled")
         except Exception as error:
             print("cleanup_metric=" + json.dumps({"event": "retention_batch_failed", "table": table,
@@ -231,7 +232,12 @@ def clear_old_entries(*args, apply=True, lease_guard=None, **kwargs):
             if type(age) is not int or age < 0:
                 raise ValueError("Retention ages must be non-negative integer days")
             cutoff = (today-timedelta(days=age)).isoformat()
-            counts[table] = _retire_table(sb, table, cutoff, apply=apply, lease_guard=lease_guard)
+            batch_size = DELETE_CHUNK_SIZE
+            if table == "allShowtimes" and os.environ.get("KARTISERET_TARGET") == "production":
+                batch_size = PRODUCTION_SHOWTIMES_RETENTION_BATCH_SIZE
+            counts[table] = _retire_table(
+                sb, table, cutoff, apply=apply, lease_guard=lease_guard, batch_size=batch_size
+            )
     return counts
 
 

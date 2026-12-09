@@ -58,6 +58,27 @@ class RetentionCleanupTests(TestCase):
         self.assertEqual(calls[0].args[1]['p_cutoff'], (date.today()-timedelta(days=20)).isoformat())
         self.assertEqual(calls[1].args[1]['p_cutoff'], date.today().isoformat())
 
+    def test_standalone_showtime_retention_uses_smaller_production_raw_batches(self):
+        for target, batch_size in (("production", 50), ("development", 200)):
+            with self.subTest(target=target):
+                client = self.client([
+                    self.result(batch_size, True),
+                    self.result(3),
+                    {"table": "finalShowtimes", "eligible": 0, "deleted": 0, "has_more": False},
+                ])
+                with (
+                    patch.dict("os.environ", {"KARTISERET_TARGET": target}),
+                    patch.object(cleanup, "create_client", return_value=client),
+                    redirect_stdout(StringIO()),
+                ):
+                    counts = cleanup.clear_old_entries("nowplayings")
+
+                self.assertEqual(counts, {"allShowtimes": batch_size + 3, "finalShowtimes": 0})
+                self.assertEqual(
+                    [(call.args[1]["p_table"], call.args[1]["p_batch_size"]) for call in client.rpc.call_args_list],
+                    [("allShowtimes", batch_size), ("allShowtimes", batch_size), ("finalShowtimes", 200)],
+                )
+
     def test_processed_raw_cleanup_uses_selected_tier_and_never_touches_catalog_tables(self):
         client = Mock()
         client.rpc.side_effect = lambda _name, args: SimpleNamespace(execute=lambda: SimpleNamespace(
