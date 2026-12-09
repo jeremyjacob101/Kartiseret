@@ -15,6 +15,8 @@ actor FixtureAPIClient: KartiseretAPI {
                 genres: ["Drama", "Mystery"],
                 runtime: 112,
                 movieCode: "A7z",
+                imageSrc: ProcessInfo.processInfo.arguments.contains("-FixtureFeatured") ? "data:," : nil,
+                trailerKey: ProcessInfo.processInfo.arguments.contains("-FixtureTrailer") ? "M7lc1UVf-VE" : nil,
                 imdbRating: 8.1,
                 rtAudienceRating: 93,
                 rtAudienceVotes: 650,
@@ -58,6 +60,17 @@ actor FixtureAPIClient: KartiseretAPI {
         ],
         movieCodesStatus: "ready"
     )
+
+    func loadHomepageFeatured() async throws -> HomepageFeaturedData? {
+        guard ProcessInfo.processInfo.arguments.contains("-FixtureFeatured") else { return nil }
+        return HomepageFeaturedData(
+            highlights: [],
+            promotions: [
+                .init(title: "Fixture cinema offer", body: "A second featured item.", priority: 1, ctaLabel: nil, ctaHref: nil)
+            ],
+            ranking: nil
+        )
+    }
 
     func loadGiveawayCampaign() async throws -> GiveawayCampaign? {
         guard ProcessInfo.processInfo.arguments.contains("-FixtureActiveGiveaway") else { return nil }

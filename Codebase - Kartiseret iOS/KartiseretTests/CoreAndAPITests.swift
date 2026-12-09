@@ -4,6 +4,23 @@ import XCTest
 @testable import Kartiseret
 
 final class CoreAndAPITests: XCTestCase {
+    func testInlineTrailersUseOnlyValidatedYouTubeIDs() throws {
+        let sources = [
+            "M7lc1UVf-VE",
+            "https://www.youtube.com/watch?v=M7lc1UVf-VE",
+            "https://youtu.be/M7lc1UVf-VE?t=4",
+            "https://www.youtube.com/shorts/M7lc1UVf-VE",
+        ]
+        for source in sources {
+            let trailer = try XCTUnwrap(YouTubeTrailer(source))
+            XCTAssertEqual(trailer.watchURL.absoluteString, "https://www.youtube.com/watch?v=M7lc1UVf-VE")
+            XCTAssertEqual(trailer.embedURL.absoluteString, "https://www.youtube-nocookie.com/embed/M7lc1UVf-VE?playsinline=1")
+        }
+        XCTAssertNil(YouTubeTrailer("https://youtube.com.example.org/watch?v=M7lc1UVf-VE"))
+        XCTAssertNil(YouTubeTrailer("M7lc1UVf-VE&autoplay=1"))
+        XCTAssertNil(YouTubeTrailer("invalid"))
+    }
+
     func testSavedTicketQRIsAnOpaqueBitmapWithVisibleModules() throws {
         let image = try XCTUnwrap(TicketQRCodeRenderer.makeBitmap("TEST-TICKET-00704"))
         let width = image.width
@@ -422,6 +439,7 @@ final class CoreAndAPITests: XCTestCase {
         let api = URLSessionKartiseretAPI(baseURL: URL(string: "https://seret.site")!, transport: transport)
         let path = try await api.createPublicRouteShare(PublicRouteShareRequest(
             movieCode: "Ab1",
+            tmdbId: "9100001",
             city: "Jerusalem",
             date: "2027-01-15",
             filterMask: 0,
@@ -437,6 +455,7 @@ final class CoreAndAPITests: XCTestCase {
         let body = try XCTUnwrap(request.body)
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
         XCTAssertEqual(json["movieCode"] as? String, "Ab1")
+        XCTAssertEqual(json["tmdbId"] as? String, "9100001")
         XCTAssertEqual(json["city"] as? String, "Jerusalem")
         XCTAssertEqual(json["date"] as? String, "2027-01-15")
     }

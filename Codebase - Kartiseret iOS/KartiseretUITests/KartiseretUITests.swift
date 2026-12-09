@@ -25,7 +25,7 @@ final class KartiseretUITests: XCTestCase {
     func testSearchCanOpenANationwideCinemathequeOnlyFilm() {
         let app = launchFixture()
         app.buttons["discover.search"].tap()
-        let search = app.searchFields.firstMatch
+        let search = app.textFields["discover.searchField"]
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.tap()
         search.typeText("Archive Film")
@@ -34,6 +34,63 @@ final class KartiseretUITests: XCTestCase {
         result.tap()
         XCTAssertTrue(app.navigationBars["Archive Film"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Jerusalem Cinematheque"].exists)
+    }
+
+    func testGuestSettingsOpensAndKeepsDeviceAccessibilityChoices() {
+        let app = launchFixture()
+        app.buttons["discover.settings"].tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["guestSettings.language"].exists)
+        let highContrast = app.switches["accessibility.highContrast"]
+        XCTAssertTrue(highContrast.waitForExistence(timeout: 5))
+        let switchControl = highContrast.switches.firstMatch
+        (switchControl.exists ? switchControl : highContrast)
+            .coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        let switchedOn = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1"), object: highContrast)
+        XCTAssertEqual(XCTWaiter.wait(for: [switchedOn], timeout: 5), .completed)
+        app.terminate()
+        app.launchArguments.removeAll { $0 == "-ResetPreferences" }
+        app.launch()
+        app.buttons["discover.settings"].tap()
+        XCTAssertTrue(highContrast.waitForExistence(timeout: 5))
+        XCTAssertEqual(highContrast.value as? String, "1")
+    }
+
+    func testMovieTrailerOpensInlineAndKeepsTheYouTubeFallback() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-FixtureMode", "-ResetPreferences", "-FixtureTrailer"]
+        app.launch()
+        app.buttons["movie.9100001"].tap()
+        let open = app.buttons["movie.trailer.open"]
+        XCTAssertTrue(open.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.webViews.firstMatch.exists)
+        open.tap()
+        let close = app.buttons["movie.trailer.close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["movie.trailer.youtube"].exists)
+        XCTAssertTrue(app.navigationBars["Fixture Feature"].exists)
+        close.tap()
+        XCTAssertTrue(app.webViews.firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(open.exists)
+    }
+
+    func testFeaturedCarouselControlsAndTicketDestination() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-FixtureMode", "-ResetPreferences", "-FixtureFeatured", "-kartiseret.accessibility.reduceMotion", "YES"]
+        app.launch()
+        let next = app.buttons["featured.next"]
+        XCTAssertTrue(next.waitForExistence(timeout: 5))
+        if !next.isHittable { app.swipeUp() }
+        XCTAssertEqual(app.buttons["featured.rotation"].label, "Play slideshow")
+        next.tap()
+        XCTAssertTrue(app.staticTexts["Fixture cinema offer"].waitForExistence(timeout: 5))
+        app.buttons["featured.previous"].tap()
+        let featuredMovie = app.buttons["featured.movie.9100001"]
+        XCTAssertTrue(featuredMovie.waitForExistence(timeout: 5))
+        XCTAssertTrue(featuredMovie.label.contains("Get tickets"))
+        featuredMovie.tap()
+        XCTAssertTrue(app.navigationBars["Fixture Feature"].waitForExistence(timeout: 5))
     }
 
     func testMovieDetailOffersUpcomingDateAndNearbyCityWhenEmpty() {

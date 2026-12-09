@@ -7,8 +7,17 @@ struct DiscoverView: View {
     @Environment(AppStore.self) private var store
     @Environment(AccountStore.self) private var account
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.kartiseretHighContrast) private var highContrast
+    @Environment(\.kartiseretReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.layoutDirection) private var layoutDirection
     @ScaledMetric(relativeTo: .largeTitle) private var introductionTitleSize: CGFloat = 32
+    @ScaledMetric(relativeTo: .body) private var featuredCardHeight: CGFloat = 212
     @State private var showingSearch = false
+    @State private var searchQuery = ""
+    @FocusState private var searchFocused: Bool
+    @State private var featuredIndex = 0
+    @State private var autoplayOverride: Bool?
     @State private var giveaway = GiveawayPageState()
 
     private var shouldPollGiveaway: Bool { isActive && scenePhase == .active }
@@ -21,6 +30,79 @@ struct DiscoverView: View {
     private var reReleases: [Movie] { ShowtimeLogic.movies(nowPlaying, category: .reReleases) }
 
     var body: some View {
+        VStack(spacing: 0) {
+            searchPill
+                .padding(.horizontal, 18)
+                .padding(.vertical, 6)
+            if showingSearch {
+                CatalogSearchView(query: searchQuery)
+            } else {
+                discoverContent
+            }
+        }
+        .background(highContrast ? Color.black : BrandStyle.background)
+        .navigationTitle("Kartiseret")
+        .navigationBarTitleDisplayMode(.large)
+        .navigationDestination(for: CinemathequeSearchRoute.self) { CinemathequeSearchProgramme(route: $0) }
+        .toolbar {
+            if account.state == .guest {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink { GuestSettingsView() } label: {
+                        Image(systemName: "gearshape")
+                    }
+                    .accessibilityLabel("Settings")
+                    .accessibilityIdentifier("discover.settings")
+                }
+            }
+        }
+        .task(id: shouldPollGiveaway) {
+            if shouldPollGiveaway { await giveaway.watch(api: store.api) }
+        }
+        .task(id: isActive) {
+            guard isActive else { return }
+            async let featured: () = loadHomepageFeatured()
+            await store.loadCatalog(.nowPlaying)
+            guard !Task.isCancelled else { return }
+            await store.loadCatalog(.comingSoon)
+            await featured
+        }
+    }
+
+    private var searchPill: some View {
+        HStack(spacing: 4) {
+            Button {
+                if showingSearch {
+                    searchFocused = false
+                    searchQuery = ""
+                }
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.21)) {
+                    showingSearch.toggle()
+                }
+            } label: {
+                Image(systemName: "magnifyingglass")
+                    .font(.headline)
+                    .frame(width: 44, height: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(showingSearch ? "Close search" : "Search movies"))
+            .accessibilityIdentifier("discover.search")
+            if showingSearch {
+                TextField("Search movies", text: $searchQuery, prompt: Text(verbatim: ""))
+                    .accessibilityIdentifier("discover.searchField")
+                    .focused($searchFocused)
+                    .autocorrectionDisabled()
+                    .padding(.trailing, 14)
+                    .task { searchFocused = true }
+            }
+        }
+        .frame(maxWidth: showingSearch ? .infinity : nil)
+        .background(.white, in: Capsule())
+        .environment(\.colorScheme, .light)
+        .foregroundStyle(.black)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    private var discoverContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 giveawayAnnouncement
@@ -46,36 +128,6 @@ struct DiscoverView: View {
             }
             .padding(.top, 12)
             .padding(.bottom, 28)
-        }
-        .background(BrandStyle.background)
-        .navigationTitle("Kartiseret")
-        .navigationBarTitleDisplayMode(.large)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { showingSearch = true } label: {
-                    Image(systemName: "magnifyingglass").font(.headline)
-                }
-                .accessibilityLabel("Search movies")
-                .accessibilityIdentifier("discover.search")
-            }
-        }
-        .sheet(isPresented: $showingSearch) {
-            NavigationStack {
-                CatalogSearchView()
-                    .navigationDestination(for: MovieRoute.self) { MovieDetailView(route: $0) }
-                    .navigationDestination(for: CinemathequeSearchRoute.self) { CinemathequeSearchProgramme(route: $0) }
-            }
-        }
-        .task(id: shouldPollGiveaway) {
-            if shouldPollGiveaway { await giveaway.watch(api: store.api) }
-        }
-        .task(id: isActive) {
-            guard isActive else { return }
-            async let featured: () = loadHomepageFeatured()
-            await store.loadCatalog(.nowPlaying)
-            guard !Task.isCancelled else { return }
-            await store.loadCatalog(.comingSoon)
-            await featured
         }
         .refreshable {
             async let featured: () = loadHomepageFeatured()
@@ -119,19 +171,87 @@ struct DiscoverView: View {
         let upcoming = ShowtimeLogic.movies(comingSoon, category: .newReleases)
         let slides = homepageFeatured?.slides(nowPlaying: newReleases, comingSoon: upcoming, today: store.today) ?? []
         if !slides.isEmpty {
+            let playing = autoplayOverride ?? (!reduceMotion && !voiceOver)
             VStack(alignment: .leading, spacing: 8) {
-                Text("Featured").font(.title2.bold()).padding(.horizontal, 18)
-                TabView {
+                Text("Featured")
+                    .font(.title2.bold())
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("discover.featured")
+                    .padding(.horizontal, 18)
+                TabView(selection: $featuredIndex) {
                     ForEach(slides.indices, id: \.self) { index in
                         featuredCard(slides[index])
                             .padding(.horizontal, 18)
-                            .padding(.bottom, 30)
+                            .tag(index)
                     }
                 }
-                .tabViewStyle(.page(indexDisplayMode: slides.count > 1 ? .always : .never))
-                .frame(height: 260)
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                .frame(height: featuredCardHeight)
+                if slides.count > 1 {
+                    featuredControls(count: slides.count, playing: playing)
+                }
             }
-            .accessibilityIdentifier("discover.featured")
+            .onChange(of: slides.count, initial: true) { _, count in
+                featuredIndex = min(featuredIndex, count - 1)
+            }
+            .onChange(of: reduceMotion) { _, reduced in
+                if reduced { autoplayOverride = nil }
+            }
+            .task(id: FeaturedRotation(index: featuredIndex, count: slides.count, enabled: shouldPollGiveaway && playing)) {
+                guard shouldPollGiveaway, playing, slides.count > 1 else { return }
+                do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                changeFeaturedPage(to: (featuredIndex + 1) % slides.count)
+            }
+        }
+    }
+
+    private struct FeaturedRotation: Equatable {
+        let index: Int
+        let count: Int
+        let enabled: Bool
+    }
+
+    private func featuredControls(count: Int, playing: Bool) -> some View {
+        HStack(spacing: 0) {
+            Button { autoplayOverride = !playing } label: {
+                Image(systemName: playing ? "pause.fill" : "play.fill")
+                    .frame(width: 44, height: 44)
+            }
+            .accessibilityLabel(Text(playing ? "Pause slideshow" : "Play slideshow"))
+            .accessibilityIdentifier("featured.rotation")
+            Button { changeFeaturedPage(to: (featuredIndex + count - 1) % count) } label: {
+                Image(systemName: layoutDirection == .rightToLeft ? "chevron.right" : "chevron.left")
+                    .frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Previous featured item")
+            .accessibilityIdentifier("featured.previous")
+            ForEach(0..<count, id: \.self) { index in
+                Button { changeFeaturedPage(to: index) } label: {
+                    Circle()
+                        .fill(Color.primary.opacity(index == featuredIndex ? 1 : 0.48))
+                        .frame(width: 7, height: 7)
+                        .frame(width: 22, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Featured item \(index + 1) of \(count)")
+                .accessibilityAddTraits(index == featuredIndex ? .isSelected : [])
+                .accessibilityIdentifier("featured.dot.\(index)")
+            }
+            Button { changeFeaturedPage(to: (featuredIndex + 1) % count) } label: {
+                Image(systemName: layoutDirection == .rightToLeft ? "chevron.left" : "chevron.right")
+                    .frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Next featured item")
+            .accessibilityIdentifier("featured.next")
+        }
+        .buttonStyle(.plain)
+        .background(highContrast ? Color.black : BrandStyle.raised, in: Capsule())
+        .frame(maxWidth: .infinity)
+    }
+
+    private func changeFeaturedPage(to index: Int) {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
+            featuredIndex = index
         }
     }
 
@@ -147,15 +267,17 @@ struct DiscoverView: View {
                         if let label = entry.label {
                             Text(label == "sci-fi" ? "Sci-Fi" : label.capitalized).font(.caption.bold())
                         }
-                        Text(entry.ticketsOnSale ? "Tickets on sale" : "Coming Soon").font(.subheadline)
+                        Label(entry.ticketsOnSale ? LocalizedStringKey("Get tickets") : LocalizedStringKey("View movie"), systemImage: "arrow.forward")
+                            .font(.subheadline.weight(.semibold))
                     }
                     Spacer(minLength: 0)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("featured.movie.\(entry.movie.id)")
             .padding(14)
-            .background(BrandStyle.surface, in: RoundedRectangle(cornerRadius: 16))
+            .background(highContrast ? Color.black : BrandStyle.surface, in: RoundedRectangle(cornerRadius: 16))
         case .promotion(let promotion):
             VStack(alignment: .leading, spacing: 10) {
                 Text(promotion.title).font(.title3.bold())
@@ -468,11 +590,11 @@ private struct MovieShelf: View {
 }
 
 private struct CatalogSearchView: View {
+    let query: String
     @Environment(AppStore.self) private var store
     @Environment(AccountStore.self) private var account
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
-    @State private var query = ""
+    @Environment(\.kartiseretHighContrast) private var highContrast
     @State private var cinemathequeMovies: [Movie] = []
     @State private var cinemathequeShowtimes: [Showtime] = []
     @State private var cinemathequeUnavailable = false
@@ -503,9 +625,7 @@ private struct CatalogSearchView: View {
 
     var body: some View {
         List {
-            if query.trimmingCharacters(in: .whitespaces).isEmpty {
-                ContentUnavailableView("Search movies", systemImage: "magnifyingglass", description: Text("Search movies and cinematheque titles in English or Hebrew."))
-            } else if results.isEmpty {
+            if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, results.isEmpty {
                 ContentUnavailableView.search(text: query)
             } else {
                 ForEach(results) { result in
@@ -520,14 +640,12 @@ private struct CatalogSearchView: View {
                     }
                 }
             }
-            if cinemathequeUnavailable { Text("Cinematheque search is temporarily unavailable.") }
+            if cinemathequeUnavailable && !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text("Cinematheque search is temporarily unavailable.")
+            }
         }
-        .searchable(text: $query, prompt: "Movie title or year")
         .scrollContentBackground(.hidden)
-        .background(BrandStyle.background)
-        .navigationTitle("Search")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        .background(highContrast ? Color.black : BrandStyle.background)
         .task {
             await store.loadCatalog(.nowPlaying)
             await store.loadCatalog(.comingSoon)

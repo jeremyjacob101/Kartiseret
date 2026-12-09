@@ -41,6 +41,9 @@ final class AppStore {
         self.fixtureMode = fixtureMode
         if resetPreferences {
             defaults.removeObject(forKey: Self.cityDefaultsKey)
+            defaults.removeObject(forKey: DeviceAccessibility.largerText)
+            defaults.removeObject(forKey: DeviceAccessibility.reduceMotion)
+            defaults.removeObject(forKey: DeviceAccessibility.highContrast)
         }
         self.selectedCity = defaults.string(forKey: Self.cityDefaultsKey) ?? Self.defaultCity
         self.selectedDay = CinemaDay.current(at: now)

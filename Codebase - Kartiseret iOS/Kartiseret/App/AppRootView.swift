@@ -13,7 +13,14 @@ struct AppRootView: View {
     @Environment(AccountStore.self) private var accountStore
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var systemTextSize
+    @Environment(\.colorSchemeContrast) private var systemContrast
+    @Environment(\.legibilityWeight) private var systemLegibility
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @AppStorage("kartiseret.guest.language") private var guestLanguage: String?
+    @AppStorage(DeviceAccessibility.largerText) private var largerText = false
+    @AppStorage(DeviceAccessibility.reduceMotion) private var reduceMotion = false
+    @AppStorage(DeviceAccessibility.highContrast) private var highContrast = false
     @State private var guestLinkLanguage: String?
     @State private var selectedTab: AppTab = .discover
     @State private var discoverPath = NavigationPath()
@@ -32,9 +39,12 @@ struct AppRootView: View {
         accountStore.identity == nil ? (guestLanguage ?? guestLinkLanguage ?? "en") : (accountStore.preferences.language ?? "en")
     }
 
+    private var usesHighContrast: Bool { highContrast || systemContrast == .increased }
+    private var usesReducedMotion: Bool { reduceMotion || systemReduceMotion }
+
     var body: some View {
         ZStack {
-            BrandStyle.background.ignoresSafeArea()
+            (usesHighContrast ? Color.black : BrandStyle.background).ignoresSafeArea()
 
             TabView(selection: $selectedTab) {
                 NavigationStack(path: $discoverPath) {
@@ -79,7 +89,7 @@ struct AppRootView: View {
                 .tag(AppTab.you)
                 .accessibilityIdentifier("tab.you")
             }
-        .tint(Color(hexString: accountStore.preferences.siteColor) ?? BrandStyle.accent)
+        .tint(usesHighContrast ? .white : Color(hexString: accountStore.preferences.siteColor) ?? BrandStyle.accent)
         }
         .sheet(isPresented: Binding(get: { deletionToken != nil }, set: { if !$0 { deletionToken = nil } })) {
             if let deletionToken {
@@ -91,6 +101,13 @@ struct AppRootView: View {
         }
         .environment(\.locale, Locale(identifier: language))
         .environment(\.layoutDirection, language == "he" ? .rightToLeft : .leftToRight)
+        .environment(\.legibilityWeight, usesHighContrast ? .bold : systemLegibility)
+        .environment(\.kartiseretHighContrast, usesHighContrast)
+        .environment(\.kartiseretReduceMotion, usesReducedMotion)
+        .dynamicTypeSize(largerText ? max(systemTextSize, .xxxLarge) : systemTextSize)
+        .transaction { transaction in
+            if usesReducedMotion { transaction.animation = nil; transaction.disablesAnimations = true }
+        }
         .preferredColorScheme(.dark)
         .onOpenURL(perform: handleIncomingURL)
         .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in

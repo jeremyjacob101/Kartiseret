@@ -5,7 +5,6 @@ import GoogleSignInSwift
 import SwiftUI
 
 struct YouView: View {
-    @AppStorage("kartiseret.guest.language") private var guestLanguage: String?
     @Environment(AccountStore.self) private var account
     @Environment(AppStore.self) private var app
 
@@ -70,11 +69,6 @@ struct YouView: View {
                     .accessibilityIdentifier("account.signIn")
                     if account.appleSignInAvailable { SignInWithAppleControl() }
                     if account.googleSignInAvailable { GoogleSignInControl() }
-                    Picker("Language", selection: $guestLanguage) {
-                        Text("Automatic").tag(nil as String?)
-                        Text("English").tag("en" as String?)
-                        Text("Hebrew").tag("he" as String?)
-                    }
                 } header: {
                     Text("Your Kartiseret")
                 } footer: {
@@ -90,6 +84,7 @@ struct YouView: View {
                     }
                 }
                 Section("On this device") {
+                    settingsLink("Settings", systemImage: "gearshape") { GuestSettingsView() }
                     settingsLink("Help and privacy", systemImage: "questionmark.circle") { HelpView() }
                         .accessibilityIdentifier("account.help")
                 }
@@ -110,6 +105,68 @@ struct YouView: View {
         NavigationLink(destination: destination()) {
             Label(title, systemImage: systemImage)
         }
+    }
+}
+
+enum DeviceAccessibility {
+    static let largerText = "kartiseret.accessibility.largerText"
+    static let reduceMotion = "kartiseret.accessibility.reduceMotion"
+    static let highContrast = "kartiseret.accessibility.highContrast"
+}
+
+private struct KartiseretHighContrastKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+private struct KartiseretReduceMotionKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var kartiseretHighContrast: Bool {
+        get { self[KartiseretHighContrastKey.self] }
+        set { self[KartiseretHighContrastKey.self] = newValue }
+    }
+
+    var kartiseretReduceMotion: Bool {
+        get { self[KartiseretReduceMotionKey.self] }
+        set { self[KartiseretReduceMotionKey.self] = newValue }
+    }
+}
+
+struct DeviceAccessibilityControls: View {
+    @AppStorage(DeviceAccessibility.largerText) private var largerText = false
+    @AppStorage(DeviceAccessibility.reduceMotion) private var reduceMotion = false
+    @AppStorage(DeviceAccessibility.highContrast) private var highContrast = false
+
+    var body: some View {
+        Toggle("Larger text", isOn: $largerText)
+            .accessibilityIdentifier("accessibility.largerText")
+        Toggle("Reduce motion", isOn: $reduceMotion)
+            .accessibilityIdentifier("accessibility.reduceMotion")
+        Toggle("High contrast", isOn: $highContrast)
+            .accessibilityIdentifier("accessibility.highContrast")
+    }
+}
+
+struct GuestSettingsView: View {
+    @AppStorage("kartiseret.guest.language") private var guestLanguage: String?
+    @Environment(\.kartiseretHighContrast) private var highContrast
+
+    var body: some View {
+        Form {
+            Picker("Language", selection: $guestLanguage) {
+                Text("Automatic").tag(nil as String?)
+                Text("English").tag("en" as String?)
+                Text("Hebrew").tag("he" as String?)
+            }
+            .accessibilityIdentifier("guestSettings.language")
+            Section("Accessibility") { DeviceAccessibilityControls() }
+        }
+        .scrollContentBackground(.hidden)
+        .background(highContrast ? Color.black : BrandStyle.background)
+        .navigationTitle("Settings")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

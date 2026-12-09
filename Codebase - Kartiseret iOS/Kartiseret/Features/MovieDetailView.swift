@@ -1,4 +1,5 @@
 import SwiftUI
+import WebKit
 
 private struct PublicShareTaskIdentity: Hashable {
     let request: PublicRouteShareRequest?
@@ -21,8 +22,8 @@ struct MovieDetailView: View {
 
     @Environment(AppStore.self) private var store
     @Environment(AccountStore.self) private var account
-    @Environment(\.openURL) private var openURL
     @State private var showingFilters = false
+    @State private var showingTrailer = false
     @State private var usingSharedShowtimeContext = true
     @State private var ticketShowtimeContext: SharedShowtimeLinkContext?
     @State private var sharedSelection: (city: String, day: CinemaDay)?
@@ -101,7 +102,11 @@ struct MovieDetailView: View {
                 sharedSelection = nil
                 withAnimation { proxy.scrollTo("movie.showtimes", anchor: .top) }
             }
+            .onChange(of: showingTrailer) { _, visible in
+                proxy.scrollTo(visible ? "movie.trailer" : "movie.header", anchor: .top)
+            }
         }
+        .onDisappear { showingTrailer = false }
         .background(BrandStyle.background)
         .navigationTitle(movie.map { Text($0.title(in: locale)) } ?? Text("Movie"))
         .navigationBarTitleDisplayMode(.inline)
@@ -188,7 +193,13 @@ struct MovieDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 if let movie {
-                    header(movie, onViewShowtimes: onViewShowtimes)
+                    let trailer = movie.trailerKey.flatMap(YouTubeTrailer.init)
+                    header(movie, trailer: trailer, onViewShowtimes: onViewShowtimes)
+                        .id("movie.header")
+                    if showingTrailer, let trailer {
+                        trailerSection(trailer)
+                            .id("movie.trailer")
+                    }
                     if activeSharedShowtimeContext != nil {
                         sharedScreeningContext
                     } else {
@@ -242,7 +253,7 @@ struct MovieDetailView: View {
         .background(BrandStyle.surface, in: RoundedRectangle(cornerRadius: 14))
     }
 
-    private func header(_ movie: Movie, onViewShowtimes: @escaping (SharedShowtimeLinkContext) -> Void) -> some View {
+    private func header(_ movie: Movie, trailer: YouTubeTrailer?, onViewShowtimes: @escaping (SharedShowtimeLinkContext) -> Void) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             if typeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 14) {
@@ -274,7 +285,7 @@ struct MovieDetailView: View {
             }
             MovieRatingsView(movie: movie, sources: account.preferences.ratingSources)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            actions(for: movie, onViewShowtimes: onViewShowtimes)
+            actions(for: movie, hasTrailer: trailer != nil, onViewShowtimes: onViewShowtimes)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -319,11 +330,35 @@ struct MovieDetailView: View {
         .frame(height: 248)
     }
 
+    private func trailerSection(_ trailer: YouTubeTrailer) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Trailer").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Close trailer", systemImage: "xmark") { showingTrailer = false }
+                    .labelStyle(.iconOnly)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .accessibilityIdentifier("movie.trailer.close")
+            }
+            InlineYouTubePlayer(trailer: trailer)
+                .id(trailer)
+                .frame(minHeight: 200)
+                .aspectRatio(16.0 / 9, contentMode: .fit)
+                .frame(minHeight: 200)
+                .background(.black)
+            Link(destination: trailer.watchURL) {
+                Label("Open in YouTube", systemImage: "arrow.up.right.square")
+                    .font(.footnote.weight(.semibold))
+            }
+            .accessibilityIdentifier("movie.trailer.youtube")
+        }
+    }
+
     @ViewBuilder
-    private func actions(for movie: Movie, onViewShowtimes: @escaping (SharedShowtimeLinkContext) -> Void) -> some View {
+    private func actions(for movie: Movie, hasTrailer: Bool, onViewShowtimes: @escaping (SharedShowtimeLinkContext) -> Void) -> some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) { actionButtons(for: movie, onViewShowtimes: onViewShowtimes) }
-            VStack(alignment: .leading, spacing: 8) { actionButtons(for: movie, onViewShowtimes: onViewShowtimes) }
+            HStack(spacing: 10) { actionButtons(for: movie, hasTrailer: hasTrailer, onViewShowtimes: onViewShowtimes) }
+            VStack(alignment: .leading, spacing: 8) { actionButtons(for: movie, hasTrailer: hasTrailer, onViewShowtimes: onViewShowtimes) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .controlSize(.regular)
@@ -331,10 +366,11 @@ struct MovieDetailView: View {
     }
 
     @ViewBuilder
-    private func actionButtons(for movie: Movie, onViewShowtimes: @escaping (SharedShowtimeLinkContext) -> Void) -> some View {
-        if let trailerKey = movie.trailerKey, let url = URL(string: "https://www.youtube.com/watch?v=\(trailerKey)") {
-            Button { openURL(url) } label: { Label("Trailer", systemImage: "play.fill") }
+    private func actionButtons(for movie: Movie, hasTrailer: Bool, onViewShowtimes: @escaping (SharedShowtimeLinkContext) -> Void) -> some View {
+        if hasTrailer {
+            Button { showingTrailer = true } label: { Label("Trailer", systemImage: "play.fill") }
                 .buttonStyle(.bordered).tint(BrandStyle.accent)
+                .accessibilityIdentifier("movie.trailer.open")
         }
         if ticketAlertLookupFailed {
             Button { ticketAlertReload += 1 } label: {
@@ -502,6 +538,71 @@ struct MovieDetailView: View {
                 actionMessage = "We’ll let you know when \(movie.title) receives a release date."
             }
         } catch { actionError = error.localizedDescription }
+    }
+}
+
+struct YouTubeTrailer: Hashable {
+    let watchURL: URL
+    let embedURL: URL
+
+    init?(_ value: String) {
+        let input = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let videoID = Self.videoID(from: input)
+        guard let videoID,
+              videoID.range(of: #"^[A-Za-z0-9_-]{11}$"#, options: .regularExpression) != nil,
+              let watchURL = URL(string: "https://www.youtube.com/watch?v=\(videoID)"),
+              let embedURL = URL(string: "https://www.youtube-nocookie.com/embed/\(videoID)?playsinline=1") else { return nil }
+        self.watchURL = watchURL
+        self.embedURL = embedURL
+    }
+
+    private static func videoID(from input: String) -> String? {
+        guard let url = URLComponents(string: input), let host = url.host?.lowercased() else { return input }
+        guard url.scheme?.lowercased() == "https", url.user == nil, url.password == nil else { return nil }
+        let path = url.path.split(separator: "/")
+        if host == "youtu.be", path.count == 1 { return String(path[0]) }
+        if ["youtube.com", "www.youtube.com", "m.youtube.com"].contains(host), path == ["watch"] {
+            return url.queryItems?.first(where: { $0.name == "v" })?.value
+        }
+        if ["youtube.com", "www.youtube.com", "m.youtube.com", "www.youtube-nocookie.com"].contains(host),
+           path.count == 2, ["embed", "shorts"].contains(path[0]) {
+            return String(path[1])
+        }
+        return nil
+    }
+}
+
+private struct InlineYouTubePlayer: UIViewRepresentable {
+    let trailer: YouTubeTrailer
+
+    func makeUIView(context: Context) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.allowsInlineMediaPlayback = true
+        configuration.websiteDataStore = .nonPersistent()
+
+        let player = WKWebView(frame: .zero, configuration: configuration)
+        player.isOpaque = false
+        player.backgroundColor = .black
+        player.scrollView.isScrollEnabled = false
+        player.accessibilityIdentifier = "movie.trailer.player"
+        let appID = Bundle.main.bundleIdentifier ?? "com.jj.kartiseret"
+        // The HTTPS base URL supplies YouTube with the app's Referer.
+        player.loadHTMLString("""
+            <!doctype html>
+            <html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+            <style>html,body{margin:0;height:100%;background:#000}iframe{display:block;width:100%;height:100%;border:0}</style>
+            </head><body><iframe title="YouTube" src="\(trailer.embedURL.absoluteString)"
+            referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; fullscreen"
+            allowfullscreen></iframe></body></html>
+            """, baseURL: URL(string: "https://\(appID)"))
+        return player
+    }
+
+    func updateUIView(_ player: WKWebView, context: Context) {}
+
+    static func dismantleUIView(_ player: WKWebView, coordinator: ()) {
+        player.stopLoading()
+        player.loadHTMLString("", baseURL: nil)
     }
 }
 

@@ -63,6 +63,7 @@ struct PreferenceSurface<Content: View>: View {
 
 struct PreferencesView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.kartiseretHighContrast) private var highContrast
     @Environment(AccountStore.self) private var account
     @Environment(AppStore.self) private var app
     @State private var activeCategory: UserPreferenceCategory = .showtimes
@@ -70,7 +71,7 @@ struct PreferencesView: View {
     @State private var showingCityPicker = false
 
     private var accent: Color {
-        Color(hexString: account.preferences.siteColor) ?? BrandStyle.accent
+        highContrast ? .white : Color(hexString: account.preferences.siteColor) ?? BrandStyle.accent
     }
 
     private var visibleColorOptions: [(String, String)] {
@@ -136,7 +137,7 @@ struct PreferencesView: View {
             .padding(.bottom, 28)
         }
         .scrollIndicators(.hidden)
-        .background(BrandStyle.background.ignoresSafeArea())
+        .background((highContrast ? Color.black : BrandStyle.background).ignoresSafeArea())
         .navigationTitle("Preferences")
         .navigationBarTitleDisplayMode(.inline)
         .tint(accent)
@@ -306,6 +307,10 @@ struct PreferencesView: View {
                 .accessibilityIdentifier("preferences.language")
             }
             appearanceColorSettings
+            preferencePanel {
+                Text("Accessibility").font(.headline)
+                DeviceAccessibilityControls()
+            }
         }
     }
 
