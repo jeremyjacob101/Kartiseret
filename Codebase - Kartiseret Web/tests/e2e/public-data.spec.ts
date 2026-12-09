@@ -372,6 +372,15 @@ test("nationwide cinematheque search leaves the existing cinema page unchanged",
   await expect(
     page.getByRole("heading", { name: "Development Cinematheque" }),
   ).toBeVisible();
+  const ticket = page
+    .locator(".details-time-pill")
+    .filter({ hasText: "20:00" });
+  await expect(ticket).toBeVisible();
+  expect(
+    await ticket.evaluate(
+      (element) => getComputedStyle(element, "::before").maskImage,
+    ),
+  ).toMatch(/^url\(/);
 });
 
 test("cinematheque showings appear after commercial cinemas in movie showtimes", async ({

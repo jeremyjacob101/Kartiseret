@@ -104,6 +104,37 @@ describe("CinemathequesPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("renders the shared ticket face with each venue's green", () => {
+    const key = cinemathequeQueryKeys.data(DEFAULT_LOCATION);
+    const current = queryClient.getQueryData<CinemathequeData>(key)!;
+    queryClient.setQueryData(key, {
+      ...current,
+      showtimes: [
+        ...current.showtimes,
+        { ...current.showtimes[0]!, cinema: "Sam Spiegel Cinema" },
+      ],
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <CinemathequesPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    for (const [venue, green] of [
+      ["Jerusalem Cinematheque", "#31a26d"],
+      ["Sam Spiegel Cinema", "#76c99f"],
+    ]) {
+      const link = screen.getByRole("link", {
+        name: new RegExp(`20:00 showtime at ${venue}`),
+      });
+      const face = link.querySelector<HTMLElement>(".details-time-pill");
+      expect(
+        face?.style.getPropertyValue("--details-showtime-pill-background"),
+      ).toContain(green);
+    }
+  });
+
   it("sorts poster tiles by earliest time and shows all ticket times", () => {
     const key = cinemathequeQueryKeys.data(DEFAULT_LOCATION);
     const current = queryClient.getQueryData<CinemathequeData>(key)!;

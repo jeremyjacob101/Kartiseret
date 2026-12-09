@@ -1,8 +1,8 @@
 import { getShowtimeDateLabel, getTrailerEmbedUrl, getMetricDisplays, getMovieInfoParts } from "./showtimes/showtimeUtils";
+import { MovieMetricsRow, MovieTrailerModal, ShowtimeTicketFace } from "./showtimes/ShowtimeShared";
 import { usePublicRenderClock, usePublicRenderInstant } from "../contexts/PublicRenderClock";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMovieDisplayPreferences } from "../contexts/MovieDisplayPreferencesContext";
-import { MovieMetricsRow, MovieTrailerModal } from "./showtimes/ShowtimeShared";
 import { applyMovieDisplayPreferences } from "../data/movieDisplayPreferences";
 import { usePublicationRevision } from "../hooks/usePublicationRevision";
 import { useUserPreferencesStore } from "../stores/userPreferencesStore";
@@ -12,6 +12,7 @@ import { findMovieByCode, type Movie } from "../data/movieCatalog";
 import { buildCinemathequeSchedule } from "../data/cinematheques";
 import { recordTicketLinkClick } from "../data/ticketLinkClicks";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { getTheaterTheme } from "./showtimes/theaterTheme";
 import { TheaterMapDialog } from "./maps/TheaterMapDialog";
 import { MoviePosterArtwork } from "./MoviePosterArtwork";
 import { setSeoMetadata } from "../routing/seoMetadata";
@@ -60,9 +61,15 @@ export function CinemathequesPage() {
             nowPlayingMovies,
             cinemathequeQuery.data.showtimes,
             instant,
-          )
+          ).map((day) => ({
+            ...day,
+            cinemas: day.cinemas.map((venue) => ({
+              ...venue,
+              colors: getTheaterTheme(venue.cinema, 0, location),
+            })),
+          }))
         : [],
-    [cinemathequeQuery.data, instant, nowPlayingMovies],
+    [cinemathequeQuery.data, instant, location, nowPlayingMovies],
   );
   const openTrailerMovie = useMemo(
     () =>
@@ -148,7 +155,7 @@ export function CinemathequesPage() {
               <h2 className="cinematheques-date">
                 {getShowtimeDateLabel(day.date, cinemaDate, language)}
               </h2>
-              {day.cinemas.map(({ cinema, movies }) => (
+              {day.cinemas.map(({ cinema, movies, colors }) => (
                 <section
                   className="cinematheques-cinema"
                   key={cinema}
@@ -211,7 +218,7 @@ export function CinemathequesPage() {
                           </button>
                         )}
                         <div
-                          className="cinematheques-times"
+                          className="details-time-grid showtime-theaters"
                           aria-label={`${t("Showtimes for")} ${movieTitle(movie)}`}
                         >
                           {theaters[0]?.showtimes.map((showtime, index) => {
@@ -221,38 +228,46 @@ export function CinemathequesPage() {
                               showtime,
                               language,
                             );
-                            return href ? (
-                              <a
-                                key={key}
-                                className="cinematheques-time"
-                                href={href}
-                                target="_blank"
-                                rel="noreferrer"
-                                onClick={() =>
-                                  recordTicketLinkClick({
-                                    tmdbId: movie.tmdbId,
-                                    title: movie.title,
-                                    city: location,
-                                    cinema,
-                                    screeningDate: day.date,
-                                    screeningTime: showtime.time,
-                                    screeningTech: showtime.screeningTech,
-                                    screeningType: showtime.screeningType,
-                                    dubLanguage: showtime.dubLanguage,
-                                  })
-                                }
-                                aria-label={`${t("Open")} ${label}`}
-                              >
-                                {showtime.time}
-                              </a>
-                            ) : (
-                              <span
-                                key={key}
-                                className="cinematheques-time cinematheques-time--unavailable"
-                                aria-label={`${label}, ${t("ticket link unavailable")}`}
-                              >
-                                {showtime.time}
-                              </span>
+                            const ticket = (
+                              <ShowtimeTicketFace
+                                time={showtime.time}
+                                colors={colors}
+                              />
+                            );
+                            return (
+                              <div key={key} className="details-showtime-slot">
+                                {href ? (
+                                  <a
+                                    className="details-showtime-card details-showtime-card--link"
+                                    href={href}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    onClick={() =>
+                                      recordTicketLinkClick({
+                                        tmdbId: movie.tmdbId,
+                                        title: movie.title,
+                                        city: location,
+                                        cinema,
+                                        screeningDate: day.date,
+                                        screeningTime: showtime.time,
+                                        screeningTech: showtime.screeningTech,
+                                        screeningType: showtime.screeningType,
+                                        dubLanguage: showtime.dubLanguage,
+                                      })
+                                    }
+                                    aria-label={`${t("Open")} ${label}`}
+                                  >
+                                    {ticket}
+                                  </a>
+                                ) : (
+                                  <span
+                                    className="details-showtime-card"
+                                    aria-label={`${label}, ${t("ticket link unavailable")}`}
+                                  >
+                                    {ticket}
+                                  </span>
+                                )}
+                              </div>
                             );
                           })}
                         </div>

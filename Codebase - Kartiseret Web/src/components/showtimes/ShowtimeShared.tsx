@@ -1,6 +1,6 @@
+import { type CSSProperties, type MouseEventHandler, type RefObject, type ReactNode, useRef } from "react";
 import { type Movie, type ShowtimeEntry, type TheaterShowtimes } from "../../data/movieCatalog";
 import { getDubBadge, getScreeningTypeBadgeLabel, type MetricDisplay } from "./showtimeUtils";
-import { type CSSProperties, type MouseEventHandler, type RefObject, useRef } from "react";
 import { findCinemaIdentityForScreening } from "@kartiseret/contracts/cinema-identities";
 import { useUserPreferencesStore } from "../../stores/userPreferencesStore";
 import { getShowtimeBookingLink } from "../../data/showtimeBookingLink";
@@ -15,6 +15,35 @@ import { useLocale } from "../../i18n/locale";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import "./ShowtimeShared.css";
+
+export function ShowtimeTicketFace({
+  time,
+  colors,
+  children,
+}: {
+  time: string;
+  colors: TheaterTheme;
+  children?: ReactNode;
+}) {
+  const showtimePillClassName = ["details-time-pill", colors.pillClassName]
+    .filter(Boolean)
+    .join(" ");
+  const showtimeCardStyle = colors.pillClassName
+    ? undefined
+    : ({
+        "--details-showtime-pill-background":
+          colors.pillBackground ??
+          `linear-gradient(180deg, color-mix(in srgb, ${colors.accent} 88%, white 12%), color-mix(in srgb, ${colors.accent} 72%, black 28%))`,
+      } as CSSProperties);
+  return (
+    <span className="details-time-card-shell">
+      <span className={showtimePillClassName} style={showtimeCardStyle}>
+        {children}
+        <span className="details-time-pill-label">{time}</span>
+      </span>
+    </span>
+  );
+}
 
 function renderShowtimeCard(
   movieTitle: string,
@@ -40,16 +69,6 @@ function renderShowtimeCard(
   ]
     .filter(Boolean)
     .join(" ");
-  const showtimePillClassName = ["details-time-pill", colors.pillClassName]
-    .filter(Boolean)
-    .join(" ");
-  const showtimeCardStyle = colors.pillClassName
-    ? undefined
-    : ({
-        "--details-showtime-pill-background":
-          colors.pillBackground ??
-          `linear-gradient(180deg, color-mix(in srgb, ${colors.accent} 88%, white 12%), color-mix(in srgb, ${colors.accent} 72%, black 28%))`,
-      } as CSSProperties);
   const showtimeLabel = [
     `${t("Open")} ${localizedTitle} ${showtime.time} ${t("showtime at")} ${t(theater)}`,
     showtimeTech && t(showtimeTech),
@@ -66,12 +85,9 @@ function renderShowtimeCard(
         </span>
       ) : null}
 
-      <div className="details-time-card-shell">
-        <span className={showtimePillClassName} style={showtimeCardStyle}>
-          <ShowtimeBadges dub={dub} screeningType={screeningType} />
-          <span className="details-time-pill-label">{showtime.time}</span>
-        </span>
-      </div>
+      <ShowtimeTicketFace time={showtime.time} colors={colors}>
+        <ShowtimeBadges dub={dub} screeningType={screeningType} />
+      </ShowtimeTicketFace>
     </>
   );
 
