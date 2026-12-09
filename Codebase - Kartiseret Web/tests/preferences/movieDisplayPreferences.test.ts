@@ -1,4 +1,4 @@
-import { applyMovieDisplayPreference, applyMovieDisplayPreferences, indexMovieDisplayPreferences, type MovieDisplayPreference } from "../../src/data/movieDisplayPreferences";
+import { applyMovieDisplayPreference, applyMovieDisplayPreferences, indexMovieDisplayPreferences, orderMoviesByCatalog, type MovieDisplayPreference } from "../../src/data/movieDisplayPreferences";
 import { movieDisplayPreferencePatchSchema, movieDisplayPreferenceSchema } from "@kartiseret/contracts/private-data";
 import { describe, expect, it } from "vitest";
 import { sampleMovie } from "../fixtures";
@@ -69,4 +69,18 @@ describe("movie display preferences", () => {
         .success,
     ).toBe(true);
   });
+});
+
+it("orders venue movies by the catalog and keeps unranked venue movies", () => {
+  const first = { ...sampleMovie, tmdbId: "101" };
+  const second = { ...sampleMovie, tmdbId: "102" };
+  const venueOnly = { ...sampleMovie, tmdbId: "103" };
+  const catalogOnly = { ...sampleMovie, tmdbId: "104" };
+
+  expect(
+    orderMoviesByCatalog(
+      [venueOnly, second, first],
+      [first, catalogOnly, second],
+    ),
+  ).toEqual([first, second, venueOnly]);
 });

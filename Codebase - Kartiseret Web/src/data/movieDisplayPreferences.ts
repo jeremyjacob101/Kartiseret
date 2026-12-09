@@ -214,3 +214,17 @@ export function applyMovieDisplayPreferences(
   }
   return visible;
 }
+
+export function orderMoviesByCatalog(
+  movies: readonly Movie[],
+  catalog: readonly Movie[],
+): Movie[] {
+  const positions = new Map(
+    catalog.map((movie, index) => [movie.tmdbId, index]),
+  );
+  return [...movies].sort(
+    (left, right) =>
+      (positions.get(left.tmdbId) ?? catalog.length) -
+      (positions.get(right.tmdbId) ?? catalog.length),
+  );
+}

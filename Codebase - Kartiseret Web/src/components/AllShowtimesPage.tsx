@@ -2,9 +2,9 @@ import { getNextShowtimePrefetchDayCount, loadAdditionalShowtimeDays, loadShowti
 import { buildShowtimeFilterSelections, filterTheatersBySelections, getShowtimeFilterOptions, updateShowtimeFilterState, type ShowtimeFilterOptions, type ShowtimeFilterSelections } from "./showtimes/showtimeFilters";
 import { filterMoviesByReleaseCategory, MOVIE_RELEASE_CATEGORY_LABELS, type MovieReleaseCategory } from "../domain/movieRelease";
 import { getShowtimeDateLabel, getShowtimeTargetDate, getTrailerEmbedUrl } from "./showtimes/showtimeUtils";
+import { applyMovieDisplayPreferences, orderMoviesByCatalog } from "../data/movieDisplayPreferences";
 import { useMovieDisplayPreferences } from "../contexts/MovieDisplayPreferencesContext";
 import { ALL_LOCATIONS, type AppLocation } from "../prefs/definitions/locations";
-import { applyMovieDisplayPreferences } from "../data/movieDisplayPreferences";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePublicationRevision } from "../hooks/usePublicationRevision";
 import { useUserPreferencesStore } from "../stores/userPreferencesStore";
@@ -98,7 +98,9 @@ export function AllShowtimesPage({
   const displayFilteredNowPlayingMovies = useMemo(
     () =>
       applyMovieDisplayPreferences(
-        cinema ? cinemaMovies : rawNowPlayingMovies,
+        cinema
+          ? orderMoviesByCatalog(cinemaMovies, rawNowPlayingMovies)
+          : rawNowPlayingMovies,
         displayPreferences.preferencesById,
       ),
     [

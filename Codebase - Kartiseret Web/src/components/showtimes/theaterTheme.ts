@@ -110,8 +110,18 @@ export function getTheaterTheme(
     };
   }
 
+  const venue = screeningCity
+    ? (findCinemaIdentityForScreening(screeningCity, theater) ??
+      CINEMA_IDENTITIES.find(
+        (identity) =>
+          identity.city === screeningCity && identity.displayName === theater,
+      ))
+    : undefined;
+  const chainName = venue?.cinemaNameKeys.find((name) =>
+    Object.hasOwn(theaterThemes, name));
+
   return (
-    theaterThemes[theater] ??
+    theaterThemes[chainName ?? theater] ??
     fallbackTheaterThemes[index % fallbackTheaterThemes.length]!
   );
 }

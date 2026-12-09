@@ -798,6 +798,9 @@ test("cinematheque showings appear after commercial cinemas in movie showtimes",
     await expect(
       cinemaMovieRow.locator(".details-theater-name > span:last-child"),
     ).toHaveText(["Planet Cinema Jerusalem"]);
+    await expect(
+      cinemaMovieRow.locator(".details-time-pill--planet-cinema").first(),
+    ).toBeVisible();
     await pickNavbarCity(page, "Tel Aviv");
     await expect(page).toHaveURL("/cinemas/planet-cinema-jerusalem");
     await expect(cinemaMovieRow).toBeVisible();

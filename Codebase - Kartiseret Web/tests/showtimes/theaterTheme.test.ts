@@ -23,3 +23,12 @@ describe("cinematheque theater colors", () => {
     );
   });
 });
+
+it("uses chain colors for registered full venue names", () => {
+  expect(getTheaterTheme("Planet Cinema Jerusalem", 0, "Jerusalem")).toEqual(
+    getTheaterTheme("Planet Cinema", 0, "Jerusalem"),
+  );
+  expect(getTheaterTheme("Cinema City Jerusalem", 0, "Jerusalem")).toEqual(
+    getTheaterTheme("Cinema City", 0, "Jerusalem"),
+  );
+});
