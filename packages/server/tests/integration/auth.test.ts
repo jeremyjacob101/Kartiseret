@@ -223,6 +223,47 @@ describe.sequential(
         ),
       ).rejects.toMatchObject({ code: "42501" });
     });
+    it.each([
+      "maximail.fyi",
+      "Inbox.MAXIMAIL.FYI",
+      "kuku.lu",
+      "tempo.mintraccoon.com",
+      "maildrop.cc",
+      "sharklasers.com",
+    ])("blocks new email signups from %s", async (domain) => {
+      const address = `pr5-disposable@${domain}`;
+      const response = await signup(address);
+
+      expect(response.status).toBe(403);
+      expect(response.body.code).toBe("disposable_email_domain");
+      const result = await admin.pool.query(
+        "SELECT id FROM app_auth.users WHERE email=$1",
+        [address.toLowerCase()],
+      );
+      expect(result.rows).toHaveLength(0);
+      expect(
+        captured.some((message) => message.to === address.toLowerCase()),
+      ).toBe(false);
+    });
+
+    it.each([
+      "notmaximail.fyi",
+      "privaterelay.appleid.com",
+      "vhm.cc",
+      "imail7.net",
+    ])("allows new email signups from %s", async (domain) => {
+      const address = `pr5-allowed@${domain}`;
+      try {
+        const response = await signup(address);
+        expect(response.status).toBe(200);
+        expect(latest("verification", address)).toBeInstanceOf(URL);
+      } finally {
+        await admin.pool.query("DELETE FROM app_auth.users WHERE email=$1", [
+          address,
+        ]);
+      }
+    });
+
     it("requires verification, persists real credentials and rejects an expired verification token", async () => {
       const created = await signup(email);
       expect(created.status).toBe(200);
