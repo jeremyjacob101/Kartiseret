@@ -960,6 +960,9 @@ test("showtimes browse a real city/date and the active filter changes results", 
     name: "Cinematheque showtimes",
   });
   await expect(cinemathequeLink).toBeVisible();
+  await expect(
+    dayPicker.locator(".all-showtimes-day-picker-actions > :first-child"),
+  ).toHaveAccessibleName("Cinematheque showtimes");
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(
     dayPicker.getByRole("button", { name: "Filter showtimes" }),

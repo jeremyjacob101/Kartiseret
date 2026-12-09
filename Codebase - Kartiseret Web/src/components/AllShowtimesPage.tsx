@@ -764,6 +764,7 @@ export function AllShowtimesPage({
               }}
             />
             <div className="all-showtimes-day-picker-actions">
+              {cinemathequeLink}
               <ShowtimeFilterMenu
                 options={showtimeFilterOptions}
                 selections={showtimeFilterSelections}
@@ -778,7 +779,6 @@ export function AllShowtimesPage({
                 onShowEverything={showEverything}
                 onRestoreDefaults={handleRestoreDefaults}
               />
-              {cinemathequeLink}
             </div>
           </div>
 
