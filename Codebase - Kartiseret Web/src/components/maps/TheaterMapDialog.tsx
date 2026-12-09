@@ -68,11 +68,13 @@ export function TheaterMapDialog({
   className,
   locationOverride,
   onLocationOverrideChange,
+  onPreferenceLocationChange,
   triggerLabel,
 }: {
   className?: string;
   locationOverride?: AppLocation;
   onLocationOverrideChange?: (location: AppLocation) => Promise<boolean>;
+  onPreferenceLocationChange?: (location: AppLocation) => void;
   triggerLabel?: string;
 }) {
   const { cityName, t } = useLocale();
@@ -150,12 +152,16 @@ export function TheaterMapDialog({
         return;
       }
 
+      if (locationOverride === undefined) {
+        onPreferenceLocationChange?.(nextLocation);
+      }
       setStatusMessage(`${t("City set to")} ${cityName(nextLocation)}.`);
     },
     [
       cityName,
       locationOverride,
       onLocationOverrideChange,
+      onPreferenceLocationChange,
       setLocationPreference,
       t,
     ],
@@ -319,6 +325,9 @@ export function TheaterMapDialog({
         >
           <Suspense fallback={<CityLocationPickerLoading />}>
             <CityLocationPicker
+              canReselectCurrentLocation={
+                onPreferenceLocationChange !== undefined
+              }
               currentLocation={location}
               feedbackMessage={error ? t(error) : statusMessage}
               mapPinAnchorRef={setMapIconAnchor}

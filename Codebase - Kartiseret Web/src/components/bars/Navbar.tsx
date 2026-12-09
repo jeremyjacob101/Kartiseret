@@ -6,6 +6,7 @@ import { MovieSearchMenu, type MovieSearchCollection, type MovieSearchResult } f
 import { useUserPreferencesStore } from "../../stores/userPreferencesStore";
 import { usePublicRouteLocation } from "../../routing/PublicRouteLocation";
 import { useReducedMotion } from "../../prefs/accessibilityPreferences";
+import { notifyNavbarCitySelection } from "../maps/navbarCitySelection";
 import { AccessibilityPreferences } from "../AccessibilityPreferences";
 import { TheaterMapDialog } from "../maps/TheaterMapDialog";
 import { useLocale } from "../../i18n/locale";
@@ -126,7 +127,9 @@ function NavbarActions({
         />
       </div>
       <div>
-        <TheaterMapDialog />
+        <TheaterMapDialog
+          onPreferenceLocationChange={notifyNavbarCitySelection}
+        />
       </div>
       {isSignedIn ? null : <QuickPreferences />}
       <UserMenu />

@@ -23,6 +23,7 @@ setWorkerUrl(maplibreWorkerUrl);
 
 export type CityLocationPickerProps = {
   className?: string;
+  canReselectCurrentLocation?: boolean;
   currentLocation: AppLocation;
   feedbackMessage?: string | null;
   mapPinAnchorRef?: (element: HTMLButtonElement | null) => void;
@@ -34,6 +35,7 @@ export type CityLocationPickerProps = {
 
 export function CityLocationPicker({
   className,
+  canReselectCurrentLocation = false,
   currentLocation,
   feedbackMessage,
   mapPinAnchorRef,
@@ -1121,7 +1123,10 @@ export function CityLocationPicker({
                       onClick={() => {
                         setIsCityListOpen(false);
 
-                        if (location === currentLocationRef.current) {
+                        if (
+                          !canReselectCurrentLocation &&
+                          location === currentLocationRef.current
+                        ) {
                           cityListButtonRef.current?.focus();
                           focusLocation(location, {
                             clearSearch: searchQueryRef.current.length > 0,

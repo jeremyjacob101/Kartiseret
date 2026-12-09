@@ -1,4 +1,4 @@
-import { addCalendarDays, encodeStructuredShowtimeShareCode, getJerusalemCinemaDate } from "@kartiseret/contracts/showtime-links";
+import { addCalendarDays, buildMovieShowtimeSharePath, encodeStructuredShowtimeShareCode, getJerusalemCinemaDate } from "@kartiseret/contracts/showtime-links";
 import { getCinemaIdentityById } from "@kartiseret/contracts/cinema-identities";
 import { test, expect, type Page } from "@playwright/test";
 import { Client } from "pg";
@@ -126,6 +126,123 @@ function escapeRegularExpression(value: string): string {
 
 test.beforeEach(async ({ page }) => {
   await blockExternalServices(page);
+});
+
+async function pickNavbarCity(page: Page, city: string) {
+  await page
+    .getByRole("button", { name: /Open city selector/ })
+    .first()
+    .click();
+  const map = page.getByRole("dialog", { name: "Select a city" });
+  await map.getByRole("button", { name: "Open city list" }).click();
+  await map.getByRole("option", { name: city, exact: true }).click();
+  await expect(map).toHaveCount(0);
+}
+
+test("navbar city changes the open movie share with its date and filters intact", async ({
+  page,
+}) => {
+  const fixtureDate = await getFixtureShowtimeDate(page, "Tel Aviv");
+  const selection = {
+    movieCode: "D01",
+    date: fixtureDate,
+    filterMask: 45120,
+  };
+  const sharedCode = encodeStructuredShowtimeShareCode({
+    ...selection,
+    city: "Jerusalem",
+  });
+  const updatedCode = encodeStructuredShowtimeShareCode({
+    ...selection,
+    city: "Tel Aviv",
+  });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/${sharedCode}`);
+  await expect(
+    page.getByLabel("Dev Catalog Film showtimes in Jerusalem"),
+  ).toBeVisible();
+  await pickNavbarCity(page, "Tel Aviv");
+  await expect(page).toHaveURL(`/${updatedCode}`);
+  await expect(
+    page.getByLabel("Dev Catalog Film showtimes in Tel Aviv"),
+  ).toBeVisible();
+  await expect(page.locator(".details-day-panel")).toHaveAttribute(
+    "data-showtime-date",
+    fixtureDate,
+  );
+  await expect(page.getByText("19:30", { exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(() => localStorage.getItem("guest_location_v1")),
+  ).toBe("Tel Aviv");
+
+  await page.goto(`/${sharedCode}`);
+  await expect(
+    page.getByLabel("Dev Catalog Film showtimes in Jerusalem"),
+  ).toBeVisible();
+  await pickNavbarCity(page, "Tel Aviv");
+  await expect(page).toHaveURL(`/${updatedCode}`);
+});
+
+test("navbar city keeps cinema exclusions in the open movie URL", async ({
+  page,
+}) => {
+  const selection = {
+    movieCode: "D01",
+    date: await getFixtureShowtimeDate(page, "Tel Aviv"),
+    filterMask: 0,
+    excludedCinemaIds: ["GlBNYtNRhpA6"],
+  };
+  const updatedPath = buildMovieShowtimeSharePath({
+    ...selection,
+    city: "Tel Aviv",
+  })!;
+  expect(updatedPath).toBeTruthy();
+  const shared = await page.request.post("/api/v1/public-routes/shares", {
+    data: { ...selection, city: "Jerusalem" },
+  });
+  expect(shared.ok()).toBe(true);
+  const { data } = (await shared.json()) as { data: { path: string } };
+
+  await page.goto(data.path);
+  await expect(
+    page.getByLabel("Dev Catalog Film showtimes in Jerusalem"),
+  ).toBeVisible();
+  await pickNavbarCity(page, "Tel Aviv");
+  await expect(page).toHaveURL(updatedPath);
+  await page.reload();
+  await expect(
+    page.getByLabel("Dev Catalog Film showtimes in Tel Aviv"),
+  ).toBeVisible();
+  await expect(page).toHaveURL(updatedPath);
+});
+
+test("navbar city changes All Showtimes and keeps the selected date", async ({
+  page,
+}) => {
+  const fixtureDate = await getFixtureShowtimeDate(page, "Tel Aviv");
+  await page.goto("/showtimes/jerusalem");
+  const dateButton = page.getByRole("radio", {
+    name: new RegExp(escapeRegularExpression(dateCalendarLabel(fixtureDate))),
+  });
+  await dateButton.click();
+  await pickNavbarCity(page, "Tel Aviv");
+  await expect(page).toHaveURL("/showtimes/tel-aviv");
+  await expect(
+    page.getByRole("region", { name: "All showtimes in Tel Aviv" }),
+  ).toBeVisible();
+  await expect(dateButton).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByText("19:30", { exact: true })).toBeVisible();
+
+  await page.goto("/showtimes");
+  await expect(
+    page.getByRole("region", { name: "All showtimes in Tel Aviv" }),
+  ).toBeVisible();
+  await pickNavbarCity(page, "Jerusalem");
+  await expect(
+    page.getByRole("region", { name: "All showtimes in Jerusalem" }),
+  ).toBeVisible();
+  await expect(page).toHaveURL("/showtimes");
 });
 
 test("catalog API supports search and permanent short-code movie details", async ({
@@ -679,6 +796,11 @@ test("cinematheque showings appear after commercial cinemas in movie showtimes",
     await expect(
       cinemaMovieRow.locator(".details-theater-name > span:last-child"),
     ).toHaveText(["Planet Cinema Jerusalem"]);
+    await pickNavbarCity(page, "Tel Aviv");
+    await expect(page).toHaveURL("/cinemas/planet-cinema-jerusalem");
+    await expect(cinemaMovieRow).toBeVisible();
+    await expect(cinemaDateButton).toHaveAttribute("aria-checked", "true");
+    await pickNavbarCity(page, "Jerusalem");
 
     await page.goto("/he/cinematheques");
     await expect(

@@ -11,6 +11,7 @@ import { useUserPreferencesStore } from "../stores/userPreferencesStore";
 import { usePublicRenderClock } from "../contexts/PublicRenderClock";
 import { ShowtimeFilterMenu } from "./showtimes/ShowtimeFilterMenu";
 import { ReleaseCategorySwitcher } from "./ReleaseCategorySwitcher";
+import { useNavbarCitySelection } from "./maps/navbarCitySelection";
 import { ShowtimesMovieRow } from "./showtimes/ShowtimesMovieRow";
 import { ShowtimeDayPicker } from "./showtimes/ShowtimeDayPicker";
 import { MovieTrailerModal } from "./showtimes/ShowtimeShared";
@@ -430,13 +431,20 @@ export function AllShowtimesPage({
     setExcludedCinemaIds,
   ]);
   const handleLocationOverrideChange = useCallback(
-    async (nextLocation: AppLocation) => {
+    async (nextLocation: AppLocation, updateRoute = true) => {
       setLocation(nextLocation);
-      navigate(getShowtimesCityPath(nextLocation));
+      if (updateRoute) {
+        navigate(getShowtimesCityPath(nextLocation));
+      }
       return true;
     },
     [navigate, setLocation],
   );
+  useNavbarCitySelection((nextLocation) => {
+    if (!cinema && nextLocation !== requestedLocation) {
+      void handleLocationOverrideChange(nextLocation, routeCity !== null);
+    }
+  });
   const handleRestoreDefaults = useCallback(() => {
     restoreDefaults();
     if (!cinema && routeCity) {

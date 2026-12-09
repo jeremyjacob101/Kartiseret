@@ -1,7 +1,7 @@
 import { CURRENT_CITY_CODE, decodeDateCode, encodeStructuredShowtimeShareCode, filterMaskFromUnchecked, getExplicitCityCode, parseExcludedCinemaIds, parseMovieRouteCode, resolveCityCode, uncheckedFromFilterMask, type MovieRouteMode } from "@kartiseret/contracts/showtime-links";
 import { findMovieByCode, isMovieShowtimeDateCovered, isValidMovieCode, loadShowtimesAroundDate, mergeMovieShowtimeRangeResult, showtimeCityQueryOptions, showtimeRangeQueryOptions, type ShowtimeRange } from "../data/movieCatalog";
+import { buildMovieShowtimeSharePath, movieShowtimeShareStateSchema } from "@kartiseret/contracts/showtime-links";
 import { useMovieDisplayPreferences } from "../contexts/MovieDisplayPreferencesContext";
-import { movieShowtimeShareStateSchema } from "@kartiseret/contracts/showtime-links";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { applyMovieDisplayPreference } from "../data/movieDisplayPreferences";
 import { socialPreviewImageUrl } from "@kartiseret/contracts/social-preview";
@@ -14,6 +14,7 @@ import type { PublicRoute } from "@kartiseret/contracts/public-routes";
 import { usePublicRenderClock } from "../contexts/PublicRenderClock";
 import { MovieDetailsContent } from "./scroller/MovieDetailsContent";
 import { createPublicShowtimeSharePath } from "../data/publicRoutes";
+import { useNavbarCitySelection } from "./maps/navbarCitySelection";
 import { isoDateStringSchema } from "@kartiseret/contracts/runtime";
 import { safeSeoUrl, setSeoMetadata } from "../routing/seoMetadata";
 import { DEFAULT_LOCATION } from "../prefs/definitions/locations";
@@ -347,16 +348,24 @@ export function MoviePage({
   }, [today]);
 
   const replaceRouteForState = useCallback(
-    (state: MoviePageQueryState) => {
-      if (publicRoute || state.excludedCinemaIds.length > 0) return;
+    (state: MoviePageQueryState, fromNavbar = false) => {
+      if (!fromNavbar && (publicRoute || state.excludedCinemaIds.length > 0))
+        return;
 
-      const nextRouteCode = encodeStructuredShowtimeShareCode({
+      const selection = {
         movieCode: state.movieCode,
         city: state.location,
         date: state.date,
         filterMask: state.filterMask,
-      });
-      const nextLocation = nextRouteCode ? `/${nextRouteCode}` : null;
+      };
+      const nextRouteCode = encodeStructuredShowtimeShareCode(selection);
+      const nextLocation =
+        state.excludedCinemaIds.length > 0
+          ? buildMovieShowtimeSharePath({
+              ...selection,
+              excludedCinemaIds: state.excludedCinemaIds,
+            })
+          : nextRouteCode && `/${nextRouteCode}`;
       if (
         nextLocation &&
         nextLocation !== `${routeLocation.pathname}${routeLocation.search}`
@@ -693,7 +702,7 @@ export function MoviePage({
   );
 
   const handleLocationOverrideChange = useCallback(
-    async (location: string) => {
+    async (location: string, fromNavbar = false) => {
       const currentState = queryStateRef.current;
       const cityCode = getExplicitCityCode(location);
 
@@ -706,11 +715,19 @@ export function MoviePage({
         cityCode,
         location,
       };
-      commitQueryState(nextState);
+      commitQueryState(nextState, !fromNavbar);
+      if (fromNavbar) {
+        replaceRouteForState(nextState, true);
+      }
       return true;
     },
-    [commitQueryState],
+    [commitQueryState, replaceRouteForState],
   );
+  useNavbarCitySelection((location) => {
+    if (activeQueryState && location !== queryStateRef.current?.location) {
+      void handleLocationOverrideChange(location, true);
+    }
+  });
 
   const handleShowtimeFilterStateChange = useCallback(
     (filterState: ShowtimeFilterState) => {
