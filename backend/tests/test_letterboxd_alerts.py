@@ -79,7 +79,7 @@ class FakePublicRouteResponse:
     def json(self):
         return {
             "data": {
-                "moviePaths": self._paths("a", self.request.get("movieCodes", [])),
+                "moviePaths": [f"/{code}" for code in self.request.get("movieCodes", [])],
                 "pagePaths": self._paths("b", self.request.get("pagePaths", [])),
                 "sharePaths": self._paths("c", self.request.get("shares", [])),
             },

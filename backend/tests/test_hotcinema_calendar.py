@@ -1,6 +1,7 @@
 import re
 import unittest
 from unittest.mock import Mock
+from urllib.parse import quote
 
 from selenium.webdriver.common.by import By
 
@@ -60,7 +61,7 @@ class CalendarDriver:
 
 
 class HotCinemaCalendarTests(unittest.TestCase):
-    def test_logic_skips_arabic_dubbed_card_before_opening_film_pages(self):
+    def test_logic_skips_excluded_dubs_before_opening_film_pages(self):
         scraper = HotCinema.__new__(HotCinema)
         scraper.driver = Mock()
         scraper.hebrew_hrefs = []
@@ -79,15 +80,22 @@ class HotCinemaCalendarTests(unittest.TestCase):
         scraper.element = Mock(return_value=Mock(text="Film"))
         rejected_link = Mock()
         rejected_link.find_elements.return_value = [Mock()]
+        russian_link = Mock()
+        russian_link.find_elements.return_value = []
+        russian_link.get_attribute.return_value = (
+            "https://hotcinema.co.il/movie/4037/" + quote("הקס:עולם-מכושף-מדובב-לרוסית")
+        )
         valid_link = Mock()
         valid_link.find_elements.return_value = []
         valid_link.get_attribute.return_value = "https://hotcinema.co.il/movie/1/film"
-        scraper.elements = Mock(return_value=[rejected_link, valid_link])
+        scraper.elements = Mock(return_value=[rejected_link, russian_link, valid_link])
 
         scraper.logic()
 
         rejected_link.find_elements.assert_called_once_with(
-            By.XPATH, "../../h4[contains(normalize-space(.), 'מדובב לערבית')]"
+            By.XPATH,
+            "../../h4[contains(normalize-space(.), 'מדובב לערבית')"
+            " or contains(normalize-space(.), 'מדובב לרוסית')]",
         )
         rejected_link.get_attribute.assert_not_called()
         scraper.driver.get.assert_called_once_with("https://hotcinema.co.il/movie/1/film")

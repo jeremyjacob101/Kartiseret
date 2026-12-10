@@ -1,6 +1,7 @@
 from backend.scraping.BaseCinema import BaseCinema
 
 from datetime import datetime, date
+from urllib.parse import unquote, urlsplit
 from selenium.webdriver.common.by import By
 import re
 
@@ -10,6 +11,12 @@ class HotCinema(BaseCinema):
     URL = "https://hotcinema.co.il/ShowingNow"
     DEFAULT_SCRAPE_MODE = "auto"
     ARABIC_DUB_LABEL = "מדובב לערבית"
+    RUSSIAN_DUB_LABEL = "מדובב לרוסית"
+
+    @classmethod
+    def is_russian_dub_slug(cls, href):
+        path = unquote(urlsplit(href).path).replace("-", " ")
+        return cls.RUSSIAN_DUB_LABEL in path
 
     def requests_logic(self):
         from backend.scraping.utils.HotCinemaRequests import collect_hot_cinema
@@ -26,9 +33,15 @@ class HotCinema(BaseCinema):
         self.clickWhenReady("/html/body/div[3]/div/div/div[1]/a")
 
         for link in self.elements(film_links):
-            if link.find_elements(By.XPATH, f"../../h4[contains(normalize-space(.), '{self.ARABIC_DUB_LABEL}')]"):
+            if link.find_elements(
+                By.XPATH,
+                f"../../h4[contains(normalize-space(.), '{self.ARABIC_DUB_LABEL}')"
+                f" or contains(normalize-space(.), '{self.RUSSIAN_DUB_LABEL}')]",
+            ):
                 continue
-            self.hebrew_hrefs.append(link.get_attribute("href"))
+            href = link.get_attribute("href")
+            if not self.is_russian_dub_slug(href):
+                self.hebrew_hrefs.append(href)
         for href in self.hebrew_hrefs:
             self.driver.get(href)
             if self.is_forbidden_page():
@@ -112,7 +125,7 @@ class HotCinema(BaseCinema):
                             if "מדובב לצרפתית" in self.hebrew_title:
                                 self.dub_language = "French"
                                 self.hebrew_title = self.hebrew_title.split("מדובב לצרפתית", 1)[0].strip()
-                            if "מדובב לרוסית" in self.hebrew_title:
+                            if self.RUSSIAN_DUB_LABEL in self.hebrew_title:
                                 continue
                             if self.ARABIC_DUB_LABEL in self.hebrew_title:
                                 continue

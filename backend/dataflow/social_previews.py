@@ -150,6 +150,10 @@ def _social_object_exists(storage: ArtworkStorage, key: str) -> bool:
     )
 
 
+class MissingArtworkVariant(RuntimeError):
+    """All supported R2 sizes for a catalog artwork source are missing."""
+
+
 def _app_image_source(storage: ArtworkStorage, kind: str, image_url: str) -> bytes:
     parsed = urlsplit(image_url)
     configured_origin = urlsplit(os.environ.get("R2_IMAGE_ORIGIN", "").strip())
@@ -192,7 +196,7 @@ def _app_image_source(storage: ArtworkStorage, kind: str, image_url: str) -> byt
                 last_error = error
                 continue
             raise
-    raise RuntimeError("No supported R2 source variant exists") from last_error
+    raise MissingArtworkVariant("No supported R2 source variant exists") from last_error
 
 
 def _tmdb_image_source(image_url: str, kind: str) -> bytes:
@@ -251,7 +255,12 @@ def _read_source_image(storage: ArtworkStorage, image_url: str, kind: str) -> by
 def _card_sources(storage: ArtworkStorage, data: dict[str, Any]) -> tuple[bytes | None, bytes | None]:
     poster_url = data.get("posterUrl") or ""
     backdrop_url = data.get("backdropUrl") or ""
-    poster = _read_source_image(storage, poster_url, "poster") if poster_url else None
+    try:
+        poster = _read_source_image(storage, poster_url, "poster") if poster_url else None
+    except MissingArtworkVariant:
+        if not backdrop_url or backdrop_url == poster_url:
+            raise
+        poster = None
     if not backdrop_url or backdrop_url == poster_url:
         return poster, poster
     backdrop = _read_source_image(storage, backdrop_url, "backdrop")

@@ -39,8 +39,9 @@ ROW = {
 
 
 class FakeWorker:
-    def __init__(self, current_fingerprint=FINGERPRINT):
+    def __init__(self, current_fingerprint=FINGERPRINT, *, card_data=CARD):
         self.current_fingerprint = current_fingerprint
+        self.card_data = card_data
         self.closed = False
         self.requests = []
 
@@ -52,7 +53,7 @@ class FakeWorker:
                 if not message["record"].get("changed_during_render")
                 else "b" * 64
             )
-            return {"fingerprint": fingerprint, "data": CARD}
+            return {"fingerprint": fingerprint, "data": self.card_data}
         return {"jpeg": base64.b64encode(JPEG).decode("ascii")}
 
     def close(self):
@@ -122,6 +123,44 @@ class SocialPreviewTests(unittest.TestCase):
             )
         self.assertEqual(poster, b"fake webp")
         self.assertEqual(backdrop, poster)
+
+    def test_missing_r2_poster_still_renders_with_the_backdrop(self):
+        data = {
+            **CARD,
+            "posterUrl": f"https://seret.site/api/images/v1/poster/{'a' * 64}/342.webp",
+            "backdropUrl": f"https://seret.site/api/images/v1/backdrop/{'b' * 64}/1280.webp",
+        }
+        r2 = FakeR2()
+        get_object = r2.get_object
+
+        def get_artwork(**kwargs):
+            if kwargs["Key"].startswith("artwork/v1/poster/"):
+                raise MissingObject()
+            return get_object(**kwargs)
+
+        r2.get_object = get_artwork
+        storage = SimpleNamespace(client=r2, bucket="dev")
+        worker = FakeWorker(card_data=data)
+        with patch.object(
+            social_previews,
+            "each_row",
+            side_effect=lambda _client, table, _columns: iter([ROW] if table == "finalMovies" else []),
+        ):
+            stats = social_previews.refresh_social_previews(
+                self.make_client(), storage, worker=worker
+            )
+
+        self.assertEqual((stats["updated"], stats["failed"]), (1, 0))
+        render = next(request for request in worker.requests if request["op"] == "render")
+        self.assertIsNone(render["posterSource"])
+        self.assertEqual(base64.b64decode(render["backdropSource"]), b"fake webp")
+
+        with self.assertRaises(social_previews.MissingArtworkVariant):
+            social_previews._card_sources(storage, {**data, "backdropUrl": ""})
+
+        r2.get_object = Mock(side_effect=PermissionError("denied"))
+        with self.assertRaises(PermissionError):
+            social_previews._card_sources(storage, data)
 
     def make_client(self, current_row=None):
         current_row = current_row or ROW

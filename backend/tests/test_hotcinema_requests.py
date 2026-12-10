@@ -127,6 +127,34 @@ class HotCinemaRequestsTests(TestCase):
         self.assertEqual(self.scraper._coverage['arabic_dub_cards_skipped'], 1)
         self.assertEqual(self.scraper._coverage['unlisted_films_skipped'], 0)
 
+    def test_russian_dubbed_card_and_its_events_are_skipped(self):
+        original = self.response
+
+        def respond(url, **kwargs):
+            if '/movie/4037/' in url:
+                self.fail('The rejected Russian-dubbed detail URL was requested')
+            response = original(url, **kwargs)
+            if url.endswith('/ShowingNow'):
+                response.text = HOME.replace(
+                    '<div class="movie-box-wrapper">',
+                    '<div class="movie-box-wrapper">'
+                    '<div><div><a href="/movie/4037/הקס:עולם-מכושף-מדובב-לרוסית-билли">Film</a></div>'
+                    '<h4>הקס: עולם מכושף</h4></div>',
+                )
+            return response
+
+        self.response = respond
+        self.events_by_date['01/01/2027'] += [
+            {'MovieId': 4037, 'MovieName': 'סרט', 'Dates': [self.event]},
+            {'MovieName': 'סרט מדובב לרוסית', 'Dates': [self.event]},
+        ]
+        self.run_collector()
+
+        self.assertEqual(self.scraper.gathering_info['showtime'], ['18:30'] * 2)
+        self.assertEqual(self.scraper._coverage['films_completed'], 2)
+        self.assertEqual(self.scraper._coverage['russian_dub_cards_skipped'], 1)
+        self.assertEqual(self.scraper._coverage['unlisted_films_skipped'], 0)
+
     def test_double_space_infinity_vision_title_keeps_showtimes_and_atmos(self):
         title = 'הנוקמים: עלייתו של ד"ר דום  - Infinity Vision'
         original = self.response

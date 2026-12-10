@@ -448,6 +448,13 @@ def movie_showtime_share_key(
     return (_text(movie_code), _text(city), _text(showing_date), filter_mask)
 
 
+def is_public_route_path(path: str, *, movie_code: str | None = None) -> bool:
+    return bool(
+        PUBLIC_ROUTE_PATH_PATTERN.fullmatch(path)
+        or (movie_code and MOVIE_CODE_PATTERN.fullmatch(movie_code) and path == f"/{movie_code}")
+    )
+
+
 def create_public_route_link_paths(
     http_client: Any,
     *,
@@ -457,7 +464,7 @@ def create_public_route_link_paths(
     page_paths: tuple[str, ...] | list[str] = (),
     shares: tuple[dict[str, Any], ...] | list[dict[str, Any]] = (),
 ) -> dict[str, list[str]]:
-    """Resolve trusted notification destinations to opaque one-segment site paths."""
+    """Resolve notification destinations to canonical movie or opaque site paths."""
     if not base_url or not internal_secret:
         raise RuntimeError("Public notification links require the internal route API.")
     api = urlsplit(base_url)
@@ -521,18 +528,19 @@ def create_public_route_link_paths(
             if not isinstance(data, dict):
                 raise ValueError("missing data")
             for input_name, output_name in response_names.items():
-                expected_count = len(chunk[input_name])
+                requested = chunk[input_name]
                 paths = data.get(output_name)
                 if (
                     not isinstance(paths, list)
-                    or len(paths) != expected_count
-                    or any(
-                        not isinstance(path, str)
-                        or not PUBLIC_ROUTE_PATH_PATTERN.fullmatch(path)
-                        for path in paths
-                    )
+                    or len(paths) != len(requested)
                 ):
                     raise ValueError(f"invalid {output_name}")
+                for path, destination in zip(paths, requested, strict=True):
+                    if not isinstance(path, str):
+                        raise ValueError(f"invalid {output_name}")
+                    movie_code = destination if input_name == "movieCodes" else None
+                    if not is_public_route_path(path, movie_code=movie_code):
+                        raise ValueError(f"invalid {output_name}")
                 output[output_name].extend(paths)
         except Exception as exc:
             raise RuntimeError("Opaque public notification links were invalid.") from exc

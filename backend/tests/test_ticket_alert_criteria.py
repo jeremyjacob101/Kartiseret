@@ -2,6 +2,7 @@ import unittest
 from datetime import datetime
 import json
 from pathlib import Path
+from unittest.mock import Mock
 from zoneinfo import ZoneInfo
 
 from backend.notifications.ticket_alerts import (
@@ -64,7 +65,7 @@ class TicketAlertCriteriaTests(unittest.TestCase):
             def json(self):
                 return {
                     "data": {
-                        "moviePaths": ["/a0000000"] * len(self.payload["movieCodes"]),
+                        "moviePaths": [f"/{code}" for code in self.payload["movieCodes"]],
                         "pagePaths": ["/b0000000"] * len(self.payload["pagePaths"]),
                         "sharePaths": ["/c0000000"] * len(self.payload["shares"]),
                     }
@@ -105,9 +106,27 @@ class TicketAlertCriteriaTests(unittest.TestCase):
             ],
             [0, 0, 10],
         )
-        self.assertEqual(len(links["moviePaths"]), 50)
+        self.assertEqual(links["moviePaths"], [f"/M{index:02d}" for index in range(50)])
         self.assertEqual(len(links["pagePaths"]), 10)
         self.assertEqual(len(links["sharePaths"]), 50)
+
+    def test_three_character_paths_are_valid_only_for_the_requested_movie(self):
+        for field, path in (("moviePaths", "/aB1"), ("pagePaths", "/Ab1"), ("sharePaths", "/Ab1")):
+            with self.subTest(field=field):
+                data = {"moviePaths": ["/Ab1"], "pagePaths": ["/a0000000"], "sharePaths": ["/b0000000"]}
+                data[field] = [path]
+                client = Mock()
+                client.post.return_value.status_code = 200
+                client.post.return_value.json.return_value = {"data": data}
+                with self.assertRaisesRegex(RuntimeError, "notification links were invalid"):
+                    create_public_route_link_paths(
+                        client,
+                        base_url="https://api.example.test",
+                        internal_secret="internal-test-secret",
+                        movie_codes=["Ab1"],
+                        page_paths=["/showtimes"],
+                        shares=[{"movieCode": "Ab1"}],
+                    )
 
     def test_shared_showtime_link_vectors_match_typescript_contract(self):
         vectors_path = (
