@@ -192,7 +192,7 @@ describe("release category surfaces", () => {
     }));
   });
 
-  it("shows the home page's third Back in theaters scroller", () => {
+  it("shows the home page's third Back in Theaters scroller", () => {
     const newMovie = makeMovie(
       "current",
       "Current release",
@@ -227,7 +227,7 @@ describe("release category surfaces", () => {
       screen.getByRole("heading", { name: "Coming Soon" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: "Back in theaters" }),
+      screen.getByRole("heading", { name: "Back in Theaters" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Current release")).toBeInTheDocument();
     expect(screen.getByText("Upcoming release")).toBeInTheDocument();
@@ -269,14 +269,14 @@ describe("release category surfaces", () => {
         name: routeLabel + " release category",
       }),
     ).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Back in theaters" }));
+    await user.click(screen.getByRole("button", { name: "Back in Theaters" }));
     expect(onReleaseCategoryChange).toHaveBeenCalledWith("reReleases");
   });
 
   it.each([
     ["Now Playing", "nowPlaying"],
     ["Coming Soon", "comingSoon"],
-  ] as const)("hides the Back in theaters selector on %s when disabled", (
+  ] as const)("hides the Back in Theaters selector on %s when disabled", (
     routeLabel,
     jumpMode,
   ) => {
@@ -332,10 +332,10 @@ describe("release category surfaces", () => {
       screen.queryByText("Re-release in showtimes"),
     ).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Back in theaters" }));
+    await user.click(screen.getByRole("button", { name: "Back in Theaters" }));
     await waitFor(() => {
       expect(
-        screen.getByRole("heading", { name: "Back in theaters" }),
+        screen.getByRole("heading", { name: "Back in Theaters" }),
       ).toBeInTheDocument();
       expect(screen.getByText("Re-release in showtimes")).toBeInTheDocument();
     });
@@ -413,7 +413,7 @@ describe("release category surfaces", () => {
     queryClient.clear();
   });
 
-  it("hides Back in theaters from All Showtimes when the user preference is enabled", async () => {
+  it("hides Back in Theaters from All Showtimes when the user preference is enabled", async () => {
     const currentYear = new Date().getFullYear();
     const newMovie = makeMovie("new-movie", "Visible new movie", currentYear);
     const reRelease = makeMovie(
@@ -449,7 +449,7 @@ describe("release category surfaces", () => {
     const { queryClient } = renderAllShowtimes();
 
     expect(await screen.findByText("Only new release")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Back in theaters" }));
+    await user.click(screen.getByRole("button", { name: "Back in Theaters" }));
 
     expect(
       await screen.findByText(

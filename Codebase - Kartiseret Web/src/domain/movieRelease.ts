@@ -7,7 +7,7 @@ export const MOVIE_RELEASE_CATEGORY_LABELS: Record<
   string
 > = {
   newReleases: "New Releases",
-  reReleases: "Back in theaters",
+  reReleases: "Back in Theaters",
 };
 
 const RE_RELEASE_YEAR_OFFSET = 3;

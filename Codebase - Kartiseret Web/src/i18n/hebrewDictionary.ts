@@ -403,7 +403,7 @@ const HEBREW_TEXT: Readonly<Record<string, string>> = {
   Select: "בחירת",
   "Release category for": "קטגוריית הפצה עבור",
   "New Releases": "סרטים חדשים",
-  "Back in theaters": "חזרו לקולנוע",
+  "Back in Theaters": "חזרו לקולנוע",
   "Map attribution": "ייחוס המפה",
   "Zoom to": "התמקדות ב־",
   "Return to full map view": "חזרה לתצוגת המפה המלאה",
