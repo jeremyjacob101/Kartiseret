@@ -707,9 +707,7 @@ export function AllShowtimesPage({
             </h1>
           )}
           <h2 className="section-title">
-            {cinema
-              ? MOVIE_RELEASE_CATEGORY_LABELS[displayReleaseCategory]
-              : t(MOVIE_RELEASE_CATEGORY_LABELS[displayReleaseCategory])}
+            {t(MOVIE_RELEASE_CATEGORY_LABELS[displayReleaseCategory])}
             {!cinema && routeCity ? ` ${t("in")} ${cityName(routeCity)}` : ""}
           </h2>
         </div>
@@ -929,11 +927,9 @@ export function AllShowtimesPage({
       ) : (
         <section className="details-showtimes all-showtimes-empty-category">
           <p className="details-day-empty" role="status">
-            {t("No")}{" "}
-            {t(
-              MOVIE_RELEASE_CATEGORY_LABELS[displayReleaseCategory],
-            ).toLowerCase()}{" "}
-            {t("with showtimes are currently available")}{" "}
+            {displayReleaseCategory === "reReleases"
+              ? t("No movies are currently back in theaters")
+              : `${t("No")} ${t(MOVIE_RELEASE_CATEGORY_LABELS.newReleases).toLowerCase()} ${t("with showtimes are currently available")}`}{" "}
             {cinema
               ? `${t("at")} ${t(cinema.displayName)}`
               : `${t("in")} ${cityName(location)}`}

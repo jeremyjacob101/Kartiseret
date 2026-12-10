@@ -22,7 +22,7 @@ describe("ReleaseCategorySwitcher", () => {
       screen.getByRole("button", { name: "New Releases" }),
     ).toHaveAttribute("aria-pressed", "true");
 
-    await user.click(screen.getByRole("button", { name: "Re-Releases" }));
+    await user.click(screen.getByRole("button", { name: "Back in theaters" }));
     expect(onChange).toHaveBeenCalledWith("reReleases");
   });
 });

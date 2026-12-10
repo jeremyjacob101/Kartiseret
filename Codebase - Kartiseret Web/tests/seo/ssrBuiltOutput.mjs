@@ -363,7 +363,7 @@ if (isStandalone) {
     },
   );
   assert.ok(!privateHomeMarkup.includes('href="/Ab1"'));
-  assert.ok(!privateHomeMarkup.includes(">Re-Releases</h2>"));
+  assert.ok(!privateHomeMarkup.includes(">Back in theaters</h2>"));
   assert.ok(privateHomeMarkup.includes('href="/Cd2"'));
 
   const movieListingMarkup = await renderPublicApplication(

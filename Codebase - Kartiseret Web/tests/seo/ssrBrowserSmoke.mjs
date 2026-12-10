@@ -694,7 +694,7 @@ try {
   );
   assert.equal(
     await noScriptHomePage
-      .getByRole("heading", { name: "Re-Releases" })
+      .getByRole("heading", { name: "Back in theaters" })
       .count(),
     1,
   );

@@ -283,7 +283,7 @@ export function CatalogRoute({
   onAdminSaveHomepageHighlight = async () => undefined,
   onAdminRemoveHomepageHighlight = async () => undefined,
 }: CatalogRouteProps) {
-  const { language, t } = useLocale();
+  const { t } = useLocale();
   const routeLabel = t(
     jumpMode === "nowPlaying" ? "Now Playing" : "Coming Soon",
   );
@@ -310,11 +310,9 @@ export function CatalogRoute({
     lastPosterId.current = null;
   }, [view]);
   const emptyMessage =
-    language === "he"
-      ? releaseCategory === "reReleases"
-        ? "אין כרגע הקרנות חוזרות זמינות."
-        : "אין כרגע סרטים חדשים זמינים."
-      : `No ${MOVIE_RELEASE_CATEGORY_LABELS[releaseCategory].toLowerCase()} are currently available.`;
+    releaseCategory === "reReleases"
+      ? t("No movies are currently back in theaters.")
+      : t("No new releases are currently available.");
   const catalogContent =
     movies.length === 0 ? (
       <p className="catalog-empty-state" role="status">
@@ -549,7 +547,9 @@ export function HomeRoute({
         <>
           <div className="section-heading">
             <p className="section-kicker">{t("Now Playing")}</p>
-            <h2 className="section-title">{t("Re-Releases")}</h2>
+            <h2 className="section-title">
+              {t(MOVIE_RELEASE_CATEGORY_LABELS.reReleases)}
+            </h2>
           </div>
           <div
             className="scroller-slot"
@@ -573,7 +573,7 @@ export function HomeRoute({
               </ClientMounted>
             ) : nowPlayingReady ? (
               <p className="app-inline-note" role="status">
-                {t("No re-releases are currently available.")}
+                {t("No movies are currently back in theaters.")}
               </p>
             ) : null}
           </div>
