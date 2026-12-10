@@ -27,6 +27,7 @@ EXCLUDED_TITLE_MARKERS = (
 )
 
 KNOWN_VENUE_TYPES = {"", "לא מוגדר", "רגיל", "VIP", "Prime", "Lounge", "ONYX"}
+FRENCH_DUB_MARKER = re.compile(r"\s*[-–—־]?\s*מדובב\s+לצרפתית?\b\s*[-–—־]?\s*")
 
 
 def _response_json(response, description):
@@ -218,7 +219,7 @@ def _query_collection(session, app_id, public_token, collection_name, *, require
     return records, page_number
 
 
-def _screening_title(title):
+def parse_screening_title(title):
     if not isinstance(title, str) or not title.strip():
         raise ValueError("Cinema City film has no Hebrew title")
     hebrew_title = title.strip()
@@ -226,9 +227,9 @@ def _screening_title(title):
         return None
 
     dub_language = None
-    if "מדובב לצרפתית" in hebrew_title:
+    if FRENCH_DUB_MARKER.search(hebrew_title):
         dub_language = "French"
-        hebrew_title = re.sub(r"\s*[-–—־]?\s*מדובב לצרפתית\s*[-–—־]?\s*", "", hebrew_title).strip()
+        hebrew_title = FRENCH_DUB_MARKER.sub("", hebrew_title).strip()
     elif "מדובב" in hebrew_title:
         dub_language = "Hebrew"
         hebrew_title = re.sub(r"\s*[-–—־]?\s*מדובב\s*[-–—־]?\s*", "", hebrew_title).strip()
@@ -326,7 +327,7 @@ def collect_cinema_city(scraper):
             continue
         seen_events.add(event_key)
 
-        normalized = _screening_title(feature.get("name"))
+        normalized = parse_screening_title(feature.get("name"))
         if normalized is None:
             scraper._coverage["presentations_skipped_by_title"] += 1
             continue

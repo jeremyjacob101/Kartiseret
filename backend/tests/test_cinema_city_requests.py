@@ -150,6 +150,19 @@ class CinemaCityRequestsTests(TestCase):
         self.assertEqual(self.scraper._coverage["presentations_skipped_expired"], 1)
         self.assertEqual(self.scraper._coverage["collection_pages"]["SyncPresentations"], 2)
 
+    def test_publishes_french_dub_for_both_cinema_city_spellings(self):
+        title = 'הנוקמים: עלייתו של ד"ר דום'
+        for spelling in ("לצרפתי", "לצרפתית"):
+            with self.subTest(spelling=spelling):
+                self.setUp()
+                self.features[0]["data"]["name"] = f"{title}- מדובב {spelling}"
+                self.features[0]["data"]["additionalName"] = "Avengers: Doomsday"
+
+                self.run_collector()
+
+                self.assertEqual(self.scraper.gathering_info["hebrew_title"][0], title)
+                self.assertEqual(self.scraper.gathering_info["dub_language"], ["French", None])
+
     def test_preserves_unassigned_and_published_age_restrictions(self):
         # Actual source values seen before/after the 2026-11-09 update. A new
         # attempt must read the current value without retaining an older age
