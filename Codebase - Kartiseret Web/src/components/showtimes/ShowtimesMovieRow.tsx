@@ -3,6 +3,7 @@ import { type RatingSource } from "../../prefs/definitions/ratingSources";
 import type { Movie, TheaterShowtimes } from "../../data/movieCatalog";
 import { MovieMetricsRow, ShowtimeTheaters } from "./ShowtimeShared";
 import { MoviePosterArtwork } from "../MoviePosterArtwork";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useLocale } from "../../i18n/locale";
 import { Link } from "react-router";
 
@@ -35,6 +36,47 @@ export function ShowtimesMovieRow({
   const metrics = getMetricDisplays(movie, sources);
   const trailerEmbedUrl = getTrailerEmbedUrl(movie.trailerKey);
 
+  const copyRef = useRef<HTMLDivElement>(null);
+  const [trailerBesideMetadata, setTrailerBesideMetadata] = useState(false);
+  const canMoveTrailer = Boolean(
+    trailerEmbedUrl && metaParts.length && metrics.length,
+  );
+  const ratingCount = metrics.length;
+
+  useLayoutEffect(() => {
+    const copy = copyRef.current;
+    if (!copy || !canMoveTrailer) return;
+    const row = copy.querySelector<HTMLElement>(".all-showtimes-metrics-row");
+    const trailer = row?.querySelector<HTMLElement>(".details-trailer-launch");
+    const divider = row?.querySelector<HTMLElement>(".details-metrics-divider");
+    const ratings = row?.querySelector<HTMLElement>(".details-metrics");
+    if (!row || !trailer || !divider || !ratings) return;
+
+    const updateLayout = () => {
+      const availableWidth = row.getBoundingClientRect().width;
+      if (!availableWidth) return;
+      // Measure each item separately so the calculation also works after wrapping.
+      const ratingsWidth = Array.from(ratings.children).reduce(
+        (width, rating) => width + rating.getBoundingClientRect().width,
+        0,
+      );
+      const requiredWidth =
+        trailer.getBoundingClientRect().width +
+        (parseFloat(getComputedStyle(trailer).marginInlineEnd) || 0) +
+        divider.getBoundingClientRect().width +
+        2 * (parseFloat(getComputedStyle(row).columnGap) || 0) +
+        ratingsWidth +
+        (ratingCount - 1) *
+          (parseFloat(getComputedStyle(ratings).columnGap) || 0);
+      setTrailerBesideMetadata(requiredWidth > availableWidth);
+    };
+    updateLayout();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(updateLayout);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [canMoveTrailer, ratingCount]);
+
   return (
     <article className="all-showtimes-movie-row">
       <div className="all-showtimes-movie-summary">
@@ -55,7 +97,7 @@ export function ShowtimesMovieRow({
           />
         </div>
 
-        <div className="details-copy all-showtimes-copy">
+        <div className="details-copy all-showtimes-copy" ref={copyRef}>
           <h3 className="details-title all-showtimes-title">
             {movie.movieCode ? (
               <Link
@@ -70,20 +112,21 @@ export function ShowtimesMovieRow({
             )}
           </h3>
 
-          {metaParts.length > 0 ? (
-            <div className="details-subtitle details-subtitle--meta-row">
-              {metaParts.map((part) => (
-                <span
-                  key={`${movie.tmdbId}-showtimes-meta-${part}`}
-                  className="details-subtitle-item"
-                >
-                  {part}
-                </span>
-              ))}
-            </div>
-          ) : null}
-
           <MovieMetricsRow
+            metadata={
+              metaParts.length > 0 ? (
+                <div className="details-subtitle details-subtitle--meta-row">
+                  {metaParts.map((part) => (
+                    <span
+                      key={`${movie.tmdbId}-showtimes-meta-${part}`}
+                      className="details-subtitle-item"
+                    >
+                      {part}
+                    </span>
+                  ))}
+                </div>
+              ) : null
+            }
             movie={movie}
             metrics={metrics}
             trailerEmbedUrl={trailerEmbedUrl}
@@ -94,7 +137,17 @@ export function ShowtimesMovieRow({
                   }
                 : undefined
             }
-            className="all-showtimes-metrics-row"
+            className={[
+              "all-showtimes-metrics-row",
+              metaParts.length > 0
+                ? "all-showtimes-metrics-row--with-meta"
+                : null,
+              canMoveTrailer && trailerBesideMetadata
+                ? "all-showtimes-metrics-row--trailer-beside-meta"
+                : null,
+            ]
+              .filter(Boolean)
+              .join(" ")}
           />
         </div>
       </div>

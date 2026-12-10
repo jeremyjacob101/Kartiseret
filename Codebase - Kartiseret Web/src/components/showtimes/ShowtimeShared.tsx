@@ -137,6 +137,7 @@ type MovieMetricsRowProps = {
   trailerEmbedUrl: string | null;
   onTrailerClick?: MouseEventHandler<HTMLButtonElement>;
   className?: string;
+  metadata?: ReactNode;
 };
 
 export function MovieMetricsRow({
@@ -145,12 +146,13 @@ export function MovieMetricsRow({
   trailerEmbedUrl,
   onTrailerClick,
   className,
+  metadata,
 }: MovieMetricsRowProps) {
   const { t, movieTitle } = useLocale();
   const hasTrailerLaunch = Boolean(trailerEmbedUrl) && Boolean(onTrailerClick);
   const hasMetrics = metrics.length > 0;
 
-  if (!hasTrailerLaunch && !hasMetrics) {
+  if (!metadata && !hasTrailerLaunch && !hasMetrics) {
     return null;
   }
 
@@ -158,6 +160,7 @@ export function MovieMetricsRow({
     <div
       className={["details-metrics-row", className].filter(Boolean).join(" ")}
     >
+      {metadata}
       {hasTrailerLaunch ? (
         <button
           type="button"

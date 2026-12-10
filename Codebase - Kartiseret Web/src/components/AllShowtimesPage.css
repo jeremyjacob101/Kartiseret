@@ -269,6 +269,46 @@
   gap: 12px;
 }
 
+.all-showtimes-metrics-row--with-meta {
+  margin-top: 8px;
+  row-gap: 12px;
+}
+
+.all-showtimes-copy .all-showtimes-metrics-row > .details-subtitle {
+  flex: 0 0 100%;
+  min-width: 0;
+  margin-top: 0;
+}
+
+.all-showtimes-metrics-row--trailer-beside-meta {
+  display: grid;
+  grid-template-columns: max-content 1px minmax(0, 1fr);
+  align-items: center;
+  direction: ltr;
+}
+
+.all-showtimes-metrics-row--trailer-beside-meta > .details-subtitle {
+  grid-area: 1 / 3;
+}
+
+.all-showtimes-metrics-row--trailer-beside-meta > .details-trailer-launch {
+  grid-area: 1 / 1;
+}
+
+.all-showtimes-metrics-row--trailer-beside-meta > .details-metrics-divider {
+  grid-area: 1 / 2;
+}
+
+.all-showtimes-metrics-row--trailer-beside-meta > .details-metrics {
+  grid-column: 1 / -1;
+}
+
+[dir="rtl"]
+  .all-showtimes-metrics-row--trailer-beside-meta
+  > :is(.details-subtitle, .details-metrics) {
+  direction: rtl;
+}
+
 .all-showtimes-metrics-row .details-trailer-launch--metrics {
   min-width: 0;
   padding: 0;

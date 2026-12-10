@@ -898,6 +898,15 @@ test("showtimes browse a real city/date and the active filter changes results", 
 }) => {
   const requests = addApiRequestCapture(page);
   const fixtureDate = await getFixtureShowtimeDate(page, "Jerusalem");
+  await page.route("**/api/v1/catalog/now-playing", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const movie = body.data.movies.find(
+      (item: { tmdbId: string }) => item.tmdbId === "9100001",
+    );
+    movie.trailerKey = "dQw4w9WgXcQ";
+    await route.fulfill({ response, json: body });
+  });
   await page.goto("/showtimes");
 
   await expect(
@@ -958,6 +967,50 @@ test("showtimes browse a real city/date and the active filter changes results", 
   ).toBeVisible();
   await twoDimensionalFilter.click();
   await expect(page.getByText("20:15", { exact: true })).toBeVisible();
+
+  const summary = page.locator(".all-showtimes-movie-summary").filter({
+    has: page.getByRole("heading", { name: "Dev Catalog Film" }),
+  });
+  const metrics = summary.locator(".all-showtimes-metrics-row");
+  const trailer = summary.getByRole("button", {
+    name: "Watch Dev Catalog Film trailer",
+  });
+  await expect(metrics).not.toHaveClass(/--trailer-beside-meta/);
+  await page.setViewportSize({ width: 320, height: 850 });
+  await expect(trailer).toBeVisible();
+  await trailer.scrollIntoViewIfNeeded();
+  await expect(metrics).toHaveClass(/--trailer-beside-meta/);
+  const positions = await metrics.evaluate((row) => {
+    const trailer = row
+      .querySelector(".details-trailer-launch")!
+      .getBoundingClientRect();
+    const divider = row
+      .querySelector(".details-metrics-divider")!
+      .getBoundingClientRect();
+    const metadata = row
+      .querySelector(".details-subtitle")!
+      .getBoundingClientRect();
+    const ratings = row
+      .querySelector(".details-metrics")!
+      .getBoundingClientRect();
+    return {
+      trailerBeforeMetadata:
+        trailer.right <= divider.left && divider.right <= metadata.left,
+      ratingsBelowMetadata: ratings.top >= metadata.bottom,
+    };
+  });
+  expect(positions).toEqual({
+    trailerBeforeMetadata: true,
+    ratingsBelowMetadata: true,
+  });
+  await trailer.click();
+  await expect(
+    page.getByRole("dialog", { name: /Dev Catalog Film trailer/i }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(trailer).toBeFocused();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(metrics).not.toHaveClass(/--trailer-beside-meta/);
 
   const citySelector = page.getByRole("button", {
     name: "Open city selector. Current city: Jerusalem",
