@@ -79,12 +79,54 @@ END;
 $$;
 DO $$
 DECLARE
+  cutoff date := '1900-01-01';
+  oldest uuid := '00000000-0000-0000-0000-000000000004';
+  first_on_cutoff uuid := '00000000-0000-0000-0000-000000000002';
+  second_on_cutoff uuid := '00000000-0000-0000-0000-000000000003';
+  first_undated uuid := '00000000-0000-0000-0000-000000000001';
+  second_undated uuid := '00000000-0000-0000-0000-000000000005';
+  future_showtime uuid := gen_random_uuid();
+  result jsonb;
+BEGIN
+  INSERT INTO public."allShowtimes"(id,date_of_showing)
+    VALUES(second_on_cutoff,cutoff), (first_on_cutoff,cutoff), (oldest,cutoff-1),
+          (second_undated,NULL), (first_undated,NULL), (future_showtime,cutoff+1);
+  result := public.retire_expired_rows('allShowtimes',cutoff,false,2);
+  IF (result->>'eligible')::integer <> 5 OR (result->>'deleted')::integer <> 0
+     OR (result->>'has_more')::boolean THEN
+    RAISE EXCEPTION 'Dry run must count both date ranges: %',result;
+  END IF;
+
+  result := public.retire_expired_rows('allShowtimes',cutoff,true,2);
+  IF (result->>'deleted')::integer <> 2 OR NOT (result->>'has_more')::boolean
+     OR EXISTS(SELECT 1 FROM public."allShowtimes" WHERE id IN (oldest,first_on_cutoff)) THEN
+    RAISE EXCEPTION 'Dated batch must use date and ID order: %',result;
+  END IF;
+
+  result := public.retire_expired_rows('allShowtimes',cutoff,true,2);
+  IF (result->>'deleted')::integer <> 2 OR NOT (result->>'has_more')::boolean
+     OR EXISTS(SELECT 1 FROM public."allShowtimes" WHERE id IN (second_on_cutoff,first_undated)) THEN
+    RAISE EXCEPTION 'Undated rows must fill only the spare capacity in ID order: %',result;
+  END IF;
+
+  result := public.retire_expired_rows('allShowtimes',cutoff,true,2);
+  IF (result->>'deleted')::integer <> 1 OR (result->>'has_more')::boolean
+     OR EXISTS(SELECT 1 FROM public."allShowtimes" WHERE id=second_undated)
+     OR NOT EXISTS(SELECT 1 FROM public."allShowtimes" WHERE id=future_showtime) THEN
+    RAISE EXCEPTION 'Undated-only batch must preserve future showtimes: %',result;
+  END IF;
+END;
+$$;
+DO $$
+DECLARE
   today date := (now() AT TIME ZONE 'Asia/Jerusalem')::date;
   sid uuid := gen_random_uuid();
   expired uuid := gen_random_uuid();
   pending uuid := gen_random_uuid();
   unresolved uuid := gen_random_uuid();
   processed uuid := gen_random_uuid();
+  pending_undated uuid := gen_random_uuid();
+  processed_undated uuid := gen_random_uuid();
 BEGIN
   INSERT INTO public.pipeline_scrape_snapshots(snapshot_id,run_id,table_name,source_name,cinema,status,row_count)
     VALUES(sid,0,'allShowtimes','retention-policy-fixture','retention-policy-fixture','complete',3);
@@ -106,10 +148,12 @@ BEGIN
      OR (SELECT row_count FROM public.pipeline_scrape_snapshots WHERE snapshot_id=sid)<>2 THEN
     RAISE EXCEPTION 'Daily sweep did not apply the date cutoff and repair the manifest';
   END IF;
+  INSERT INTO public."allShowtimes"(id,date_of_showing,cleaned,added)
+    VALUES(pending_undated,NULL,true,false), (processed_undated,NULL,true,true);
   PERFORM public.retire_expired_rows('allShowtimes',today-2,true,1000);
   PERFORM public.retire_expired_rows('allShowtimes',today-1,true,1000);
-  IF EXISTS(SELECT 1 FROM public."allShowtimes" WHERE id=processed)
-     OR (SELECT count(*) FROM public."allShowtimes" WHERE id IN (pending,unresolved))<>2 THEN
+  IF EXISTS(SELECT 1 FROM public."allShowtimes" WHERE id IN (processed,processed_undated))
+     OR (SELECT count(*) FROM public."allShowtimes" WHERE id IN (pending,unresolved,pending_undated))<>3 THEN
     RAISE EXCEPTION 'Pressure sweep did not preserve unfinished publication inputs';
   END IF;
 END;
