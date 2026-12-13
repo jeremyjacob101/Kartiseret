@@ -98,6 +98,7 @@ export type ShowtimeEntry = {
 const EMPTY_SHOWTIME_CITIES: readonly AppLocation[] = Object.freeze([]);
 
 export type MovieCollectionData = {
+  homepageRefreshAt?: number;
   publicationRevision?: string;
   mode: CatalogMode;
   movies: Movie[];
@@ -510,11 +511,18 @@ async function fetchMovieCollection(
   };
 }
 
-export function movieCollectionQueryOptions(mode: CatalogMode) {
+export function movieCollectionQueryOptions(
+  mode: CatalogMode,
+  homepage = false,
+) {
   return queryOptions({
     queryKey: movieCatalogQueryKeys.collection(mode),
     queryFn: ({ signal }) => fetchMovieCollection(mode, signal),
     structuralSharing: false,
+    // Reuse the two server-rendered catalogs only on their original homepage.
+    // Keep normal freshness on focus, navigation and after any network fetch.
+    refetchOnMount: (query) =>
+      !homepage || (query.state.data?.homepageRefreshAt ?? 0) <= Date.now(),
     staleTime: MOVIE_COLLECTION_STALE_TIME,
     gcTime: MOVIE_COLLECTION_GC_TIME,
   });

@@ -1,9 +1,9 @@
-import { createEmptyShowtimeCityData, isMovieShowtimeDateCovered, mergeShowtimeCityData, movieCatalogQueryKeys } from "../../src/data/movieCatalog";
+import { movieCollectionQueryOptions, createEmptyShowtimeCityData, isMovieShowtimeDateCovered, mergeShowtimeCityData, movieCatalogQueryKeys } from "../../src/data/movieCatalog";
 import type { PublicPageBootstrap } from "@kartiseret/contracts/public-render";
 import { seedPublicPageQueries } from "../../src/publicRenderBootstrap";
 import { addCalendarDays } from "@kartiseret/contracts/showtime-links";
 import { QueryClient } from "@tanstack/react-query";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { sampleMovie } from "../fixtures";
 
 const renderedAt = "2026-11-03T10:00:00.000Z";
@@ -39,6 +39,44 @@ function movieBootstrap(date = today): PublicPageBootstrap {
 }
 
 describe("public route bootstrap showtime coverage", () => {
+  it("reuses a still-valid rendered homepage without refreshing the catalog on mount", () => {
+    const client = new QueryClient();
+    const bootstrap = movieBootstrap();
+    bootstrap.pathname = "/";
+    const refreshAt = Date.parse(renderedAt) + 10800000;
+    bootstrap.homepageFeatured = {
+      data: {
+        lineup: null,
+        highlights: [],
+        promotions: [],
+        ranking: {
+          asOf: today,
+          localReleaseDates: {},
+          ticketedUpcomingIds: [],
+          refreshAt,
+        },
+      },
+      error: null,
+    };
+    seedPublicPageQueries(client, bootstrap);
+    const clock = vi.spyOn(Date, "now").mockReturnValue(refreshAt - 1000);
+    try {
+      const options = movieCollectionQueryOptions("nowPlaying", true);
+      const query = client.getQueryCache().build(client, {
+        queryKey: movieCatalogQueryKeys.collection("nowPlaying"),
+        queryFn: options.queryFn,
+      });
+      const refetch = options.refetchOnMount;
+      if (typeof refetch !== "function")
+        throw new Error("Expected mount policy");
+      expect(refetch(query)).toBe(false);
+      clock.mockReturnValue(refreshAt);
+      expect(refetch(query)).toBe(true);
+    } finally {
+      clock.mockRestore();
+      client.clear();
+    }
+  });
   it("renders targeted screenings from a standalone movie with no catalog", () => {
     const queryClient = new QueryClient();
     const bootstrap = movieBootstrap();

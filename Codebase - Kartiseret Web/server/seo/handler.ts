@@ -1523,13 +1523,20 @@ export default async function handler(
       return;
     }
     const { result, output } = rendered;
+    const ranking = result.bootstrap.homepageFeatured?.data.ranking;
     const cachePolicy = privateRoute
       ? { cacheControl: PRIVATE_PAGE_CACHE }
       : resolvedRoute?.route.kind === "share"
         ? { cacheControl: "no-store" }
-        : normalizedPagePath === "/" && result.bootstrap.homepageFeatured
+        : normalizedPagePath === "/"
           ? homepageCachePolicy(
-              result.bootstrap.homepageFeatured.data.ranking?.refreshAt,
+              ranking &&
+                ranking.revision === result.bootstrap.publicationRevision &&
+                (await new HomepageFeaturedService(
+                  getProductionDataRuntime().database.db,
+                ).canCache(ranking.revision))
+                ? ranking.refreshAt
+                : undefined,
             )
           : publicCatalogCachePolicy(renderInstant, new Date());
     response

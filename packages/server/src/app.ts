@@ -460,7 +460,12 @@ export function createApp({
     app.get("/api/v1/homepage/featured", async (_request, response, next) => {
       try {
         const result = await homepageFeatures.readPublic();
-        const policy = homepageCachePolicy(result.data.ranking?.refreshAt);
+        const ranking = result.data.ranking;
+        const policy = homepageCachePolicy(
+          (await homepageFeatures.canCache(ranking?.revision))
+            ? ranking?.refreshAt
+            : undefined,
+        );
         response.setHeader("Cache-Control", policy.cacheControl);
         if (policy.cacheTag)
           response.setHeader("Vercel-Cache-Tag", policy.cacheTag);

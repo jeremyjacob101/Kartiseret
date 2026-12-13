@@ -155,6 +155,7 @@ export const homepageFeaturedResponseSchema = envelope(
         localReleaseDates: z.record(homepageTmdbIdSchema, isoDateStringSchema),
         ticketedUpcomingIds: z.array(homepageTmdbIdSchema),
         refreshAt: z.number().int().optional(),
+        revision: z.string().optional(),
       })
       .optional(),
   }),

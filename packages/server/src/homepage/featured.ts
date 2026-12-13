@@ -121,7 +121,24 @@ export class HomepageFeaturedService {
     return { ids: [...latest.keys()].sort(), refreshAt };
   }
 
+  async readRevision() {
+    const result = await this.db.execute<{ revision: string }>(
+      sql`select revision::text from public.pipeline_catalog_revision where singleton`,
+    );
+    return result.rows[0]?.revision;
+  }
+
+  async canCache(revision: string | undefined) {
+    if (!revision) return false;
+    try {
+      return revision === (await this.readRevision());
+    } catch {
+      return false;
+    }
+  }
+
   async readPublic(instant = new Date()) {
+    const revision = await this.readRevision();
     const today = getCinemaDayDate(instant, SHOWTIME_TIME_ZONE);
     const weekStart = homepageWeekStart(today);
     const [
@@ -192,6 +209,7 @@ export class HomepageFeaturedService {
         promotions: promotionRows.map(serializePromotion),
         ranking: {
           asOf: today,
+          revision,
           localReleaseDates: Object.fromEntries(
             releaseRows.map(({ tmdbId, releaseDate }) => [
               String(tmdbId),
