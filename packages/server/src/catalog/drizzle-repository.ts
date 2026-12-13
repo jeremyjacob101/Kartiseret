@@ -26,6 +26,17 @@ import type {
   PublicCinemathequeRange,
 } from "../public-data/repository.js";
 
+function venue(
+  column: typeof finalShowtimes.cinema | typeof finalTheques.cinema,
+  names: readonly string[],
+) {
+  return inArray(
+    sql`lower(trim(regexp_replace(normalize(${column},NFKC),'[[:space:]]+',' ','g')))`,
+    names.map((name) =>
+      name.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase(),
+    ),
+  );
+}
 const MOVIE_CODE_QUERY_CHUNK_SIZE = 500;
 
 const nowPlayingProjection = {
@@ -54,7 +65,7 @@ const nowPlayingProjection = {
   tmdbVotes: finalMovies.tmdbVotes,
   runtime: finalMovies.runtime,
   popularity: finalMovies.popularity,
-  altOptions: finalMovies.altOptions,
+  altOptions: sql<unknown[]>`'[]'::jsonb`.as("alt_options"),
   soloUpdate: finalMovies.soloUpdate,
 };
 
@@ -72,7 +83,7 @@ const comingSoonProjection = {
   enTrailer: finalSoons.enTrailer,
   runtime: finalSoons.runtime,
   popularity: finalSoons.popularity,
-  altOptions: finalSoons.altOptions,
+  altOptions: sql<unknown[]>`'[]'::jsonb`.as("alt_options"),
   soloUpdate: finalSoons.soloUpdate,
 };
 
@@ -116,7 +127,7 @@ const cinemathequeMovieProjection = {
   tmdbVotes: sql<string | null>`${finalThequeMovies.tmdbVotes}::text`,
   runtime: finalThequeMovies.runtime,
   popularity: finalThequeMovies.popularity,
-  altOptions: finalThequeMovies.altOptions,
+  altOptions: sql<unknown[]>`'[]'::jsonb`.as("alt_options"),
   soloUpdate: finalThequeMovies.soloUpdate,
 };
 
@@ -292,6 +303,60 @@ export class DrizzleCatalogRepository
     }
   }
 
+  async nearbyRows(id: number, start: string) {
+    const result = await this.db.execute<{
+      city: string;
+      date: string;
+      cinema: string;
+      time: string;
+      tech: string | null;
+      kind: string | null;
+      dub: string | null;
+    }>(sql`
+with sessions as (
+select screening_city, date_of_showing, cinema,showtime,screening_tech,screening_type,dub_language from public."finalShowtimes" where tmdb_id=${id}
+union all
+select t.screening_city,t.date_of_showing,t.cinema,t.showtime,t.screening_tech,t.screening_type,t.dub_language from public."finalTheques" t join public."finalThequeMovies" m using(tmdb_id) where t.tmdb_id=${id} and m.solo_update=false)
+select screening_city as city,date_of_showing::text as date,cinema,
+max(showtime)::text as time,screening_tech as tech,screening_type as kind,dub_language as dub
+from sessions where date_of_showing between ${start}::date and ${start}::date+179 and showtime<time '24:00' and trim(cinema)<>'' and trim(screening_city)<>''
+group by screening_city,date_of_showing,cinema,screening_tech,screening_type,dub_language,(showtime<time '01:05') order by date`);
+    return result.rows;
+  }
+
+  async compactEligibility(
+    cities: readonly string[],
+    start: string,
+    cityEnd: string,
+    end: string,
+    ids: string[],
+    allIds: string[] | null,
+    today: string,
+    minute: number,
+  ) {
+    const ready = sql`with screenings as (
+select tmdb_id,screening_city,cinema,date_of_showing,showtime,false as art from public."finalShowtimes" where date_of_showing between ${start} and ${end}
+union all
+select t.tmdb_id,t.screening_city,t.cinema,t.date_of_showing,t.showtime,true from public."finalTheques" t join public."finalThequeMovies" m using(tmdb_id) where m.solo_update=false and t.date_of_showing between ${start} and ${end}),
+eligible as (
+select screening_city as city,cinema,date_of_showing as day,art,tmdb_id,tmdb_id=any(${sql.param(ids)}::bigint[]) as listed
+from screenings where screening_city=any(${sql.param(cities)}::text[]) and trim(cinema)<>'' and showtime<time '24:00'
+and (date_of_showing+ (showtime<time '01:05')::int,extract(hour from showtime)*60+extract(minute from showtime)) >= (${today}::date,${minute}::int))`;
+    const result = await this.db.execute<{
+      city: string;
+      cinema: string;
+      active: boolean;
+      venue: boolean;
+      national: boolean;
+    }>(
+      allIds
+        ? sql`${ready}
+select city,cinema,bool_or(listed and day<=${cityEnd}) active,bool_or(art or tmdb_id=any(${sql.param(allIds)}::bigint[])) venue,bool_or(listed) national from eligible group by city,cinema`
+        : sql`${ready} select '' city,'' cinema,false active,false venue,exists(select 1 from eligible where listed) national`,
+    );
+    return result.rows;
+  }
+
   async findShowtimeEligibilityCandidates(
     cities: readonly string[],
     startDate: string,
@@ -350,6 +415,8 @@ export class DrizzleCatalogRepository
         gte(finalShowtimes.dateOfShowing, range.startDate),
         lte(finalShowtimes.dateOfShowing, range.endDate),
       ];
+      if (range.cinemaNames)
+        conditions.push(venue(finalShowtimes.cinema, range.cinemaNames));
       if (range.tmdbId) {
         conditions.push(eq(finalShowtimes.tmdbId, Number(range.tmdbId)));
       }
@@ -381,6 +448,8 @@ export class DrizzleCatalogRepository
         gte(finalTheques.dateOfShowing, range.startDate),
         eq(finalThequeMovies.soloUpdate, false),
       ];
+      if (range.cinemaNames)
+        conditions.push(venue(finalTheques.cinema, range.cinemaNames));
       if (range.city) {
         conditions.push(eq(finalTheques.screeningCity, range.city));
       }

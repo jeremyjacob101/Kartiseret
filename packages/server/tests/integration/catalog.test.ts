@@ -1108,14 +1108,7 @@ describe("PostgreSQL 17 integration", () => {
       imdbRating: 7.6,
       rtAudienceRating: 92,
       runtime: 118,
-      altOptions: [
-        {
-          tmdbId: "9100002",
-          title: "Alternate Dev Film",
-          year: 2023,
-          posterUrl: null,
-        },
-      ],
+      altOptions: [],
     });
     expect(movies.some((movie) => movie.tmdbId === "9100002")).toBe(false);
     expect(movies.find((movie) => movie.tmdbId === "9100003")).toMatchObject({
@@ -1634,6 +1627,44 @@ describe("PostgreSQL 17 integration", () => {
       ),
     );
 
+    const summary = await runtimeRepository.compactEligibility(
+      ["Tel Aviv"],
+      date,
+      date,
+      date,
+      ["9100001"],
+      null,
+      date,
+      1170,
+    );
+    expect(summary[0]?.national).toBe(true);
+    expect(
+      (
+        await runtimeRepository.compactEligibility(
+          ["Tel Aviv"],
+          date,
+          date,
+          date,
+          [],
+          null,
+          date,
+          0,
+        )
+      )[0]?.national,
+    ).toBe(false);
+    expect(
+      (await runtimeRepository.nearbyRows(9100001, date)).some(
+        (row) => row.city === "Tel Aviv" && row.date === date,
+      ),
+    ).toBe(true);
+    expect(
+      await runtimeRepository.findShowtimeRows({
+        city: "Tel Aviv",
+        startDate: date,
+        endDate: date,
+        cinemaNames: ["Other venue"],
+      }),
+    ).toHaveLength(0);
     expect(candidates).toContainEqual({
       tmdbId: 9100001,
       screeningCity: "Tel Aviv",

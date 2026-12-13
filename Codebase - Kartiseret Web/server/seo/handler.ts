@@ -1,7 +1,7 @@
 import { getMovieCatalog, getCinemathequeData, getCinemaPageData, getMovieByPermanentCode, getMovieShowtimes, getPublicTheaterData, getShowtimeRange, withPublicationSnapshot, type PublicCinemaPageContext } from "@kartiseret/server/public-data";
+import { getZonedDateTimeParts, SHOWTIME_GRACE_PERIOD_MINUTES, createShowtimeInclusionPredicate, getCinemaDayDate, shouldIncludeShowtime, SHOWTIME_TIME_ZONE } from "@kartiseret/contracts/showtime-day";
 import { getPublicRouteRenderPath, isSecureEmailActionPath, isNamedPagePath, isIndexableNamedPagePath, isReservedRouteSegment } from "@kartiseret/contracts/public-routes";
 import { privatePageDisplaySchema, publicPageBootstrapSchema, type PrivatePageDisplay, type PublicPageBootstrap } from "@kartiseret/contracts/public-render";
-import { createShowtimeInclusionPredicate, getCinemaDayDate, shouldIncludeShowtime, SHOWTIME_TIME_ZONE } from "@kartiseret/contracts/showtime-day";
 import { injectRenderedApplication, injectSeoPage, SITE_ORIGIN, buildSitemapXml, safeHttpUrl, getRequestOrigin } from "./renderHtml.js";
 import { CINEMA_IDENTITIES, getCinemaIdentityFromPath, getCinemaPath } from "@kartiseret/contracts/cinema-identities";
 import { cinemaIdForLocation, findCinemaIdentityForScreening, getCinemaIdentityById } from "./identities.js";
@@ -453,6 +453,10 @@ async function getMoviePage(
         repository,
         movie.tmdbId,
         fromDate,
+        {
+          city: selection.city,
+          date: hasExactShareSelection ? selection.date : fromDate,
+        },
       );
       rows = [...allMovieShowtimes];
       if (hasExactShareSelection) {
@@ -635,6 +639,45 @@ async function getShowtimeEligibility(
         ]),
       ]
     : [...supportedCities];
+  if (repository.compactEligibility) {
+    const clock = getZonedDateTimeParts(SHOWTIME_TIME_ZONE, instant);
+    const rows = await repository.compactEligibility(
+      screeningCities,
+      startDate,
+      cityEndDate,
+      dayOffset(startDate, 29),
+      catalog.movies.filter((m) => m.movieCode).map((m) => m.tmdbId),
+      cinemaCatalog
+        ? [...catalog.movies, ...cinemaCatalog.movies].map((m) => m.tmdbId)
+        : null,
+      clock.date,
+      clock.hour * 60 + clock.minute - SHOWTIME_GRACE_PERIOD_MINUTES,
+    );
+    const activeCities = new Set<string>(),
+      activeCinemaIds = new Set<string>();
+    for (const row of rows) {
+      if (row.active && supportedCities.has(row.city))
+        activeCities.add(row.city);
+      const identity =
+        row.venue && findCinemaIdentityForScreening(row.city, row.cinema);
+      if (
+        identity &&
+        (identity.screeningCityKeys.length
+          ? identity.screeningCityKeys
+          : [identity.city]
+        ).some((name) => name.toLowerCase() === row.city.toLowerCase())
+      )
+        activeCinemaIds.add(identity.id);
+    }
+    return {
+      activeCities,
+      activeCinemaIds,
+      hasNationalShowtimes: rows.some(
+        (row) =>
+          row.national && (!cinemaCatalog || supportedCities.has(row.city)),
+      ),
+    };
+  }
   const candidates = await repository.findShowtimeEligibilityCandidates(
     screeningCities,
     startDate,

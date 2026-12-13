@@ -824,11 +824,13 @@ describe("public theater service", () => {
       city: "Jerusalem",
       startDate: "2026-10-19",
       endDate: "2026-11-17",
+      cinemaNames: ["Cinematheque", "Jerusalem Cinematheque"],
     });
     expect(repository.findCinemathequeRows).toHaveBeenCalledWith({
       city: "Jerusalem",
       startDate: "2026-10-19",
       endDate: "2026-11-17",
+      cinemaNames: ["Cinematheque", "Jerusalem Cinematheque"],
     });
   });
 

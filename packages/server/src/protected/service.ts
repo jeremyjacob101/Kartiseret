@@ -1,4 +1,8 @@
 import {
+  parseAlternatives,
+  parseComingSoonAlternatives,
+} from "../catalog/movie-mapper.js";
+import {
   and,
   asc,
   desc,
@@ -271,6 +275,37 @@ export class ProtectedWorkflows {
       .where(eq(adminUsers.userId, userId))
       .limit(1);
     return rows.length === 1;
+  }
+  movieAlternatives(user: VerifiedIdentity, id: number, soon: boolean) {
+    return this.asUser(user, async (tx) => {
+      if (!(await this.isAdmin(tx, user.id)))
+        throw new HttpError(
+          403,
+          "forbidden",
+          "Administrator access is required.",
+        );
+      if (soon) {
+        const [row] = await tx
+          .select({ options: finalSoons.altOptions })
+          .from(finalSoons)
+          .where(
+            and(eq(finalSoons.tmdbId, id), eq(finalSoons.soloUpdate, false)),
+          )
+          .orderBy(
+            asc(finalSoons.releaseDate),
+            sql`${finalSoons.popularity} DESC NULLS LAST`,
+            asc(finalSoons.id),
+          )
+          .limit(1);
+        return parseComingSoonAlternatives(row?.options ?? []);
+      }
+      const [row] = await tx
+        .select({ options: finalMovies.altOptions })
+        .from(finalMovies)
+        .where(eq(finalMovies.tmdbId, id))
+        .limit(1);
+      return parseAlternatives(row?.options ?? []);
+    });
   }
   homepageAdminData(user: VerifiedIdentity) {
     return this.asUser(user, async (tx) => {
@@ -1810,6 +1845,7 @@ export type ProtectedWorkflowService = Pick<
   | "cancel"
   | "updateTicketAlertCriteria"
   | "correct"
+  | "movieAlternatives"
   | "homepageAdminData"
   | "upsertHomepageHighlight"
   | "removeHomepageHighlight"

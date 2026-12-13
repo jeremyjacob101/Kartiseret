@@ -81,6 +81,7 @@ def workspace_for(flow):
 class PublicationWorkspace:
     def __init__(self, category, run_id=0, client=None, reserved_movie_codes=None):
         self.category, self.run_id = category, int(run_id)
+        self.cache_enabled = client is None
         self.client = client or live_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
         self.reserved_movie_codes = reserved_movie_codes if reserved_movie_codes is not None else set()
         self.publication_id = str(uuid.uuid4())
@@ -110,8 +111,20 @@ class PublicationWorkspace:
                 # Checkpoints are already category-filtered, so their remaining
                 # unique key is snapshot_id. Other inputs have one primary key.
                 cursor_column = "snapshot_id" if table == "pipeline_publication_checkpoints" else KEYS.get(table, ("id",))[0]
-                while True:
+                from backend.dataflow.utils.SnapshotCache import prepare
+                from backend.utils.log.r2_storage_guard import pin_catalog_rows
+                cache = prepare(self.client, table) if self.cache_enabled and table == CATEGORY_TABLES[self.category][0] else None
+                if cache:
+                    pin_catalog_rows(cache.rows)
+                    rows.extend(cache.rows)
+                downloaded = 0
+                batches = [None] if not cache or cache.fetch is None else [
+                    cache.fetch[i:i+25] for i in range(0, len(cache.fetch), 25)
+                ]
+                while batches:
                     query = self.client.table(table).select("*")
+                    if batches[-1]:
+                        query = query.in_("snapshot_id", batches[-1])
                     # Scope the scan itself, not just its serialized output.
                     # Unrelated-category writes must not shift OFFSET pages
                     # while leaving this category's revision unchanged.
@@ -125,11 +138,13 @@ class PublicationWorkspace:
                     page = query.limit(500).execute().data
                     if not isinstance(page, list) or any(not isinstance(row, dict) for row in page):
                         raise RuntimeError(f"Incomplete or malformed publication scan for {table}; publication refused")
-                    from backend.utils.log.r2_storage_guard import pin_catalog_rows
+                    downloaded += len(page)
                     pin_catalog_rows(page)
                     rows.extend(page)
                     if len(page) < 500:
-                        break
+                        batches.pop()
+                        cursor = None
+                        continue
                     next_cursor = page[-1].get(cursor_column)
                     if next_cursor is None or next_cursor == cursor:
                         raise RuntimeError(f"Incomplete or malformed publication cursor for {table}; publication refused")
@@ -138,6 +153,9 @@ class PublicationWorkspace:
                     if self._input_revision(table) != revision:
                         raise RuntimeError(f"Publication input changed while reading {table}; preparation must restart")
                     self.input_revisions[table] = revision
+                if cache:
+                    cache.finish(rows)
+                print(f"Publication {table}: fetched {downloaded}, reused {len(rows) - downloaded}")
                 self.baseline[table] = deepcopy(rows)
                 self.tables[table] = deepcopy(rows)
             return self.tables[table]

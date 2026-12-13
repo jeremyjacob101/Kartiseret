@@ -1,14 +1,18 @@
 import { homepageFeatureRating, MAX_HOMEPAGE_FEATURE_RATING } from "@kartiseret/contracts/homepage-featured";
 import { type CSSProperties, type FormEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { HomepageMovieHighlight } from "@kartiseret/contracts/homepage-featured";
+import { movieAltOptionSchema } from "@kartiseret/contracts/movies";
 import { tmdbIdSchema } from "@kartiseret/contracts/runtime";
 import { MoviePosterArtwork } from "./MoviePosterArtwork";
 import { localizePathname } from "../i18n/localeRouting";
 import { useModalFocus } from "../hooks/useModalFocus";
+import { getApiResponse } from "../data/apiClient";
 import { type Movie } from "../data/movieCatalog";
 import { useLocale } from "../i18n/locale";
 import { Pencil } from "lucide-react";
 import { Star } from "lucide-react";
+import { useEffect } from "react";
+import { z } from "zod";
 
 const POSTER_GRID_MIN_COLUMN_WIDTH_FALLBACK = 150;
 
@@ -180,6 +184,30 @@ export function PosterGridPage({
     };
   }, []);
 
+  const [alternatives, setAlternatives] = useState<{
+    movie: Movie;
+    options: Movie["altOptions"];
+    failed?: boolean;
+  }>();
+  useEffect(() => {
+    if (!editingMovie || !isAdmin || editingMovie.altOptions.length) return;
+    const controller = new AbortController();
+    const mode = editingMovie.releaseDate ? "comingSoon" : "nowPlaying";
+    void getApiResponse(
+      `/api/v1/admin/movie-alternatives?id=${editingMovie.tmdbId}&mode=${mode}`,
+      z.object({ data: z.array(movieAltOptionSchema), error: z.null() }),
+      controller.signal,
+    )
+      .then((result) => {
+        if (!controller.signal.aborted)
+          setAlternatives({ movie: editingMovie, options: result.data });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          setAlternatives({ movie: editingMovie, options: [], failed: true });
+      });
+    return () => controller.abort();
+  }, [editingMovie, isAdmin]);
   const editOptions = useMemo(() => {
     if (!editingMovie) {
       return [];
@@ -192,12 +220,15 @@ export function PosterGridPage({
         year: editingMovie.year || null,
         posterUrl: resolveOptionPosterSrc(editingMovie.imageSrc || null),
       },
-      ...editingMovie.altOptions.map((option) => ({
+      ...(alternatives?.movie === editingMovie
+        ? alternatives.options
+        : editingMovie.altOptions
+      ).map((option) => ({
         ...option,
         posterUrl: resolveOptionPosterSrc(option.posterUrl),
       })),
     ];
-  }, [editingMovie]);
+  }, [editingMovie, alternatives]);
 
   const openHighlightEditor = (movie: Movie) => {
     const existing = homepageHighlights.find(
@@ -275,6 +306,7 @@ export function PosterGridPage({
                     event.preventDefault();
                     event.stopPropagation();
                     editorTriggerRef.current = event.currentTarget;
+                    setAlternatives(undefined);
                     setEditingMovie(movie);
                     setSelectedTmdbId(movie.tmdbId);
                     setManualTmdbId("");
@@ -534,6 +566,11 @@ export function PosterGridPage({
               role="radiogroup"
               aria-label={t("Choose a poster")}
             >
+              {alternatives?.failed && alternatives.movie === editingMovie ? (
+                <span role="alert">
+                  Could not load alternatives. Reopen to retry.
+                </span>
+              ) : null}
               {editOptions.map((option) => (
                 <label
                   key={option.tmdbId}
