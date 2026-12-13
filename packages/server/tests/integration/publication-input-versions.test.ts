@@ -716,3 +716,52 @@ describe("publication input version fencing", () => {
     }
   });
 });
+
+it("projects only requested archive directors without changing stored metadata", async () => {
+  const db = await pool.connect();
+  try {
+    await db.query("begin");
+    const director = { name: "Example", job: "Director" };
+    const payload = {
+      id: 9900551,
+      title: "Fixture",
+      original_title: "Fixture",
+      release_date: "2023-12-31",
+      external_ids: { imdb_id: "tt1" },
+      videos: { results: [{ key: "video" }] },
+      credits: {
+        cast: [{ name: "Actor" }],
+        crew: [{ job: "Editor" }, { ...director, id: 101 }],
+      },
+    };
+    await db.query(
+      `insert into public.tmdb_movie_details_cache(tmdb_id,response_profile,payload,original_release_date,fetched_at,cache_format_version)
+ values ($1,'en-US:external_ids,credits,videos:v1',$2,$3,now(),1)`,
+      [payload.id, payload, payload.release_date],
+    );
+    await db.query("set local role service_role");
+    const read = async (id: number, cutoff: string) =>
+      (
+        await db.query(
+          "select payload from public.tmdb_archive_details(array[$1::integer],$2::date)",
+          [id, cutoff],
+        )
+      ).rows;
+    expect(await read(payload.id, "2024-01-01")).toEqual([
+      { payload: { ...payload, credits: { crew: [director] } } },
+    ]);
+    expect(await read(payload.id, payload.release_date)).toEqual([]);
+    expect(await read(-1, "2024-01-01")).toEqual([]);
+    expect(
+      (
+        await db.query(
+          "select payload from public.tmdb_movie_details_cache where tmdb_id=$1",
+          [payload.id],
+        )
+      ).rows[0].payload,
+    ).toEqual(payload);
+  } finally {
+    await db.query("rollback");
+    db.release();
+  }
+});
