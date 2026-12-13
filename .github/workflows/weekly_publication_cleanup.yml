@@ -2,7 +2,8 @@ name: Weekly Publication Cleanup
 
 on:
   schedule:
-    - cron: "0 3 * * 0" # Sunday at 03:00 UTC.
+    - cron: "0 6 * * 0"
+      timezone: "Asia/Jerusalem"
   workflow_dispatch:
     inputs:
       target:

@@ -5,6 +5,7 @@ from selenium.webdriver.common.by import By
 
 from datetime import datetime
 import re
+from urllib.parse import urlsplit
 
 
 class RavHen(QuickbookHelpers, BaseCinema):
@@ -35,11 +36,14 @@ class RavHen(QuickbookHelpers, BaseCinema):
         for film_card in range(1, self.lenElements("/html/body/div[6]/section/div[4]/div/div/div/div[2]/div/div/div/div[1]/div") + 1):
             self.hebrew_hrefs.append(str(self.element(f"/html/body/div[6]/section/div[4]/div/div/div/div[2]/div/div/div/div[1]/div[{film_card}]/a").get_attribute("href")))
 
+        film_indices = {}
         for href in self.hebrew_hrefs:
             self.driver.get(href)
             self.reloadQuickbookErrorPage()
             self.waitUntil(lambda driver: driver.find_element(By.CSS_SELECTOR, "#more-info dd").get_attribute("textContent").strip())
-            self.waitForResponse("/films/byDistributorCode/" + self.driver.execute_script("return window.filmDetails.id"))
+            film_id = self.driver.execute_script("return window.filmDetails.id")
+            self.waitForResponse("/films/byDistributorCode/" + film_id)
+            film_indices[film_id] = len(self.hebrew_titles)
 
             self.english_titles.append(str(self.element("/html/body/div[5]/section[1]/div/div[2]/div[1]/div/ul/li/h1").get_attribute("textContent").strip()))
             self.hebrew_titles.append(str(self.element("#more-info > div > div:nth-child(2) > div.col-md-8.col-sm-6.col-xs-12 > dl > div:nth-child(1) > dd").get_attribute("textContent").strip()))
@@ -58,8 +62,6 @@ class RavHen(QuickbookHelpers, BaseCinema):
             if runtime and runtime == "יעודכן בקרוב":
                 runtime = None
             self.runtimes.append(int(m.group()) if runtime and (m := re.search(r"\d+", runtime)) else None)
-
-        name_to_idx = {str(name): i for i, name in enumerate(self.hebrew_titles)}
 
         self.clickWhenReady("#header-change-location")
         self.clickWhenReady("body > div.modal.location-picker-modal.fade.search.in > div > div > div > div:nth-child(2) > div:nth-child(3) > div.row.all-cinemas-list > div > div > div > button")
@@ -106,45 +108,47 @@ class RavHen(QuickbookHelpers, BaseCinema):
                         date_name = self.element(f"body > section.light.quickbook-section.npm-quickbook > section > div:nth-child(1) > div > div > div:nth-child(2) > div.col-xs-12.col-md-6.qb-calendar-widget > div > div.col-xs-12.mb-sm > h5").text
                         self.date_of_showing = datetime.strptime(date_name.split(" ", 1)[1], "%d/%m/%Y").date().isoformat()
 
-                        self.clickWhenReady("/html/body/section[2]/section/div[1]/div/div/div[2]/div[3]/div/div/button")
-                        self.clickWhenReady("/html/body/div[12]/div[2]/div/ul/li[2]/a")
-                        self.clickWhenReady("/html/body/section[2]/section/div[1]/div/div/div[2]/div[3]/div/div/button")
-                        self.clickWhenReady("/html/body/div[12]/div[2]/div/ul/li[1]/a")
+                        self.scrapeQuickbookShowtimes(film_indices)
 
-                        for film_index in range(1, self.lenElements("/html/body/section[2]/section/div[1]/div/section/div[2]/div") + 1):
-                            card_path = f"/html/body/section[2]/section/div[1]/div/section/div[2]/div[{film_index}]"
-                            selector = f"/html/body/section[2]/section/div[1]/div/section/div[2]/div[{film_index}]/div/div/div[2]/div/div[2]/div/div/h4"
-                            if self.lenElements(selector) and self.element(selector).text == "להזמנת כרטיסים במכירה מוקדמת בחרו בתאריך ההקרנה הרצוי":
-                                continue
+    def scrapeQuickbookShowtimes(self, film_indices):
+        self.clearQuickbookMovieFilter()
+        screenings = self.driver.execute_script("""
+            const text = element => (element?.textContent || '').trim();
+            return Array.from(document.querySelectorAll('section.npm-quickbook .movie-row')).flatMap(film => {
+                const title = film.querySelector('a h3');
+                const filmLink = title?.closest('a').getAttribute('href');
+                return Array.from(film.querySelectorAll('.events .type-row .qb-movie-info-column')).flatMap(format => {
+                    const language = Array.from(format.querySelectorAll(':scope > .qb-screening-attributes > .lang-attributes')).map(text).join(' ');
+                    const tech = Array.from(format.querySelectorAll(':scope > .qb-screening-attributes > li:not(.lang-attributes)')).map(text).join('');
+                    return Array.from(format.querySelectorAll(':scope > a[data-url]')).map(ticket => ({
+                        title: text(title), filmLink, language, tech, time: ticket.innerText.trim(), href: ticket.getAttribute('data-url')
+                    }));
+                });
+            });
+        """)
+        for screening in screenings:
+            _is_non_screening_card(screening["title"], has_ticket_links=True)
+            language = screening["language"]
+            if re.search(r"\b(?:רוסית|רוסי|ru|rus|russian)\b", language, re.IGNORECASE):
+                continue
 
-                            titles = self.elements(f'{card_path}/div/div/div[2]/div/div[1]/a/h3')
-                            checking_film_name = titles[0].text if titles else ''
-                            tickets = self.elements(f'{card_path}//a[@data-url]')
-                            if _is_non_screening_card(checking_film_name, bool(tickets)):
-                                continue
-                            checking_film = name_to_idx.get(checking_film_name)
-                            if checking_film is None:
-                                continue
+            path = urlsplit(screening["filmLink"] or "").path.rstrip("/")
+            film_id = path.rsplit("/", 1)[-1]
+            index = film_indices.get(film_id)
+            if index is None:
+                raise ValueError(f"Rav-Hen ticket has no catalog film ID: {film_id!r}")
 
-                            for showtype in range(1, self.lenElements(f"/html/body/section[2]/section/div[1]/div/section/div[2]/div[{film_index}]/div/div/div[2]/div/div[2]/div") + 1):
-                                dub_stuff = " ".join((element.get_attribute("innerText") or "").strip() for element in self.elements(f"/html/body/section[2]/section/div[1]/div/section/div[2]/div[{film_index}]/div/div/div[2]/div/div[2]/div[{showtype}]/div/ul[1]/li[contains(concat(' ', normalize-space(@class), ' '), ' lang-attributes ')]"))
-                                self.dub_language = "Hebrew" if "מדובב" in dub_stuff else None
-
-                                self.screening_type = "".join((element.get_attribute("innerText") or "").strip() for element in self.elements(f"/html/body/section[2]/section/div[1]/div/section/div[2]/div[{film_index}]/div/div/div[2]/div/div[2]/div[{showtype}]/div/ul[1]/li[not(contains(concat(' ', normalize-space(@class), ' '), ' lang-attributes '))]"))
-                                self.screening_tech = self.screening_type
-
-                                for showtime in range(1, self.lenElements(f"/html/body/section[2]/section/div[1]/div/section/div[2]/div[{film_index}]/div/div/div[2]/div/div[2]/div[{showtype}]/div/a") + 1):
-                                    self.showtime = self.element(f"/html/body/section[2]/section/div[1]/div/section/div[2]/div[{film_index}]/div/div/div[2]/div/div[2]/div[{showtype}]/div/a[{showtime}]").text
-                                    self.english_href = self.element(f"/html/body/section[2]/section/div[1]/div/section/div[2]/div[{film_index}]/div/div/div[2]/div/div[2]/div[{showtype}]/div/a[{showtime}]").get_attribute("data-url").replace("/api", "")
-                                    self.hebrew_href = self.english_href.replace("lang=en", "lang=he")
-
-                                    self.original_language = self.original_languages[checking_film]
-                                    self.release_year = self.release_years[checking_film]
-                                    self.rating = self.ratings[checking_film]
-                                    self.runtime = self.runtimes[checking_film]
-
-                                    self.english_title = self.english_titles[checking_film]
-                                    self.hebrew_title = self.hebrew_titles[checking_film]
-                                    self.hebrew_poster_link = self.hebrew_poster_links[checking_film]
-
-                                    self.appendToGatheringInfo()
+            self.dub_language = "Hebrew" if "מדובב" in language else None
+            self.screening_type = screening["tech"]
+            self.screening_tech = self.screening_type
+            self.showtime = screening["time"]
+            self.english_href = screening["href"].replace("/api", "")
+            self.hebrew_href = self.english_href.replace("lang=en", "lang=he")
+            self.original_language = self.original_languages[index]
+            self.release_year = self.release_years[index]
+            self.rating = self.ratings[index]
+            self.runtime = self.runtimes[index]
+            self.english_title = self.english_titles[index]
+            self.hebrew_title = self.hebrew_titles[index]
+            self.hebrew_poster_link = self.hebrew_poster_links[index]
+            self.appendToGatheringInfo()

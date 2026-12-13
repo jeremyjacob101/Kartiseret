@@ -1,3 +1,4 @@
+import { PublicRenderClockProvider } from "../../src/contexts/PublicRenderClock";
 import { cinemathequeQueryKeys, type CinemathequeData } from "../../src/data/cinemathequeCatalog";
 import { fixedAppDateString, movieCatalogQueryKeys } from "../../src/data/movieCatalog";
 import { useUserPreferencesStore } from "../../src/stores/userPreferencesStore";
@@ -85,7 +86,9 @@ describe("CinemathequesPage", () => {
     render(
       <QueryClientProvider client={queryClient}>
         <MemoryRouter>
-          <CinemathequesPage />
+          <PublicRenderClockProvider>
+            <CinemathequesPage />
+          </PublicRenderClockProvider>
         </MemoryRouter>
       </QueryClientProvider>,
     );
@@ -102,6 +105,12 @@ describe("CinemathequesPage", () => {
     expect(
       screen.getByRole("link", { name: /20:00 showtime/ }),
     ).toBeInTheDocument();
+
+    vi.setSystemTime(new Date(`${fixedAppDateString}T19:00:00Z`));
+    fireEvent.focus(window);
+    expect(
+      screen.queryByRole("link", { name: /20:00 showtime/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("renders the shared ticket face with each venue's green", () => {

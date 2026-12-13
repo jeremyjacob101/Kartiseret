@@ -788,12 +788,12 @@ function MainApplication() {
     pathname !== PASSWORD_RESET_PATH &&
     (!directMovieReady || cinemathequeSearchEnabled);
   const nowPlayingQuery = useQuery({
-    ...movieCollectionQueryOptions("nowPlaying"),
+    ...movieCollectionQueryOptions("nowPlaying", pathname === "/"),
     enabled:
       shouldLoadCatalog && (pathname !== "/soons" || cinemathequeSearchEnabled),
   });
   const comingSoonQuery = useQuery({
-    ...movieCollectionQueryOptions("comingSoon"),
+    ...movieCollectionQueryOptions("comingSoon", pathname === "/"),
     enabled:
       shouldLoadCatalog &&
       (pathname !== "/movies" || cinemathequeSearchEnabled),

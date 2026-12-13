@@ -136,7 +136,7 @@ function currentPreviewFingerprint(
   }
 }
 
-function parseAlternatives(value: unknown) {
+export function parseAlternatives(value: unknown) {
   if (!Array.isArray(value)) {
     throw new CatalogDataIntegrityError(
       "A movie alternative list is not a JSON array.",
@@ -316,7 +316,7 @@ const sourceComingSoonMovieSchema = z.object({
   soloUpdate: z.boolean(),
 });
 
-function parseComingSoonAlternatives(value: unknown) {
+export function parseComingSoonAlternatives(value: unknown) {
   if (!Array.isArray(value)) {
     throw new CatalogDataIntegrityError(
       "A coming-soon movie alternative list is not a JSON array.",

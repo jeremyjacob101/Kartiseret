@@ -1,3 +1,10 @@
+import {
+  getCinemaDayDate,
+  createShowtimeInclusionPredicate,
+  addShowtimeCalendarDays,
+} from "@kartiseret/contracts/showtime-day";
+import { filterTheatersBySelections } from "@kartiseret/contracts/showtime-filters";
+import { homepageCachePolicy } from "@kartiseret/contracts/homepage-featured";
 import { timeCatalogStageSync } from "./catalog-timing.js";
 import { withPublicationSnapshot } from "./public-data/snapshot.js";
 import { PUBLICATION_REVISION_HEADER } from "@kartiseret/contracts/public-data";
@@ -459,10 +466,15 @@ export function createApp({
     app.get("/api/v1/homepage/featured", async (_request, response, next) => {
       try {
         const result = await homepageFeatures.readPublic();
-        response.setHeader(
-          "Cache-Control",
-          "public, max-age=30, stale-while-revalidate=30",
+        const ranking = result.data.ranking;
+        const policy = homepageCachePolicy(
+          (await homepageFeatures.canCache(ranking?.revision))
+            ? ranking?.refreshAt
+            : undefined,
         );
+        response.setHeader("Cache-Control", policy.cacheControl);
+        if (policy.cacheTag)
+          response.setHeader("Vercel-Cache-Tag", policy.cacheTag);
         response.json(result);
       } catch (error) {
         next(error);
@@ -682,6 +694,89 @@ export function createApp({
     }),
   );
 
+  app.get(
+    "/api/v1/showtimes/nearby",
+    publicationRead(async (request, response) => {
+      response.setHeader("Cache-Control", "private, no-store");
+      const list = z.array(z.string().max(120)).max(100);
+      const selection = list.transform((items) => new Set(items));
+      let input: unknown;
+      try {
+        input = JSON.parse(String(request.query.options));
+      } catch {
+        input = null;
+      }
+      const parsed = z
+        .object({
+          id: z.string().regex(/^[1-9][0-9]{0,8}$/),
+          date: z.string().date(),
+          exclude: list,
+          showType: selection,
+          screenFormat: selection,
+          screeningTech: selection,
+          dubLanguage: selection,
+        })
+        .strict()
+        .safeParse(input);
+      if (!parsed.success)
+        throw new HttpError(
+          400,
+          "invalid_request",
+          "Invalid availability request.",
+        );
+      if (!publicDataRepository?.nearbyRows)
+        throw new CatalogDatabaseError(
+          new Error("Missing availability reader"),
+        );
+      const instant = new Date(),
+        start = getCinemaDayDate(instant),
+        include = createShowtimeInclusionPredicate(instant);
+      const options = parsed.data;
+      if (
+        options.date < start ||
+        options.date > (addShowtimeCalendarDays(start, 179) ?? start)
+      )
+        throw new HttpError(
+          400,
+          "invalid_request",
+          "Date outside availability window.",
+        );
+      const choices = new Map<string, string>();
+      for (const row of await publicDataRepository.nearbyRows(
+        Number(options.id),
+        start,
+      )) {
+        if (
+          choices.get(row.city) === options.date ||
+          !include(row.date, row.time)
+        )
+          continue;
+        const allowed = filterTheatersBySelections(
+          [
+            {
+              theater: row.cinema,
+              showtimes: [
+                {
+                  time: row.time,
+                  screeningTech: row.tech ?? "",
+                  screeningType: row.kind ?? "",
+                  dubLanguage: row.dub,
+                },
+              ],
+            },
+          ],
+          options,
+          { screeningCity: row.city, excludedCinemaIds: options.exclude },
+        );
+        if (
+          allowed.length &&
+          (!choices.has(row.city) || row.date === options.date)
+        )
+          choices.set(row.city, row.date);
+      }
+      response.json({ data: Object.fromEntries(choices), error: null });
+    }),
+  );
   app.get(
     "/api/v1/showtimes",
     publicationRead(async (request, response, next) => {

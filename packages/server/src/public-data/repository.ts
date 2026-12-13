@@ -1,6 +1,7 @@
 import type { CatalogRepository } from "../catalog/service.js";
 
 export type PublicShowtimeRange = {
+  cinemaNames?: readonly string[];
   city: string;
   startDate: string;
   endDate: string;
@@ -16,6 +17,20 @@ export type PublicCinemathequeRange = Omit<
 };
 
 export interface PublicDataRepository extends CatalogRepository {
+  nearbyRows?(
+    id: number,
+    start: string,
+  ): Promise<
+    Array<{
+      city: string;
+      date: string;
+      cinema: string;
+      time: string;
+      tech: string | null;
+      kind: string | null;
+      dub: string | null;
+    }>
+  >;
   findComingSoonRows(): Promise<readonly unknown[]>;
   findCinemathequeRows(
     range: PublicCinemathequeRange,

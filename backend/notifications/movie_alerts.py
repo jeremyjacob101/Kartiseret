@@ -44,6 +44,7 @@ from backend.notifications.ticket_alerts import (
     _text,
     resolve_ticket_alert_criteria,
     create_public_route_link_paths,
+    is_public_route_path,
     movie_showtime_share_key,
     DEFAULT_SITE_URL,
     safe_site_url,
@@ -507,10 +508,12 @@ def render_movie_notification_push(
                 raise RuntimeError("An opaque showtime notification destination is invalid.")
         else:
             route_path = public_route_paths.get("moviePaths", {}).get(movie_code)
-            route_path = route_path or public_route_paths.get("pagePaths", {}).get("/showtimes")
+            if not route_path:
+                route_path = public_route_paths.get("pagePaths", {}).get("/showtimes")
+                movie_code = None
             if route_path is None:
                 raise RuntimeError("An opaque movie notification destination is missing.")
-            if not isinstance(route_path, str) or not PUBLIC_ROUTE_PATH_PATTERN.fullmatch(route_path):
+            if not isinstance(route_path, str) or not is_public_route_path(route_path, movie_code=movie_code):
                 raise RuntimeError("An opaque movie notification destination is invalid.")
         url = f"{site_origin}{route_path}"
         alert_title = "New movie alert"

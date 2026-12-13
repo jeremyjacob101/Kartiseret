@@ -256,6 +256,37 @@ class MovieNotificationTests(TestCase):
         load_watches.assert_not_called()
         claim.assert_not_called()
 
+    def test_coming_soon_dispatch_sends_email_and_push_with_canonical_movie_link(self):
+        repo = Repository(dates=[{
+            "tmdb_id": 101,
+            "english_title": "Future Film",
+            "release_date": "2027-01-03",
+        }])
+        self.watch(repo, date=True)
+        original_claim = repo.claim
+
+        def claim(user, delivery_id):
+            return {
+                **original_claim(user, delivery_id),
+                "delivery_mode": "both",
+                "push_status": "pending",
+            }
+
+        repo.claim = claim
+        repo.pending_push_deliveries = Mock(return_value=[{"id": "push-1"}])
+        repo.start_push = Mock(return_value={"device_token": "ab" * 32, "environment": "production"})
+        repo.complete_push = Mock()
+        apns_client = Mock()
+        http = FakeLetterboxdAndResend()
+
+        result = self.dispatcher(
+            repo, http, selected_work=frozenset({"email", "iphone"}), apns_client=apns_client
+        ).dispatch()
+
+        self.assertEqual((result.emails_sent, result.pushes_sent), (1, 1))
+        self.assertIn("January 3, 2027", http.post_calls[0]["json"]["text"])
+        self.assertEqual(apns_client.send.call_args.args[2]["url"], "https://seret.site/Ab1")
+
     def test_push_digest_links_to_one_movie_or_the_showtimes_list(self):
         single = render_movie_notification_push(
             [

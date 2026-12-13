@@ -419,9 +419,10 @@ class SharedCleanupTests(unittest.TestCase):
     def test_publication_cleanup_has_a_separate_weekly_workflow(self):
         daily = Path(".github/workflows/daily_shared_cleanup.yml").read_text()
         weekly = Path(".github/workflows/weekly_publication_cleanup.yml").read_text()
-        self.assertIn('"0 2 * * *"', daily)
-        self.assertNotIn("0 3 * * 0", daily)
-        self.assertIn('"0 3 * * 0"', weekly)
+        for workflow, cron in ((daily, "0 3 * * *"), (weekly, "0 6 * * 0")):
+            self.assertEqual(workflow.count("- cron:"), 1)
+            self.assertIn(f'    - cron: "{cron}"\n      timezone: "Asia/Jerusalem"', workflow)
+        self.assertIn("github.event.schedule == '0 3 * * *'", daily)
         self.assertIn("workflow_dispatch:", weekly)
         self.assertIn("--publications-only", weekly)
         self.assertIn("concurrency:", weekly)
@@ -593,6 +594,15 @@ class SharedCleanupTests(unittest.TestCase):
         self.assertEqual(pressure.call_args.kwargs["showtimes_days_ago"], 2)
         mark.assert_called_once_with(now.date().isoformat(), successful=True)
         self.assertEqual(size_check.call_count, 4)
+
+    def test_production_scrape_refuses_dry_run(self):
+        with patch.dict("os.environ", {"KARTISERET_TARGET": "production", "KARTISERET_SHARED_CLEANUP_APPLY": "false"}), patch.object(
+            shared_cleanup, "resolve_target_environment"
+        ), patch.object(shared_cleanup, "run_shared_cleanup", return_value={"mode": "dry-run"}), patch(
+            "backend.utils.console.stage_progress.run_timed_stage", side_effect=lambda name, label, fn, *args, **kwargs: fn()
+        ):
+            with self.assertRaisesRegex(RuntimeError, "requires applied daily cleanup"):
+                shared_cleanup.run_pipeline_preflight(self.store, lease_token="held")
 
     def test_pipeline_preflight_renders_cleanup_counts_storage_and_skip_reason(self):
         from io import StringIO

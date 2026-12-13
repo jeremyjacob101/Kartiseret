@@ -273,10 +273,11 @@ function mapDatabaseShowtime(value: unknown): PublicShowtime {
 export async function getShowtimeRange(
   repository: PublicDataRepository,
   range: PublicShowtimeRange,
+  commercialOnly = false,
 ): Promise<PublicShowtime[]> {
   const [rows, cinemathequeRows] = await Promise.all([
     repository.findShowtimeRows(range),
-    repository.findCinemathequeRows(range),
+    commercialOnly ? [] : repository.findCinemathequeRows(range),
   ]);
   const completeRows = (values: readonly unknown[]) =>
     values.filter((value) => {
@@ -371,12 +372,26 @@ export async function getCinemaPageData(
   );
   const ordinaryRowsPromise = Promise.all(
     screeningCities.map((city) =>
-      getShowtimeRange(repository, { city, startDate: fromDate, endDate }),
+      getShowtimeRange(
+        repository,
+        {
+          city,
+          startDate: fromDate,
+          endDate,
+          cinemaNames: identity.cinemaNameKeys,
+        },
+        true,
+      ),
     ),
   );
   const cinemathequeDataPromise = Promise.all(
     screeningCities.map((city) =>
-      getCinemathequeData(repository, { city, startDate: fromDate, endDate }),
+      getCinemathequeData(repository, {
+        city,
+        startDate: fromDate,
+        endDate,
+        cinemaNames: identity.cinemaNameKeys,
+      }),
     ),
   );
   const [pageContext, ordinaryRows, cinemathequeData] = await Promise.all([
@@ -584,7 +599,15 @@ export async function getMovieShowtimes(
   repository: PublicDataRepository,
   tmdbId: string,
   fromDate: string,
+  target?: { city: string; date: string },
 ): Promise<PublicShowtime[]> {
+  if (target)
+    return getShowtimeRange(repository, {
+      city: target.city,
+      startDate: target.date,
+      endDate: target.date,
+      tmdbId,
+    });
   const expectedTmdbId = tmdbIdSchema.parse(tmdbId);
   const [commercialRows, cinemathequeRows] = await Promise.all([
     repository.findMovieShowtimeRows(expectedTmdbId, fromDate),

@@ -30,6 +30,11 @@ test("shows localized announcements and collects an entry on the Hebrew page", a
   });
 
   await page.goto("/");
+  const lightText = "rgb(246, 240, 249)";
+  await expect(page.locator(".giveaway-announcement")).toHaveCSS(
+    "color",
+    lightText,
+  );
   await expect(page.locator(".giveaway-announcement")).toHaveAttribute(
     "href",
     "/giveaway",
@@ -43,6 +48,12 @@ test("shows localized announcements and collects an entry on the Hebrew page", a
   await expect(page).toHaveTitle("הגרלת ההשקה של קרטיסרט");
   const form = page.getByRole("region", { name: "זכו בזוג כרטיסים לקולנוע" });
   await expect(form).toHaveAttribute("dir", "rtl");
+  await expect(form.getByRole("heading")).toHaveCSS("color", lightText);
+  await expect(form.locator("time")).toHaveCSS("color", lightText);
+  await expect(form.locator("label[for=giveaway-email]")).toHaveCSS(
+    "color",
+    lightText,
+  );
   const email = form.getByRole("textbox", { name: "כתובת אימייל" });
   await email.fill("invalid");
   await form.getByRole("button", { name: "להרשמה להגרלה" }).click();
@@ -56,6 +67,7 @@ test("shows localized announcements and collects an entry on the Hebrew page", a
     form.getByRole("link", { name: "לקטלוג של קרטיסרט" }),
   ).toHaveAttribute("href", "/he");
   await expect(form.getByRole("status")).toBeFocused();
+  await expect(form.getByRole("status")).toHaveCSS("color", lightText);
   await expect(form.getByRole("textbox")).toHaveCount(0);
   expect(submitted[1]).toEqual({ email: "browser@example.test", website: "" });
   expect(

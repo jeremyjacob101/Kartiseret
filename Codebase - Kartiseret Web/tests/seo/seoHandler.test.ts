@@ -82,6 +82,7 @@ vi.mock("@kartiseret/server/page-routes", async (importOriginal) => {
 vi.mock("@kartiseret/server/homepage-featured", () => ({
   HomepageFeaturedService: class {
     readPublic = mocks.readHomepageFeatured;
+    canCache = async () => true;
   },
 }));
 vi.mock("node:fs", async (importOriginal) => ({
@@ -351,6 +352,8 @@ describe("SEO request handler", () => {
           asOf: "2026-11-22",
           localReleaseDates: { "101": "2026-11-20" },
           ticketedUpcomingIds: ["102"],
+          revision: "7",
+          refreshAt: Date.now() + 14400000,
         },
       },
       error: null,
@@ -364,6 +367,23 @@ describe("SEO request handler", () => {
     );
 
     expect(response.statusCode).toBe(200);
+    expect(response.headers.get("cache-control")).toBe(
+      "public, max-age=0, s-maxage=10800, must-revalidate",
+    );
+    expect(response.headers.get("vercel-cache-tag")).toBe("public-catalog");
+    const mixed = createResponse();
+    mocks.readHomepageFeatured.mockResolvedValue({
+      ...featured,
+      data: {
+        ...featured.data,
+        ranking: { ...featured.data.ranking, revision: "6" },
+      },
+    });
+    await seoHandler(
+      createRequest("/api/page?path=%2F", { path: "/" }),
+      mixed as never,
+    );
+    expect(mixed.headers.get("cache-control")).toBe("no-store");
     expect(mocks.readHomepageFeatured).toHaveBeenCalledBefore(
       mocks.withPublicationSnapshot,
     );
@@ -417,11 +437,9 @@ describe("SEO request handler", () => {
     expect(first.headers.get("cache-control")).toBe("private, no-store");
     expect(second.headers.get("cache-control")).toBe("private, no-store");
     expect(expired.headers.get("cache-control")).toBe("private, no-store");
-    const anonymousCacheControl = anonymous.headers.get("cache-control") ?? "";
-    expect(anonymousCacheControl).toMatch(/no-store|s-maxage=/);
-    expect(anonymous.headers.get("vercel-cache-tag")).toBe(
-      anonymousCacheControl === "no-store" ? null : "public-catalog",
-    );
+    // A failed featured read must not poison the anonymous cache.
+    expect(anonymous.headers.get("cache-control")).toBe("no-store");
+    expect(anonymous.headers.has("vercel-cache-tag")).toBe(false);
     expect(first.headers.has("vercel-cache-tag")).toBe(false);
     expect(first.body).toContain('data-initial-site-color="#69b0e2"');
     expect(first.body).not.toContain("#63ae3d");

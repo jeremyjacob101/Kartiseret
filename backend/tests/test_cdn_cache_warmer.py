@@ -38,7 +38,7 @@ class CdnCacheWarmerTests(TestCase):
         self.assertTrue(succeeded)
         self.assertEqual(calls, ["delete", "save:8", "warm"])
 
-    def test_saved_revision_warms_without_redeleting_on_restart(self):
+    def test_unchanged_revision_skips_homepage(self):
         warmed: list[bool] = []
 
         revision, succeeded = run_cycle(
@@ -52,7 +52,7 @@ class CdnCacheWarmerTests(TestCase):
 
         self.assertEqual(revision, "42")
         self.assertTrue(succeeded)
-        self.assertEqual(warmed, [True])
+        self.assertEqual(warmed, [])
 
     def test_deletion_failure_skips_warming_and_retries_from_previous_revision(self):
         calls: list[str] = []
@@ -73,7 +73,7 @@ class CdnCacheWarmerTests(TestCase):
         self.assertFalse(succeeded)
         self.assertEqual(calls, ["delete"])
 
-    def test_revision_read_failure_keeps_known_revision_and_still_warms(self):
+    def test_revision_read_failure_preserves_revision_and_skips_warm(self):
         warmed: list[bool] = []
 
         def read_revision():
@@ -89,8 +89,8 @@ class CdnCacheWarmerTests(TestCase):
         )
 
         self.assertEqual(revision, "7")
-        self.assertTrue(succeeded)
-        self.assertEqual(warmed, [True])
+        self.assertFalse(succeeded)
+        self.assertEqual(warmed, [])
 
     def test_first_cycle_waits_for_revision_before_warming(self):
         warmed: list[bool] = []
@@ -110,7 +110,7 @@ class CdnCacheWarmerTests(TestCase):
         self.assertFalse(succeeded)
         self.assertEqual(warmed, [])
 
-    def test_failed_warm_retries_without_deleting_the_new_revision_again(self):
+    def test_failed_warm_leaves_refill_to_first_visitor(self):
         calls: list[str] = []
 
         def fail_warm():
@@ -137,7 +137,7 @@ class CdnCacheWarmerTests(TestCase):
         )
         self.assertEqual(revision, "8")
         self.assertTrue(succeeded)
-        self.assertEqual(calls, ["delete", "save:8", "retry-warm"])
+        self.assertEqual(calls, ["delete", "save:8"])
 
     def test_revision_is_saved_atomically_for_restart(self):
         with tempfile.TemporaryDirectory() as directory:
