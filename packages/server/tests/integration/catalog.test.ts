@@ -427,6 +427,12 @@ describe("PostgreSQL 17 integration", () => {
           hebrewHref: ticketUrl,
         },
         {
+          tmdbId: presale,
+          dateOfShowing: "2026-11-22",
+          showtime: "00:40",
+          englishHref: "https://localhost:8443/booking",
+        },
+        {
           tmdbId: expired,
           dateOfShowing: "2026-11-22",
           showtime: "20:00",
@@ -447,7 +453,22 @@ describe("PostgreSQL 17 integration", () => {
       expect(data.ranking?.localReleaseDates[String(released)]).toBe(
         "2026-11-18",
       );
-      expect(data.ranking?.ticketedUpcomingIds).toContain(String(presale));
+      expect(
+        data.ranking?.ticketedUpcomingIds.filter(
+          (id) => id === String(presale),
+        ),
+      ).toHaveLength(1);
+      expect(data.ranking?.refreshAt).toBe(Date.parse("2026-11-22T23:01:00Z"));
+      const boundary = await featured.readPublic(
+        new Date("2026-11-22T23:00:59Z"),
+      );
+      expect(boundary.data.ranking?.ticketedUpcomingIds).toContain(
+        String(presale),
+      );
+      const after = await featured.readPublic(new Date("2026-11-22T23:01:00Z"));
+      expect(after.data.ranking?.ticketedUpcomingIds).not.toContain(
+        String(presale),
+      );
       expect(data.ranking?.ticketedUpcomingIds).not.toContain(String(expired));
       expect(data.ranking?.ticketedUpcomingIds).not.toContain(
         String(missingTicketLink),

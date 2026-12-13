@@ -1,6 +1,6 @@
 # Production CDN cache warmer
 
-The production homepage is cached in Vercel for five minutes, with up to five minutes of stale-while-revalidate. Public SEO pages and the sitemap share the `public-catalog` cache tag. The worker on the scraper Mac checks the production catalog revision every 20 seconds. When it changes, the worker deletes that Vercel cache tag and requests the homepage to refill the cache.
+The anonymous homepage and featured API share a three-hour maximum on Vercel. The server shortens this window for cinema-day rollover and ticket eligibility changes. Browsers must revalidate and personalized HTML stays private. Public SEO pages and the sitemap share the `public-catalog` cache tag. The worker on the scraper Mac checks the production catalog revision every 20 seconds. When it changes, the worker deletes that Vercel cache tag and requests the homepage to refill the cache.
 
 The worker warms only `https://seret.site/`. Other tagged pages refresh on demand after a publication and use the same five-minute cache policy. Cached public pages reduce their cache lifetime around the 1:05 a.m. Israel cinema-day boundary. Signed-in pages remain uncached.
 
@@ -50,4 +50,4 @@ This can delete the `public-catalog` tag if the saved revision is absent or diff
 
 ## Expected request volume
 
-At a 20-second cadence, the homepage warmer makes about 129,600 CDN requests per 30 days, plus the same number of small read-only revision queries. Cache hits avoid rendering the page in the function. They still count as CDN requests.
+The worker makes about 129,600 small revision checks per 30 days. An unchanged revision or failed read skips the homepage entirely. A failed purge leaves the previous revision for retry. After a successful purge, a failed preload leaves the next visit to refill the cache. Expiration alone refills on demand.

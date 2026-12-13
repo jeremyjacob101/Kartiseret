@@ -65,7 +65,8 @@ def main() -> int:
     plan = _decode_plan(raw_plan)
     with RunLogSession(
         on_allocated=lambda run_id: report_event("run_id", run_id=int(run_id)),
-        run_daily_cleanup=not raw_plan or ("maintenance", "shared_cleanup") in plan,
+        run_daily_cleanup=not raw_plan or any(item[0] == "cinema" for item in plan)
+        or ("maintenance", "shared_cleanup") in plan,
     ) as run:
         run.set_plan(plan)
         if os.environ.get("KARTISERET_RUN_SHOW_PLAN_HEADER") == "true":

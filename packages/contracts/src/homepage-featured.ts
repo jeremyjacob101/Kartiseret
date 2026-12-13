@@ -154,6 +154,7 @@ export const homepageFeaturedResponseSchema = envelope(
         asOf: isoDateStringSchema,
         localReleaseDates: z.record(homepageTmdbIdSchema, isoDateStringSchema),
         ticketedUpcomingIds: z.array(homepageTmdbIdSchema),
+        refreshAt: z.number().int().optional(),
       })
       .optional(),
   }),
@@ -188,3 +189,20 @@ export const homepagePromotionResponseSchema = envelope(
 export const homepageRemovedResponseSchema = envelope(
   z.object({ removed: z.literal(true) }),
 );
+
+export const HOMEPAGE_TTL_MS = 3 * 60 * 60 * 1000;
+
+export function homepageCachePolicy(
+  refreshAt: number | undefined,
+  now = Date.now(),
+) {
+  const seconds = Math.floor(
+    Math.min(HOMEPAGE_TTL_MS, (refreshAt ?? now) - now) / 1000,
+  );
+  return seconds > 0
+    ? {
+        cacheControl: `public, max-age=0, s-maxage=${seconds}, must-revalidate`,
+        cacheTag: "public-catalog",
+      }
+    : { cacheControl: "no-store" };
+}

@@ -1,5 +1,5 @@
 import { movieCatalogResponseSchema, publicShowtimeRangeResponseSchema, type MovieCodesStatus as ApiMovieCodesStatus, type MovieCatalogMode, type PublicShowtime } from "@kartiseret/contracts/public-data";
-import { getCinemaDayDate, getShowtimeSortValue, shouldIncludeShowtime as shouldIncludeShowtimeAtInstant, SHOWTIME_TIME_ZONE } from "@kartiseret/contracts/showtime-day";
+import { createShowtimeInclusionPredicate, getCinemaDayDate, getShowtimeSortValue, shouldIncludeShowtime as shouldIncludeShowtimeAtInstant, SHOWTIME_TIME_ZONE } from "@kartiseret/contracts/showtime-day";
 import { assertPublication, currentPublicationRevision, publicationOf, refreshPublicationCollections, tagPublication } from "./publicationRevision.js";
 import { addCalendarDays, getJerusalemCinemaDate, getTargetedShowtimePrefetchRange } from "@kartiseret/contracts/showtime-links";
 import { ALL_LOCATIONS, DEFAULT_LOCATION, type AppLocation } from "../prefs/definitions/locations.js";
@@ -927,15 +927,24 @@ export function showtimeCityQueryOptions(
 export function selectMovieShowtimeDays(
   data: ShowtimeCityData | undefined,
   tmdbId: string,
+  include = createShowtimeInclusionPredicate(fixedAppInstant),
 ): readonly MovieShowtimeDay[] {
-  return data?.movieShowtimesByTmdbId[tmdbId] ?? [];
+  return (data?.movieShowtimesByTmdbId[tmdbId] ?? []).map((day) => ({
+    ...day,
+    theaters: day.theaters.flatMap((theater) => {
+      const showtimes = theater.showtimes.filter((entry) =>
+        include(day.date, entry.time));
+      return showtimes.length ? [{ ...theater, showtimes }] : [];
+    }),
+  }));
 }
 
 export function selectBroadMovieShowtimeDays(
   data: ShowtimeCityData | undefined,
   tmdbId: string,
+  include?: ReturnType<typeof createShowtimeInclusionPredicate>,
 ): readonly MovieShowtimeDay[] {
-  return selectMovieShowtimeDays(data, tmdbId).slice(
+  return selectMovieShowtimeDays(data, tmdbId, include).slice(
     0,
     data?.broadVisibleDayCount ?? 0,
   );

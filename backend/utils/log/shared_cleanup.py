@@ -595,7 +595,9 @@ def run_shared_cleanup(
         )
     report["d1_after"] = store.check_storage(lease_token=lease_token)
     supabase_blocked = bool(report["supabase_storage"].get("blocked"))
-    store.mark_cleanup_attempt(day, successful=apply and not supabase_blocked)
+    if not supabase_blocked:
+        verify_lease(renew)
+        store.mark_cleanup_attempt(day, successful=apply)
     return report
 
 
@@ -626,6 +628,10 @@ def run_pipeline_preflight(store: RunArtifactStore, *, lease_token: str, run_dai
             raise SupabaseStorageGuardError(str(supabase.get("reason") or (
                 f"Supabase database size remains at or above {supabase.get('limit_bytes')} bytes."
             )))
+        if target == "production" and run_daily_cleanup and (
+            not apply and result.get("skipped") != "already-cleaned-today"
+        ):
+            raise RuntimeError("Production scraping requires applied daily cleanup. Check KARTISERET_SHARED_CLEANUP_APPLY.")
         from backend.utils.log.r2_storage_guard import initialize_storage_guard
 
         guard = initialize_storage_guard(store)

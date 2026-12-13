@@ -1,3 +1,4 @@
+import { homepageCachePolicy } from "@kartiseret/contracts/homepage-featured";
 import { timeCatalogStageSync } from "./catalog-timing.js";
 import { withPublicationSnapshot } from "./public-data/snapshot.js";
 import { PUBLICATION_REVISION_HEADER } from "@kartiseret/contracts/public-data";
@@ -459,10 +460,10 @@ export function createApp({
     app.get("/api/v1/homepage/featured", async (_request, response, next) => {
       try {
         const result = await homepageFeatures.readPublic();
-        response.setHeader(
-          "Cache-Control",
-          "public, max-age=30, stale-while-revalidate=30",
-        );
+        const policy = homepageCachePolicy(result.data.ranking?.refreshAt);
+        response.setHeader("Cache-Control", policy.cacheControl);
+        if (policy.cacheTag)
+          response.setHeader("Vercel-Cache-Tag", policy.cacheTag);
         response.json(result);
       } catch (error) {
         next(error);

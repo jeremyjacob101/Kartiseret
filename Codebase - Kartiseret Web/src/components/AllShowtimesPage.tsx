@@ -49,7 +49,7 @@ export function AllShowtimesPage({
   cinema?: PublicCinemaPageData;
 }) {
   const { cityName, language, t } = useLocale();
-  const { cinemaDate } = usePublicRenderClock();
+  const { cinemaDate, include } = usePublicRenderClock();
   const routeLocation = usePublicRouteLocation();
   const navigate = useNavigate();
   const routeCity = getShowtimesCityFromPath(routeLocation.pathname);
@@ -195,7 +195,11 @@ export function AllShowtimesPage({
         Map<string, { movie: Movie; entries: ShowtimeEntry[] }>
       >();
       for (const { movie, screening } of cinema.screenings) {
-        if (!selectedMovieIds.has(movie.tmdbId)) continue;
+        if (
+          !selectedMovieIds.has(movie.tmdbId) ||
+          !include(screening.dateOfShowing, screening.showtime)
+        )
+          continue;
         let movies = moviesByDate.get(screening.dateOfShowing);
         if (!movies) {
           movies = new Map();
@@ -259,7 +263,11 @@ export function AllShowtimesPage({
     const showtimeDaysByMovieId = new Map(
       nowPlayingMovies.map((movie) => [
         movie.tmdbId,
-        selectBroadMovieShowtimeDays(selectedCityShowtimeData, movie.tmdbId),
+        selectBroadMovieShowtimeDays(
+          selectedCityShowtimeData,
+          movie.tmdbId,
+          include,
+        ),
       ]),
     );
     const referenceDays =
@@ -275,7 +283,7 @@ export function AllShowtimesPage({
           : [];
       }),
     }));
-  }, [cinema, cinemaDate, nowPlayingMovies, selectedCityShowtimeData]);
+  }, [cinema, cinemaDate, include, nowPlayingMovies, selectedCityShowtimeData]);
   const resolvedShowtimeDate = getShowtimeTargetDate(
     dayPanels,
     selectedShowtimeDateForToday,

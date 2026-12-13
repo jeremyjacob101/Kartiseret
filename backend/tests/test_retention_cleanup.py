@@ -1,5 +1,5 @@
 from contextlib import redirect_stdout
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from io import StringIO
 from types import SimpleNamespace
 from unittest import TestCase
@@ -55,8 +55,8 @@ class RetentionCleanupTests(TestCase):
             counts = cleanup.clear_old_entries('soons', soons_days_ago=20, apply=False)
         self.assertEqual(counts, {'allSoons':7,'finalSoons':7})
         calls = client.rpc.call_args_list
-        self.assertEqual(calls[0].args[1]['p_cutoff'], (date.today()-timedelta(days=20)).isoformat())
-        self.assertEqual(calls[1].args[1]['p_cutoff'], date.today().isoformat())
+        self.assertEqual(calls[0].args[1]['p_cutoff'], (datetime.now(timezone.utc).date()-timedelta(days=20)).isoformat())
+        self.assertEqual(calls[1].args[1]['p_cutoff'], datetime.now(timezone.utc).date().isoformat())
 
     def test_standalone_showtime_retention_uses_smaller_production_raw_batches(self):
         for target, batch_size in (("production", 50), ("development", 200)):
@@ -125,3 +125,23 @@ class RetentionCleanupTests(TestCase):
         with patch.object(cleanup, 'create_client') as factory:
             with self.assertRaises(ValueError): cleanup.clear_old_entries('unknown')
             factory.assert_not_called()
+
+    def test_confirmed_timeouts_reduce_batch_and_recheck_lease(self):
+        from postgrest.exceptions import APIError
+        timeout = APIError({"code":"57014","message":"canceling statement due to statement timeout"})
+        client = Mock()
+        guard = Mock()
+        client.rpc.return_value.execute.side_effect = [
+            timeout, SimpleNamespace(data=self.result(25, True)), timeout,
+            SimpleNamespace(data=self.result(3))]
+        with redirect_stdout(StringIO()):
+            self.assertEqual(cleanup._retire_table(client, "allShowtimes", "2026-01-01",
+                apply=True, lease_guard=guard, batch_size=50), 28)
+        self.assertEqual([call.args[1]["p_batch_size"] for call in client.rpc.call_args_list], [50,25,25,10])
+        self.assertEqual(guard.verify.call_count, 4)
+        for error, attempts in [(timeout,3),(APIError({"code":"57014","message":"canceling statement due to user request"}),1)]:
+            client.reset_mock()
+            client.rpc.return_value.execute.side_effect = error
+            with redirect_stdout(StringIO()), self.assertRaises(APIError):
+                cleanup._retire_table(client,"allShowtimes","2026-01-01",apply=True,lease_guard=None)
+            self.assertEqual(client.rpc.call_count, attempts)

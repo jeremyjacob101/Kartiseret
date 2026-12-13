@@ -15,6 +15,7 @@ import { filterShowtimeRows, resolvePreviewRouteSelection } from "../og/previewD
 import { DEFAULT_LOCATION, type AppLocation } from "@kartiseret/contracts/preferences";
 import { getProductionDataRuntime } from "@kartiseret/server/public-production";
 import { HomepageFeaturedService } from "@kartiseret/server/homepage-featured";
+import { homepageCachePolicy } from "@kartiseret/contracts/homepage-featured";
 import { socialPreviewImageUrl } from "@kartiseret/contracts/social-preview";
 import type { VercelRequest, VercelResponse } from "../og/vercelTypes.js";
 import { giveawayMetadata } from "../../src/routing/giveawayMetadata.js";
@@ -1526,7 +1527,11 @@ export default async function handler(
       ? { cacheControl: PRIVATE_PAGE_CACHE }
       : resolvedRoute?.route.kind === "share"
         ? { cacheControl: "no-store" }
-        : publicCatalogCachePolicy(renderInstant, new Date());
+        : normalizedPagePath === "/" && result.bootstrap.homepageFeatured
+          ? homepageCachePolicy(
+              result.bootstrap.homepageFeatured.data.ranking?.refreshAt,
+            )
+          : publicCatalogCachePolicy(renderInstant, new Date());
     response
       .status(200)
       .setHeader("Content-Type", "text/html; charset=utf-8")

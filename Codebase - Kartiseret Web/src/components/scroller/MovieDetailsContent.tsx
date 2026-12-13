@@ -554,7 +554,7 @@ export function MovieDetailsContent({
 }: MovieDetailsContentProps) {
   const { cityName, movieTitle, t, language } = useLocale();
   const localizedMovieTitle = movieTitle(movie);
-  const { cinemaDate } = usePublicRenderClock();
+  const { cinemaDate, include } = usePublicRenderClock();
   const queryClient = useQueryClient();
   const publicationRevision = usePublicationRevision();
   const {
@@ -636,10 +636,12 @@ export function MovieDetailsContent({
       return false;
     }
 
-    return selectMovieShowtimeDays(showtimeCityData, movie.tmdbId).some(
-      (day) => day.theaters.length > 0,
-    );
-  }, [movie.tmdbId, showtimeCityData, variant]);
+    return selectMovieShowtimeDays(
+      showtimeCityData,
+      movie.tmdbId,
+      include,
+    ).some((day) => day.theaters.length > 0);
+  }, [movie.tmdbId, showtimeCityData, variant, include]);
   const shouldRenderShowtimes =
     variant === "nowPlaying" ||
     hasComingSoonShowtimes ||
@@ -650,7 +652,7 @@ export function MovieDetailsContent({
     }
 
     const loadedShowtimeDays = cloneShowtimeDays(
-      selectMovieShowtimeDays(showtimeCityData, movie.tmdbId),
+      selectMovieShowtimeDays(showtimeCityData, movie.tmdbId, include),
     );
 
     if (!exactDateShowtimeQueries || !showtimeDateWindowStart) {
@@ -691,6 +693,7 @@ export function MovieDetailsContent({
 
     return visibleDays;
   }, [
+    include,
     exactDateShowtimeQueries,
     movie.tmdbId,
     showtimeDateWindowStart,

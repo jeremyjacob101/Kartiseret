@@ -158,6 +158,21 @@ BEGIN
   END IF;
 END;
 $$;
+-- Counts can already be stale. Repair only affected complete manifests.
+DO $$
+DECLARE a uuid := gen_random_uuid(); b uuid := gen_random_uuid(); untouched uuid := gen_random_uuid();
+BEGIN
+  INSERT INTO public.pipeline_scrape_snapshots(snapshot_id,run_id,table_name,source_name,cinema,status,row_count)
+    SELECT sid,0,'allShowtimes','skew',sid::text,'complete',99 FROM unnest(ARRAY[a,b,untouched]) sid;
+  INSERT INTO public."allShowtimes"(date_of_showing,snapshot_id)
+    VALUES ('1800-01-01',a),('1800-01-01',a),('1800-01-01',b),(current_date,b);
+  PERFORM public.retire_expired_rows('allShowtimes','1800-01-01',true,50);
+  IF (SELECT row_count FROM public.pipeline_scrape_snapshots WHERE snapshot_id=a) IS DISTINCT FROM 0
+     OR (SELECT row_count FROM public.pipeline_scrape_snapshots WHERE snapshot_id=b) IS DISTINCT FROM 1
+     OR (SELECT row_count FROM public.pipeline_scrape_snapshots WHERE snapshot_id=untouched) IS DISTINCT FROM 99 THEN
+    RAISE EXCEPTION 'Grouped manifest repair failed';
+  END IF;
+END; $$;
 RESET ROLE;
 -- Force manifest repair to fail after DELETE. The function's batch must roll back.
 CREATE FUNCTION pg_temp.retention_fixture_failure() RETURNS trigger LANGUAGE plpgsql AS $$

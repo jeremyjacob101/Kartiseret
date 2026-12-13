@@ -351,6 +351,7 @@ describe("SEO request handler", () => {
           asOf: "2026-11-22",
           localReleaseDates: { "101": "2026-11-20" },
           ticketedUpcomingIds: ["102"],
+          refreshAt: Date.now() + 14400000,
         },
       },
       error: null,
@@ -364,6 +365,10 @@ describe("SEO request handler", () => {
     );
 
     expect(response.statusCode).toBe(200);
+    expect(response.headers.get("cache-control")).toBe(
+      "public, max-age=0, s-maxage=10800, must-revalidate",
+    );
+    expect(response.headers.get("vercel-cache-tag")).toBe("public-catalog");
     expect(mocks.readHomepageFeatured).toHaveBeenCalledBefore(
       mocks.withPublicationSnapshot,
     );

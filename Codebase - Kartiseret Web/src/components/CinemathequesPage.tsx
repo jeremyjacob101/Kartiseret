@@ -23,7 +23,7 @@ import "./CinemathequesPage.css";
 
 export function CinemathequesPage() {
   const { cityName, language, movieTitle, t } = useLocale();
-  const { cinemaDate } = usePublicRenderClock();
+  const { cinemaDate, include } = usePublicRenderClock();
   const publicationRevision = usePublicationRevision();
   const queryClient = useQueryClient();
   const displayPreferences = useMovieDisplayPreferences();
@@ -57,10 +57,11 @@ export function CinemathequesPage() {
       cinemathequeQuery.data
         ? buildCinemathequeSchedule(
             nowPlayingMovies,
-            cinemathequeQuery.data.showtimes,
+            cinemathequeQuery.data.showtimes.filter((row) =>
+              include(row.dateOfShowing, row.showtime)),
           )
         : [],
-    [cinemathequeQuery.data, nowPlayingMovies],
+    [cinemathequeQuery.data, include, nowPlayingMovies],
   );
   const openTrailerMovie = useMemo(
     () =>
