@@ -4,6 +4,7 @@ import gzip
 from hashlib import sha256
 import json
 import os
+import sys
 from pathlib import Path
 import re
 import tempfile
@@ -77,5 +78,5 @@ def prepare(client, table):
         target = sha256(os.environ["SUPABASE_URL"].encode()).hexdigest()
         return SnapshotCache(client, table, Path.home() / ".cache" / "kartiseret" / target / table)
     except Exception as error:
-        print(f"{table}: full publication scan ({type(error).__name__})")
+        print(f"{table}: full publication scan ({type(error).__name__})", file=sys.stderr)
         return None

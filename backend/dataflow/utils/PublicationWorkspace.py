@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import os
+import sys
 import re
 from threading import RLock
 from types import SimpleNamespace
@@ -155,7 +156,7 @@ class PublicationWorkspace:
                     self.input_revisions[table] = revision
                 if cache:
                     cache.finish(rows)
-                print(f"Publication {table}: fetched {downloaded}, reused {len(rows) - downloaded}")
+                print(f"Publication {table}: fetched {downloaded}, reused {len(rows) - downloaded}", file=sys.stderr)
                 self.baseline[table] = deepcopy(rows)
                 self.tables[table] = deepcopy(rows)
             return self.tables[table]
