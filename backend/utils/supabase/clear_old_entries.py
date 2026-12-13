@@ -31,6 +31,9 @@ def delete_entries_on_or_before(sb, table_name, date_column, cutoff, *, apply=Tr
 
     if table_name in SNAPSHOT_TABLES:
         if workspace is not None and sb is workspace:
+            planned = getattr(workspace, "screening_cutoffs", {}).get(table_name)
+            if planned and str(cutoff) > planned:
+                raise RuntimeError("Retention date changed during publication; restart preparation")
             manifests = {
                 str(row.get("snapshot_id")): row
                 for row in workspace.table("pipeline_scrape_snapshots")

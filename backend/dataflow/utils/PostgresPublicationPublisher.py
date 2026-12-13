@@ -133,6 +133,14 @@ class PostgresPublicationPublisher:
         cursor.execute("SELECT set_config('statement_timeout', %s, true)", (f"{statement_seconds}s",))
         cursor.execute("SELECT set_config('transaction_timeout', %s, true)", (f"{transaction_seconds}s",))
 
+    def screening_scope(self, table, cutoff):
+        # The REST statement deadline is too short for a full historical scan.
+        with self._connect() as connection, connection.transaction(), connection.cursor() as cursor:
+            cursor.execute("SET TRANSACTION READ ONLY")
+            self._set_transaction_limits(cursor, statement_seconds=60, transaction_seconds=75)
+            cursor.execute("SELECT pipeline_internal.screening_scope(%s, %s::date) AS groups", (table, cutoff))
+            return cursor.fetchone()["groups"]
+
     @staticmethod
     def _check_identity(header, identity) -> None:
         if header is None:

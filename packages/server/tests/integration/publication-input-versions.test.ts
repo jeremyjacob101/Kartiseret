@@ -129,6 +129,59 @@ afterEach(async () => {
 afterAll(() => pool.end());
 
 describe("publication input version fencing", () => {
+  it("selects complete duplicate, dirty and retention groups without changing rows", async () => {
+    const db = await pool.connect();
+    try {
+      await db.query("BEGIN");
+      for (const table of ["allShowtimes", "allTheques"]) {
+        const sid = randomUUID();
+        await db.query(
+          "INSERT INTO public.pipeline_scrape_snapshots(snapshot_id,run_id,table_name,source_name,cinema) VALUES($1,998001,$2,'Scope test','scope')",
+          [sid, table],
+        );
+        const scope = async () =>
+          (
+            await db.query(
+              "select public.publication_screening_scope($1, '2026-01-01') as groups",
+              [table],
+            )
+          ).rows[0].groups;
+        const insert = async (key: string) =>
+          db.query(
+            `insert into public."${table}"(snapshot_id,cinema,cleaned,added,date_of_showing,showtime,english_href,english_title) values ($1,'scope',true,false,'2026-01-01','18:00',$2,$2)`,
+            [sid, key],
+          );
+        await insert("Screen");
+        expect(await scope()).toContainEqual([sid, 1, false]);
+        await db.query(
+          `update public."${table}" set added=true where snapshot_id=$1`,
+          [sid],
+        );
+        expect(await scope()).toContainEqual([sid, 1, true]);
+        await db.query(
+          `update public."${table}" set added=false,cleaned=false where snapshot_id=$1`,
+          [sid],
+        );
+        expect(await scope()).toContainEqual([sid, 1, true]);
+        await db.query(
+          `update public."${table}" set cleaned=true where snapshot_id=$1`,
+          [sid],
+        );
+        await insert(" SCREEN ");
+        expect(await scope()).toContainEqual([sid, 2, true]);
+        await db.query("SET LOCAL ROLE kartiseret_publisher");
+        const result = await db.query(
+          "select pipeline_internal.screening_scope($1, '2026-01-01') as groups",
+          [table],
+        );
+        expect(result.rows[0].groups).toContainEqual([sid, 2, true]);
+        await db.query("RESET ROLE");
+      }
+    } finally {
+      await db.query("ROLLBACK");
+      db.release();
+    }
+  });
   const tables = [
     ["allShowtimes", "nowplayings", "id", "id,cinema", "$1,'version trigger'"],
     ["allSoons", "comingsoons", "id", "id,cinema", "$1,'version trigger'"],
