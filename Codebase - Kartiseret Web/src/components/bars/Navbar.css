@@ -954,3 +954,9 @@ html[data-device-type="mobile"] .movie-search {
   .app-accent-icon {
   color: var(--navbar-icon-foreground, var(--main-app-color));
 }
+
+.navbar-quick-preferences-panel > label {
+  grid-template-columns: 1fr minmax(0, 1fr);
+  align-items: center;
+  font-size: .92rem;
+}

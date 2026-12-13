@@ -93,42 +93,11 @@ struct PreferencesView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                pageHeader
+            VStack(alignment: .leading, spacing: 16) {
                 categoryPicker
-
-                VStack(alignment: .leading, spacing: 18) {
-                    HStack(spacing: 12) {
-                        Image(systemName: activeCategory.systemImage)
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(accent)
-                            .frame(width: 42, height: 42)
-                            .background(accent.opacity(0.16), in: RoundedRectangle(cornerRadius: 14))
-
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(activeCategory.title)
-                                .font(.title3.weight(.bold))
-                                .foregroundStyle(.white)
-                            Text(activeCategory.summary)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-
-                    Rectangle()
-                        .fill(.white.opacity(0.08))
-                        .frame(height: 1)
-
+                VStack(spacing: 12) {
                     categoryContent
                     saveStatus
-                }
-                .padding(18)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 24))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 24)
-                        .stroke(.white.opacity(0.075), lineWidth: 1)
                 }
                 .accessibilityIdentifier("preferences.categoryContent")
             }
@@ -144,64 +113,62 @@ struct PreferencesView: View {
         .onAppear { app.selectCity(account.preferences.location) }
     }
 
-    private var pageHeader: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Text("YOUR KARTISERET")
-                .font(.caption.weight(.bold))
-                .tracking(1.5)
-                .foregroundStyle(accent)
+    @ScaledMetric(relativeTo: .caption) private var categoryWidth: CGFloat = 100
 
-            Text("Make it yours")
-                .font(.system(size: 30, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
-
-            Text("Fine-tune showtimes, discovery and the details that shape your app.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+    private var categoryPicker: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: categoryWidth), spacing: 8)], spacing: 8) {
+            ForEach(UserPreferenceCategory.allCases) { category in
+                let selected = activeCategory == category
+                Button {
+                    activeCategory = category
+                } label: {
+                    VStack(spacing: 6) {
+                        Image(systemName: category.systemImage)
+                            .font(.body)
+                        Text(category.title)
+                            .font(.caption.weight(.semibold))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .padding(.vertical, 6)
+                    .foregroundStyle(selected ? accent : Color.white.opacity(0.85))
+                    .background(selected ? accent.opacity(0.16) : Color.white.opacity(0.05),
+                                in: RoundedRectangle(cornerRadius: 12))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(selected ? accent : Color.clear)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(category.summary)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityIdentifier("preferences.category.\(category.rawValue)")
+            }
         }
         .accessibilityIdentifier("preferences.header")
     }
 
-    private var categoryPicker: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal) {
-                HStack(spacing: 9) {
-                    ForEach(UserPreferenceCategory.allCases) { category in
-                        let isSelected = activeCategory == category
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.18)) {
-                                activeCategory = category
-                                proxy.scrollTo(category.id, anchor: .center)
-                            }
-                        } label: {
-                            Label(category.title, systemImage: category.systemImage)
-                                .font(.subheadline.weight(.semibold))
-                                .labelStyle(.titleAndIcon)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 11)
-                                .foregroundStyle(isSelected ? accent : Color.white.opacity(0.78))
-                                .background(
-                                    isSelected ? accent.opacity(0.17) : Color.white.opacity(0.055),
-                                    in: Capsule()
-                                )
-                                .overlay {
-                                    Capsule().stroke(
-                                        isSelected ? accent.opacity(0.42) : Color.white.opacity(0.08),
-                                        lineWidth: 1
-                                    )
-                                }
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(isSelected ? .isSelected : [])
-                        .accessibilityIdentifier("preferences.category.\(category.rawValue)")
-                        .id(category.id)
-                    }
-                }
-                .padding(.vertical, 2)
+    private func settingsLink<Content: View>(_ title: String, icon: String,
+                                             @ViewBuilder destination: @escaping () -> Content) -> some View {
+        NavigationLink {
+            ScrollView {
+                destination().padding(16)
             }
-            .scrollIndicators(.hidden)
+            .background((highContrast ? Color.black : BrandStyle.background).ignoresSafeArea())
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .tint(accent)
+        } label: {
+            preferencePanel {
+                HStack(spacing: 12) {
+                    Image(systemName: icon).foregroundStyle(accent).frame(width: 22)
+                    Text(title).font(.headline)
+                    Spacer()
+                    Image(systemName: "chevron.forward").foregroundStyle(.secondary)
+                }
+            }
         }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder
@@ -228,10 +195,6 @@ struct PreferencesView: View {
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Default city").font(.headline)
-                        Text("Used when you open showtimes and cinema pages.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
                     }
 
                     Spacer(minLength: 4)
@@ -280,16 +243,12 @@ struct PreferencesView: View {
                 )) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Hide Re-Releases").font(.headline)
-                        Text("Remove re-releases from Now Playing, Coming Soon and All Showtimes.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .accessibilityIdentifier("preferences.hideReReleases")
             }
 
-            MovieDisplayPreferencesView()
+            settingsLink("Movie display", icon: "photo") { MovieDisplayPreferencesView() }
         }
     }
 
@@ -319,9 +278,6 @@ struct PreferencesView: View {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Site color").font(.headline)
-                    Text("Choose the accent used throughout Kartiseret.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
 
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
@@ -388,9 +344,9 @@ struct PreferencesView: View {
     private var notificationSettings: some View {
         VStack(alignment: .leading, spacing: 12) {
             NotificationDeliverySettingsView()
-            TicketAlertPreferencesView()
-            TicketAlertsView()
-            ComingSoonWatchesView()
+            settingsLink("Alert defaults", icon: "slider.horizontal.3") { TicketAlertPreferencesView() }
+            settingsLink("Movie alerts", icon: "ticket") { TicketAlertsView() }
+            settingsLink("Coming Soon watches", icon: "calendar") { ComingSoonWatchesView() }
         }
     }
 
@@ -417,8 +373,11 @@ struct PreferencesView: View {
                     Label("Account Security", systemImage: "person.badge.key")
                 }
             }
-            LetterboxdSourcesView()
-            DeleteAccountView()
+            settingsLink("Letterboxd lists", icon: "list.bullet") { LetterboxdSourcesView() }
+            preferencePanel {
+                DisclosureGroup("Delete account") { DeleteAccountView() }
+                    .tint(.red)
+            }
         }
     }
 
@@ -502,9 +461,6 @@ private struct NotificationDeliverySettingsView: View {
             VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Movie alert delivery").font(.headline)
-                    Text("Choose where ticket, release-date, and Letterboxd alerts go.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
 
                 Picker("Send movie alerts to", selection: deliverySelection) {
@@ -632,43 +588,45 @@ private struct ShowtimePreferencesInline: View {
                         .disabled(account.isSaving || account.preferences.showtimePreferences.excludedCinemaIds.isEmpty)
                     }
 
-                    ForEach(cinemaGroups, id: \.0) { city, cinemas in
-                        DisclosureGroup(isExpanded: cityExpansion(city)) {
-                            VStack(alignment: .leading, spacing: 8) {
-                                let ids = cinemas.map(\.id)
-                                let allIncluded = ids.allSatisfy { !account.preferences.showtimePreferences.excludedCinemaIds.contains($0) }
-                                HStack {
-                                    Text(allIncluded ? "All cinemas included" : "Some cinemas hidden")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                    Spacer()
-                                    Button(allIncluded ? "Exclude all" : "Include all") {
-                                        toggleCinemaGroup(ids)
-                                    }
-                                    .font(.caption.weight(.semibold))
-                                    .disabled(account.isSaving)
-                                }
-
-                                ForEach(cinemas) { cinema in
-                                    Toggle(cinema.displayName, isOn: cinemaSelection(cinema.id))
-                                        .font(.subheadline)
+                    DisclosureGroup("Cities") {
+                        ForEach(cinemaGroups, id: \.0) { city, cinemas in
+                            DisclosureGroup(isExpanded: cityExpansion(city)) {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    let ids = cinemas.map(\.id)
+                                    let allIncluded = ids.allSatisfy { !account.preferences.showtimePreferences.excludedCinemaIds.contains($0) }
+                                    HStack {
+                                        Text(allIncluded ? "All cinemas included" : "Some cinemas hidden")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                        Spacer()
+                                        Button(allIncluded ? "Exclude all" : "Include all") {
+                                            toggleCinemaGroup(ids)
+                                        }
+                                        .font(.caption.weight(.semibold))
                                         .disabled(account.isSaving)
+                                    }
+
+                                    ForEach(cinemas) { cinema in
+                                        Toggle(cinema.displayName, isOn: cinemaSelection(cinema.id))
+                                            .font(.subheadline)
+                                            .disabled(account.isSaving)
+                                    }
+                                }
+                                .padding(.top, 8)
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Text(city).font(.subheadline.weight(.semibold))
+                                    if city == account.preferences.location {
+                                        Text("DEFAULT")
+                                            .font(.system(size: 9, weight: .bold))
+                                            .tracking(0.8)
+                                            .foregroundStyle(Color(hexString: account.preferences.siteColor) ?? BrandStyle.accent)
+                                    }
                                 }
                             }
-                            .padding(.top, 8)
-                        } label: {
-                            HStack(spacing: 8) {
-                                Text(city).font(.subheadline.weight(.semibold))
-                                if city == account.preferences.location {
-                                    Text("DEFAULT")
-                                        .font(.system(size: 9, weight: .bold))
-                                        .tracking(0.8)
-                                        .foregroundStyle(Color(hexString: account.preferences.siteColor) ?? BrandStyle.accent)
-                                }
-                            }
+                            .tint(Color(hexString: account.preferences.siteColor) ?? BrandStyle.accent)
+                            .accessibilityIdentifier("preferences.cinemas.\(city)")
                         }
-                        .tint(Color(hexString: account.preferences.siteColor) ?? BrandStyle.accent)
-                        .accessibilityIdentifier("preferences.cinemas.\(city)")
                     }
                 }
             }
@@ -678,9 +636,6 @@ private struct ShowtimePreferencesInline: View {
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("My screening filters").font(.headline)
-                            Text("Hide the formats and languages you usually skip.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 8)
                         Button("Reset") {

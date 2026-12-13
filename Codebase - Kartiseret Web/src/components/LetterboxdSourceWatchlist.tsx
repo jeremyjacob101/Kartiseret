@@ -72,7 +72,10 @@ export function LetterboxdSourceWatchlist({
   }
 
   return (
-    <details className="prefs-disclosure prefs-letterboxd-source-setting">
+    <details
+      name="notification-settings"
+      className="prefs-disclosure prefs-letterboxd-source-setting"
+    >
       <summary className="prefs-disclosure-summary">
         <span className="prefs-disclosure-copy">
           <strong>{t("Letterboxd sources")}</strong>

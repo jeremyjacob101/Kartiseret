@@ -41,17 +41,6 @@ const preferenceCategories = [
   { id: "account", label: "Account", icon: UserRound },
 ] as const;
 
-type PreferenceCategory = (typeof preferenceCategories)[number]["id"];
-
-const categoryDescriptions: Record<PreferenceCategory, string> = {
-  showtimes: "Set the cities, cinemas and formats you'll see first.",
-  discovery: "Choose how ratings and titles appear while you browse.",
-  appearance: "Make the site feel more like yours.",
-  tickets: "Keep movie tickets in Kartiseret and add them to Apple Wallet.",
-  notifications: "Manage the films and lists you want to keep an eye on.",
-  account: "Manage how you sign in and your account details.",
-};
-
 function getSourcesSummary(
   sources: readonly RatingSource[],
   t: Translate,
@@ -221,7 +210,6 @@ export function UserPreferencesPage() {
     <section className="prefs-page" aria-label={t("User preferences")}>
       <div className="prefs-page-header">
         <div>
-          <p className="section-kicker">{t("User")}</p>
           <h1 className="section-title">{t("User Preferences")}</h1>
         </div>
       </div>
@@ -258,7 +246,6 @@ export function UserPreferencesPage() {
         <div className="prefs-page-card">
           <header className="prefs-category-header">
             <h2 aria-live="polite">{categoryHeading}</h2>
-            <p>{t(categoryDescriptions[activeCategory])}</p>
           </header>
 
           <div className="prefs-category-content">
@@ -400,13 +387,6 @@ export function UserPreferencesPage() {
                 >
                   <div className="prefs-color-copy">
                     <h3 id="prefs-language-heading">{t("Language")}</h3>
-                    <p className="prefs-setting-summary">
-                      {t(
-                        user
-                          ? "Your language preference is saved to your account."
-                          : "Your preferences are saved on this device.",
-                      )}
-                    </p>
                   </div>
                   <select
                     aria-label={t("Site language")}
@@ -515,7 +495,10 @@ export function UserPreferencesPage() {
                         <p role="alert">{t(signOutError)}</p>
                       ) : null}
                     </div>
-                    <details className="prefs-disclosure prefs-account-details">
+                    <details
+                      name="account-settings"
+                      className="prefs-disclosure prefs-account-details"
+                    >
                       <summary className="prefs-disclosure-summary">
                         <span className="prefs-disclosure-copy">
                           <strong>{t("Sign-in & security")}</strong>
@@ -534,7 +517,10 @@ export function UserPreferencesPage() {
                       </div>
                     </details>
 
-                    <details className="prefs-disclosure prefs-danger-disclosure">
+                    <details
+                      name="account-settings"
+                      className="prefs-disclosure prefs-danger-disclosure"
+                    >
                       <summary className="prefs-disclosure-summary">
                         <span className="prefs-disclosure-copy">
                           <strong>{t("Delete account")}</strong>

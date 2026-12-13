@@ -344,9 +344,12 @@ final class KartiseretUITests: XCTestCase {
         app.buttons["showtimes.filters"].tap()
 
         XCTAssertTrue(app.staticTexts["Showtime filters"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Show type"].exists)
-        app.swipeUp()
-        XCTAssertTrue(app.staticTexts["Jerusalem cinemas"].exists)
+        let types = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Show type")).firstMatch
+        XCTAssertTrue(types.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Jerusalem cinemas"].exists)
+        XCTAssertFalse(app.switches["Regular"].exists)
+        types.tap()
+        XCTAssertTrue(app.switches["Regular"].waitForExistence(timeout: 5))
         app.buttons["Done"].tap()
     }
 

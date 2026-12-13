@@ -258,8 +258,18 @@ export function TicketAlertCriteriaEditor({
         const unchecked = valuesFor(group);
         const options = SHOWTIME_FILTER_OPTIONS[group];
         return (
-          <fieldset className="ticket-alert-criteria-group" key={group}>
-            <legend>{t(FILTER_LABELS[group])}</legend>
+          <details
+            className="ticket-alert-criteria-group prefs-options"
+            key={group}
+          >
+            <summary>
+              {t(FILTER_LABELS[group])}
+              <span>
+                {inherited
+                  ? t("Use account default")
+                  : `${options.filter((option) => !unchecked.includes(option)).length} / ${options.length}`}
+              </span>
+            </summary>
             {isTitle ? (
               <label className="ticket-alert-inherit">
                 <input
@@ -304,7 +314,7 @@ export function TicketAlertCriteriaEditor({
                 </label>
               ))}
             </div>
-          </fieldset>
+          </details>
         );
       })}
 

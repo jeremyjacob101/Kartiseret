@@ -666,15 +666,13 @@ test("search and filters own their keyboard interactions above a movie preview",
   await expect(panel).toHaveCount(0);
   await page.keyboard.press("Enter");
   await page.keyboard.press("Tab");
-  const firstFilter = panel
-    .getByRole("button", { name: "Exclude all", exact: true })
-    .first();
+  const firstFilter = panel.locator("summary").first();
   await expect(firstFilter).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(firstFilter).toBeFocused();
   await expect(previewTitle).toBeVisible();
   await panel
-    .locator("button:not(:disabled), input:not(:disabled)")
+    .locator("summary, button:visible:not(:disabled), input:visible:not(:disabled)")
     .last()
     .focus();
   await page.keyboard.press("Tab");

@@ -436,17 +436,22 @@ struct ShowtimePreferencesView: View {
 
     var body: some View {
         Form {
-            ForEach(groups, id: \.0) { title, options in
-                Section(title) {
-                    ForEach(options, id: \.self) { option in
-                        Toggle(title == "Technology" ? ShowtimeLogic.formatScreeningTechLabel(option) : option, isOn: selection(for: title, option: option))
+            Section {
+                if !cinemas.isEmpty {
+                    DisclosureGroup("\(app.selectedCity) cinemas") {
+                        ForEach(cinemas) { cinema in
+                            Toggle(cinema.displayName, isOn: cinemaSelection(cinema.id))
+                        }
                     }
                 }
-            }
-            if !cinemas.isEmpty {
-                Section("\(app.selectedCity) cinemas") {
-                    ForEach(cinemas) { cinema in
-                        Toggle(cinema.displayName, isOn: cinemaSelection(cinema.id))
+                ForEach(groups, id: \.0) { title, options in
+                    DisclosureGroup {
+                        ForEach(options, id: \.self) { option in
+                            Toggle(title == "Technology" ? ShowtimeLogic.formatScreeningTechLabel(option) : option, isOn: selection(for: title, option: option))
+                        }
+                    } label: {
+                        let count = options.filter { selection(for: title, option: $0).wrappedValue }.count
+                        LabeledContent(title, value: "\(count) / \(options.count)")
                     }
                 }
             }

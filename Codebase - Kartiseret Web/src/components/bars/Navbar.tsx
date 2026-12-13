@@ -78,7 +78,6 @@ function QuickPreferences() {
           </select>
         </label>
         <AccessibilityPreferences />
-        <p>{t("Your preferences are saved on this device.")}</p>
       </div>
     </details>
   );

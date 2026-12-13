@@ -478,7 +478,6 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
       >
         <div className="wallet-ticket-panel-heading">
           <div>
-            <p className="prefs-setting-label">{t("Kartiseret tickets")}</p>
             <h3 id="wallet-ticket-import-heading">
               {t(
                 editingTicketId
@@ -501,7 +500,7 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
           <>
             <p className="wallet-ticket-help">
               {t(
-                "Choose one or more screenshots. Kartiseret reads every QR code on this device and does not upload or keep the images. Check the screening details before saving.",
+                "QR codes are read on this device. Screenshots are never uploaded or saved.",
               )}
             </p>
             <label className="wallet-ticket-upload">
@@ -566,151 +565,172 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
           </p>
         ) : null}
 
-        <div className="wallet-ticket-form-grid">
-          <label>
-            <span>{t("Movie or show")}</span>
-            <input
-              required
-              maxLength={200}
-              value={visibleScreening.title}
-              onChange={(event) => setField("title", event.currentTarget.value)}
-              placeholder={t("Movie title")}
-            />
-          </label>
-          <label>
-            <span>{t("City")}</span>
-            <input
-              required
-              maxLength={200}
-              value={visibleScreening.city}
-              onChange={(event) => setField("city", event.currentTarget.value)}
-              placeholder={t("City")}
-            />
-          </label>
-          <label>
-            <span>{t("Cinema")}</span>
-            <input
-              required
-              maxLength={200}
-              value={visibleScreening.cinema}
-              onChange={(event) =>
-                setField("cinema", event.currentTarget.value)
-              }
-              placeholder={t("Cinema name")}
-            />
-          </label>
-          <label>
-            <span>{t("Show date (Israel time)")}</span>
-            <input
-              required
-              type="date"
-              value={visibleScreening.screeningDate}
-              onChange={(event) =>
-                setField("screeningDate", event.currentTarget.value)
-              }
-            />
-          </label>
-          <label>
-            <span>{t("Showtime (Israel time)")}</span>
-            <input
-              required
-              type="time"
-              value={visibleScreening.screeningTime}
-              onChange={(event) =>
-                setField("screeningTime", event.currentTarget.value)
-              }
-            />
-          </label>
-        </div>
+        <details
+          className="prefs-ticket-fields"
+          open={Boolean(editingTicketId || qrMessages.length)}
+        >
+          <summary>{t("Screening details")}</summary>
+          <div className="prefs-ticket-body">
+            <div className="wallet-ticket-form-grid">
+              <label>
+                <span>{t("Movie or show")}</span>
+                <input
+                  required
+                  maxLength={200}
+                  value={visibleScreening.title}
+                  onChange={(event) =>
+                    setField("title", event.currentTarget.value)
+                  }
+                  placeholder={t("Movie title")}
+                />
+              </label>
+              <label>
+                <span>{t("City")}</span>
+                <input
+                  required
+                  maxLength={200}
+                  value={visibleScreening.city}
+                  onChange={(event) =>
+                    setField("city", event.currentTarget.value)
+                  }
+                  placeholder={t("City")}
+                />
+              </label>
+              <label>
+                <span>{t("Cinema")}</span>
+                <input
+                  required
+                  maxLength={200}
+                  value={visibleScreening.cinema}
+                  onChange={(event) =>
+                    setField("cinema", event.currentTarget.value)
+                  }
+                  placeholder={t("Cinema name")}
+                />
+              </label>
+              <label>
+                <span>{t("Show date (Israel time)")}</span>
+                <input
+                  required
+                  type="date"
+                  value={visibleScreening.screeningDate}
+                  onChange={(event) =>
+                    setField("screeningDate", event.currentTarget.value)
+                  }
+                />
+              </label>
+              <label>
+                <span>{t("Showtime (Israel time)")}</span>
+                <input
+                  required
+                  type="time"
+                  value={visibleScreening.screeningTime}
+                  onChange={(event) =>
+                    setField("screeningTime", event.currentTarget.value)
+                  }
+                />
+              </label>
+            </div>
 
-        <div className="wallet-ticket-form-actions">
-          <button
-            type="button"
-            className="wallet-ticket-button wallet-ticket-button--quiet"
-            disabled={
-              !visibleScreening.city.trim() ||
-              !visibleScreening.screeningDate ||
-              isSaving
-            }
-            onClick={() => {
-              if (matchingList) void listedScreenings.refetch();
-              else
-                setListedCriteria({
-                  city: visibleScreening.city.trim(),
-                  date: visibleScreening.screeningDate,
-                });
-            }}
-          >
-            {t("Find listed screenings")}
-          </button>
-          <span className="wallet-ticket-privacy-note">
-            {t("Enter a city and date to look up a screening.")}
-          </span>
-        </div>
-        {matchingList && listedScreenings.isFetching && (
-          <p role="status">{t("Loading screenings…")}</p>
-        )}
-        {matchingList && listedScreenings.isError && (
-          <p role="status">
-            {t(
-              "Listings are unavailable. Enter the details manually or retry.",
+            <div className="wallet-ticket-form-actions">
+              <button
+                type="button"
+                className="wallet-ticket-button wallet-ticket-button--quiet"
+                disabled={
+                  !visibleScreening.city.trim() ||
+                  !visibleScreening.screeningDate ||
+                  isSaving
+                }
+                onClick={() => {
+                  if (matchingList) void listedScreenings.refetch();
+                  else
+                    setListedCriteria({
+                      city: visibleScreening.city.trim(),
+                      date: visibleScreening.screeningDate,
+                    });
+                }}
+              >
+                {t("Find listed screenings")}
+              </button>
+              <span className="wallet-ticket-privacy-note">
+                {t("Enter a city and date to look up a screening.")}
+              </span>
+            </div>
+            {matchingList && listedScreenings.isFetching && (
+              <p role="status">{t("Loading screenings…")}</p>
             )}
-          </p>
-        )}
-        {matchingList && listedScreenings.data?.length === 0 && (
-          <p role="status">
-            {t("No screenings found. Enter the details manually.")}
-          </p>
-        )}
-        {matchingList && Boolean(listedScreenings.data?.length) && (
-          <label>
-            <span>{t("Listed screening")}</span>
-            <select
-              value=""
-              onChange={(event) => {
-                if (!event.currentTarget.value) return;
-                const chosen =
-                  listedScreenings.data?.[Number(event.currentTarget.value)];
-                if (!chosen) return;
-                setScreening(chosen);
-                setHasInteracted(true);
-                setSuggestionApplied(true);
-                setSuggestionWasApplied(false);
-                setListedCriteria(undefined);
-                setFeedback("Review the selected screening before saving.");
-              }}
-            >
-              <option value="">{t("Choose a screening")}</option>
-              {listedScreenings.data?.map((item, index) => (
-                <option key={index} value={index}>
-                  {`${item.screeningTime} · ${item.title} · ${t(item.cinema)}`}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+            {matchingList && listedScreenings.isError && (
+              <p role="status">
+                {t(
+                  "Listings are unavailable. Enter the details manually or retry.",
+                )}
+              </p>
+            )}
+            {matchingList && listedScreenings.data?.length === 0 && (
+              <p role="status">
+                {t("No screenings found. Enter the details manually.")}
+              </p>
+            )}
+            {matchingList && Boolean(listedScreenings.data?.length) && (
+              <label>
+                <span>{t("Listed screening")}</span>
+                <select
+                  value=""
+                  onChange={(event) => {
+                    if (!event.currentTarget.value) return;
+                    const chosen =
+                      listedScreenings.data?.[
+                        Number(event.currentTarget.value)
+                      ];
+                    if (!chosen) return;
+                    setScreening(chosen);
+                    setHasInteracted(true);
+                    setSuggestionApplied(true);
+                    setSuggestionWasApplied(false);
+                    setListedCriteria(undefined);
+                    setFeedback("Review the selected screening before saving.");
+                  }}
+                >
+                  <option value="">{t("Choose a screening")}</option>
+                  {listedScreenings.data?.map((item, index) => (
+                    <option key={index} value={index}>
+                      {`${item.screeningTime} · ${item.title} · ${t(item.cinema)}`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
 
-        {recentQuery.data &&
-        (suggestionWasApplied || (!suggestionApplied && !hasInteracted)) &&
-        !editingTicketId ? (
-          <p className="wallet-ticket-suggestion" role="status">
-            {t(
-              "Prefilled from your latest Kartiseret showtime click. Review the details and correct anything that changed.",
-            )}
-          </p>
-        ) : recentQuery.data === null && !recentQuery.isPending ? (
-          <p className="wallet-ticket-help">
-            {t(
-              "No recent showtime suggestion is available. Enter the screening details above.",
-            )}
-          </p>
-        ) : recentQuery.isError ? (
-          <p className="wallet-ticket-help">
-            {t(
-              "No recent showtime suggestion is available. Enter the screening details above.",
-            )}
-          </p>
-        ) : null}
+            {recentQuery.data &&
+            (suggestionWasApplied || (!suggestionApplied && !hasInteracted)) &&
+            !editingTicketId ? (
+              <p className="wallet-ticket-suggestion" role="status">
+                {t(
+                  "Prefilled from your latest Kartiseret showtime click. Review the details and correct anything that changed.",
+                )}
+              </p>
+            ) : null}
+            <div className="wallet-ticket-form-actions">
+              <button
+                className="wallet-ticket-button"
+                type="button"
+                disabled={isSaving || isReadingQr}
+                onClick={() => void saveTicket()}
+              >
+                {isSaving
+                  ? t("Saving…")
+                  : editingTicketId
+                    ? t("Save ticket changes")
+                    : t("Save to My Tickets")}
+              </button>
+              {qrMessages.length > 0 ? (
+                <span className="wallet-ticket-privacy-note">
+                  {t("Screenshot not uploaded")}
+                </span>
+              ) : null}
+            </div>
+          </div>
+        </details>
         {pageError ? (
           <p className="wallet-ticket-error" role="alert">
             {t(pageError)}
@@ -721,26 +741,6 @@ export function UserTicketPasses({ userId }: { userId: string | null }) {
             {t(feedback)}
           </p>
         ) : null}
-
-        <div className="wallet-ticket-form-actions">
-          <button
-            className="wallet-ticket-button"
-            type="button"
-            disabled={isSaving || isReadingQr}
-            onClick={() => void saveTicket()}
-          >
-            {isSaving
-              ? t("Saving…")
-              : editingTicketId
-                ? t("Save ticket changes")
-                : t("Save to My Tickets")}
-          </button>
-          {qrMessages.length > 0 ? (
-            <span className="wallet-ticket-privacy-note">
-              {t("Screenshot not uploaded")}
-            </span>
-          ) : null}
-        </div>
       </section>
 
       <section

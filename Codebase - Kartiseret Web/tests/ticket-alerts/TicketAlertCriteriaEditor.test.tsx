@@ -31,6 +31,10 @@ describe("TicketAlertCriteriaEditor", () => {
 
     await user.click(screen.getByText("Choose cities"));
     await user.click(screen.getByRole("checkbox", { name: "Haifa" }));
+    const types = screen.getByText("Show type").closest("details");
+    expect(types).not.toHaveAttribute("open");
+    await user.click(screen.getByText("Show type"));
+    expect(types).toHaveAttribute("open");
     await user.click(screen.getByRole("checkbox", { name: "Premium" }));
     await user.click(screen.getByRole("button", { name: "Save criteria" }));
 

@@ -173,6 +173,7 @@ export function UserShowtimePreferences() {
           </p>
         ) : null}
         <details
+          name="showtime-settings"
           className="prefs-disclosure prefs-showtime-disclosure"
           aria-label={t("Default cinemas")}
         >
@@ -275,6 +276,7 @@ export function UserShowtimePreferences() {
         </details>
 
         <details
+          name="showtime-settings"
           className="prefs-disclosure prefs-showtime-disclosure"
           aria-label={t("Default screening filters")}
         >

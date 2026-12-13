@@ -699,8 +699,8 @@ const HEBREW_TEXT: Readonly<Record<string, string>> = {
   "Choose a ticket screenshot and read its QR code first.":
     "תחילה בחרו צילום מסך של כרטיס וסרקו את קוד ה־QR שלו.",
   "Choose cities": "בחירת ערים",
-  "Choose one or more screenshots. Kartiseret reads every QR code on this device and does not upload or keep the images. Check the screening details before saving.":
-    "בחרו צילום מסך אחד או יותר. כרטיסרט סורק את קודי ה־QR במכשיר הזה בלי להעלות או לשמור את התמונות. בדקו את פרטי ההקרנה לפני השמירה.",
+  "QR codes are read on this device. Screenshots are never uploaded or saved.":
+    "קודי QR נסרקים במכשיר הזה. צילומי המסך לא מועלים או נשמרים.",
   "Choose the cinemas included in your showtimes.":
     "בחרו את בתי הקולנוע שיופיעו ברשימת ההקרנות שלכם.",
   "Choose the formats and languages you prefer to see.":
@@ -729,8 +729,8 @@ const HEBREW_TEXT: Readonly<Record<string, string>> = {
   "Could not sign out. Please try again.": "לא הצלחנו להתנתק. נסו שוב.",
   "Date available": "התאריך זמין",
   "Default cinemas": "בתי קולנוע כברירת מחדל",
-  "Default cities, notification mode, and showtime filters":
-    "ערים, מצב התראות ומסנני הקרנה כברירת מחדל",
+  "Alert defaults":
+    "ברירות מחדל להתראות",
   "Default screening filters": "מסנני הקרנה כברירת מחדל",
   "Delete this ticket?": "למחוק את הכרטיס הזה?",
   "Delete ticket": "מחיקת כרטיס",
@@ -928,6 +928,7 @@ const HEBREW_TEXT: Readonly<Record<string, string>> = {
     "עדכנו את הסיסמה המשמשת להתחברות לכרטיסרט.",
   "Update ticket details": "עדכון פרטי כרטיס",
   "Use Kartiseret poster": "שימוש בכרזת כרטיסרט",
+  "Screening details": "פרטי ההקרנה",
   "Use account default": "שימוש בברירת המחדל של החשבון",
   "Use account notification mode": "שימוש במצב ההתראות של החשבון",
   "Use preferred city ({city})": "שימוש בעיר המועדפת ({city})",

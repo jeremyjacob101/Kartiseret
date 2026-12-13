@@ -234,7 +234,6 @@ export function UserTicketAlerts({ userId }: { userId: string | null }) {
           <section className="prefs-notification-delivery">
             <div>
               <h3>{t("Send movie alerts to")}</h3>
-              <p>{t("Email, your iPhone, both, or neither.")}</p>
             </div>
             <select
               aria-label={t("Send movie alerts to")}
@@ -276,25 +275,11 @@ export function UserTicketAlerts({ userId }: { userId: string | null }) {
               </p>
             ) : null}
           </section>
-          <div className="prefs-alerts-header">
-            <div className="prefs-setting-copy">
-              <h3>{t("Movie notifications")}</h3>
-              <span className="prefs-setting-summary">
-                {visibleAlerts.length === 0
-                  ? t("No active movie alerts")
-                  : t(
-                      visibleAlerts.length === 1
-                        ? "{count} movie being watched"
-                        : "{count} movies being watched",
-                      { count: visibleAlerts.length },
-                    )}
-              </span>
-            </div>
-          </div>
-          <details className="ticket-alert-defaults-details">
-            <summary>
-              {t("Default cities, notification mode, and showtime filters")}
-            </summary>
+          <details
+            name="notification-settings"
+            className="ticket-alert-defaults-details"
+          >
+            <summary>{t("Alert defaults")}</summary>
             <p>
               {t(
                 "These defaults apply to manually watched films and Letterboxd sources. Additional sessions and dates do not repeat an availability alert.",
@@ -323,7 +308,10 @@ export function UserTicketAlerts({ userId }: { userId: string | null }) {
               </p>
             ) : null}
           </details>
-          <details className="prefs-disclosure prefs-alert-list-details">
+          <details
+            name="notification-settings"
+            className="prefs-disclosure prefs-alert-list-details"
+          >
             <summary className="prefs-disclosure-summary">
               <span className="prefs-disclosure-copy">
                 <strong>{t("Watched movies")}</strong>

@@ -39,7 +39,7 @@ html[data-high-contrast] {
 }
 
 .prefs-page {
-  width: min(100%, 1100px);
+  width: min(100%, 980px);
   color: var(--prefs-foreground);
 }
 
@@ -57,6 +57,7 @@ html[data-high-contrast] {
 
 .prefs-page-header .section-title {
   color: var(--prefs-foreground);
+  font-size: 2rem;
 }
 
 .prefs-page-workspace {
@@ -82,7 +83,7 @@ html[data-high-contrast] {
   align-items: center;
   gap: 12px;
   min-width: 0;
-  min-height: 50px;
+  min-height: 44px;
   border: 0;
   border-inline-start: 3px solid transparent;
   border-start-end-radius: 11px;
@@ -126,7 +127,7 @@ html[data-high-contrast] {
   border: 1px solid color-mix(in srgb, var(--main-app-color) 21%, transparent);
   border-radius: 18px;
   background: var(--prefs-surface);
-  padding: 26px 30px 22px;
+  padding: 20px 24px 12px;
 }
 
 .prefs-category-header {
@@ -137,7 +138,7 @@ html[data-high-contrast] {
 .prefs-category-header h2 {
   margin: 0;
   color: var(--prefs-foreground);
-  font-size: clamp(1.45rem, 2.6vw, 1.85rem);
+  font-size: 1.35rem;
   font-weight: 750;
   line-height: 1.15;
   letter-spacing: -0.025em;
@@ -253,7 +254,7 @@ html[data-high-contrast] {
   justify-content: space-between;
   gap: 16px;
   width: 100%;
-  min-height: 68px;
+  min-height: 56px;
   border: 0;
   background: transparent;
   color: var(--prefs-foreground);
@@ -317,6 +318,7 @@ button.prefs-disclosure-summary[aria-expanded="true"]
 }
 
 .prefs-setting-summary {
+  margin: 0;
   display: block;
   color: var(--prefs-secondary);
   font-size: 0.84rem;
@@ -550,7 +552,7 @@ button.prefs-disclosure-summary[aria-expanded="true"]
   grid-template-columns: minmax(0, 1fr) 44px;
   align-items: center;
   gap: 20px;
-  min-height: 84px;
+  min-height: 64px;
   padding: 16px 0;
   cursor: pointer;
 }
@@ -1409,39 +1411,25 @@ a.prefs-alert-title:focus-visible {
   }
 
   .prefs-category-nav {
-    display: flex;
-    gap: 4px;
-    overflow-x: auto;
-    padding: 0 0 4px;
-    border-inline-end: 0;
-    border-bottom: 1px solid var(--prefs-divider);
-    scrollbar-width: none;
-    scroll-snap-type: x proximity;
-  }
-
-  .prefs-category-nav::-webkit-scrollbar {
-    display: none;
+    grid-template-columns: repeat(auto-fit, minmax(min(94px, 100%), 1fr));
+    padding: 0;
+    border: none;
   }
 
   .prefs-category-button {
-    flex: 0 0 auto;
-    min-height: 45px;
-    border-inline-start: 0;
-    border-bottom: 2px solid transparent;
-    border-radius: 0;
-    padding: 0 12px;
-    scroll-snap-align: start;
-    font-size: 0.86rem;
-  }
-
-  .prefs-category-button svg {
-    display: none;
+    justify-content: center;
+    flex-direction: column;
+    gap: 4px;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    padding: 8px 2px;
+    text-align: center;
+    overflow-wrap: anywhere;
+    font-size: .82rem;
   }
 
   .prefs-category-button.is-active {
-    border-bottom-color: var(--main-app-color);
-    background: transparent;
-    color: color-mix(in srgb, var(--main-app-color) 78%, white 18%);
+    border-color: var(--main-app-color);
   }
 
   .prefs-page-card {
@@ -1614,4 +1602,80 @@ html[data-device-type="mobile"]
   min-width: 0;
   max-width: 100%;
   overflow-wrap: anywhere;
+}
+
+.prefs-page .prefs-alert-row {
+  align-items: start;
+}
+
+.prefs-page .prefs-setting-options {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.prefs-page .prefs-setting-option {
+  min-height: 38px;
+  border-radius: 20px;
+  padding-inline: 12px;
+}
+
+.prefs-options > summary,
+.prefs-ticket-fields > summary,
+.prefs-password > summary {
+  cursor: pointer;
+  font-size: .94rem;
+  font-weight: 650;
+  color: var(--prefs-foreground);
+  padding-block: 12px;
+}
+
+.prefs-options > summary span {
+  float: inline-end;
+  font-size: .82rem;
+  font-weight: 500;
+  color: var(--prefs-secondary);
+}
+
+details.prefs-options {
+  padding-block: 0;
+}
+
+.prefs-options[open] {
+  padding-bottom: 10px;
+}
+
+.prefs-ticket-body {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.prefs-page :is(.wallet-ticket-panel, .wallet-ticket-list-panel) {
+  border: none;
+  background: transparent;
+  padding: 12px 0;
+}
+
+.prefs-ticket-fields {
+  margin-top: 12px;
+  border-block: 1px solid var(--prefs-divider);
+}
+
+.prefs-password {
+  max-width: 28rem;
+}
+
+.prefs-page .prefs-disclosure-summary {
+  padding-block: 10px;
+}
+
+.prefs-page .prefs-disclosure-copy {
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 761px) {
+  .prefs-category-nav {
+    position: sticky;
+    top: 16px;
+  }
 }

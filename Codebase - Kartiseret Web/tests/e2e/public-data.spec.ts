@@ -628,6 +628,7 @@ test("cinematheque showings appear after commercial cinemas in movie showtimes",
 
     await page.getByRole("button", { name: "Filter showtimes" }).click();
     const filterDialog = page.getByRole("dialog", { name: "Showtime filters" });
+    await filterDialog.locator("summary").filter({ hasText: "Screening technology" }).click();
     const filmFilter = filterDialog.getByRole("button", {
       name: "IMAX",
       exact: true,
@@ -688,7 +689,8 @@ test("cinematheque showings appear after commercial cinemas in movie showtimes",
     });
 
     await page.getByRole("button", { name: "Filter showtimes" }).click();
-    const cinemaFilters = page.getByRole("region", { name: "Cinema filters" });
+    const cinemaFilters = page.getByRole("group", { name: "Cinema filters" });
+    await cinemaFilters.locator("summary").click();
     await cinemaFilters.getByRole("button", { name: /Lev Cinema/ }).click();
     await page.keyboard.press("Escape");
     await expect(detailVenueNames).not.toContainText(["Lev Cinema"]);
@@ -956,6 +958,7 @@ test("showtimes browse a real city/date and the active filter changes results", 
 
   await page.getByRole("button", { name: "Filter showtimes" }).click();
   const filterDialog = page.getByRole("dialog", { name: "Showtime filters" });
+  await filterDialog.locator("summary").filter({ hasText: "Format" }).click();
   const twoDimensionalFilter = filterDialog.getByRole("button", {
     name: "2D",
     exact: true,
@@ -1140,12 +1143,15 @@ test("a far-ahead movie link keeps repeated yesterday/tomorrow navigation workin
 
   await page.getByRole("button", { name: "Filter showtimes" }).click();
   const filters = page.getByRole("dialog", { name: "Showtime filters" });
+  await filters.locator("summary").filter({ hasText: "Screening type" }).click();
   await expect(
     filters.getByRole("button", { name: "VIP", exact: true }),
   ).toHaveAttribute("aria-pressed", "false");
+  await filters.locator("summary").filter({ hasText: "Format" }).click();
   await expect(
     filters.getByRole("button", { name: "3D", exact: true }),
   ).toHaveAttribute("aria-pressed", "false");
+  await filters.locator("summary").filter({ hasText: "Screening technology" }).click();
   await expect(
     filters.getByRole("button", { name: "IMAX", exact: true }),
   ).toHaveAttribute("aria-pressed", "false");

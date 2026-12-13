@@ -385,6 +385,7 @@ struct TicketPassesView: View {
         screeningTime: ""
     )
     @State private var qrMessages: [String] = []
+    @State private var showingScreeningFields = false
     @State private var pendingAdditionalTicketID: String?
     @State private var pendingAdditionalQrMessages: [String] = []
     @State private var photoItems: [PhotosPickerItem] = []
@@ -453,7 +454,15 @@ struct TicketPassesView: View {
                 if editingTicketID == nil { savedTicketsSection }
                 if account.state == .signedIn {
                     if editingTicketID == nil { importSection }
-                    screeningSection
+                    if editingTicketID != nil || !qrMessages.isEmpty || showingScreeningFields {
+                        screeningSection
+                    } else {
+                        Section {
+                            Button("Screening details") { showingScreeningFields = true }
+                            if let statusMessage { Text(statusMessage).font(.footnote) }
+                            if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
+                        }
+                    }
                 } else {
                     Section {
                         Text("You’re offline. Tickets saved on this iPhone are available below; connect to import, edit, or sync tickets.")
@@ -604,7 +613,7 @@ struct TicketPassesView: View {
                 Label("Choose screenshot from Files", systemImage: "folder")
             }
             .disabled(isReadingScreenshot || isSaving)
-            Text("Choose multiple screenshots or include several QR codes in one image. QR reading happens on this iPhone; screenshots are not uploaded or saved. Printed showtime details are not read automatically, so review them below.")
+            Text("QR codes are read on this iPhone. Screenshots are never uploaded or saved. Check the screening details before saving.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             if !qrMessages.isEmpty {

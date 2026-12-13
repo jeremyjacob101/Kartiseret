@@ -71,7 +71,10 @@ export function ComingSoonDateWatchlist({ userId }: { userId: string | null }) {
   if (!userId) return null;
 
   return (
-    <details className="prefs-disclosure prefs-coming-soon-watch-setting">
+    <details
+      name="notification-settings"
+      className="prefs-disclosure prefs-coming-soon-watch-setting"
+    >
       <summary className="prefs-disclosure-summary">
         <span className="prefs-disclosure-copy">
           <strong>{t("Coming Soon date watches")}</strong>

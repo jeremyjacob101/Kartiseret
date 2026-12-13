@@ -53,8 +53,8 @@
   max-height: min(68vh, 540px);
   overflow-y: auto;
   display: grid;
-  gap: 12px;
-  padding: 12px;
+  gap: 0;
+  padding: 4px 16px;
   border: 1px solid color-mix(in srgb, var(--main-app-color) 30%, transparent);
   border-radius: 16px;
   background:
@@ -69,25 +69,47 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
-.showtime-filter-group {
-  display: grid;
-  gap: 8px;
-}
-
 .showtime-filter-section-header {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
+  min-height: 46px;
+  cursor: pointer;
   color: #f3ebff;
-  font-size: 0.84rem;
-  font-weight: 700;
+  font-size: 0.89rem;
+  font-weight: 650;
+  list-style: none;
 }
 
-.showtime-filter-section-header > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
+.showtime-filter-section-header::-webkit-details-marker {
+  display: none;
+}
+.showtime-filter-section-header svg {
+  color: var(--main-app-color);
+}
+.showtime-filter-section-header span {
+  margin-inline-start: auto;
+  white-space: nowrap;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  color: #d6cde4;
+}
+.showtime-filter-section-header::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  margin-inline: 4px;
+}
+.showtime-filter-group[open] summary::after {
+  transform: rotate(225deg);
+}
+.showtime-filter-select-all {
+  flex-basis: 100%;
+  text-align: start;
+  min-height: 32px;
 }
 
 .showtime-filter-select-all,
@@ -108,44 +130,21 @@
   gap: 12px;
   border-top: 1px solid
     color-mix(in srgb, var(--main-app-color) 16%, transparent);
-  padding-top: 10px;
+  padding-block: 8px;
+  justify-content: space-between;
 }
 
 .showtime-filter-group + .showtime-filter-group {
   border-top: 1px solid
     color-mix(in srgb, var(--main-app-color) 16%, transparent);
-  padding-top: 12px;
 }
 
 .showtime-filter-options {
   display: flex;
   flex-wrap: wrap;
+  padding-bottom: 12px;
   align-items: flex-start;
   gap: 8px;
-}
-
-.showtime-filter-group-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  min-height: 34px;
-  border: 1px solid color-mix(in srgb, var(--main-app-color) 35%, transparent);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.02);
-  color: var(--main-app-color);
-  cursor: pointer;
-}
-
-.showtime-filter-group-icon:hover,
-.showtime-filter-group-icon:focus-visible {
-  background: rgba(255, 255, 255, 0.06);
-  border-color: color-mix(in srgb, var(--main-app-color) 62%, transparent);
-}
-
-.showtime-filter-group-icon.is-selected {
-  background: color-mix(in srgb, var(--main-app-color) 16%, transparent);
-  border-color: color-mix(in srgb, var(--main-app-color) 74%, transparent);
 }
 
 .showtime-filter-option {
@@ -162,7 +161,7 @@
   font-weight: 600;
   cursor: pointer;
   text-align: center;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   transition:
     border-color 140ms ease,
     background 140ms ease,

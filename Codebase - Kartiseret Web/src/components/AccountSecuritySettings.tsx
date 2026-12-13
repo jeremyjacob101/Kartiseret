@@ -138,11 +138,6 @@ export function AccountSecuritySettings({
         <div className="account-security-header">
           <div>
             <h2 className="account-security-title">{t("Sign-in methods")}</h2>
-            <p className="account-security-description">
-              {t(
-                "Connect another way to sign in, or remove one you no longer use.",
-              )}
-            </p>
           </div>
         </div>
 
@@ -254,12 +249,15 @@ export function AccountSecuritySettings({
       </section>
 
       {hasPassword ? (
-        <PasswordSecurityForm
-          description="Update the password used to sign in to Kartiseret."
-          requireCurrentPassword
-          submitLabel="Change password"
-          title="Change password"
-        />
+        <details className="prefs-password">
+          <summary>{t("Change password")}</summary>
+          <PasswordSecurityForm
+            description="Update the password used to sign in to Kartiseret."
+            requireCurrentPassword
+            submitLabel="Change password"
+            title="Change password"
+          />
+        </details>
       ) : accounts === null ? null : email ? (
         <PasswordSecurityForm
           setupEmail={email}

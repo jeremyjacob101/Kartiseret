@@ -25,6 +25,7 @@ describe("ShowtimeFilterMenu", () => {
     const onToggleGroup = vi.fn();
     render(
       <ShowtimeFilterMenu
+        onShowEverything={vi.fn()}
         options={options}
         selections={selections}
         onToggleOption={onToggleOption}
@@ -39,13 +40,17 @@ describe("ShowtimeFilterMenu", () => {
     });
     expect(panel).toHaveStyle({ width: "320px" });
 
+    await user.click(screen.getByText("Screening technology"));
     await user.click(screen.getByRole("button", { name: "InfVis" }));
     expect(onToggleOption).toHaveBeenCalledWith(
       "screeningTech",
       "Infinity Vision",
     );
+    await user.click(screen.getByText("Screening type"));
     await user.click(screen.getByRole("button", { name: "VIP" }));
     expect(onToggleOption).toHaveBeenCalledWith("showType", "VIP");
+    expect(screen.getAllByText("Show everything")).toHaveLength(1);
+    await user.click(screen.getByText("Screening technology"));
     await user.click(
       screen.getByRole("button", { name: "Select all screeningTech filters" }),
     );

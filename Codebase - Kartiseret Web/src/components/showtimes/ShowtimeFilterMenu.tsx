@@ -75,6 +75,8 @@ export function ShowtimeFilterMenu({
     cinemas.filter(({ id }) => excludedCinemaIds.has(id)).length +
     inactiveScreeningOptionCount;
 
+  const panelMounted = isOpen && panelStyle !== null;
+
   useLayoutEffect(() => {
     if (!isOpen) {
       return;
@@ -110,16 +112,20 @@ export function ShowtimeFilterMenu({
 
     updatePanelPosition();
 
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(updatePanelPosition);
+    if (panelRef.current) observer?.observe(panelRef.current);
     window.addEventListener("resize", updatePanelPosition);
     window.addEventListener("scroll", updatePanelPosition, true);
 
     return () => {
+      observer?.disconnect();
       window.removeEventListener("resize", updatePanelPosition);
       window.removeEventListener("scroll", updatePanelPosition, true);
     };
-  }, [isOpen, language]);
-
-  const panelMounted = isOpen && panelStyle !== null;
+  }, [isOpen, language, panelMounted]);
 
   useLayoutEffect(() => {
     if (panelMounted) panelRef.current?.focus({ preventScroll: true });
@@ -213,7 +219,7 @@ export function ShowtimeFilterMenu({
                 if (event.key !== "Tab" || event.defaultPrevented) return;
                 const panel = event.currentTarget;
                 const controls = panel.querySelectorAll<HTMLElement>(
-                  "button:not(:disabled), input:not(:disabled)",
+                  "summary, details[open] button:not(:disabled), .showtime-filter-actions button:not(:disabled)",
                 );
                 const first = controls[0];
                 const last = controls[controls.length - 1];
@@ -246,14 +252,22 @@ export function ShowtimeFilterMenu({
               }}
             >
               {cinemas.length > 0 ? (
-                <section
+                <details
+                  name={panelId}
                   className="showtime-filter-group"
                   aria-label={t("Cinema filters")}
                 >
-                  <div className="showtime-filter-section-header">
+                  <summary className="showtime-filter-section-header">
+                    <Building2 size={16} /> {t("Cinemas")}
                     <span>
-                      <Building2 size={16} /> {t("Cinemas")}
+                      {
+                        cinemas.filter(({ id }) => !excludedCinemaIds.has(id))
+                          .length
+                      }{" "}
+                      / {cinemas.length}
                     </span>
+                  </summary>
+                  <div className="showtime-filter-options">
                     <button
                       type="button"
                       className="showtime-filter-select-all"
@@ -263,8 +277,6 @@ export function ShowtimeFilterMenu({
                         ? t("Exclude all")
                         : t("Include all")}
                     </button>
-                  </div>
-                  <div className="showtime-filter-options">
                     {cinemas.map(({ id, displayName }) => {
                       const included = !excludedCinemaIds.has(id);
                       return (
@@ -280,7 +292,7 @@ export function ShowtimeFilterMenu({
                       );
                     })}
                   </div>
-                </section>
+                </details>
               ) : null}
               {FILTER_GROUP_COPY.map(({ group, icon: GroupIcon }) => {
                 const groupOptions = options[group];
@@ -294,7 +306,8 @@ export function ShowtimeFilterMenu({
                 }
 
                 return (
-                  <section
+                  <details
+                    name={panelId}
                     key={group}
                     className="showtime-filter-group"
                     aria-label={
@@ -303,10 +316,20 @@ export function ShowtimeFilterMenu({
                         : `${group} filters`
                     }
                   >
+                    <summary className="showtime-filter-section-header">
+                      <GroupIcon size={16} /> {t(FILTER_GROUP_LABEL[group])}
+                      <span>
+                        {
+                          groupOptions.filter((value) =>
+                            selectedValues.has(value)).length
+                        }{" "}
+                        / {groupOptions.length}
+                      </span>
+                    </summary>
                     <div className="showtime-filter-options">
                       <button
                         type="button"
-                        className={`showtime-filter-group-icon${allSelected ? " is-selected" : ""}`}
+                        className="showtime-filter-select-all"
                         aria-label={
                           allSelected
                             ? `${t("Unselect all")} ${language === "he" ? t(FILTER_GROUP_LABEL[group]) : group} ${t("filters")}`
@@ -317,7 +340,7 @@ export function ShowtimeFilterMenu({
                           onToggleGroup(group);
                         }}
                       >
-                        <GroupIcon size={17} strokeWidth={2.3} />
+                        {allSelected ? t("Unselect all") : t("Select all")}
                       </button>
                       {groupOptions.map((value) => {
                         const checked = selectedValues.has(value);
@@ -340,24 +363,24 @@ export function ShowtimeFilterMenu({
                           </button>
                         );
                       })}
-                      {onShowEverything || onRestoreDefaults ? (
-                        <div className="showtime-filter-actions">
-                          {onShowEverything ? (
-                            <button type="button" onClick={onShowEverything}>
-                              {t("Show everything")}
-                            </button>
-                          ) : null}
-                          {onRestoreDefaults ? (
-                            <button type="button" onClick={onRestoreDefaults}>
-                              {t("Restore my defaults")}
-                            </button>
-                          ) : null}
-                        </div>
-                      ) : null}
                     </div>
-                  </section>
+                  </details>
                 );
               })}
+              {onShowEverything || onRestoreDefaults ? (
+                <div className="showtime-filter-actions">
+                  {onShowEverything ? (
+                    <button type="button" onClick={onShowEverything}>
+                      {t("Show everything")}
+                    </button>
+                  ) : null}
+                  {onRestoreDefaults ? (
+                    <button type="button" onClick={onRestoreDefaults}>
+                      {t("Restore my defaults")}
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
             </div>,
             document.body,
           )

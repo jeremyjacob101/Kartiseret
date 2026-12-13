@@ -385,6 +385,7 @@ test("real signup verification, current-password change and signed-out one-time 
     ).toBeVisible();
     await page.getByRole("button", { name: "Account", exact: true }).click();
     await page.getByText("Sign-in & security", { exact: true }).click();
+    await page.locator("summary").filter({ hasText: "Change password" }).click();
     await page
       .getByLabel("Current password", { exact: true })
       .fill("browser-password-123");
@@ -563,7 +564,6 @@ test("saved showtime defaults survive reload while temporary filters reset on le
   await page.getByRole("button", { name: /^Filter showtimes/ }).click();
   const filters = page.getByRole("dialog", { name: "Showtime filters" });
   await filters
-    .getByRole("region", { name: "dubLanguage filters", exact: true })
     .getByRole("button", { name: "Show everything", exact: true })
     .click();
   await page.keyboard.press("Escape");
@@ -588,6 +588,7 @@ test("the appearance language selector and ticket date stay visible at large tex
 
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.getByRole("button", { name: "My Tickets", exact: true }).click();
+  await page.locator("summary").filter({ hasText: "Screening details" }).click();
   await expectTextInsideViewport(
     page.getByLabel("Show date (Israel time)", { exact: true }),
   );
