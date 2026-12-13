@@ -419,9 +419,10 @@ class SharedCleanupTests(unittest.TestCase):
     def test_publication_cleanup_has_a_separate_weekly_workflow(self):
         daily = Path(".github/workflows/daily_shared_cleanup.yml").read_text()
         weekly = Path(".github/workflows/weekly_publication_cleanup.yml").read_text()
-        self.assertIn('"10 0 * * *"', daily)
-        self.assertNotIn("0 3 * * 0", daily)
-        self.assertIn('"0 3 * * 0"', weekly)
+        for workflow, cron in ((daily, "0 3 * * *"), (weekly, "0 6 * * 0")):
+            self.assertEqual(workflow.count("- cron:"), 1)
+            self.assertIn(f'    - cron: "{cron}"\n      timezone: "Asia/Jerusalem"', workflow)
+        self.assertIn("github.event.schedule == '0 3 * * *'", daily)
         self.assertIn("workflow_dispatch:", weekly)
         self.assertIn("--publications-only", weekly)
         self.assertIn("concurrency:", weekly)
