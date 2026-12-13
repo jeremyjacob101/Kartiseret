@@ -1679,3 +1679,37 @@ details.prefs-options {
     top: 16px;
   }
 }
+
+.prefs-password .password-security-header {
+  display: none;
+}
+
+.ticket-alert-criteria-group > label:has(input[type="radio"]) {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-block: 6px;
+  cursor: pointer;
+}
+
+@media (max-width: 520px) {
+  .prefs-notification-delivery {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+  }
+
+  .prefs-color-swatches {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 14px;
+  }
+
+  .prefs-color-controls {
+    gap: 10px;
+    justify-content: space-between;
+  }
+
+  .prefs-language-setting .prefs-color-copy {
+    flex-basis: auto;
+  }
+}

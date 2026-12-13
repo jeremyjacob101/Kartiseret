@@ -89,8 +89,7 @@ test("signed-in appearance exposes the same device accessibility settings", asyn
   page,
 }) => {
   await page.route("https://basemaps.cartocdn.com/**/style.json", (route) =>
-    route.fulfill({ json: { version: 8, sources: {}, layers: [] } }),
-  );
+    route.fulfill({ json: { version: 8, sources: {}, layers: [] } }));
   await page.goto("/");
   await page.locator(".navbar-quick-preferences summary").click();
   await page.getByRole("checkbox", { name: "Larger text" }).check();
@@ -385,7 +384,10 @@ test("real signup verification, current-password change and signed-out one-time 
     ).toBeVisible();
     await page.getByRole("button", { name: "Account", exact: true }).click();
     await page.getByText("Sign-in & security", { exact: true }).click();
-    await page.locator("summary").filter({ hasText: "Change password" }).click();
+    await page
+      .locator("summary")
+      .filter({ hasText: "Change password" })
+      .click();
     await page
       .getByLabel("Current password", { exact: true })
       .fill("browser-password-123");
@@ -588,7 +590,10 @@ test("the appearance language selector and ticket date stay visible at large tex
 
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.getByRole("button", { name: "My Tickets", exact: true }).click();
-  await page.locator("summary").filter({ hasText: "Screening details" }).click();
+  await page
+    .locator("summary")
+    .filter({ hasText: "Screening details" })
+    .click();
   await expectTextInsideViewport(
     page.getByLabel("Show date (Israel time)", { exact: true }),
   );
@@ -697,9 +702,7 @@ test("Hebrew account settings translate each tab and its expanded controls", asy
   await expect(
     delivery.getByRole("option", { name: "דוא״ל ו־iPhone" }),
   ).toHaveAttribute("value", "both");
-  await page
-    .getByText("ערים, מצב התראות ומסנני הקרנה כברירת מחדל", { exact: true })
-    .click();
+  await page.getByText("ברירות מחדל להתראות", { exact: true }).click();
   await expectTextInsideViewport(
     page.getByLabel("בחירת ערים", { exact: true }),
   );
@@ -717,6 +720,7 @@ test("Hebrew account settings translate each tab and its expanded controls", asy
   await expect(
     page.getByRole("heading", { name: "ייבוא צילום מסך של כרטיס" }),
   ).toBeVisible();
+  await page.getByText("פרטי ההקרנה", { exact: true }).click();
   await expect(
     page.getByRole("button", { name: "שמירה ב״הכרטיסים שלי״" }),
   ).toBeVisible();
@@ -727,8 +731,9 @@ test("Hebrew account settings translate each tab and its expanded controls", asy
     page.getByRole("heading", { name: "אמצעי התחברות" }),
   ).toBeVisible();
   await expect(page.getByText("דוא״ל וסיסמה", { exact: true })).toBeVisible();
+  await page.locator(".prefs-password summary").click();
   await expect(
-    page.getByText("עדכנו את הסיסמה המשמשת להתחברות לכרטיסרט."),
+    page.getByLabel("הסיסמה הנוכחית", { exact: true }),
   ).toBeVisible();
   await page
     .getByText("מחיקת חשבון", { exact: true })
@@ -743,7 +748,51 @@ test("Hebrew account settings translate each tab and its expanded controls", asy
   await expect(confirmation).toBeEnabled();
 
   await page.getByRole("button", { name: "מראה האתר", exact: true }).click();
+  const savedLanguage = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/v1/preferences") &&
+      response.request().method() === "PATCH" &&
+      response.request().postDataJSON()?.language === "en",
+  );
   await page.getByRole("combobox", { name: "שפת האתר" }).selectOption("en");
+  expect((await savedLanguage).ok()).toBe(true);
   await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
   await expect(page.getByRole("heading", { name: "Site color" })).toBeVisible();
+});
+
+test("compact preferences fit narrow screens and keep alert choices separate", async ({
+  page,
+}) => {
+  await login(page);
+  await page.setViewportSize({ width: 320, height: 700 });
+  const nav = page.locator(".prefs-category-nav");
+  await nav.getByText("Appearance", { exact: true }).click();
+  await expect(page.locator(".prefs-color-swatch")).toHaveCount(9);
+  const rows = await page.locator(".prefs-color-swatch").evaluateAll((
+    items,
+  ) => {
+    const counts = new Map<number, number>();
+    for (const item of items) {
+      const top = item.getBoundingClientRect().top;
+      counts.set(top, (counts.get(top) ?? 0) + 1);
+    }
+    return [...counts.values()];
+  });
+  expect(rows).toEqual([5, 4]);
+  await nav.getByText("Notifications", { exact: true }).click();
+  await page.locator(".ticket-alert-defaults-details > summary").click();
+  const choices = page.locator(
+    '.ticket-alert-defaults-details label:has(input[type="radio"])',
+  );
+  await expect(choices).toHaveCount(2);
+  expect(
+    await choices.evaluateAll(
+      ([first, second]) =>
+        first!.getBoundingClientRect().bottom <=
+        second!.getBoundingClientRect().top,
+    ),
+  ).toBe(true);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
 });

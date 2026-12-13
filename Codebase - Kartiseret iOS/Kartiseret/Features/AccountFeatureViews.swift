@@ -99,7 +99,6 @@ struct PreferencesView: View {
                     categoryContent
                     saveStatus
                 }
-                .accessibilityIdentifier("preferences.categoryContent")
             }
             .padding(.horizontal, 16)
             .padding(.top, 14)
@@ -226,10 +225,10 @@ struct PreferencesView: View {
                     .padding(.top, 10)
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Rating sources").font(.headline)
+                        Text("Rating sources").font(.headline).foregroundStyle(.white)
                         Text(ratingSummary)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(.subheadline)
+                            .foregroundStyle(.white.opacity(0.76))
                     }
                 }
                 .tint(accent)
@@ -255,15 +254,17 @@ struct PreferencesView: View {
     private var appearanceSettings: some View {
         VStack(spacing: 12) {
             preferencePanel {
-                Picker("Language", selection: Binding(
-                    get: { account.preferences.language ?? "en" },
-                    set: { language in Task { await account.saveLanguage(language) } }
-                )) {
-                    Text("English").tag("en")
-                    Text("Hebrew").tag("he")
+                LabeledContent("Language") {
+                    Picker("Language", selection: Binding(
+                        get: { account.preferences.language ?? "en" },
+                        set: { language in Task { await account.saveLanguage(language) } }
+                    )) {
+                        Text("English").tag("en")
+                        Text("Hebrew").tag("he")
+                    }
+                    .disabled(account.isSaving)
+                    .accessibilityIdentifier("preferences.language")
                 }
-                .disabled(account.isSaving)
-                .accessibilityIdentifier("preferences.language")
             }
             appearanceColorSettings
             preferencePanel {
@@ -276,52 +277,37 @@ struct PreferencesView: View {
     private var appearanceColorSettings: some View {
         preferencePanel {
             VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 4) {
+                HStack {
                     Text("Site color").font(.headline)
+                    Spacer()
+                    Button("Reset") {
+                        Task { await account.saveSiteColor(AccountPreferences().siteColor) }
+                    }
+                    .disabled(account.preferences.siteColor.lowercased() == AccountPreferences().siteColor.lowercased())
+                    .accessibilityIdentifier("preferences.resetColor")
                 }
 
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 46), spacing: 8)], spacing: 8) {
                     ForEach(visibleColorOptions, id: \.1) { option in
                         let isSelected = account.preferences.siteColor.lowercased() == option.1.lowercased()
                         Button {
                             Task { await account.saveSiteColor(option.1) }
                         } label: {
-                            VStack(spacing: 8) {
-                                Circle()
-                                    .fill(Color(hexString: option.1) ?? accent)
-                                    .frame(width: 36, height: 36)
-                                    .overlay {
-                                        if isSelected {
-                                            Image(systemName: "checkmark")
-                                                .font(.system(size: 14, weight: .bold))
-                                                .foregroundStyle(.white)
-                                        }
+                            Circle()
+                                .fill(Color(hexString: option.1) ?? accent)
+                                .frame(width: 34, height: 34)
+                                .overlay {
+                                    if isSelected {
+                                        Image(systemName: "checkmark")
+                                            .font(.body.bold())
+                                            .foregroundStyle(.black)
                                     }
-                                    .shadow(color: Color(hexString: option.1)?.opacity(0.26) ?? .clear, radius: 7)
-
-                                Text(option.0)
-                                    .font(.caption.weight(.medium))
-                                    .foregroundStyle(.white.opacity(0.86))
-                                    .lineLimit(1)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
-                            .background(
-                                isSelected ? accent.opacity(0.13) : Color.white.opacity(0.035),
-                                in: RoundedRectangle(cornerRadius: 16)
-                            )
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 16)
-                                    .stroke(isSelected ? accent.opacity(0.5) : Color.white.opacity(0.07), lineWidth: 1)
-                            }
-                            .overlay(alignment: .topTrailing) {
-                                if isSelected {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .font(.system(size: 15, weight: .semibold))
-                                        .foregroundStyle(accent)
-                                        .offset(x: -5, y: 5)
                                 }
-                            }
+                                .frame(width: 44, height: 44)
+                                .overlay {
+                                    Circle().stroke(isSelected ? Color.white : Color.clear, lineWidth: 2)
+                                }
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Use \(option.0) accent")
@@ -331,12 +317,6 @@ struct PreferencesView: View {
                     }
                 }
 
-                Button("Reset to default") {
-                    Task { await account.saveSiteColor(AccountPreferences().siteColor) }
-                }
-                .buttonStyle(.bordered)
-                .disabled(account.preferences.siteColor.lowercased() == AccountPreferences().siteColor.lowercased())
-                .accessibilityIdentifier("preferences.resetColor")
             }
         }
     }
@@ -370,7 +350,11 @@ struct PreferencesView: View {
                 NavigationLink {
                     AccountSecurityView()
                 } label: {
-                    Label("Account Security", systemImage: "person.badge.key")
+                    HStack {
+                        Label("Account Security", systemImage: "person.badge.key")
+                        Spacer()
+                        Image(systemName: "chevron.forward").foregroundStyle(.secondary)
+                    }
                 }
             }
             settingsLink("Letterboxd lists", icon: "list.bullet") { LetterboxdSourcesView() }
@@ -459,19 +443,17 @@ private struct NotificationDeliverySettingsView: View {
     var body: some View {
         PreferenceSurface {
             VStack(alignment: .leading, spacing: 10) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Movie alert delivery").font(.headline)
+                LabeledContent("Movie alert delivery") {
+                    Picker("Send movie alerts to", selection: deliverySelection) {
+                        Text("Email").tag(AccountPreferences.NotificationDelivery.email)
+                        Text("iPhone").tag(AccountPreferences.NotificationDelivery.iphone)
+                        Text("Both").tag(AccountPreferences.NotificationDelivery.both)
+                        Text("Neither").tag(AccountPreferences.NotificationDelivery.neither)
+                    }
+                    .pickerStyle(.menu)
+                    .disabled(account.state != .signedIn || account.isSaving || isUpdating)
+                    .accessibilityIdentifier("preferences.notificationDelivery")
                 }
-
-                Picker("Send movie alerts to", selection: deliverySelection) {
-                    Text("Email").tag(AccountPreferences.NotificationDelivery.email)
-                    Text("iPhone").tag(AccountPreferences.NotificationDelivery.iphone)
-                    Text("Both").tag(AccountPreferences.NotificationDelivery.both)
-                    Text("Neither").tag(AccountPreferences.NotificationDelivery.neither)
-                }
-                .pickerStyle(.menu)
-                .disabled(account.state != .signedIn || account.isSaving || isUpdating)
-                .accessibilityIdentifier("preferences.notificationDelivery")
 
                 if account.preferences.notificationDelivery.includesIPhone {
                     if account.pushDeviceRegistered {
