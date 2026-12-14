@@ -873,8 +873,8 @@ test("Hebrew account settings translate each tab and its expanded controls", asy
     page.getByLabel("בחירת ערים", { exact: true }),
   );
   await expect(
-    page.getByRole("button", { name: "שמירת תנאי ההתראה" }),
-  ).toBeVisible();
+    page.getByRole("radio", { name: /^זמינות ראשונה באחת מהערים/ }),
+  ).toBeChecked();
   await page.getByRole("tab", { name: "כרטיסים" }).press("ArrowLeft");
   await expect(page.getByRole("tab", { name: "תאריכים" })).toBeFocused();
   await expect(

@@ -517,9 +517,8 @@ export function ticketAlertCriteriaMutationOptions(
       const updated = result.subscription;
       client.setQueryData<UserTicketAlertSubscription[]>(queryKey, (current) =>
         updated
-          ? current?.map((item) => item.tmdbId === id ? updated : item)
-          : current?.filter((item) => item.tmdbId !== id),
-      );
+          ? current?.map((item) => (item.tmdbId === id ? updated : item))
+          : current?.filter((item) => item.tmdbId !== id));
       await invalidateUserTicketAlertQueries(client, validatedUserId);
     },
   });

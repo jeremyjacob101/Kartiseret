@@ -94,7 +94,7 @@ try {
     throw new Error("No timestamped SQL migrations were found.");
   }
   for (const migration of migrations) {
-    if (migration.endsWith("_movie_release_date_history.sql")) {
+    if (migration === "20261026081601_movie_release_date_history.sql") {
       await client.query(`
         INSERT INTO public."finalSoons" (tmdb_id, english_title, hebrew_title, release_date)
         VALUES (9499999, 'Release Date Backfill Fixture', 'בדיקת תאריך', '2026-12-09')

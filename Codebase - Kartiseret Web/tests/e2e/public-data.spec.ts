@@ -124,6 +124,25 @@ function escapeRegularExpression(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+// The preceding account tests share this browser suite's loopback address.
+// Give public navigation its own session request budget in the disposable DB.
+test.beforeAll(async () => {
+  const target = new URL(process.env.TEST_DATABASE_URL ?? "http://invalid");
+  if (
+    !["localhost", "127.0.0.1", "::1"].includes(target.hostname) ||
+    target.pathname !== "/kartiseret_test"
+  ) {
+    throw new Error("Local disposable database required");
+  }
+  const database = new Client({ connectionString: target.href });
+  await database.connect();
+  try {
+    await database.query("DELETE FROM app_auth.rate_limits");
+  } finally {
+    await database.end();
+  }
+});
+
 test.beforeEach(async ({ page }) => {
   await blockExternalServices(page);
 });
@@ -764,7 +783,10 @@ test("cinematheque showings appear after commercial cinemas in movie showtimes",
 
     await page.getByRole("button", { name: "Filter showtimes" }).click();
     const filterDialog = page.getByRole("dialog", { name: "Showtime filters" });
-    await filterDialog.locator("summary").filter({ hasText: "Screening technology" }).click();
+    await filterDialog
+      .locator("summary")
+      .filter({ hasText: "Screening technology" })
+      .click();
     const filmFilter = filterDialog.getByRole("button", {
       name: "IMAX",
       exact: true,
@@ -1326,7 +1348,10 @@ test("a far-ahead movie link keeps repeated yesterday/tomorrow navigation workin
 
   await page.getByRole("button", { name: "Filter showtimes" }).click();
   const filters = page.getByRole("dialog", { name: "Showtime filters" });
-  await filters.locator("summary").filter({ hasText: "Screening type" }).click();
+  await filters
+    .locator("summary")
+    .filter({ hasText: "Screening type" })
+    .click();
   await expect(
     filters.getByRole("button", { name: "VIP", exact: true }),
   ).toHaveAttribute("aria-pressed", "false");
@@ -1334,7 +1359,10 @@ test("a far-ahead movie link keeps repeated yesterday/tomorrow navigation workin
   await expect(
     filters.getByRole("button", { name: "3D", exact: true }),
   ).toHaveAttribute("aria-pressed", "false");
-  await filters.locator("summary").filter({ hasText: "Screening technology" }).click();
+  await filters
+    .locator("summary")
+    .filter({ hasText: "Screening technology" })
+    .click();
   await expect(
     filters.getByRole("button", { name: "IMAX", exact: true }),
   ).toHaveAttribute("aria-pressed", "false");

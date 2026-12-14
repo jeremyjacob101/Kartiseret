@@ -411,7 +411,7 @@ try {
   }
   await expect(
     hebrewPage.locator(".section-heading .section-title"),
-  ).toHaveText(["סרטים חדשים", "בקרוב", "הקרנות חוזרות"]);
+  ).toHaveText(["סרטים חדשים", "בקרוב", "חזרו לקולנוע"]);
   await expect(hebrewPage.locator(".bottom-bar-credit")).toHaveText(
     /©\d{4} כרטיסרט/,
   );

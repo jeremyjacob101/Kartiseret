@@ -1,6 +1,6 @@
-import { PublicRenderClockProvider } from "../../src/contexts/PublicRenderClock";
 import { cinemathequeQueryKeys, type CinemathequeData } from "../../src/data/cinemathequeCatalog";
 import { fixedAppDateString, movieCatalogQueryKeys } from "../../src/data/movieCatalog";
+import { PublicRenderClockProvider } from "../../src/contexts/PublicRenderClock";
 import { useUserPreferencesStore } from "../../src/stores/userPreferencesStore";
 import { render, screen, fireEvent, within } from "@testing-library/react";
 import { CinemathequesPage } from "../../src/components/CinemathequesPage";

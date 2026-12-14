@@ -727,8 +727,7 @@ const HEBREW_TEXT: Readonly<Record<string, string>> = {
   "Could not sign out. Please try again.": "לא הצלחנו להתנתק. נסו שוב.",
   "Date available": "התאריך זמין",
   "Default cinemas": "בתי קולנוע כברירת מחדל",
-  "Alert defaults":
-    "ברירות מחדל להתראות",
+  "Alert defaults": "ברירות מחדל להתראות",
   "Default screening filters": "מסנני הקרנה כברירת מחדל",
   "Delete this ticket?": "למחוק את הכרטיס הזה?",
   "Delete ticket": "מחיקת כרטיס",

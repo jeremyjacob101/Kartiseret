@@ -1179,6 +1179,12 @@ describe("PostgreSQL 17 integration", () => {
   it("backfills release dates from coming-soon rows present before the migration", async () => {
     const tmdbId = 9499999;
     try {
+      const fixtures = await adminDatabase.db
+        .select({ id: schema.finalSoons.id })
+        .from(schema.finalSoons)
+        .where(eq(schema.finalSoons.tmdbId, tmdbId));
+      expect(fixtures).toHaveLength(1);
+
       const archived = await runtimeDatabase.db
         .select({ localReleaseDate: schema.movieReleaseDates.localReleaseDate })
         .from(schema.movieReleaseDates)

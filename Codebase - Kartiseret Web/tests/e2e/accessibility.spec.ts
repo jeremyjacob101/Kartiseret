@@ -672,7 +672,9 @@ test("search and filters own their keyboard interactions above a movie preview",
   await expect(firstFilter).toBeFocused();
   await expect(previewTitle).toBeVisible();
   await panel
-    .locator("summary, button:visible:not(:disabled), input:visible:not(:disabled)")
+    .locator(
+      "summary, button:visible:not(:disabled), input:visible:not(:disabled)",
+    )
     .last()
     .focus();
   await page.keyboard.press("Tab");
