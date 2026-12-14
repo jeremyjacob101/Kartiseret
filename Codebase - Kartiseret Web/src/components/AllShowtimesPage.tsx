@@ -1,3 +1,4 @@
+import { isCinemathequeTheaterName } from "../data/cinematheques";
 import { getNextShowtimePrefetchDayCount, loadAdditionalShowtimeDays, loadShowtimesAroundDate, movieCollectionQueryOptions, selectBroadMovieShowtimeDays, selectMovies, showtimeCityQueryOptions, SHOWTIME_PREFETCH_CHUNK_DAY_COUNT, SHOWTIME_WINDOW_DAY_COUNT, type Movie, type ShowtimeCityData, type ShowtimeEntry, type TheaterShowtimes } from "../data/movieCatalog";
 import { buildShowtimeFilterSelections, filterTheatersBySelections, getShowtimeFilterOptions, updateShowtimeFilterState, type ShowtimeFilterOptions, type ShowtimeFilterSelections } from "./showtimes/showtimeFilters";
 import { filterMoviesByReleaseCategory, MOVIE_RELEASE_CATEGORY_LABELS, type MovieReleaseCategory } from "../domain/movieRelease";
@@ -635,7 +636,10 @@ export function AllShowtimesPage({
     };
   }, [cinema, dayPanels.length, location]);
 
-  const cinemathequeLink = (
+  const hasCinematheque = getCinemaIdentitiesForCity(location).some((venue) =>
+    venue.cinemaNameKeys.some(isCinemathequeTheaterName),
+  );
+  const cinemathequeLink = hasCinematheque ? (
     <Link
       to="/cinematheques"
       className="showtime-filter-trigger"
@@ -649,7 +653,7 @@ export function AllShowtimesPage({
         aria-hidden="true"
       />
     </Link>
-  );
+  ) : null;
 
   return (
     <section

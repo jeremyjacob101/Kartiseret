@@ -188,6 +188,18 @@ describe("release category surfaces", () => {
     );
   });
 
+  it.each([
+    ["Jerusalem", true],
+    ["Afula", false],
+  ] as const)("shows the Cinematheque shortcut by venue availability in %s", (location, visible) => {
+    useUserPreferencesStore.setState((state) => ({
+      preferences: { ...state.preferences, location },
+    }));
+    renderAllShowtimes();
+    const shortcut = screen.queryByRole("link", { name: "Cinematheque showtimes" });
+    expect(Boolean(shortcut)).toBe(visible);
+  });
+
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
