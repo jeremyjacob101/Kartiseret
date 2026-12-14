@@ -1,62 +1,25 @@
 import { addLetterboxdSourceMutationOptions, removeLetterboxdSourceMutationOptions, type LetterboxdSource } from "../data/letterboxdSources";
 import { useMutation, type UseQueryResult } from "@tanstack/react-query";
-import type { AppLanguage } from "@kartiseret/contracts/preferences";
-import { useLocale, type Translate } from "../i18n/locale";
 import type { Movie } from "../data/movieCatalog";
 import { useState, type FormEvent } from "react";
+import { useLocale } from "../i18n/locale";
 
-const dateFormatter = {
-  en: new Intl.DateTimeFormat(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }),
-  he: new Intl.DateTimeFormat("he-IL", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }),
-};
-
-function formatDate(
-  value: string | null,
-  language: AppLanguage,
-): string | null {
-  if (!value) return null;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? null
-    : dateFormatter[language].format(date);
-}
-
-function sourceStatus(
-  source: LetterboxdSource,
-  language: AppLanguage,
-  t: Translate,
-): string {
-  if (source.lastSyncError)
-    return t("Last sync failed: {error}", { error: t(source.lastSyncError) });
-  const success = formatDate(source.lastSuccessfulSyncAt, language);
-  if (!success)
-    return t("First sync pending · current films will be added silently");
-  return t("Synced {date} · {count} films match cinema data", {
-    date: success,
-    count: source.matchedFilmCount,
-  });
-}
+const previewLimit = 10;
+type PreviewMovie = Pick<Movie, "tmdbId" | "title" | "imageSrc">;
 
 function sampleMatches(
   source: LetterboxdSource,
-  movies: ReadonlyMap<string, Movie>,
+  movies: ReadonlyMap<string, PreviewMovie>,
 ) {
   const posters = [...movies.values()].filter((movie) => movie.imageSrc);
   if (!posters.length) return [];
   // Keep each list's sample posters stable when other lists are added or removed.
   const start = parseInt(source.id.slice(0, 8), 16) % posters.length;
-  return posters
-    .slice(start)
-    .concat(posters.slice(0, start))
-    .slice(0, source.matchedFilmCount);
+  const count = Math.min(previewLimit, source.matchedFilmCount, posters.length);
+  return Array.from(
+    { length: count },
+    (_, index) => posters[(start + index) % posters.length],
+  );
 }
 
 export function LetterboxdSourceWatchlist({
@@ -65,7 +28,7 @@ export function LetterboxdSourceWatchlist({
   sourcesQuery,
 }: {
   userId: string;
-  previewMovies?: ReadonlyMap<string, Movie>;
+  previewMovies?: ReadonlyMap<string, PreviewMovie>;
   sourcesQuery: UseQueryResult<LetterboxdSource[]>;
 }) {
   const { t, language } = useLocale();
@@ -167,17 +130,19 @@ export function LetterboxdSourceWatchlist({
                     {source.sourceUrl.replace("https://letterboxd.com/", "")}
                   </bdi>
                 </a>
-                <span className="prefs-alert-date">
-                  {sourceStatus(source, language, t)}
-                </span>
-                <span className="prefs-alert-date">
-                  {t(
-                    source.filmCount === 1
-                      ? "{count} film in list"
-                      : "{count} films in list",
-                    { count: source.filmCount },
-                  )}
-                </span>
+                {source.lastSyncError ? (
+                  <span className="prefs-alert-date">
+                    {t("Last sync failed: {error}", {
+                      error: t(source.lastSyncError),
+                    })}
+                  </span>
+                ) : !source.lastSuccessfulSyncAt ? (
+                  <span className="prefs-alert-date">
+                    {t(
+                      "First sync pending · current films will be added silently",
+                    )}
+                  </span>
+                ) : null}
                 {import.meta.env.DEV_TEST_ACCOUNT && previewMovies && (
                   <div
                     style={{

@@ -1,10 +1,10 @@
+import { letterboxdSourcesQueryOptions, letterboxdSourceQueryKeys } from "../../src/data/letterboxdSources";
 import { LetterboxdSourceWatchlist } from "../../src/components/LetterboxdSourceWatchlist";
-import { letterboxdSourcesQueryOptions } from "../../src/data/letterboxdSources";
 import type { LetterboxdSource } from "../../src/data/letterboxdSources";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { privateIdentityChanged } from "../../src/data/privateApi";
 import { render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import { queryClient } from "../../src/lib/queryClient";
 import userEvent from "@testing-library/user-event";
 
@@ -31,10 +31,24 @@ function response(data: unknown) {
   return Response.json({ data, error: null });
 }
 
+const previewMovies = new Map(
+  Array.from({ length: 12 }, (_, i) => {
+    const tmdbId = String(i + 1);
+    return [
+      tmdbId,
+      { tmdbId, title: "Movie " + tmdbId, imageSrc: "/" + tmdbId + ".jpg" },
+    ] as const;
+  }),
+);
+
 function TestWatchlist() {
   const sourcesQuery = useQuery(letterboxdSourcesQueryOptions(userId));
   return (
-    <LetterboxdSourceWatchlist userId={userId} sourcesQuery={sourcesQuery} />
+    <LetterboxdSourceWatchlist
+      userId={userId}
+      sourcesQuery={sourcesQuery}
+      previewMovies={previewMovies}
+    />
   );
 }
 
@@ -94,17 +108,32 @@ beforeEach(() => {
   vi.restoreAllMocks();
 });
 
+afterEach(() => vi.unstubAllEnvs());
+
 describe("LetterboxdSourceWatchlist", () => {
-  it("lists sync status and adds a public source through the protected API", async () => {
+  it("limits local previews to the first ten posters in list order", async () => {
+    vi.stubEnv("DEV_TEST_ACCOUNT", "true");
+    queryClient.setQueryData(letterboxdSourceQueryKeys.list(userId), [source]);
+    setup();
+    const posters = await screen.findAllByRole("img");
+    expect(posters.map((poster) => poster.getAttribute("alt"))).toEqual(
+      Array.from({ length: 10 }, (_, i) => "Movie " + (i + 1)),
+    );
+  });
+
+  it("hides completed sync details and film counts while retaining pending status", async () => {
     const user = userEvent.setup();
     const { fetchMock } = setup();
 
     expect(
-      await screen.findByText(
-        "Synced Oct 21, 2026 · 87 films match cinema data",
-      ),
+      await screen.findByRole("link", {
+        name: /Watchlist.*fixture\/watchlist/,
+      }),
     ).toBeInTheDocument();
-    expect(screen.getByText("124 films in list")).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Synced|films match cinema data|films in list/i),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
 
     await user.type(
       screen.getByLabelText("Letterboxd URL"),

@@ -872,8 +872,6 @@ const HEBREW_TEXT: Readonly<Record<string, string>> = {
   "Sign-in method connected.": "אמצעי ההתחברות חובר.",
   "Sign-in methods": "אמצעי התחברות",
   "Stop watching {title}": "הפסקת המעקב אחר {title}",
-  "Synced {date} · {count} films match cinema data":
-    "סונכרן בתאריך {date} · נמצאה התאמה ל־{count} סרטים בנתוני הקולנוע",
   "TMDb search results": "תוצאות חיפוש ב־TMDb",
   Technology: "טכנולוגיית הקרנה",
   "The confirmation email could not be sent. Please try again.":
@@ -980,8 +978,6 @@ const HEBREW_TEXT: Readonly<Record<string, string>> = {
   "{count} active alert": "התראה פעילה אחת",
   "{count} active alerts": "{count} התראות פעילות",
   "{count} cities selected": "נבחרו {count} ערים",
-  "{count} film in list": "סרט אחד ברשימה",
-  "{count} films in list": "{count} סרטים ברשימה",
   "{count} movie being watched": "סרט אחד במעקב",
   "{count} movies being watched": "{count} סרטים במעקב",
   "{count} new ticket QR code read on this device. Screenshots were not uploaded or saved.":
