@@ -170,7 +170,6 @@ def _retire_table(sb, table, cutoff, *, apply, lease_guard, batch_size=DELETE_CH
     from backend.utils.log.cloudflare_storage import redact_secrets
     total = 0
     batch = 0
-    lock_delays = iter((1, 2, 4, 8, 16))
     timeout_sizes = iter([size for size in (25, 10) if size < batch_size])
     while True:
         verify_lease(lease_guard)
@@ -193,16 +192,6 @@ def _retire_table(sb, table, cutoff, *, apply, lease_guard, batch_size=DELETE_CH
             # A server statement timeout rolls back this RPC. Network failures
             # and manual cancellations cannot be treated as safe retries.
             from postgrest.exceptions import APIError
-            # A PostgreSQL lock timeout aborts only this batch. Keep its
-            # size and recheck ownership at the top of the loop after waiting.
-            if (isinstance(error, APIError) and error.code == "55P03"
-                    and error.message == "canceling statement due to lock timeout"):
-                delay = next(lock_delays, None)
-                if delay is not None:
-                    print("cleanup_metric=" + json.dumps({"event": "retention_lock_retry",
-                          "table": table, "batch": batch, "wait_seconds": delay}), flush=True)
-                    time.sleep(delay)
-                    continue
             rolled_back = (isinstance(error, APIError) and error.code == "57014"
                            and error.message == "canceling statement due to statement timeout")
             smaller = next(timeout_sizes, None) if rolled_back and apply else None

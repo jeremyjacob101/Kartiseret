@@ -145,21 +145,3 @@ class RetentionCleanupTests(TestCase):
             with redirect_stdout(StringIO()), self.assertRaises(APIError):
                 cleanup._retire_table(client,"allShowtimes","2026-01-01",apply=True,lease_guard=None)
             self.assertEqual(client.rpc.call_count, attempts)
-
-    def test_lock_timeout_retries_only_failed_batch_with_lease_and_limit(self):
-        from postgrest.exceptions import APIError
-        timeout = APIError({"code":"55P03","message":"canceling statement due to lock timeout"})
-        client, guard = Mock(), Mock()
-        client.rpc.return_value.execute.side_effect = [
-            SimpleNamespace(data=self.result(50, True)), timeout, SimpleNamespace(data=self.result(2))]
-        with patch.object(cleanup.time, "sleep") as sleep, redirect_stdout(StringIO()):
-            self.assertEqual(cleanup._retire_table(client, "allShowtimes", "2026-01-01",
-                apply=True, lease_guard=guard, batch_size=50), 52)
-            sleep.assert_called_once_with(1)
-            self.assertEqual(guard.verify.call_count, 3)
-            self.assertEqual(client.rpc.call_args_list[1], client.rpc.call_args_list[2])
-            client.reset_mock()
-            client.rpc.return_value.execute.side_effect = timeout
-            with self.assertRaises(APIError):
-                cleanup._retire_table(client, "allShowtimes", "2026-01-01", apply=True, lease_guard=None)
-            self.assertEqual(client.rpc.call_count, 6)

@@ -4,8 +4,6 @@
 
 GitHub Actions schedules daily cleanup at 03:00 Asia/Jerusalem. The 04:00 Mac cron checks the same daily marker and runs the sweep before scraping if still due. Both paths prune inactive prepared publications in batches of up to 100 under the target lease. Deletion cascades to their staged parts. Active runs and applied receipts are protected. The standalone --publications-only command remains available without updating the daily marker.
 
-Expired-row cleanup retries confirmed PostgreSQL lock timeouts after 1, 2, 4, 8 and 16 seconds, with a shared retry budget per table and a lease check before every attempt. Exhaustion stops the scrape.
-
 ## Bounded expired-row cleanup
 
 Standalone daily/preflight retention uses the service-role-only `retire_expired_rows` RPC. It sends a table name, an inclusive date cutoff, and a batch bound (50 for production raw showtimes, otherwise 200 from Python, maximum 1,000). It does not download full tables or stage publication JSON. Normal raw showtime retention and final-table retention use the date cutoff alone. For raw showtime cutoffs shorter than five days and for other raw tables, rows are eligible only after `cleaned=true` and `added=true`, their scrape snapshot is complete, their run is inactive, and any checkpoint is published with no unresolved matches. Rows without snapshots in those sweeps must already be marked processed.
