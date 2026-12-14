@@ -13,6 +13,11 @@ import androidx.core.net.toUri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ConfirmationNumber
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -82,13 +87,17 @@ private fun SignedInTickets(vm: KartiseretViewModel, city: String, userId: Strin
     val ticketUnavailableMessage = stringResource(R.string.copy_ticket_reminder_booking_unavailable)
     val changeReminderOfflineMessage = stringResource(R.string.copy_connect_to_change_ticket_reminder)
     var tickets by remember { mutableStateOf(vm.cachedTickets()) }
-    var selected by remember { mutableStateOf<SavedTicket?>(null) }
+    var selectedId by rememberSaveable(initialTicketId) { mutableStateOf<String?>(null) }
+    val selected = tickets.firstOrNull { it.id == selectedId }
+    var walletUnavailable by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var addingCodes by remember { mutableStateOf(false) }
     var confirmingDelete by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var online by remember { mutableStateOf(false) }
+    // Allow opening cached QR codes during sync. Only block navigation during a mutation.
+    val canBrowse = !busy || !online
     var revision by remember { mutableIntStateOf(0) }
     var status by remember { mutableStateOf<String?>(null) }
     var pendingPermissionTicket by remember { mutableStateOf<SavedTicket?>(null) }
@@ -116,7 +125,7 @@ private fun SignedInTickets(vm: KartiseretViewModel, city: String, userId: Strin
             ticketAttempt({ error = it }) { vm.updateTicketReminder(ticket.id, enabled) }?.let { saved ->
                 val updated = saved.copy(qrCodes = saved.qrCodes.ifEmpty { ticket.qrCodes })
                 tickets = tickets.map { if (it.id == updated.id) updated else it }
-                selected = updated
+                selectedId = updated.id
                 runCatching { TicketReminderScheduler.reconcile(context, userId, tickets, hebrew) }
                     .onFailure { error = "The reminder was saved, but this device could not schedule it. Refresh My Tickets to retry." }
                 if (error == null) status = if (enabled) reminderEnabledMessage else reminderDisabledMessage
@@ -134,16 +143,41 @@ private fun SignedInTickets(vm: KartiseretViewModel, city: String, userId: Strin
         else if (ticket != null) error = reminderPermissionDeniedMessage
     }
 
-    androidx.activity.compose.BackHandler(enabled = editing || addingCodes || selected != null) {
-        if (!busy) {
-            error = null
-            if (editing || addingCodes) { editing = false; addingCodes = false } else selected = null
+    fun openWallet(ticketId: String, admissionId: String? = null) {
+        if (busy) return
+        busy = true
+        error = null
+        scope.launch {
+            try {
+                ticketAttempt({ error = it }) {
+                    val url = try {
+                        vm.googleWalletPass(ticketId, admissionId)
+                    } catch (failure: ApiException) {
+                        if (failure.code != "google_wallet_unavailable") throw failure
+                        walletUnavailable = true
+                        return@ticketAttempt
+                    }
+                    androidx.browser.customtabs.CustomTabsIntent.Builder().build().launchUrl(context, url.toUri())
+                }
+            } finally {
+                busy = false
+            }
         }
     }
 
+    LaunchedEffect(selectedId) { status = null }
+
+    androidx.activity.compose.BackHandler(enabled = editing || addingCodes || selected != null) {
+        if (canBrowse) {
+            error = null
+            if (editing || addingCodes) { editing = false; addingCodes = false } else selectedId = null
+        }
+    }
+
+    val canRefresh by rememberUpdatedState(!busy && !editing && !addingCodes && !confirmingDelete && pendingPermissionTicket == null)
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) revision++
+            if (event == Lifecycle.Event.ON_RESUME && canRefresh) revision++
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -162,29 +196,39 @@ private fun SignedInTickets(vm: KartiseretViewModel, city: String, userId: Strin
             }
         }
         if (!online) tickets = vm.cachedTickets()
-        selected = selected?.let { old -> tickets.firstOrNull { it.id == old.id } }
+        if (selectedId != null && tickets.none { it.id == selectedId }) {
+            selectedId = null
+            status = null
+            editing = false
+            addingCodes = false
+            confirmingDelete = false
+        }
         busy = false
     }
 
     LaunchedEffect(initialTicketId, tickets, busy, openedInitialTicketId) {
         val id = initialTicketId ?: return@LaunchedEffect
-        if (busy || openedInitialTicketId == id) return@LaunchedEffect
+        if (openedInitialTicketId == id || (busy && tickets.none { it.id == id })) return@LaunchedEffect
         openedInitialTicketId = id
-        selected = tickets.firstOrNull { it.id == id }
-        if (selected == null) error = ticketUnavailableMessage
+        selectedId = tickets.firstOrNull { it.id == id }?.id
+        if (selectedId == null) error = ticketUnavailableMessage
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+    val scroll = rememberScrollState()
+    LaunchedEffect(selectedId, editing, addingCodes) { scroll.scrollTo(0) }
+    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        TextButton(enabled = !busy || selected == null, onClick = {
-            error = null
-            when {
-                editing || addingCodes -> { editing = false; addingCodes = false }
-                selected != null -> selected = null
-                else -> onBack()
-            }
-        }) { Text(stringResource(R.string.copy_back)) }
-        Text(selected?.title ?: stringResource(R.string.copy_my_tickets), style = MaterialTheme.typography.headlineSmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(enabled = canBrowse, onClick = {
+                error = null
+                when {
+                    editing || addingCodes -> { editing = false; addingCodes = false }
+                    selected != null -> selectedId = null
+                    else -> onBack()
+                }
+            }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.copy_back)) }
+            Text(selected?.title ?: stringResource(R.string.copy_my_tickets), style = MaterialTheme.typography.headlineSmall)
+        }
         if (!busy && !online && tickets.isNotEmpty()) Text(stringResource(R.string.copy_showing_saved_tickets_from_this_device))
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         error?.let { Text(localizedError(it), color = MaterialTheme.colorScheme.error) }
@@ -206,9 +250,13 @@ private fun SignedInTickets(vm: KartiseretViewModel, city: String, userId: Strin
                         }
                     }
                     if (saved != null) {
+                        tickets = vm.cachedTickets()
+                        if (current != null && !addingCodes && userId != null && tickets.any { it.id == current.id }) {
+                            runCatching { TicketReminderScheduler.reconcile(context, userId, tickets, hebrew) }
+                        }
                         editing = false
                         addingCodes = false
-                        selected = null
+                        selectedId = null
                         revision++
                     }
                     busy = false
@@ -252,39 +300,30 @@ private fun SignedInTickets(vm: KartiseretViewModel, city: String, userId: Strin
                         runCatching {
                             context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
                         }.onFailure {
-                            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()))
+                            runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri())) }
                         }
                     }) { Text(stringResource(R.string.copy_open_notification_settings)) }
                 }
-                if (current.qrCodes.size > 1 && online) {
-                    OutlinedButton(enabled = !busy, onClick = {
-                        busy = true
-                        error = null
-                        scope.launch {
-                            ticketAttempt({ error = it }) {
-                                val url = vm.googleWalletPass(current.id)
-                                androidx.browser.customtabs.CustomTabsIntent.Builder().build()
-                                    .launchUrl(context, url.toUri())
-                            }
-                            busy = false
-                        }
-                    }) { Text(stringResource(R.string.copy_add_all_to_google_wallet)) }
+                if (walletUnavailable) {
+                    Text(localizedCopy("Google Wallet is unavailable. Use the QR codes below."),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else if (current.qrCodes.size > 1 && online) {
+                    OutlinedButton(enabled = !busy, onClick = { openWallet(current.id) }) {
+                        Text(stringResource(R.string.copy_add_all_to_google_wallet))
+                    }
                 }
                 current.qrCodes.forEachIndexed { index, admission ->
-                    Text(stringResource(R.string.copy_admission_position, index + 1, current.qrCodes.size))
-                    TicketQrImage(admission.qrMessage)
-                    if (online) OutlinedButton(enabled = !busy, onClick = {
-                        busy = true
-                        error = null
-                        scope.launch {
-                            ticketAttempt({ error = it }) {
-                                val url = vm.googleWalletPass(current.id, admission.id)
-                                androidx.browser.customtabs.CustomTabsIntent.Builder().build()
-                                    .launchUrl(context, url.toUri())
-                            }
-                            busy = false
+                    key(admission.id, admission.qrMessage) {
+                        Text(stringResource(R.string.copy_admission_position, index + 1, current.qrCodes.size),
+                            style = MaterialTheme.typography.titleMedium)
+                        Surface(shape = MaterialTheme.shapes.large, color = Color.White, contentColor = Color.Black) {
+                            Box(Modifier.padding(12.dp)) { TicketQrImage(admission.qrMessage) }
                         }
-                    }) { Text(stringResource(R.string.copy_add_to_google_wallet)) }
+                        if (online && !walletUnavailable) OutlinedButton(enabled = !busy,
+                            onClick = { openWallet(current.id, admission.id) }) {
+                            Text(stringResource(R.string.copy_add_to_google_wallet))
+                        }
+                    }
                 }
                 OutlinedButton(enabled = !busy && online, onClick = { editing = true }) { Text(stringResource(R.string.copy_edit_screening)) }
                 if (current.qrCodes.size < MAX_TICKET_CODES) {
@@ -297,19 +336,20 @@ private fun SignedInTickets(vm: KartiseretViewModel, city: String, userId: Strin
                 if (!busy && tickets.isEmpty() && error == null) Text(stringResource(R.string.copy_no_saved_tickets_yet))
                 if (!online && userId != null) TextButton(enabled = !busy, onClick = { revision++ }) { Text(stringResource(R.string.copy_reload_tickets)) }
                 tickets.forEach { ticket ->
-                    OutlinedButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
-                        busy = true
-                        error = null
-                        scope.launch {
-                            selected = ticket
-                            busy = false
-                        }
-                    }) {
-                        Column {
-                            Text(ticket.title)
-                            if (ticket.reminderEnabled) Text(stringResource(R.string.copy_reminder_enabled))
-                            Text(localizedCopy("Admissions") + " · " + ticket.qrCodes.size)
-                            Text(localizedCopy("${ticket.cinema} · ${ticket.screeningDate} · ${ticket.screeningTime}"))
+                    Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+                        enabled = canBrowse, onClick = { error = null; selectedId = ticket.id }) {
+                        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.ConfirmationNumber, null, Modifier.size(30.dp), tint = MaterialTheme.colorScheme.primary)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(ticket.title, style = MaterialTheme.typography.titleLarge)
+                                Text(localizedCopy(ticket.cinema), style = MaterialTheme.typography.titleMedium)
+                                Text("${ticket.screeningDate}  •  ${ticket.screeningTime}",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(localizedCopy("Admissions") + " · " + ticket.qrCodes.size, style = MaterialTheme.typography.bodySmall)
+                                if (ticket.reminderEnabled) Text(stringResource(R.string.copy_reminder_enabled),
+                                    color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                            }
                         }
                     }
                 }
@@ -317,7 +357,7 @@ private fun SignedInTickets(vm: KartiseretViewModel, city: String, userId: Strin
         }
     }
     if (confirmingDelete && selected != null) {
-        val id = selected!!.id
+        val id = selected.id
         AlertDialog(
             onDismissRequest = { confirmingDelete = false },
             title = { Text(stringResource(R.string.copy_delete_this_booking)) },
@@ -330,7 +370,8 @@ private fun SignedInTickets(vm: KartiseretViewModel, city: String, userId: Strin
                     error = null
                     scope.launch {
                         if (ticketAttempt({ error = it }) { vm.deleteTicket(id) } != null) {
-                            selected = null
+                            tickets = tickets.filterNot { it.id == id }
+                            selectedId = null
                             revision++
                         }
                         busy = false

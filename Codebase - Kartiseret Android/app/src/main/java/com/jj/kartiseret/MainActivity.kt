@@ -1,6 +1,7 @@
 package com.jj.kartiseret
 
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.luminance
 
 import android.content.Intent
 import android.net.Uri
@@ -27,6 +28,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.Logout
@@ -164,7 +166,7 @@ private fun LocalizedKartiseret(language: String?, content: @Composable () -> Un
         androidx.compose.ui.platform.LocalResources provides resources,
         androidx.compose.ui.platform.LocalLayoutDirection provides
             when (locale?.language) {
-                "he" -> androidx.compose.ui.unit.LayoutDirection.Rtl
+                "he", "iw" -> androidx.compose.ui.unit.LayoutDirection.Rtl
                 "en" -> androidx.compose.ui.unit.LayoutDirection.Ltr
                 else -> currentDirection
             },
@@ -245,7 +247,15 @@ private fun KartiseretNavigation(incoming: IncomingLinkIntent?, vm: KartiseretVi
                 is IncomingRoute.Cinema -> nav.navigate("cinema/${Uri.encode(route.id)}")
                 is IncomingRoute.EmailAction -> nav.navigate("account/email-action") { launchSingleTop = true }
                 is IncomingRoute.Delete -> nav.navigate("account/delete")
-                null -> android.widget.Toast.makeText(context, localizedCopy(context, "This Kartiseret link is available on the website."), android.widget.Toast.LENGTH_SHORT).show()
+                null -> {
+                    // A short code may not resolve while the API is unavailable.
+                    val code = parseIncomingLink(link, state.selectedCity) as? IncomingRoute.PublicCode
+                    if (code != null && BuildConfig.FLAVOR != "fixture") {
+                        openExternal(context, publicShareUrl("/${code.code}", link.path.startsWith("/he/")))
+                    } else {
+                        android.widget.Toast.makeText(context, localizedCopy(context, "This Kartiseret link is available on the website."), android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
         }
     }
@@ -268,7 +278,25 @@ private fun KartiseretNavigation(incoming: IncomingLinkIntent?, vm: KartiseretVi
         runCatching { Color(state.preferences.siteColor.toColorInt()) }.getOrDefault(Color(0xffa66ae3))
     }
     CompositionLocalProvider(LocalKartiseretAccent provides appAccent) {
-    MaterialTheme(colorScheme = darkColorScheme(primary = appAccent, secondary = appAccent, background = canvas, surface = surface, onSurface = Color.White)) {
+    val base = Typography()
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = appAccent, secondary = appAccent, background = canvas, surface = surface,
+            onPrimary = if (appAccent.luminance() > .18f) Color.Black else Color.White,
+            surfaceVariant = surface, surfaceContainer = surface, surfaceContainerHigh = raised,
+            onSurface = Color(0xfff5f1fa), onSurfaceVariant = Color(0xffc8c1cf),
+            secondaryContainer = appAccent.copy(alpha = .23f), onSecondaryContainer = Color.White,
+            outline = Color(0xff716b79), outlineVariant = Color(0xff49464f)
+        ),
+        typography = base.copy(
+            headlineLarge = base.headlineLarge.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-.7).sp),
+            headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp),
+            titleLarge = base.titleLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = (-.3).sp),
+            titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            labelLarge = base.labelLarge.copy(fontWeight = FontWeight.Bold)
+        ),
+        shapes = Shapes(small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(16.dp), large = RoundedCornerShape(20.dp))
+    ) {
         Scaffold(
             containerColor = canvas,
             bottomBar = {
@@ -363,7 +391,11 @@ private val AppTab.labelId get() = when (this) {
 @Composable internal fun ScreenHeader(title: String, subtitle: String? = null, back: (() -> Unit)? = null, action: (@Composable RowScope.() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         if (back != null) IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = localizedCopy("Back")) }
-        Column(Modifier.weight(1f)) { Text(localizedCopy(title), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold); if (subtitle != null) Text(localizedCopy(subtitle), color = secondaryText, fontSize = 13.sp) }
+        Column(Modifier.weight(1f)) {
+            Text(localizedCopy(title), style = if (back == null) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineSmall)
+            if (subtitle != null) Text(localizedCopy(subtitle), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 3.dp))
+        }
         if (action != null) Row(content = action)
     }
 }
@@ -506,36 +538,57 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     PullToRefreshBox(isRefreshing = state.catalogLoading && state.nowPlaying.isNotEmpty(), onRefresh = { vm.refreshPublic() }) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 18.dp)) {
         item {
-            Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(raised, canvas))).padding(horizontal = 22.dp, vertical = 24.dp)) {
-                Text(stringResource(R.string.copy_israeli_cinema_all_in_one_place), color = violet, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
-                Spacer(Modifier.height(8.dp)); Text(localizedCopy("Find your next\nnight at the movies."), color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold, lineHeight = 37.sp)
-                Spacer(Modifier.height(8.dp)); Text(stringResource(R.string.copy_city_discover, localizedCityName(state.selectedCity, state.cities)), color = secondaryText, fontSize = 14.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 14.dp)) {
-                    Button(onClick = { openCatalog("now") }) { Text(stringResource(R.string.copy_now_playing)) }
-                    OutlinedButton(onClick = { openCatalog("soon") }) { Text(stringResource(R.string.copy_coming_soon)) }
+            Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(raised, canvas)))
+                .padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.copy_israeli_cinema_all_in_one_place),
+                    color = violet, fontSize = 11.sp, lineHeight = 16.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = if (prefersHebrew()) 0.sp else 1.1.sp)
+                Text(stringResource(R.string.discover_heading), style = MaterialTheme.typography.headlineLarge)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.LocationOn, null, tint = secondaryText, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(stringResource(R.string.copy_city_discover, localizedCityName(state.selectedCity, state.cities)),
+                        color = secondaryText, fontSize = 14.sp, lineHeight = 19.sp)
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { openCatalog("now") }, contentPadding = PaddingValues(horizontal = 16.dp)) {
+                        Icon(Icons.Default.Theaters, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(7.dp))
+                        Text(stringResource(R.string.copy_now_playing))
+                    }
+                    OutlinedButton(onClick = { openCatalog("soon") }, contentPadding = PaddingValues(horizontal = 16.dp)) {
+                        Icon(Icons.Default.CalendarMonth, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(7.dp))
+                        Text(stringResource(R.string.copy_coming_soon))
+                    }
                 }
             }
         }
+        item { SearchBox(state.query, vm::setQuery) }
         if (state.isAdmin && query.isBlank()) item {
             TextButton(onClick = { promotions = true }, modifier = Modifier.padding(horizontal = 16.dp)) {
                 Text(localizedCopy("Homepage promotions"))
             }
         }
         if (query.isBlank() && campaign?.status == "active" && campaign?.announcementEnabled == true) item {
-            TextButton(onClick = openGiveaway, modifier = Modifier.padding(horizontal = 16.dp)) {
-                Text(localizedCopy("Win 2 movie tickets! Enter our launch giveaway"), fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
+                .clip(MaterialTheme.shapes.medium).background(surface).clickable(onClick = openGiveaway)
+                .padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.CardGiftcard, null, tint = violet)
+                Text(localizedCopy("Win 2 movie tickets! Enter our launch giveaway"), Modifier.weight(1f).padding(horizontal = 10.dp),
+                    fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = secondaryText)
             }
         }
         if (query.isBlank()) state.featured?.let { featured ->
             item {
-                val slides = remember(featured, filteredNow, filteredSoon, year) {
+                val slides = remember(featured, filteredNow, filteredSoon, state.cinemaDay) {
                     featured.slides(moviesInReleaseCategory(filteredNow, ReleaseCategory.NEW_RELEASES, year),
                         moviesInReleaseCategory(filteredSoon, ReleaseCategory.NEW_RELEASES, year), KartiseretApi.cinemaDay())
                 }
                 FeaturedShelf(slides, openMovie)
             }
         }
-        item { SearchBox(state.query, vm::setQuery) }
         if (state.error != null) item { ErrorCard(state.error) { vm.refreshPublic(); vm.clearError() } }
         state.pendingMovieLinkError?.let { message -> item {
             Column {
@@ -573,7 +626,15 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
 }
 
 @Composable private fun SearchBox(value: String, onValue: (String) -> Unit) {
-    OutlinedTextField(value, onValue, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), placeholder = { Text(stringResource(R.string.copy_search_titles_or_years)) }, leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }, trailingIcon = { if (value.isNotEmpty()) IconButton(onClick = { onValue("") }) { Icon(Icons.Default.Close, contentDescription = localizedCopy("Clear search")) } }, singleLine = true, shape = RoundedCornerShape(14.dp))
+    TextField(value, onValue, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        placeholder = { Text(stringResource(R.string.copy_search_titles_or_years)) },
+        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+        trailingIcon = { if (value.isNotEmpty()) IconButton(onClick = { onValue("") }) {
+            Icon(Icons.Default.Close, contentDescription = localizedCopy("Clear search"))
+        } },
+        singleLine = true, shape = CircleShape,
+        colors = TextFieldDefaults.colors(unfocusedContainerColor = surface, focusedContainerColor = raised,
+            unfocusedIndicatorColor = Color.Transparent, focusedIndicatorColor = Color.Transparent))
 }
 
 @Composable private fun FeaturedShelf(slides: List<FeaturedSlide>, openMovie: (Movie) -> Unit) {
@@ -585,17 +646,28 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
         if (slides.size > 1) Text("${pager.currentPage + 1} / ${slides.size}", color = secondaryText)
     }
     HorizontalPager(state = pager, contentPadding = PaddingValues(horizontal = 16.dp), pageSpacing = 12.dp) { index ->
-        val card = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(surface)
+        val card = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(surface)
         when (val slide = slides[index]) {
             is FeaturedSlide.Film -> {
                 val movie = slide.movie
-                Row(card.clickable { openMovie(movie) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    MovieArtwork(movie.localizedPoster().ifBlank { movie.backdropSrc.orEmpty() }, movie.localizedTitle(),
-                        Modifier.size(100.dp, 150.dp).clip(RoundedCornerShape(10.dp)))
-                    Column(Modifier.weight(1f).padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        slide.label?.let { Text(localizedCopy(if (it == "sci-fi") "Sci-Fi" else it.replaceFirstChar(Char::uppercase)), color = violet) }
-                        Text(movie.localizedTitle(), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-                        Text(localizedCopy(if (slide.onSale) "Tickets on sale" else "Coming Soon"), color = secondaryText)
+                Box(card.clickable { openMovie(movie) }.heightIn(min = 206.dp)) {
+                    movie.backdropSrc?.takeIf(String::isNotBlank)?.let { backdrop ->
+                        MovieArtwork(backdrop, movie.localizedTitle(), Modifier.matchParentSize())
+                    }
+                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                        listOf(Color.Black.copy(alpha = .35f), Color.Black.copy(alpha = .92f)))))
+                    Row(Modifier.fillMaxWidth().padding(16.dp).align(Alignment.BottomStart),
+                        verticalAlignment = Alignment.Bottom) {
+                        MovieArtwork(movie.localizedPoster().ifBlank { movie.backdropSrc.orEmpty() },
+                            movie.localizedTitle(), Modifier.size(98.dp, 147.dp).clip(RoundedCornerShape(14.dp)))
+                        Column(Modifier.weight(1f).padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            slide.label?.let {
+                                Text(localizedCopy(if (it == "sci-fi") "Sci-Fi" else it.replaceFirstChar(Char::uppercase)).uppercase(),
+                                    color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                            }
+                            Text(movie.localizedTitle(), style = MaterialTheme.typography.titleLarge)
+                            Text(localizedCopy(if (slide.onSale) "Tickets on sale" else "Coming Soon"), color = Color.White.copy(.85f))
+                        }
                     }
                 }
             }
@@ -628,7 +700,7 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
 @Composable private fun MoviePosterCard(movie: Movie, modifier: Modifier = Modifier, openMovie: (Movie) -> Unit) {
     val largeText = androidx.compose.ui.platform.LocalConfiguration.current.fontScale >= 1.3f
     Column(modifier.clickable { openMovie(movie) }) {
-        MovieArtwork(movie.localizedPoster(), movie.localizedTitle(), Modifier.fillMaxWidth().aspectRatio(148f / 220f).clip(RoundedCornerShape(10.dp)).background(surface))
+        MovieArtwork(movie.localizedPoster(), movie.localizedTitle(), Modifier.fillMaxWidth().aspectRatio(148f / 220f).clip(RoundedCornerShape(15.dp)).background(surface))
         Spacer(Modifier.height(7.dp)); Text(movie.localizedTitle(), color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = if (largeText) Int.MAX_VALUE else 2, overflow = if (largeText) TextOverflow.Clip else TextOverflow.Ellipsis, fontSize = 14.sp)
         Text(movie.year.takeIf { it > 0 }?.toString() ?: "", color = secondaryText, fontSize = 12.sp)
     }
@@ -653,7 +725,7 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
                 else Icon(Icons.Default.GridView, localizedCopy("Poster grid"))
             }
         }
-        if (showCategories) ReleaseCategoryPicker(category, onChange = { category = it })
+        if (showCategories) Box(Modifier.padding(horizontal = 16.dp)) { ReleaseCategoryPicker(category, onChange = { category = it }) }
         SearchBox(query, { query = it })
         state.error?.let { ErrorCard(it) { vm.refreshPublic() } }
         PullToRefreshBox(state.catalogLoading, { vm.refreshPublic() }, Modifier.fillMaxSize()) {
@@ -679,34 +751,6 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     }
 }
 
-@Composable private fun ReleaseCategoryPicker(selected: ReleaseCategory, onChange: (ReleaseCategory) -> Unit) {
-    val largeText = androidx.compose.ui.platform.LocalConfiguration.current.fontScale >= 1.3f
-    val categories = ReleaseCategory.entries
-    if (largeText) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            categories.forEach { category ->
-                FilterChip(
-                    selected = selected == category,
-                    onClick = { onChange(category) },
-                    label = { Text(localizedCopy(category.title), modifier = Modifier.fillMaxWidth()) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                )
-            }
-        }
-    } else {
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            categories.forEach { category ->
-                FilterChip(
-                    selected = selected == category,
-                    onClick = { onChange(category) },
-                    label = { Text(localizedCopy(category.title)) },
-                    modifier = Modifier.heightIn(min = 48.dp)
-                )
-            }
-        }
-    }
-}
-
 @Composable private fun MovieListRow(
     movie: Movie,
     openMovie: (Movie) -> Unit,
@@ -716,48 +760,11 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
         MovieArtwork(movie.localizedPoster(), movie.localizedTitle(), Modifier.size(width = 72.dp, height = 106.dp).clip(RoundedCornerShape(8.dp)).background(surface))
         Column(Modifier.weight(1f).padding(start = 13.dp)) {
             Text(movie.localizedTitle(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Text(listOfNotNull(movie.year.takeIf { it > 0 }?.toString(), movie.runtime.takeIf { it > 0 }?.let { localizedCopy("$it min") }, movie.genres.firstOrNull()).joinToString(" · "), color = secondaryText, fontSize = 12.sp)
+            Text(movie.compactDetails(), color = secondaryText, fontSize = 13.sp, lineHeight = 18.sp)
             movie.releaseDate?.let { Text(stringResource(R.string.copy_film_release_date, it), color = secondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
             Ratings(movie, ratingSources, linksEnabled = false)
         }
-        Icon(Icons.Default.ChevronRight, contentDescription = localizedCopy("Open ${movie.localizedTitle()}"), tint = secondaryText)
-    }
-}
-
-@Composable internal fun Ratings(movie: Movie, sources: List<String>, linksEnabled: Boolean = false) {
-    val context = LocalContext.current
-    val badges = remember(movie, sources) { movieRatingBadges(movie, sources) }
-    if (badges.isNotEmpty()) {
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            badges.forEach { badge ->
-                val destination = badge.destination?.takeIf { linksEnabled }
-                val statusLabel = badge.status?.let { localizedCopy(it) }
-                val accessibleLabel = if (prefersHebrew()) {
-                    listOfNotNull("${localizedCopy(badge.shortName)} ${badge.value}", statusLabel).joinToString(", ")
-                } else badge.accessibilityLabel
-                val clickModifier = if (destination != null) {
-                    Modifier.clickable(role = Role.Button) { openExternal(context, destination) }
-                } else Modifier
-                Row(
-                    modifier = Modifier
-                        .heightIn(min = 44.dp)
-                        .clip(CircleShape)
-                        .background(raised)
-                        .then(clickModifier)
-                        .semantics(mergeDescendants = true) { contentDescription = accessibleLabel }
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    if (badge.status != null) {
-                        val tint = if (badge.status in setOf("Rotten", "Spilled Popcorn Bucket")) Color(0xffef5963) else Color(0xff79d48c)
-                        Icon(Icons.Default.Star, contentDescription = null, modifier = Modifier.size(13.dp), tint = tint)
-                    }
-                    Text(localizedCopy(badge.shortName), color = secondaryText, fontSize = 11.sp, maxLines = 1)
-                    Text(badge.value, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = localizedCopy("Open ${movie.localizedTitle()}"), tint = secondaryText)
     }
 }
 
@@ -766,75 +773,54 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     var choosingCity by rememberSaveable { mutableStateOf(false) }
     var showingFilters by rememberSaveable { mutableStateOf(false) }
     var choosingDate by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(state.selectedCity, state.selectedDate) { vm.loadShowtimes() }
+    LaunchedEffect(state.selectedCity, state.selectedDate, state.cinemaDay) { vm.loadShowtimes() }
     var selectedReleaseCategory by rememberSaveable { mutableStateOf(ReleaseCategory.NEW_RELEASES) }
-    val largeText = androidx.compose.ui.platform.LocalConfiguration.current.fontScale >= 1.3f
-    val selectedDay = runCatching { LocalDate.parse(state.selectedDate) }.getOrElse { KartiseretApi.cinemaDay() }
-    val selectedDayLabel = selectedDay.format(DateTimeFormatter.ofPattern("EEE, d MMM", androidx.compose.ui.platform.LocalConfiguration.current.locales[0]))
-    Column(Modifier.fillMaxSize()) {
-        ScreenHeader("All Showtimes", "${localizedCityName(state.selectedCity, state.cities)} · ${state.selectedDate}", action = {
-            IconButton(onClick = { showingFilters = true }) { Icon(Icons.Default.FilterList, localizedCopy("Filter screenings")) }
-        })
-        if (largeText) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                OutlinedButton(onClick = { choosingCity = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Icon(Icons.Default.LocationOn, null); Spacer(Modifier.width(6.dp)); Text(localizedCityName(state.selectedCity, state.cities))
-                }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp), onClick = { runCatching { vm.setDate(selectedDay.minusDays(1)) } }) { Icon(Icons.Default.ChevronLeft, localizedCopy("Previous day")) }
-                    TextButton(onClick = { choosingDate = true }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text(selectedDayLabel) }
-                    IconButton(modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp), onClick = { runCatching { vm.setDate(selectedDay.plusDays(1)) } }) { Icon(Icons.Default.ChevronRight, localizedCopy("Next day")) }
-                }
-            }
-        } else {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(onClick = { choosingCity = true }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Icon(Icons.Default.LocationOn, null); Spacer(Modifier.width(6.dp)); Text(localizedCityName(state.selectedCity, state.cities), maxLines = 1) }
-                IconButton(modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp), onClick = { runCatching { vm.setDate(selectedDay.minusDays(1)) } }) { Icon(Icons.Default.ChevronLeft, localizedCopy("Previous day")) }
-                TextButton(onClick = { choosingDate = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text(selectedDayLabel) }
-                IconButton(modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp), onClick = { runCatching { vm.setDate(selectedDay.plusDays(1)) } }) { Icon(Icons.Default.ChevronRight, localizedCopy("Next day")) }
-            }
+    val selectedDay = LocalDate.parse(state.selectedDate)
+    val category = if (state.preferences.hideReReleases) ReleaseCategory.NEW_RELEASES else selectedReleaseCategory
+    val moviesById = (state.allMovies + state.scheduleMovies).distinctBy(Movie::tmdbId).associateBy(Movie::tmdbId)
+    val currentYear = KartiseretApi.cinemaDay().year
+    val filtered = state.showtimes.filter { row ->
+        val movie = moviesById[row.tmdbId]
+        val movieCategory = movie?.let { releaseCategory(it, currentYear) } ?: ReleaseCategory.NEW_RELEASES
+        val categoryMatches = movieCategory == category
+        row.screeningCity == state.selectedCity && row.dateOfShowing == state.selectedDate &&
+            matchesRowPreferences(row, state.preferences.showtimePreferences) && isUpcoming(row) &&
+            movie != null && vm.isMovieVisible(movie) && categoryMatches
+    }
+        .groupBy(Screening::tmdbId).toList().sortedBy { (_, rows) -> rows.minOfOrNull { KartiseretApi.sortShowtime(it.showtime) } ?: Int.MAX_VALUE }
+    LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+        item {
+            ScheduleHeader(
+                category, !state.preferences.hideReReleases, { selectedReleaseCategory = it },
+                selectedDay, state.cinemaDay, vm::setDate, { choosingDate = true },
+                localizedCityName(state.selectedCity, state.cities), { choosingCity = true }, { showingFilters = true }
+            )
         }
-        if (!state.preferences.hideReReleases) ReleaseCategoryPicker(selectedReleaseCategory, onChange = { selectedReleaseCategory = it })
-        if (state.scheduleLoading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = violet)
-        val moviesById = (state.allMovies + state.scheduleMovies).distinctBy(Movie::tmdbId).associateBy(Movie::tmdbId)
-        val currentYear = KartiseretApi.cinemaDay().year
-        val filtered = state.showtimes.filter { row ->
-            val movie = moviesById[row.tmdbId]
-            val category = movie?.let { releaseCategory(it, currentYear) } ?: ReleaseCategory.NEW_RELEASES
-            val categoryMatches = if (state.preferences.hideReReleases) category == ReleaseCategory.NEW_RELEASES else category == selectedReleaseCategory
-            row.screeningCity == state.selectedCity && row.dateOfShowing == state.selectedDate &&
-                matchesRowPreferences(row, state.preferences.showtimePreferences) && isUpcoming(row) &&
-                movie != null && vm.isMovieVisible(movie) && categoryMatches
-        }
-            .groupBy(Screening::tmdbId).toList().sortedBy { (_, rows) -> rows.minOfOrNull { KartiseretApi.sortShowtime(it.showtime) } ?: Int.MAX_VALUE }
-        if (state.scheduleError != null) ErrorCard(state.scheduleError) { vm.loadShowtimes() }
-        else if (filtered.isEmpty() && !state.scheduleLoading) {
-            LazyColumn {
+        when {
+            state.scheduleError != null -> item { ErrorCard(state.scheduleError) { vm.loadShowtimes() } }
+            state.scheduleLoading || (state.catalogLoading && moviesById.isEmpty()) ->
+                item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = violet) }
+            state.error != null && moviesById.isEmpty() -> item { ErrorCard(state.error) { vm.refreshPublic() } }
+            filtered.isEmpty() -> {
                 item { EmptyCard("No showtimes listed", "Try another day or city.") { vm.loadShowtimes() } }
-                item { NearbySchedules(vm, state, if (state.preferences.hideReReleases) ReleaseCategory.NEW_RELEASES else selectedReleaseCategory) }
+                item { NearbySchedules(vm, state, category) }
             }
-        }
-        else LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
-            items(filtered, key = { it.first }) { (movieId, rows) ->
-                val movie = moviesById[movieId]
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp).clip(RoundedCornerShape(16.dp)).background(surface)) {
-                    Row(Modifier.fillMaxWidth().clickable { movie?.let(openMovie) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        MovieArtwork(movie?.localizedPoster(), movie?.localizedTitle() ?: localizedCopy("Film"), Modifier.size(58.dp, 84.dp).clip(RoundedCornerShape(8.dp)).background(raised))
-                        Column(Modifier.weight(1f).padding(start = 12.dp)) { Text(movie?.localizedTitle() ?: localizedCopy("Film"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp); Text(movie?.year?.takeIf { it > 0 }?.toString().orEmpty(), color = secondaryText, fontSize = 12.sp) }
-                        IconButton(onClick = { movie?.let(openMovie) }) { Icon(Icons.Default.ChevronRight, localizedCopy("Film details")) }
+            else -> items(filtered, key = { it.first }) { (movieId, rows) ->
+                val movie = moviesById.getValue(movieId)
+                Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
+                    ScheduleFilm(movie, state.preferences.ratingSources) { openMovie(movie) }
+                    rows.groupBy(Screening::cinema).values.sortedBy { screenings ->
+                        screenings.minOf { KartiseretApi.sortShowtime(it.showtime) }
+                    }.forEach { screenings ->
+                        val first = screenings.first()
+                        val identity = CinemaIdentities.forScreening(first.screeningCity, first.cinema)
+                        val name = localizedCinemaName(first.cinema, first.screeningCity, state.theaters)
+                        Spacer(Modifier.height(10.dp))
+                        CinemaHeading(name, first, identity?.let { { openCinema(it.id) } })
+                        FlowRowChips(screenings.sortedBy { KartiseretApi.sortShowtime(it.showtime) },
+                            context, name, movie.localizedTitle()) { vm.rememberTicketScreening(movie, it) }
                     }
-                    rows.groupBy(Screening::cinema).toSortedMap(String.CASE_INSENSITIVE_ORDER).forEach { (cinema, screenings) ->
-                        val identity = CinemaIdentities.forScreening(state.selectedCity, cinema)
-                        val localizedCinema = localizedCinemaName(cinema, state.selectedCity, state.theaters)
-                        Row(Modifier.fillMaxWidth().then(if (identity != null) Modifier.clickable { openCinema(identity.id) } else Modifier).padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(localizedCinema, Modifier.weight(1f), color = Color.White, fontWeight = FontWeight.SemiBold)
-                            screenings.firstOrNull()?.let { row -> Text(localizedCityName(row.screeningCity, state.cities), color = secondaryText, fontSize = 11.sp) }
-                        }
-                        FlowRowChips(
-                            screenings.sortedBy { KartiseretApi.sortShowtime(it.showtime) }, context,
-                            localizedCinema, movie?.localizedTitle()
-                        ) { row -> vm.rememberTicketScreening(movie, row) }
-                    }
+                    HorizontalDivider(Modifier.padding(top = 21.dp), color = Color.White.copy(alpha = .10f))
                 }
             }
         }
@@ -854,15 +840,17 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
 @Composable internal fun FlowRowChips(
     rows: List<Screening>, context: android.content.Context, cinemaName: String, movieTitle: String?, onBooking: (Screening) -> Unit
 ) {
-    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.Bottom
+    ) {
         rows.forEach { row ->
-            val ticket = row.bookingLink(prefersHebrew())
-            val description = showtimeTicketAccessibilityLabel(row, cinemaName, movieTitle, ticket != null, prefersHebrew())
-            val chipSemantics = Modifier.semantics(mergeDescendants = true) { contentDescription = description }
-            if (ticket == null) AssistChip(modifier = chipSemantics, enabled = false, onClick = {}, label = { Text(row.showtime) }, leadingIcon = { Icon(Icons.Default.Schedule, null) })
-            else AssistChip(modifier = chipSemantics, onClick = { openExternal(context, ticket); onBooking(row) }, label = { Text(row.showtime) }, leadingIcon = { Icon(Icons.Default.ConfirmationNumber, null) })
-            val metadata = listOfNotNull(row.screeningTech, row.screeningType, row.dubLanguage).filterNot { it.isBlank() || it.equals("regular", true) }
-            if (metadata.isNotEmpty()) Text(localizedShowtimeMetadata(metadata.joinToString(" · ")), Modifier.align(Alignment.CenterVertically), color = secondaryText, fontSize = 11.sp)
+            ShowtimeTicket(row, cinemaName, movieTitle) { url ->
+                openExternal(context, url)
+                onBooking(row)
+            }
         }
     }
 }
@@ -906,45 +894,78 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
 @Composable private fun CinemathequesScreen(state: KartiseretState, vm: KartiseretViewModel, openMovie: (Movie) -> Unit, openCinema: (String) -> Unit) {
     val context = LocalContext.current
     Column(Modifier.fillMaxSize()) {
-        LaunchedEffect(state.selectedCity) {
-            val today = KartiseretApi.cinemaDay()
+        LaunchedEffect(state.selectedCity, state.cinemaDay) {
+            val today = state.cinemaDay
             if (LocalDate.parse(state.selectedDate) !in today..today.plusDays(13)) vm.setDate(today)
             vm.loadCinematheques()
         }
         ScreenHeader(stringResource(R.string.copy_cinematheques), "Two-week cinema schedule")
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            val today = KartiseretApi.cinemaDay()
-            (0..13).forEach { index -> val day = today.plusDays(index.toLong()); FilterChip(selected = day.toString() == state.selectedDate, onClick = { vm.setDate(day) }, label = { Text(day.format(DateTimeFormatter.ofPattern("EEE d", androidx.compose.ui.platform.LocalConfiguration.current.locales[0]))) }) }
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp)) { state.cities.forEach { city -> FilterChip(state.selectedCity == city.name, { vm.selectCity(city.name) }, label = { Text(localizedCityName(city.name, state.cities)) }) } }
-        val currentYear = KartiseretApi.cinemaDay().year
-        val visibleMovieIds = (state.allMovies + state.scheduleMovies)
-            .filter { movie -> vm.isMovieVisible(movie) && (!state.preferences.hideReReleases || releaseCategory(movie, currentYear) == ReleaseCategory.NEW_RELEASES) }
-            .mapTo(mutableSetOf(), Movie::tmdbId)
-        val selected = state.cinematheques.filter { it.dateOfShowing == state.selectedDate && it.screeningCity == state.selectedCity && it.tmdbId in visibleMovieIds && matchesRowPreferences(it, state.preferences.showtimePreferences) && isUpcoming(it) }.sortedWith(compareBy({ it.cinema.lowercase() }, { KartiseretApi.sortShowtime(it.showtime) }))
-        if (state.programmeLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        else if (state.programmeError != null) ErrorCard(state.programmeError) { vm.loadCinematheques(true) }
-        else if (selected.isEmpty()) EmptyCard("No screenings listed", "Choose another date or city.") { vm.loadCinematheques(true) }
-        else LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) { items(selected) { screening ->
-            val movie = state.allMovies.firstOrNull { it.tmdbId == screening.tmdbId } ?: state.scheduleMovies.firstOrNull { it.tmdbId == screening.tmdbId }
-            Row(Modifier.fillMaxWidth().clickable { movie?.let(openMovie) }.padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                MovieArtwork(movie?.localizedPoster(), movie?.localizedTitle() ?: "Film", Modifier.size(52.dp, 76.dp).clip(RoundedCornerShape(7.dp)).background(surface))
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text(movie?.localizedTitle() ?: localizedCopy("Film"), color = Color.White, fontWeight = FontWeight.Bold); Text(localizedCinemaName(screening.cinema, screening.screeningCity, state.theaters), color = secondaryText); Text(localizedShowtimeMetadata("${screening.showtime} · ${screening.screeningTech}"), color = violet, fontSize = 12.sp) }
-                (screening.bookingLink(prefersHebrew()))?.let { url ->
-                    val description = showtimeTicketAccessibilityLabel(
-                        screening, localizedCinemaName(screening.cinema, screening.screeningCity, state.theaters),
-                        movie?.localizedTitle(), isBookable = true, hebrew = prefersHebrew()
-                    )
-                    IconButton(
-                        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
-                        onClick = { openExternal(context, url); vm.rememberTicketScreening(movie, screening) }
-                    ) { Icon(Icons.AutoMirrored.Filled.OpenInNew, null) }
+        Box(Modifier.padding(horizontal = 16.dp)) { CitySelector(state, vm) }
+        val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+        val dayFormat = remember(locale) { DateTimeFormatter.ofPattern("EEE d", locale) }
+        val index = (LocalDate.parse(state.selectedDate).toEpochDay() - state.cinemaDay.toEpochDay()).toInt().coerceIn(0, 13)
+        val days = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (index - 1).coerceAtLeast(0))
+        LazyRow(state = days, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(14) { offset ->
+                val day = state.cinemaDay.plusDays(offset.toLong())
+                val active = index == offset
+                Surface(selected = active, onClick = { vm.setDate(day) }, shape = MaterialTheme.shapes.small,
+                    color = if (active) violet else surface,
+                    contentColor = if (active) MaterialTheme.colorScheme.onPrimary else secondaryText) {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp).heightIn(min = 32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(day.format(dayFormat), style = MaterialTheme.typography.labelLarge)
+                        Text(day.month.getDisplayName(java.time.format.TextStyle.SHORT, locale).uppercase(locale),
+                            style = MaterialTheme.typography.labelSmall)
+                    }
                 }
-            val identity = CinemaIdentities.forScreening(screening.screeningCity, screening.cinema)
-            if (identity != null) IconButton(onClick = { openCinema(identity.id) }) { Icon(Icons.Default.ChevronRight, localizedCopy("Cinema details")) }
             }
-            HorizontalDivider(color = surface)
-        } } }
+        }
+        val movies = state.allMovies.filter { movie -> vm.isMovieVisible(movie) &&
+            (!state.preferences.hideReReleases || releaseCategory(movie, state.cinemaDay.year) == ReleaseCategory.NEW_RELEASES)
+        }.associateBy(Movie::tmdbId)
+        val venues = state.cinematheques.filter { row ->
+            row.dateOfShowing == state.selectedDate && row.screeningCity == state.selectedCity &&
+                row.tmdbId in movies && matchesRowPreferences(row, state.preferences.showtimePreferences) && isUpcoming(row)
+        }.sortedBy { KartiseretApi.sortShowtime(it.showtime) }.groupBy(Screening::cinema).toSortedMap()
+        when {
+            state.programmeLoading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+            state.programmeError != null -> ErrorCard(state.programmeError) { vm.loadCinematheques(true) }
+            venues.isEmpty() -> EmptyCard("No screenings listed", "Choose another date or city.") { vm.loadCinematheques(true) }
+            else -> LazyColumn(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(venues.entries.toList(), key = { it.key }) { (venue, rows) ->
+                    val name = localizedCinemaName(venue, state.selectedCity, state.theaters)
+                    val identity = CinemaIdentities.forScreening(state.selectedCity, venue)
+                    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(surface).padding(14.dp)) {
+                        CinemaHeading(name, rows.first(), identity?.let { { openCinema(it.id) } })
+                        rows.groupBy(Screening::tmdbId).entries.forEachIndexed { position, (id, screenings) ->
+                            if (position > 0) HorizontalDivider(Modifier.padding(vertical = 10.dp))
+                            val movie = movies.getValue(id)
+                            Row(Modifier.fillMaxWidth().clickable { openMovie(movie) }.padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                MovieArtwork(movie.localizedPoster(), movie.localizedTitle(),
+                                    Modifier.size(58.dp, 86.dp).clip(MaterialTheme.shapes.small))
+                                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                    Text(movie.localizedTitle(), style = MaterialTheme.typography.titleMedium)
+                                    Text(movie.compactDetails(), color = secondaryText, fontSize = 13.sp, lineHeight = 18.sp)
+                                }
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = secondaryText)
+                            }
+                            FlowRowChips(screenings, context, name, movie.localizedTitle()) { vm.rememberTicketScreening(movie, it) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun Movie.compactDetails(): String {
+    val duration = runtime.takeIf { it > 0 } ?: runtimeMinutes
+    return listOfNotNull(year.takeIf { it > 0 }?.toString(), duration?.takeIf { it > 0 }?.let { localizedCopy("$it min") },
+        genres.firstOrNull()?.let { localizedCopy(it) }).joinToString("  •  ")
 }
 
 @Composable private fun CinemaDetailScreen(vm: KartiseretViewModel, state: KartiseretState, id: String, hiddenMovieIds: Set<String>, onBack: () -> Unit, openMovie: (Movie) -> Unit) {
@@ -969,7 +990,7 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
             val theater = findTheaterForCinema(page.city, page.displayName, theaters)
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
                 val address = if (prefersHebrew()) theater?.hebrewAddress?.takeIf(String::isNotBlank) ?: page.address else page.address
-                Text(address, color = secondaryText)
+                Text(address.ifBlank { localizedCityName(page.city, state.cities) }, color = secondaryText)
                 OutlinedButton(
                     onClick = { openGoogleMaps(context, page.googleMapsUrl()) },
                     modifier = Modifier.padding(vertical = 10.dp)
@@ -980,22 +1001,23 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
                 }
             }
             val visible = page.screenings.filter { it.movie.tmdbId !in hiddenMovieIds && isUpcoming(it.screening) &&
+                (!state.preferences.hideReReleases || releaseCategory(it.movie, state.cinemaDay.year) == ReleaseCategory.NEW_RELEASES) &&
                 matchesFilters(it.screening, state.preferences.showtimePreferences.screeningFilters) }
                 .sortedWith(compareBy({ it.screening.dateOfShowing }, { KartiseretApi.sortShowtime(it.screening.showtime) }))
             if (visible.isEmpty()) EmptyCard("No screenings listed", "Try another day or city.")
             LazyColumn { items(visible) { item ->
                 Row(Modifier.fillMaxWidth().clickable { openMovie(item.movie) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     MovieArtwork(item.movie.localizedPoster(), item.movie.localizedTitle(), Modifier.size(56.dp, 82.dp).clip(RoundedCornerShape(8.dp)).background(surface))
-                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text(item.movie.localizedTitle(), color = Color.White, fontWeight = FontWeight.Bold); Text(localizedCopy("${item.screening.dateOfShowing} · ${item.screening.showtime}"), color = secondaryText); Text(localizedShowtimeMetadata(item.screening.screeningTech), color = violet, fontSize = 12.sp) }
-                    (item.screening.bookingLink(prefersHebrew()))?.let { url ->
-                        val description = showtimeTicketAccessibilityLabel(
-                            item.screening, localizedCinemaName(item.screening.cinema, item.screening.screeningCity, theaters),
-                            item.movie.localizedTitle(), isBookable = true, hebrew = prefersHebrew()
-                        )
-                        TextButton(
-                            modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
-                            onClick = { openExternal(context, url); vm.rememberTicketScreening(item.movie, item.screening) }
-                        ) { Text(stringResource(R.string.copy_tickets)) }
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(item.movie.localizedTitle(), color = Color.White, fontWeight = FontWeight.Bold)
+                        val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+                        Text(LocalDate.parse(item.screening.dateOfShowing).format(DateTimeFormatter.ofPattern("EEE d MMM", locale)),
+                            color = secondaryText, fontSize = 13.sp)
+                    }
+                    ShowtimeTicket(item.screening, localizedCinemaName(item.screening.cinema, item.screening.screeningCity, theaters),
+                        item.movie.localizedTitle()) { url ->
+                        openExternal(context, url)
+                        vm.rememberTicketScreening(item.movie, item.screening)
                     }
                 }
                 HorizontalDivider(color = surface)
@@ -1005,15 +1027,10 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
 }
 
 @Composable internal fun ScreeningCard(row: Screening, theaters: List<Theater>, movieTitle: String? = null, onTicket: (String) -> Unit) {
-    val url = row.bookingLink(prefersHebrew())
     val cinemaName = localizedCinemaName(row.cinema, row.screeningCity, theaters)
-    val description = showtimeTicketAccessibilityLabel(row, cinemaName, movieTitle, url != null, prefersHebrew())
-    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) { Text(cinemaName, color = Color.White, fontWeight = FontWeight.SemiBold); Text(localizedShowtimeMetadata("${row.showtime} · ${row.screeningTech} · ${row.screeningType}"), color = secondaryText, fontSize = 12.sp) }
-        if (url != null) TextButton(
-            modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
-            onClick = { onTicket(url) }
-        ) { Text(stringResource(R.string.copy_tickets)) }
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { CinemaHeading(cinemaName, row) }
+        ShowtimeTicket(row, cinemaName, movieTitle, onTicket)
     }
 }
 
@@ -1026,6 +1043,15 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var message by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(state.user?.id) {
+        if (state.isSignedIn) {
+            password = ""
+            email = ""
+            name = ""
+            message = null
+            isSignup = false
+        }
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
         ScreenHeader(stringResource(R.string.copy_your_kartiseret), state.user?.email ?: "Your account and preferences")
         state.accountError?.let { InlineMessage(it, isError = !it.startsWith("Check your email") && it != "Account deleted.") }
@@ -1036,10 +1062,13 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
                 Text(stringResource(R.string.copy_explore_deterministic_sample_films_screenings_cinema_pages_search_and_guest_preferences_without_contacting_kartiseret_or_a_production_account), color = secondaryText)
             }
             SectionCard(stringResource(R.string.copy_guest_preferences), "Choose your cinema city") { CitySelector(state, vm) }
-            AccountLink(stringResource(R.string.copy_preferences), "Saved on this device", Icons.Default.Tune) { navigate("preferences") }
+            Box(Modifier.padding(horizontal = 14.dp)) { AccountLink(stringResource(R.string.copy_preferences), "Saved on this device", Icons.Default.Tune) { navigate("preferences") } }
         } else if (identity == null) {
             Column(Modifier.padding(horizontal = 18.dp)) {
-                if (vm.cachedTickets().isNotEmpty()) TextButton(onClick = { navigate("tickets") }) { Text(stringResource(R.string.copy_open_saved_tickets)) }
+                if (remember(state.accountLoading) { vm.cachedTickets().isNotEmpty() }) {
+                    TextButton(onClick = { navigate("tickets") }) { Text(stringResource(R.string.copy_open_saved_tickets)) }
+                }
+                if (state.accountLoading) return@Column
                 Text(stringResource(R.string.copy_sign_in_to_sync_your_preferences_and_manage_ticket_alerts), color = secondaryText, modifier = Modifier.padding(vertical = 8.dp))
                 if (isSignup) OutlinedTextField(name, { name = it }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.copy_name)) }, singleLine = true)
                 OutlinedTextField(email, { email = it }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text(stringResource(R.string.copy_email)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), singleLine = true)
@@ -1057,7 +1086,7 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
                 }, modifier = Modifier.fillMaxWidth().padding(top = 14.dp), enabled = !busy && email.isNotBlank() && password.length >= 8 && (!isSignup || name.isNotBlank())) {
                     if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text(stringResource(if (isSignup) R.string.copy_create_account else R.string.copy_sign_in))
                 }
-                TextButton(onClick = { isSignup = !isSignup; message = null }) { Text(stringResource(if (isSignup) R.string.copy_already_registered else R.string.copy_create_account)) }
+                TextButton(enabled = !busy, onClick = { isSignup = !isSignup; message = null; password = "" }) { Text(stringResource(if (isSignup) R.string.copy_already_registered else R.string.copy_create_account)) }
                 if ("google" in state.providers) OutlinedButton(enabled = !busy, onClick = {
                     if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isBlank()) { message = "Google sign-in needs a web client ID configured for this build."; return@OutlinedButton }
                     busy = true; message = null
@@ -1082,12 +1111,16 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
                             busy = false
                         }
                     }
-                }, enabled = !busy, modifier = Modifier.fillMaxWidth().padding(top = 7.dp)) { Text(stringResource(R.string.copy_continue_with_apple_on_the_website)) }
+                }, enabled = !busy, modifier = Modifier.fillMaxWidth().padding(top = 7.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.copy_continue_with_apple_on_the_website))
+                }
                 TextButton(onClick = { navigate("password-reset") }) { Text(stringResource(R.string.copy_forgot_password)) }
                 if (message != null) Text(localizedCopy(message!!), Modifier.padding(vertical = 8.dp), color = if (message!!.startsWith("Check your email")) violet else secondaryText)
             }
             SectionCard(stringResource(R.string.copy_guest_preferences), "Choose your cinema city") { CitySelector(state, vm) }
-            AccountLink(stringResource(R.string.copy_preferences), "Saved on this device", Icons.Default.Tune) { navigate("preferences") }
+            Box(Modifier.padding(horizontal = 14.dp)) { AccountLink(stringResource(R.string.copy_preferences), "Saved on this device", Icons.Default.Tune) { navigate("preferences") } }
         } else {
             Column(Modifier.padding(horizontal = 16.dp)) {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(surface).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1095,16 +1128,16 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
                     Column(Modifier.weight(1f).padding(start = 12.dp)) { Text(identity.name ?: identity.email ?: "Kartiseret user", color = Color.White, fontWeight = FontWeight.Bold); Text(identity.email ?: "", color = secondaryText, fontSize = 12.sp) }
                 }
                 Spacer(Modifier.height(10.dp))
-                AccountLink(stringResource(R.string.copy_my_tickets), "Import and open saved admissions", Icons.Default.Event) { navigate("tickets") }
+                AccountLink(stringResource(R.string.copy_my_tickets), "Import and open saved admissions", Icons.Default.ConfirmationNumber) { navigate("tickets") }
                 AccountLink(stringResource(R.string.copy_preferences), "City, ratings, showtime filters, and film display", Icons.Default.Tune) { navigate("preferences") }
                 AccountLink(stringResource(R.string.copy_ticket_alerts), "${state.ticketAlerts.size} active alerts", Icons.Default.Notifications) { navigate("alerts") }
                 AccountLink(stringResource(R.string.copy_coming_soon_watches), "${state.watches.size} films watched", Icons.Default.Event) { navigate("watches") }
                 AccountLink(stringResource(R.string.copy_letterboxd_sources), "${state.letterboxdSources.size} lists connected", Icons.Default.Bookmarks) { navigate("letterboxd") }
                 AccountLink(stringResource(R.string.copy_account_security), "Password, sign-in methods, and account deletion", Icons.Default.Security) { navigate("security") }
-                OutlinedButton(onClick = { vm.signOut() }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) { Icon(Icons.AutoMirrored.Filled.Logout, null); Spacer(Modifier.width(7.dp)); Text(stringResource(R.string.copy_sign_out)) }
+                OutlinedButton(onClick = { vm.signOut() }, enabled = !state.accountBusy, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) { Icon(Icons.AutoMirrored.Filled.Logout, null); Spacer(Modifier.width(7.dp)); Text(stringResource(R.string.copy_sign_out)) }
             }
         }
-        AccountLink(stringResource(R.string.copy_help_privacy), stringResource(R.string.copy_visit_seret_site), Icons.AutoMirrored.Filled.HelpOutline) { navigate("help") }
+        Box(Modifier.padding(horizontal = 14.dp)) { AccountLink(stringResource(R.string.copy_help_privacy), stringResource(R.string.copy_visit_seret_site), Icons.AutoMirrored.Filled.HelpOutline) { navigate("help") } }
     }
 }
 
@@ -1464,7 +1497,7 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
                 InlineMessage("Sign in with the account you are deleting, then reopen the email link.", isError = true)
             } else {
                 Text(localizedCopy("You are signed in as ${state.user?.email ?: "your Kartiseret account"}."), color = Color.White)
-                Button(onClick = { confirm = true }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xffb3261e))) { Text(stringResource(R.string.copy_permanently_delete_account)) }
+                Button(onClick = { confirm = true }, enabled = !state.accountBusy, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xffb3261e))) { Text(stringResource(R.string.copy_permanently_delete_account)) }
             }
             state.accountError?.let { InlineMessage(it, isError = it != "Account deleted.") }
         }
@@ -1502,9 +1535,12 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
 
 @Composable private fun AccountLink(title: String, subtitle: String, icon: ImageVector, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(13.dp)).background(surface).clickable(onClick = onClick).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = violet, modifier = Modifier.size(25.dp))
+        Box(Modifier.size(38.dp).background(violet.copy(alpha = .16f), RoundedCornerShape(11.dp)),
+            contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = violet, modifier = Modifier.size(23.dp))
+        }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text(localizedCopy(title), color = Color.White, fontWeight = FontWeight.SemiBold); Text(localizedCopy(subtitle), color = secondaryText, fontSize = 12.sp) }
-        Icon(Icons.Default.ChevronRight, null, tint = secondaryText)
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = secondaryText)
     }
 }
 
@@ -1557,9 +1593,6 @@ internal fun findTheaterForCinema(city: String, name: String, theaters: List<The
     return findTheaterForCinema(city, name, theaters)?.hebrewName?.trim()?.takeIf(String::isNotEmpty)
         ?: localizedCopy(name)
 }
-
-@Composable private fun localizedShowtimeMetadata(value: String): String =
-    if (!prefersHebrew()) value else value.split(" · ").joinToString(" · ") { translateHebrewCopy(it) }
 
 @Composable internal fun Movie.localizedTitle(): String =
     if (prefersHebrew()) hebrewTitle?.takeIf(String::isNotBlank) ?: title else title
@@ -1694,6 +1727,9 @@ private fun posterImageUrl(path: String?): String? = path?.takeIf(String::isNotB
             }
         }
     } else {
-        AsyncImage(model = source, contentScale = androidx.compose.ui.layout.ContentScale.Crop, contentDescription = localizedCopy("$title artwork"), modifier = modifier)
+        var failed by remember(source) { mutableStateOf(false) }
+        if (failed) MovieArtwork(null, title, modifier)
+        else AsyncImage(model = source, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            contentDescription = localizedCopy("$title artwork"), modifier = modifier, onError = { failed = true })
     }
 }

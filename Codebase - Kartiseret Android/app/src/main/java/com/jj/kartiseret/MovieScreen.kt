@@ -12,6 +12,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -39,7 +43,7 @@ internal fun MovieScreen(
     }
     val id = movie.tmdbId
     val context = LocalContext.current
-    val today = KartiseretApi.cinemaDay()
+    val today = state.cinemaDay
     val shared = link?.selection()
     var usingShared by rememberSaveable(id, link) { mutableStateOf(shared != null) }
     var ticketCity by rememberSaveable(id) { mutableStateOf<String?>(null) }
@@ -50,7 +54,8 @@ internal fun MovieScreen(
     }
     val active = fromAlert ?: shared?.takeIf { usingShared }
     var city by rememberSaveable(id, active) { mutableStateOf(active?.city ?: state.selectedCity) }
-    var date by rememberSaveable(id, active) { mutableStateOf(active?.date?.toString() ?: state.selectedDate) }
+    var chosenDate by rememberSaveable(id, active) { mutableStateOf(active?.date?.toString() ?: state.selectedDate) }
+    val date = if (active == null && chosenDate < today.toString()) today.toString() else chosenDate
     val selection = FilmSelection(city, LocalDate.parse(date), active?.preferences ?: state.preferences.showtimePreferences)
     val isSoon = state.comingSoon.any { it.tmdbId == id } && state.nowPlaying.none { it.tmdbId == id }
     val unlisted = state.allMovies.none { it.tmdbId == id && it.movieCode != null } && movie.movieCode == null
@@ -65,15 +70,15 @@ internal fun MovieScreen(
     var pickingCity by rememberSaveable { mutableStateOf(false) }
     var pickingDate by rememberSaveable { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
-    var available by remember(id, retry) { mutableStateOf<List<Screening>?>(null) }
-    var rows by remember(id, city, date, retry) { mutableStateOf<List<Screening>?>(null) }
-    var failed by remember(id, city, date, retry) { mutableStateOf(false) }
-    var availabilityFailed by remember(id, retry) { mutableStateOf(false) }
+    var available by remember(id, retry, today) { mutableStateOf<List<Screening>?>(null) }
+    var rows by remember(id, city, date, retry, today) { mutableStateOf<List<Screening>?>(null) }
+    var failed by remember(id, city, date, retry, today) { mutableStateOf(false) }
+    var availabilityFailed by remember(id, retry, today) { mutableStateOf(false) }
     LaunchedEffect(id, retry, today) {
         available = screenRequestOrNull { vm.availability(id, today) }?.filter(::isUpcoming)
         availabilityFailed = available == null
     }
-    LaunchedEffect(id, city, date, retry) {
+    LaunchedEffect(id, city, date, retry, today) {
         rows = screenRequestOrNull { vm.screenings(city, date, id) }
         failed = rows == null
     }
@@ -94,28 +99,15 @@ internal fun MovieScreen(
             selection.shareRequest(movie)?.let { ShareFilm(vm, it) }
         }
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            if (!hidden && !movie.backdropSrc.isNullOrBlank()) {
-                MovieArtwork(movie.backdropSrc, movie.localizedTitle(), Modifier.fillMaxWidth().aspectRatio(16f / 9))
-            }
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    MovieArtwork(movie.localizedPoster(), movie.localizedTitle(),
-                        Modifier.size(92.dp, 138.dp).clip(RoundedCornerShape(12.dp)))
-                    Column(Modifier.padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(movie.localizedTitle(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                        Text(listOfNotNull(movie.year.takeIf { it > 0 }?.toString(),
-                            movie.runtime.takeIf { it > 0 }?.let { localizedCopy("$it min") }).joinToString(" · "), color = muted)
-                        if (movie.genres.isNotEmpty()) Text(movie.genres.joinToString(" · "), color = muted)
-                        movie.releaseDate?.let { Text(stringResource(R.string.copy_film_release_date, it), color = muted) }
-                    }
-                }
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                FilmHeader(movie, showBackdrop = !hidden, upcoming = isSoon, inCatalog = inCatalog)
                 Ratings(movie, state.preferences.ratingSources, linksEnabled = true)
                 if (state.isAdmin && inCatalog) TextButton(onClick = { editingCatalog = true }) {
                     Text(localizedCopy("Edit catalog listing"))
                 }
-                movie.trailerKey?.let { key ->
+                movie.trailerKey?.takeIf(String::isNotBlank)?.let { key ->
                     OutlinedButton(onClick = { openExternal(context, "https://www.youtube.com/watch?v=$key") }) {
-                        Icon(Icons.Default.PlayArrow, null)
+                        Image(androidx.compose.ui.res.painterResource(R.drawable.trailer_youtube), null, Modifier.size(23.dp)); Spacer(Modifier.width(7.dp))
                         Text(stringResource(R.string.copy_trailer))
                     }
                 }
@@ -192,19 +184,15 @@ internal fun MovieScreen(
                     visible.isNotEmpty() -> visible.groupBy(Screening::cinema).forEach { (name, times) ->
                         val identity = CinemaIdentities.forScreening(city, name)
                         val title = localizedCinemaName(name, city, state.theaters)
-                        Card(Modifier.fillMaxWidth()) {
-                            Text(title, Modifier.fillMaxWidth().clickable(enabled = identity != null) {
-                                identity?.let { openCinema(it.id) }
-                            }.padding(12.dp), fontWeight = FontWeight.Bold, color = if (identity != null) accent else muted)
-                            FlowRowChips(times, context, title, movie.localizedTitle()) { vm.rememberTicketScreening(movie, it) }
-                        }
+                        CinemaHeading(title, times.first(), identity?.let { { openCinema(it.id) } })
+                        FlowRowChips(times, context, title, movie.localizedTitle()) { vm.rememberTicketScreening(movie, it) }
                     }
                     failed -> TextButton(onClick = { retry++ }) { Text(stringResource(R.string.copy_could_not_load_screenings_retry)) }
                     else -> {
                         Text(stringResource(R.string.copy_no_screenings_date, date), color = muted)
                         val neighbors = state.cities.find { it.name == city }?.neighboringCities.orEmpty()
                         alternatives(available.orEmpty(), selection, neighbors, today).forEach { (other, day) ->
-                            OutlinedButton(onClick = { city = other; date = day.toString() }) {
+                            OutlinedButton(onClick = { city = other; chosenDate = day.toString() }) {
                                 Text((if (other == city) localizedCopy("Next showing") else localizedCityName(other, state.cities)) +
                                     " · " + day.format(formatter))
                             }
@@ -216,10 +204,64 @@ internal fun MovieScreen(
     }
     if (pickingCity) CityPickerDialog(state.copy(selectedCity = city), stringResource(R.string.copy_choose_a_city),
         stringResource(R.string.copy_done), onDismiss = { pickingCity = false }, onSelectCity = { city = it; pickingCity = false })
-    if (pickingDate) FilmDatePicker(selection.date, today, { pickingDate = false }) { date = it.toString() }
+    if (pickingDate) FilmDatePicker(selection.date, today, { pickingDate = false }) { chosenDate = it.toString() }
     if (filtering) ShowtimeFilterDialog(state.copy(selectedCity = city), vm) { filtering = false }
     if (editingAlert && alert != null) TicketAlertOverrideDialog(alert.criteriaOverrides, state.ticketAlertPreferences,
         state.preferences.location, { editingAlert = false }) { vm.saveTicketAlertCriteria(id, it); editingAlert = false }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FilmHeader(movie: Movie, showBackdrop: Boolean, upcoming: Boolean, inCatalog: Boolean) {
+    val locale = LocalConfiguration.current.locales[0]
+    val poster: @Composable () -> Unit = {
+        MovieArtwork(movie.localizedPoster(), movie.localizedTitle(),
+            Modifier.size(104.dp, 152.dp).shadow(9.dp, MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surface))
+    }
+    val copy: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (inCatalog) {
+                Text(stringResource(if (upcoming) R.string.copy_coming_soon else R.string.copy_now_playing).uppercase(locale),
+                    color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge,
+                    letterSpacing = if (prefersHebrew()) 0.sp else 1.2.sp)
+            }
+            Text(movie.localizedTitle(), style = MaterialTheme.typography.headlineSmall)
+            val duration = movie.runtime.takeIf { it > 0 } ?: movie.runtimeMinutes
+            val info = listOfNotNull(movie.year.takeIf { it > 0 }?.toString(),
+                duration?.takeIf { it > 0 }?.let { localizedCopy("$it min") })
+            if (info.isNotEmpty()) Text(info.joinToString("  •  "), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            movie.releaseDate?.takeIf(String::isNotBlank)?.let {
+                Text(stringResource(R.string.copy_film_release_date, it), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)
+        .background(MaterialTheme.colorScheme.surface)) {
+        if (maxWidth < 295.dp || LocalConfiguration.current.fontScale >= 1.3f) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) { copy(); poster() }
+        } else {
+            if (showBackdrop && !movie.backdropSrc.isNullOrBlank()) {
+                MovieArtwork(movie.backdropSrc, movie.localizedTitle(), Modifier.matchParentSize())
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                    0f to Color.Transparent, .38f to Color.Black.copy(.68f), 1f to Color(0xff19181c))))
+            }
+            Row(Modifier.fillMaxWidth().heightIn(min = if (showBackdrop && !movie.backdropSrc.isNullOrBlank()) 248.dp else 180.dp)
+                .padding(14.dp), verticalAlignment = Alignment.Bottom) {
+                poster()
+                Box(Modifier.weight(1f).padding(start = 14.dp, bottom = 4.dp)) { copy() }
+            }
+        }
+    }
+    if (movie.genres.isNotEmpty()) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            movie.genres.forEach { genre ->
+                Surface(shape = androidx.compose.foundation.shape.CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Text(localizedCopy(genre), Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+    }
 }
 
 @Composable

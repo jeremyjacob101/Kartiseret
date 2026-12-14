@@ -41,7 +41,15 @@ internal object MoviePush {
         runCatching { Json.decodeFromString<LocalPushOwner>(it) }.getOrNull()
     }
 
-    fun enabled(context: Context, user: String) = owner(context)?.account == user
+    fun enabled(context: Context, user: String) = accepts(context, user)
+
+    fun tokenForSession(context: Context, session: String?): String? {
+        if (session == null) return null
+        return owner(context)?.takeIf { it.sessionHash == ticketSessionHash(session) }?.token
+    }
+
+    suspend fun unregisterPrevious(api: KartiseretApi, session: String, user: String, token: String) =
+        lock.withLock { unregister(api, session, user, token) }
     fun accepts(context: Context, user: String): Boolean {
         val registration = owner(context) ?: return false
         val session = SessionStore(context).read() ?: return false
@@ -78,19 +86,26 @@ internal object MoviePush {
         context: Context, api: KartiseretApi, session: String, user: String, refreshedToken: String? = null
     ) = lock.withLock {
         check(SessionStore(context).read() == session) { "Your account changed." }
-        val next = refreshedToken ?: messaging(context).token.awaitResult()
         val old = owner(context)
+        if (refreshedToken != null && (old?.account != user || old.sessionHash != ticketSessionHash(session))) return@withLock
+        val next = refreshedToken ?: messaging(context).token.awaitResult()
+        check(SessionStore(context).read() == session) { "Your account changed." }
         if (old?.account == user && old.token != next) unregister(api, session, user, old.token)
         // The API requires an explicit transport even when it is the Android default.
         val body = json.encodeToString(PushRegistration.serializer(), PushRegistration(next))
         api.privateData("/api/v1/push/devices/register", session, user, PushRegistrationStatus.serializer(), "POST", body)
+        if (SessionStore(context).read() != session) {
+            unregister(api, session, user, next)
+            return@withLock
+        }
         storage(context).save(Json.encodeToString(LocalPushOwner(user, next, ticketSessionHash(session))))
     }
 
     suspend fun disable(context: Context, api: KartiseretApi, session: String?, user: String?) = lock.withLock {
         val old = owner(context)
-        if (old != null && old.account == user && session != null) unregister(api, session, user, old.token)
-        clear(context)
+        if (session == null || SessionStore(context).read() != session) return@withLock
+        if (old != null && old.account == user) unregister(api, session, user, old.token)
+        if (SessionStore(context).read() == session) clear(context)
     }
 
     fun clear(context: Context) {

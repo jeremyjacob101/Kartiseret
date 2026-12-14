@@ -33,4 +33,23 @@ class ShowtimeAccessibilityTest {
             showtimeTicketAccessibilityLabel(screening, "סינמטק ירושלים", isBookable = false, hebrew = true)
         )
     }
+
+    @Test fun standardFormatsStayQuietAndSpecialFormatsStayWithTheirTicket() {
+        assertEquals(null, technologyBadge("2D"))
+        assertEquals(null, technologyBadge(" 2d / Regular "))
+        assertEquals("IMAX", technologyBadge("2D IMAX"))
+        assertEquals("3D + InfVis", technologyBadge("3D + Infinity Vision"))
+        val standard = screening.copy(screeningTech = "2D", screeningType = " Regular ", dubLanguage = "Original")
+        assertEquals("18:30", standard.displayTime())
+        assertEquals(false, standard.hasSpecialType())
+        assertEquals("Tickets at Cinema City, 18:30", showtimeTicketAccessibilityLabel(standard, "Cinema City", isBookable = true, hebrew = false))
+    }
+
+    @Test fun venueColorsUseTheOriginalNameAndChainAliases() {
+        assertEquals(CinemaColors.City, screening.cinemaColors())
+        assertEquals(CinemaColors.Planet, screening.copy(cinema = "Yes Planet").cinemaColors())
+        assertEquals(CinemaColors.Cinematheque, screening.copy(cinema = "Cinémathèque").cinemaColors())
+        assertEquals(CinemaColors.Lev, screening.copy(cinema = "Lev Cinema").cinemaColors())
+        assertEquals(CinemaColors.Other, screening.copy(cinema = "Independent").cinemaColors())
+    }
 }

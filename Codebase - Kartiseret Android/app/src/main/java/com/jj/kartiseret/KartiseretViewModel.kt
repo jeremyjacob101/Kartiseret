@@ -38,7 +38,8 @@ data class KartiseretState(
     val searchLoading: Boolean = false,
     val searchError: String? = null,
     val selectedCity: String = DEFAULT_LOCATION,
-    val selectedDate: String = KartiseretApi.cinemaDay().toString(),
+    val cinemaDay: LocalDate = KartiseretApi.cinemaDay(),
+    val selectedDate: String = cinemaDay.toString(),
     val showtimes: List<Screening> = emptyList(),
     val cinematheques: List<Screening> = emptyList(),
     val scheduleMovies: List<Movie> = emptyList(),
@@ -72,6 +73,18 @@ data class KartiseretState(
         ?: cinemaPage?.screenings?.firstOrNull { it.movie.tmdbId == id }?.movie
 }
 
+internal fun KartiseretState.onCinemaDayChanged(today: LocalDate): KartiseretState {
+    val selected = LocalDate.parse(selectedDate)
+    return copy(cinemaDay = today, selectedDate = selected.coerceIn(today, today.plusDays(179)).toString())
+}
+
+internal fun KartiseretState.asGuest(guest: Preferences, message: String? = null) = copy(
+    user = null, isAdmin = false, accountBusy = false, accountLoading = false, accountNotice = null,
+    pendingDeletionToken = null, pendingEmailAction = null, preferences = guest, selectedCity = guest.location,
+    ticketAlertPreferences = AlertCriteria(), displayRules = emptyList(), ticketAlerts = emptyList(),
+    watches = emptyList(), letterboxdSources = emptyList(), accountError = message
+)
+
 enum class AppTab { DISCOVER, SHOWTIMES, CINEMATHEQUES, YOU }
 
 class KartiseretViewModel(application: Application) : AndroidViewModel(application) {
@@ -84,7 +97,6 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         ?: Preferences(location = guest.getString("city", DEFAULT_LOCATION) ?: DEFAULT_LOCATION)
     private val mutableState = MutableStateFlow(KartiseretState(
         selectedCity = guest.getString("city", DEFAULT_LOCATION) ?: DEFAULT_LOCATION,
-        selectedDate = KartiseretApi.cinemaDay().toString(),
         preferences = guestPreferences()
     ))
     val state = mutableState.asStateFlow()
@@ -114,8 +126,8 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
     }
     fun setDate(date: LocalDate) { val today = KartiseretApi.cinemaDay(); if (date < today || date > today.plusDays(179)) return; mutableState.update { it.copy(selectedDate = date.toString()) } }
     fun setQuery(value: String) {
-        mutableState.update { it.copy(query = value, searchError = null) }
         searchJob?.cancel()
+        mutableState.update { it.copy(query = value, searchError = null, searchResults = emptyList()) }
         if (value.trim().length < 2 || BuildConfig.FLAVOR == "fixture") {
             mutableState.update { it.copy(searchResults = emptyList(), searchLoading = false) }
             return
@@ -124,9 +136,14 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         searchJob = viewModelScope.launch {
             mutableState.update { it.copy(searchLoading = true) }
             delay(350)
-            runCatching { api.search(query) }
-                .onSuccess { results -> mutableState.update { current -> if (current.query.trim().take(100) == query) current.copy(searchResults = results, searchLoading = false) else current } }
-                .onFailure { error -> mutableState.update { current -> if (current.query.trim().take(100) == query) current.copy(searchLoading = false, searchError = error.message) else current } }
+            try {
+                val results = api.search(query)
+                mutableState.update { it.copy(searchResults = results, searchLoading = false) }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                mutableState.update { it.copy(searchLoading = false, searchError = error.message) }
+            }
         }
     }
     fun clearError() { mutableState.update { it.copy(error = null, accountError = null) } }
@@ -280,13 +297,7 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
             if (error is kotlinx.coroutines.CancellationException) throw error
             if (generation != accountGeneration) return@onFailure
             if ((error as? ApiException)?.status == 401) {
-                sessions.clear(); offlineTickets.clear(); TicketReminderScheduler.clear(getApplication<Application>()); MoviePush.clear(getApplication<Application>())
-                accountGeneration++
-                mutableState.update {
-                    it.copy(user = null, isAdmin = false, accountBusy = false, accountNotice = null, displayRules = emptyList(), ticketAlerts = emptyList(),
-                        ticketAlertPreferences = AlertCriteria(), watches = emptyList(), letterboxdSources = emptyList(),
-                        preferences = guestPreferences(), accountLoading = false, accountError = "Sign in again to continue.")
-                }
+                clearLocalAccount("Sign in again to continue.")
             } else {
                 mutableState.update { it.copy(accountLoading = false, accountError = error.message) }
             }
@@ -327,7 +338,13 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         val account = api.account(token)
         val prefs = api.initializePreferences(token, mutableState.value.selectedCity, account.user.id)
         check(generation == accountGeneration) { "Your account changed." }
+        val previous = sessions.read()
         sessions.save(token)
+        if (previous != null && previous != token) {
+            offlineTickets.clear()
+            TicketReminderScheduler.clear(getApplication<Application>())
+            MoviePush.clear(getApplication<Application>())
+        }
         mutableState.update { it.copy(user = account.user, isAdmin = account.isAdmin, preferences = prefs,
             selectedCity = prefs.location, accountError = null, accountNotice = null, accountLoading = false,
             accountBusy = false, displayRules = emptyList(), ticketAlerts = emptyList(),
@@ -510,26 +527,58 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
     fun confirmAccountDeletion() = viewModelScope.launch {
         val session = sessions.read(); val confirmation = mutableState.value.pendingDeletionToken
         if (session == null || confirmation == null) { mutableState.update { it.copy(accountError = "Sign in again before confirming deletion.") }; return@launch }
-        runCatching { api.confirmDeletion(session, confirmation) }.onSuccess {
-            sessions.clear(); offlineTickets.clear(); TicketReminderScheduler.clear(getApplication<Application>()); MoviePush.clear(getApplication<Application>()); accountGeneration++
-            mutableState.update { it.copy(user = null, isAdmin = false, accountBusy = false, accountNotice = null, pendingDeletionToken = null, preferences = guestPreferences(), selectedCity = guestPreferences().location, ticketAlertPreferences = AlertCriteria(), ticketAlerts = emptyList(), watches = emptyList(), letterboxdSources = emptyList(), displayRules = emptyList(), accountError = "Account deleted.") }
-        }.onFailure { e -> mutableState.update { it.copy(accountError = e.message) } }
-    }
-    fun signOut() = viewModelScope.launch {
-        val token = sessions.read()
+        if (mutableState.value.accountBusy || !mutableState.value.isSignedIn) return@launch
+        val generation = accountGeneration
+        mutableState.update { it.copy(accountBusy = true) }
         try {
-            MoviePush.disable(getApplication<Application>(), api, token, mutableState.value.user?.id)
+            api.confirmDeletion(session, confirmation)
+            if (generation == accountGeneration) clearLocalAccount("Account deleted.")
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
-            mutableState.update { it.copy(accountError = "Could not remove this device for push alerts. Reconnect and try signing out again.") }
-            return@launch
+        } catch (error: Exception) {
+            if (generation == accountGeneration) mutableState.update { it.copy(accountError = error.message) }
+        } finally {
+            if (generation == accountGeneration) mutableState.update { it.copy(accountBusy = false) }
         }
+    }
+
+    private fun clearLocalAccount(message: String? = null) {
         accountGeneration++
-        runCatching { token?.let { api.signOut(it) } }
-        sessions.clear(); offlineTickets.clear(); TicketReminderScheduler.clear(getApplication<Application>()); MoviePush.clear(getApplication<Application>())
+        sessions.clear()
+        pendingAppleAuth.clear()
+        offlineTickets.clear()
+        val context = getApplication<Application>()
+        runCatching { TicketReminderScheduler.clear(context) }
+        MoviePush.clear(context)
         val prefs = guestPreferences()
-        mutableState.update { it.copy(user = null, isAdmin = false, accountBusy = false, accountNotice = null, preferences = prefs, selectedCity = prefs.location, ticketAlertPreferences = AlertCriteria(), displayRules = emptyList(), ticketAlerts = emptyList(), watches = emptyList(), letterboxdSources = emptyList(), accountError = null) }
+        mutableState.update { it.asGuest(prefs, message) }
+    }
+
+    fun signOut() = viewModelScope.launch {
+        val state = mutableState.value
+        if (state.accountBusy) return@launch
+        val token = sessions.read()
+        val context = getApplication<Application>()
+        val pushToken = MoviePush.tokenForSession(context, token)
+        clearLocalAccount()
+        val generation = accountGeneration
+        if (token == null) return@launch
+        // Neither a push outage nor a slow sign-out endpoint should lock the user into this device.
+        val unregistered = try {
+            if (pushToken != null && state.user != null) MoviePush.unregisterPrevious(api, token, state.user.id, pushToken)
+            true
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) { false }
+        val revoked = try {
+            api.signOut(token)
+            true
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) { false }
+        if (generation == accountGeneration && (!unregistered || !revoked)) {
+            mutableState.update { it.copy(accountError = "Signed out on this device. Could not confirm server sign-out or push removal.") }
+        }
     }
 
     fun visibleMovies(soon: Boolean): List<Movie> {
@@ -541,11 +590,10 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
 
     fun refreshCinemaDay() {
         val today = KartiseretApi.cinemaDay()
-        if (LocalDate.parse(mutableState.value.selectedDate) < today) {
-            setDate(today)
-            refreshPublic()
-            if (programmeDay != null) loadCinematheques(true)
-        }
+        if (mutableState.value.cinemaDay == today) return
+        mutableState.update { it.onCinemaDayChanged(today) }
+        refreshPublic()
+        if (programmeDay != null || programmeJob?.isActive == true) loadCinematheques(true)
     }
 
     fun isMovieVisible(movie: Movie): Boolean = mutableState.value.displayRules.firstOrNull { it.tmdbId == movie.tmdbId }?.treatment != "remove"
@@ -648,21 +696,33 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         return ticketRequest("/listed-screenings?$query", TicketScreenings.serializer()).screenings
     }
 
+    private fun cacheTicketChange(id: String, saved: SavedTicket?) {
+        val token = sessions.read() ?: return
+        runCatching {
+            val updated = cachedTickets().withTicketChange(id, saved)
+            if (sessions.read() == token) {
+                offlineTickets.save(api.json.encodeToString(OfflineTicketSnapshot(ticketSessionHash(token), updated)))
+            }
+        }.onFailure {
+            if (sessions.read() == token) runCatching { offlineTickets.clear() }
+        }
+    }
+
     internal suspend fun createTicket(screening: TicketScreening, codes: List<String>) {
         val entry = screening.normalized()
         require(entry.isValid() && codes.size in 1..MAX_TICKET_CODES && codes.all(::validTicketQr))
         val payload = TicketCreation(entry.title, entry.city, entry.cinema, entry.screeningDate,
             entry.screeningTime, codes, entry.tmdbId)
         val ticketJson = kotlinx.serialization.json.Json(api.json) { explicitNulls = true; encodeDefaults = true }
-        ticketRequest("", TicketChange.serializer(), "POST", ticketJson.encodeToString(payload))
-        offlineTickets.clear()
+        val saved = ticketRequest("", TicketChange.serializer(), "POST", ticketJson.encodeToString(payload))
+        cacheTicketChange(saved.ticket.id, saved.ticket)
     }
 
     internal suspend fun addTicketCodes(id: String, codes: List<String>) {
         require(codes.size in 1..MAX_TICKET_CODES && codes.all(::validTicketQr))
-        ticketRequest("/${ticketId(id)}/qr-codes", TicketChange.serializer(), "POST",
+        val saved = ticketRequest("/${ticketId(id)}/qr-codes", TicketChange.serializer(), "POST",
             api.json.encodeToString(TicketCodes(codes)))
-        offlineTickets.clear()
+        cacheTicketChange(saved.ticket.id, saved.ticket)
     }
 
     internal suspend fun updateTicket(id: String, screening: TicketScreening) {
@@ -678,19 +738,22 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
             put("tmdbId", entry.tmdbId?.let { kotlinx.serialization.json.JsonPrimitive(it) }
                 ?: kotlinx.serialization.json.JsonNull)
         }
-        ticketRequest("/${ticketId(id)}", TicketChange.serializer(), "PATCH", payload.toString())
-        offlineTickets.clear()
+        val saved = ticketRequest("/${ticketId(id)}", TicketChange.serializer(), "PATCH", payload.toString())
+        cacheTicketChange(saved.ticket.id, saved.ticket)
     }
 
     internal suspend fun updateTicketReminder(id: String, enabled: Boolean): SavedTicket {
         val payload = buildJsonObject { put("reminderEnabled", kotlinx.serialization.json.JsonPrimitive(enabled)) }
         val saved = ticketRequest("/${ticketId(id)}", TicketChange.serializer(), "PATCH", payload.toString()).ticket
-        offlineTickets.clear()
+        cacheTicketChange(id, saved)
         return saved
     }
 
     internal suspend fun deleteTicket(id: String) =
-        ticketRequest("/${ticketId(id)}", TicketRemoval.serializer(), "DELETE").also { offlineTickets.clear() }
+        ticketRequest("/${ticketId(id)}", TicketRemoval.serializer(), "DELETE").also {
+            cacheTicketChange(id, null)
+            runCatching { TicketReminderScheduler.cancel(getApplication<Application>(), id) }
+        }
 
     private fun ticketId(value: String) = java.util.UUID.fromString(value).toString()
 

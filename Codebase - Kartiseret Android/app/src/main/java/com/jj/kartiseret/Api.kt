@@ -199,13 +199,15 @@ class KartiseretApi(private val base: String = BuildConfig.API_BASE_URL) {
     private fun header(response: RawResponse, name: String) = response.headers.entries.firstOrNull { it.key.equals(name, true) }?.value
 
     companion object {
-        fun cinemaDay(now: ZonedDateTime = ZonedDateTime.now(ZoneId.of("Asia/Jerusalem"))): LocalDate = if (now.hour * 60 + now.minute >= 65) now.toLocalDate() else now.toLocalDate().minusDays(1)
+        private val jerusalem = ZoneId.of("Asia/Jerusalem")
+        fun cinemaDay(now: ZonedDateTime = ZonedDateTime.now(jerusalem)): LocalDate =
+            now.withZoneSameInstant(jerusalem).toLocalDateTime().minusMinutes(65).toLocalDate()
         fun minuteOf(value: String): Int? = Regex("^(\\d{1,2}):(\\d{2})").find(value.trim())?.let { match -> val hour = match.groupValues[1].toInt(); val minute = match.groupValues[2].toInt(); if (hour in 0..23 && minute in 0..59) hour * 60 + minute else null }
         fun effectiveShowtimeDay(day: LocalDate, value: String): LocalDate? = minuteOf(value)?.let { if (it < 65) day.plusDays(1) else day }
         fun shouldIncludeShowtime(day: LocalDate, value: String, now: ZonedDateTime = ZonedDateTime.now(ZoneId.of("Asia/Jerusalem"))): Boolean {
             val minutes = minuteOf(value) ?: return false
             val effective = if (minutes < 65) day.plusDays(1) else day
-            val localNow = now.withZoneSameInstant(ZoneId.of("Asia/Jerusalem"))
+            val localNow = now.withZoneSameInstant(jerusalem)
             return effective > localNow.toLocalDate() || (effective == localNow.toLocalDate() && minutes + 15 >= localNow.hour * 60 + localNow.minute)
         }
         fun sortShowtime(value: String) = minuteOf(value)?.let { if (it < 65) it + 1440 else it } ?: Int.MAX_VALUE

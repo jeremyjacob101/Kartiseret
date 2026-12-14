@@ -50,7 +50,9 @@ object MovieShareCodec {
         val city = if (cityCode == "1") currentCity else cityNames[cityCode] ?: return null
         val dateIndex = dateAlphabet.indexOf(code[4])
         if (dateIndex < 0) return null
-        val date = (0 until 62).map { today.plusDays(it.toLong()) }.firstOrNull { Math.floorMod(it.toEpochDay(), 62L).toInt() == dateIndex } ?: return null
+        val daysAhead = Math.floorMod(dateIndex.toLong() - today.toEpochDay(), 62L)
+        if (today.toEpochDay() + daysAhead > LocalDate.MAX.toEpochDay()) return null
+        val date = today.plusDays(daysAhead)
         val shortcut = code.length in setOf(6, 7)
         if (shortcut && (code[5] != 'j' || (code.length == 7 && code[6] != 'i'))) return null
         if (!shortcut && code.length == 10 && code[9] != 'i') return null
@@ -60,7 +62,7 @@ object MovieShareCodec {
     }
 
     fun encode(movieCode: String, city: String, date: LocalDate, today: LocalDate, filters: FilterGroups, excludedCinemaIds: List<String>): String? {
-        if (!movieCode.matches(Regex("[A-Za-z0-9]{3}")) || date < today || date >= today.plusDays(62)) return null
+        if (!movieCode.matches(Regex("[A-Za-z0-9]{3}")) || date.toEpochDay() - today.toEpochDay() !in 0L..61L) return null
         if (excludedCinemaIds.any { CinemaIdentities.byId(it) == null }) return null
         val cityCode = cityCodes[city] ?: return null
         val dayIndex = Math.floorMod(date.toEpochDay(), 62L).toInt()
@@ -168,7 +170,10 @@ fun parseIncomingLink(uri: URI, fallbackCity: String): IncomingRoute? {
     }
     if (segments.size != 1) return null
     if (segments[0].matches(Regex("[a-z0-9]{8}"))) return IncomingRoute.PublicCode(segments[0])
-    val explicitDate = query["date"]?.let { runCatching { LocalDate.parse(it) }.getOrNull() ?: return null }
+    val explicitDate = query["date"]?.let {
+        if (!it.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}"))) return null
+        runCatching { LocalDate.parse(it) }.getOrNull() ?: return null
+    }
     val parsed = MovieShareCodec.decode(segments[0], fallbackCity, explicitDate ?: KartiseretApi.cinemaDay()) ?: return null
     if (explicitDate != null && parsed.date != null && parsed.date != explicitDate) return null
     val excluded = query["excludeCinemas"]?.takeIf { it.length <= 2000 }?.split(',')?.filter { CinemaIdentities.byId(it) != null }?.distinct().orEmpty()

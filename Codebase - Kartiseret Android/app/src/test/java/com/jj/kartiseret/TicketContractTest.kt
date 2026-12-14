@@ -50,4 +50,14 @@ class TicketContractTest {
         val url = URI("https://${BuildConfig.APP_LINK_HOST}/he/user?tab=tickets")
         assertEquals(IncomingRoute.Tickets, parseIncomingLink(url, "Jerusalem"))
     }
+
+    @Test fun reminderEditsAndRemovalKeepOtherOfflineAdmissions() {
+        val first = SavedTicket("first", "Screening", "Jerusalem", "Lev", "2026-12-15", "20:30",
+            qrCodes = listOf(TicketAdmission("a", "one")))
+        val second = first.copy(id = "second", qrCodes = listOf(TicketAdmission("b", "two")))
+        val edited = listOf(first, second).withTicketChange(first.id, first.copy(reminderEnabled = true, qrCodes = emptyList()))
+        assertEquals(listOf(first.copy(reminderEnabled = true), second), edited)
+        assertEquals(listOf(second), edited.withTicketChange(first.id, null))
+        assertThrows(IllegalArgumentException::class.java) { edited.withTicketChange(first.id, second) }
+    }
 }

@@ -59,4 +59,16 @@ class AccountContractsTest {
         assertEquals(2, allAlerts { TicketAlertPage(listOf(TicketAlert("$it")), if (it == 0) 50 else null) }.size)
         assertTrue(runCatching { allAlerts { TicketAlertPage(nextOffset = 0) } }.isFailure)
     }
+
+    @Test fun signingOutDropsAccountActionsAndRestoresGuestCity() {
+        val signedIn = KartiseretState(user = User("old"), isAdmin = true, accountBusy = true,
+            pendingDeletionToken = "pending", pendingEmailAction = IncomingRoute.EmailAction(true, "old"),
+            watches = listOf(ComingSoonWatch("12", "Old film")), ticketAlerts = listOf(TicketAlert("12")))
+        val guest = signedIn.asGuest(Preferences(location = "Haifa"))
+        org.junit.Assert.assertEquals("Haifa", guest.selectedCity)
+        org.junit.Assert.assertFalse(guest.isAdmin || guest.isSignedIn || guest.accountLoading || guest.accountBusy)
+        org.junit.Assert.assertTrue(guest.ticketAlerts.isEmpty() && guest.watches.isEmpty())
+        org.junit.Assert.assertNull(guest.pendingDeletionToken)
+        org.junit.Assert.assertNull(guest.pendingEmailAction)
+    }
 }

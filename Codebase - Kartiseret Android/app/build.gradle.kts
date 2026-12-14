@@ -49,8 +49,8 @@ android {
         applicationId = "com.jj.kartiseret"
         minSdk = 31
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.0.2"
         buildConfigField("String", "API_BASE_URL", "\"https://seret.site\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"\"")
         buildConfigField("String", "APP_LINK_HOST", "\"seret.site\"")

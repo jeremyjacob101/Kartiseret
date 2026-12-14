@@ -59,7 +59,9 @@ internal object TicketReminderScheduler {
     private fun store(context: Context) = SessionStore(context, "ticket_reminders")
 
     fun notificationsAllowed(context: Context): Boolean {
-        if (context.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() != true) return false
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+        if (!manager.areNotificationsEnabled() ||
+            manager.getNotificationChannel(CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE) return false
         return Build.VERSION.SDK_INT < 33 ||
             context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     }

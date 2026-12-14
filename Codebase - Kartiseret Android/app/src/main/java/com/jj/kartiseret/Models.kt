@@ -1,5 +1,6 @@
 package com.jj.kartiseret
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -85,5 +86,9 @@ val FILTER_OPTIONS = mapOf("showType" to listOf("Regular", "VIP", "VIP Light", "
 internal fun Screening.bookingLink(hebrew: Boolean): String? {
     val preferred = if (hebrew) hebrewHref else englishHref
     val fallback = if (hebrew) englishHref else hebrewHref
-    return preferred?.takeIf(String::isNotBlank) ?: fallback?.takeIf(String::isNotBlank)
+    fun usable(link: String?): String? {
+        val url = link?.trim()?.toHttpUrlOrNull() ?: return null
+        return url.toString().takeIf { url.username.isEmpty() && url.password.isEmpty() }
+    }
+    return usable(preferred) ?: usable(fallback)
 }

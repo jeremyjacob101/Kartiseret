@@ -18,7 +18,7 @@ The fixture build is the easiest way to explore the UI before staging credential
 
 ## Feature coverage
 
-The reference for these flows is the web and iOS source at `9ce55e1c`. The last column describes checks that need a configured environment or a real device.
+The web and iOS apps in this repository provide the reference for these flows. The last column describes checks that need a configured environment or a real device.
 
 | Area | Android behavior | Verify before rollout |
 | --- | --- | --- |
@@ -46,7 +46,9 @@ Run these commands from this folder:
 ./gradlew connectedFixtureDebugAndroidTest
 ```
 
-The offline UI suite exercises catalog browsing, film city selection, the two-week programme, nationwide search, giveaway entry, unavailable film links and language switching. Unit tests cover featured ranking, account request contracts, admin edits, availability, shared showtime-link vectors, link parsing, canonical cinema identity matching, nearest-city location selection, offline fixture data, and the Jerusalem cinema-day/carryover rules. The link-vector test reads `packages/contracts/test-data/showtime-link-vectors.json` from the repository root.
+For opt-in screenshots of the English and Hebrew fixture screens, run the connected test with `-Pandroid.testInstrumentationRunnerArguments.kartiseretPreviews=true`. The Android test runner writes the PNGs to `app/build/outputs/connected_android_test_additional_output/`. These previews use fictional films and placeholder artwork.
+
+The offline UI suite exercises schedule navigation, large-text ticket buttons, unavailable showtimes, Hebrew filters, catalog browsing, film city selection, the two-week programme, nationwide search, giveaway entry, unavailable film links and language switching. Unit tests cover featured ranking, account request contracts, admin edits, availability, shared showtime-link vectors, link parsing, canonical cinema identity matching, nearest-city location selection, offline fixture data, and the Jerusalem cinema-day/carryover rules. The link-vector test reads `packages/contracts/test-data/showtime-link-vectors.json` from the repository root.
 
 ## Android configuration checklist
 
@@ -105,7 +107,7 @@ Verify these on each deployment. None belongs in the Android build.
 | Google Wallet | `GOOGLE_WALLET_CLASS_ID`, `GOOGLE_WALLET_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_WALLET_PRIVATE_KEY` on the API. Use a Generic Pass class and an issuer-authorized service account. |
 | Firebase delivery | `FCM_SERVICE_ACCOUNT_JSON` on the notification worker. Use the matching Firebase project with messaging send permission. |
 
-The Android branch already includes its Wallet endpoints, Android push transport, App Links handler and native OAuth handoff. Public main at `9ce55e1c` lacks those additions. A deployment needs both the current main API contracts and those branch additions. In particular, check pinned showtime shares and the admin alternatives lookup from main. Android can use embedded alternatives or a manual TMDB ID when the lookup is unavailable. Coordinate the existing migrations `20261203130000_android_push_transport.sql` and `20261203160000_allow_android_active_push_devices.sql` with the worker and API release. No database change is required for the Android UI commits themselves.
+Verify that the deployed API includes Android Wallet, push, App Links and native OAuth support. In particular, check pinned showtime shares and the admin alternatives lookup from main. Android can use embedded alternatives or a manual TMDB ID when the lookup is unavailable. Coordinate the existing migrations `20261203130000_android_push_transport.sql` and `20261203160000_allow_android_active_push_devices.sql` with the worker and API release. No database change is required for the Android UI commits themselves.
 
 ### Verification before release
 
@@ -144,7 +146,9 @@ Camera scanning uses Google Play services. Image import remains available if the
 
 #### Google Wallet
 
-Create a Google Wallet issuer account, enable the Google Wallet API, authorize the service account in the issuer console and create a Generic Pass class. Use its full ID, such as `123456789.kartiseret`, and the account's email and PEM key for the three server settings above.
+Google Wallet is optional. If the server reports that Wallet is unavailable, the app keeps the QR codes visible and hides Wallet actions for the rest of the visit.
+
+To enable it, create a Google Wallet issuer account, enable the Google Wallet API, authorize the service account in the issuer console and create a Generic Pass class. Use its full ID, such as `123456789.kartiseret`, and the account's email and PEM key for the three server settings above.
 
 Use an issuer test account to open My Tickets and complete the Google Wallet handoff. Android offers a single save link for all admissions when its signed JWT fits Google's recommended 1,800-character safe length. For larger QR payloads, add each admission with its individual button. No Wallet secret belongs in Gradle or the APK.
 

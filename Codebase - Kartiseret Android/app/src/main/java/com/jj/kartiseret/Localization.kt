@@ -111,6 +111,7 @@ private val englishToHebrew = mapOf(
     "Choose another date or city." to "בחרו תאריך או עיר אחרים.",
     "Film" to "סרט",
     "Loading cinema details…" to "טוענים את פרטי בית הקולנוע…",
+    "Signed out on this device. Could not confirm server sign-out or push removal." to "יצאת מהחשבון במכשיר זה. לא ניתן לאשר יציאה מהשרת או ביטול התראות.",
     "Your account and preferences" to "החשבון וההעדפות שלך",
     "No network access and no account registrations" to "אין חיבור לרשת ואין צורך ברישום חשבון",
     "Choose your cinema city" to "בחרו את עיר הקולנוע שלכם",
@@ -237,6 +238,7 @@ private val englishToHebrew = mapOf(
     "Close" to "סגירה",
     "External link was blocked." to "הקישור החיצוני נחסם.",
     "Could not complete the ticket request." to "לא ניתן להשלים את בקשת הכרטיס.",
+    "Google Wallet is unavailable. Use the QR codes below." to "Google Wallet לא זמין. ניתן להשתמש בקודי ה-QR שלמטה.",
     "This booking is too large to add to Google Wallet at once. Add each admission separately." to "ההזמנה גדולה מדי להוספה ל-Google Wallet בבת אחת. הוסיפו כל כרטיס בנפרד."
 )
 

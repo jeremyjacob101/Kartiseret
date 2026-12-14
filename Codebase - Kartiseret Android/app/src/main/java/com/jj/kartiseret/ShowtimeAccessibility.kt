@@ -1,5 +1,10 @@
 package com.jj.kartiseret
 
+internal fun Screening.displayTime() = showtime.trim().split(":").take(2).joinToString(":")
+
+internal fun Screening.hasSpecialType() =
+    screeningType.isNotBlank() && !screeningType.trim().equals("regular", ignoreCase = true)
+
 internal fun showtimeTicketAccessibilityLabel(
     screening: Screening,
     cinemaName: String,
@@ -7,11 +12,11 @@ internal fun showtimeTicketAccessibilityLabel(
     isBookable: Boolean,
     hebrew: Boolean
 ): String {
-    val time = screening.showtime.trim().split(":").take(2).joinToString(":")
+    val time = screening.displayTime()
     val technology = technologyBadge(screening.screeningTech)
     val type = screening.screeningType.trim().replace(Regex("\\s+"), " ")
         .takeUnless { it.isEmpty() || it.equals("regular", ignoreCase = true) }
-    val dubbing = screening.dubLanguage?.trim()?.takeIf(String::isNotEmpty)?.let { language ->
+    val dubbing = screening.dubLanguage?.trim()?.takeUnless { it.isEmpty() || it.equals("Original", true) }?.let { language ->
         if (hebrew) {
             when (language.lowercase()) {
                 "hebrew" -> "דיבוב בעברית"
@@ -34,7 +39,7 @@ internal fun showtimeTicketAccessibilityLabel(
     return (listOf(location) + metadata).joinToString(", ")
 }
 
-private fun technologyBadge(value: String): String? {
+internal fun technologyBadge(value: String): String? {
     val normalized = value.trim().replace(Regex("\\s+"), " ")
     val stripped = normalized.replace(Regex("(?i)^2D\\b[\\s/-]*"), "").trim()
     if (stripped.isEmpty() || stripped.equals("regular", ignoreCase = true)) return null

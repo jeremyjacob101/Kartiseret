@@ -111,4 +111,16 @@ class DeepLinkContractTest {
         }
         throw AssertionError("Shared showtime-link vectors were not found in an ancestor workspace directory.")
     }
+
+    @Test fun malformedSharedDatesCannotOverflowTheCinemaCalendar() {
+        val host = BuildConfig.APP_LINK_HOST
+        for (date in listOf("%2B999999999-12-31", "-0001-01-01", "2027-02-29")) {
+            assertNull(parseIncomingLink(URI("https://$host/Ab1iaj?date=$date"), "Jerusalem"))
+        }
+        val nextIndex = Math.floorMod(LocalDate.MAX.toEpochDay() + 1, 62L).toInt()
+        val afterMax = "Ab11" + MovieShareCodec.dateAlphabet[nextIndex] + "j"
+        assertNull(MovieShareCodec.decode(afterMax, "Jerusalem", LocalDate.MAX))
+        val lastDay = "Ab11" + MovieShareCodec.dateAlphabet[(nextIndex + 61) % 62] + "j"
+        assertEquals(LocalDate.MAX, MovieShareCodec.decode(lastDay, "Jerusalem", LocalDate.MAX)?.date)
+    }
 }

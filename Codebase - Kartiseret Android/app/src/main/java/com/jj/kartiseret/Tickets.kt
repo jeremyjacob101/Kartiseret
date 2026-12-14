@@ -62,6 +62,17 @@ internal const val MAX_TICKET_CODES = 10
     val tickets: List<SavedTicket>
 )
 
+// Mutation responses can omit the admission payload. Never discard another booking's
+// QR codes while waiting for a full refresh, or transfer them to a different booking.
+internal fun List<SavedTicket>.withTicketChange(id: String, saved: SavedTicket?): List<SavedTicket> {
+    if (saved == null) return filterNot { it.id == id }
+    require(saved.id == id)
+    val old = firstOrNull { it.id == id }
+    if (old == null) return if (saved.qrCodes.isEmpty()) this else this + saved
+    val replacement = saved.copy(qrCodes = saved.qrCodes.ifEmpty { old.qrCodes })
+    return map { if (it.id == id) replacement else it }
+}
+
 internal fun ticketSessionHash(token: String): String =
     java.security.MessageDigest.getInstance("SHA-256").digest(token.toByteArray(Charsets.UTF_8))
         .joinToString("") { "%02x".format(it) }
