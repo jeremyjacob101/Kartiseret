@@ -1,5 +1,4 @@
 import { ticketAlertCriteriaMutationOptions, ticketAlertMutationOptions, ticketAlertPreferencesMutationOptions, ticketAlertPreferencesQueryOptions, ticketAlertQueryKeys, userTicketAlertSubscriptionsQueryOptions, type UserTicketAlertSubscription } from "../data/ticketAlerts";
-import { notificationDeliveryMutationOptions, notificationDeliveryQueryOptions, pushDeviceStatusQueryOptions } from "../data/notificationDelivery";
 import { DEFAULT_TICKET_ALERT_CRITERIA, type TicketAlertCriteria, type TicketAlertCriteriaOverride } from "@kartiseret/contracts/private-data";
 import { movieCollectionQueryOptions, selectMovies, type Movie } from "../data/movieCatalog";
 import { useMovieDisplayPreferences } from "../contexts/MovieDisplayPreferencesContext";
@@ -9,11 +8,12 @@ import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
 import { useUserPreferencesStore } from "../stores/userPreferencesStore";
 import { TicketAlertCriteriaEditor } from "./TicketAlertCriteriaEditor";
 import { LetterboxdSourceWatchlist } from "./LetterboxdSourceWatchlist";
+import { Ticket, SlidersHorizontal, ChevronDown } from "lucide-react";
 import type { AppLanguage } from "@kartiseret/contracts/preferences";
 import { ComingSoonDateWatchlist } from "./ComingSoonDateWatchlist";
 import { useLocale, type Translate } from "../i18n/locale";
 import { MoviePosterArtwork } from "./MoviePosterArtwork";
-import { ChevronDown } from "lucide-react";
+import { AlertSummary } from "./AlertSummary";
 import { Link } from "react-router";
 import { useMemo } from "react";
 
@@ -161,7 +161,7 @@ function UserTicketAlertItem({
         disabled={pending}
         onClick={() => mutation.mutate({ action: "cancel" })}
       >
-        {t(pending ? "Removing…" : "Undo")}
+        {t(pending ? "Removing…" : "Remove")}
       </button>
     </li>
   );
@@ -177,11 +177,6 @@ export function UserTicketAlerts({ userId }: { userId: string | null }) {
   const preferencesMutation = useMutation(
     ticketAlertPreferencesMutationOptions(userId),
   );
-  const deliveryQuery = useQuery(notificationDeliveryQueryOptions(userId));
-  const deliveryMutation = useMutation(
-    notificationDeliveryMutationOptions(userId),
-  );
-  const pushDeviceQuery = useQuery(pushDeviceStatusQueryOptions(userId));
   const { data: rawNowPlaying = EMPTY_MOVIES } = useQuery({
     ...movieCollectionQueryOptions("nowPlaying"),
     select: selectMovies,
@@ -225,152 +220,95 @@ export function UserTicketAlerts({ userId }: { userId: string | null }) {
   }
 
   return (
-    <>
-      <section
-        className="prefs-alerts-setting"
-        aria-label={t("Movie notifications")}
-      >
-        <div className="prefs-alerts-content">
-          <section className="prefs-notification-delivery">
-            <div>
-              <h3>{t("Send movie alerts to")}</h3>
-            </div>
-            <select
-              aria-label={t("Send movie alerts to")}
-              value={deliveryQuery.data ?? "email"}
-              disabled={deliveryMutation.isPending || deliveryQuery.isPending}
-              onChange={(event) =>
-                deliveryMutation.mutate(
-                  event.target.value as "email" | "iphone" | "both" | "neither",
-                )
-              }
-            >
-              <option value="email">{t("Email")}</option>
-              <option value="iphone">{t("iPhone")}</option>
-              <option value="both">{t("Both")}</option>
-              <option value="neither">{t("Neither")}</option>
-            </select>
-            {deliveryQuery.data &&
-            ["iphone", "both"].includes(deliveryQuery.data) &&
-            pushDeviceQuery.data !== true ? (
-              <p className="prefs-alerts-device-status" role="status">
-                {t(
-                  "Open Kartiseret on an iPhone or iPad and enable notifications there to finish setup.",
-                )}
-              </p>
-            ) : null}
-            {deliveryMutation.error ? (
-              <p className="prefs-alerts-error" role="alert">
-                {t(deliveryMutation.error.message)}
-              </p>
-            ) : null}
-            {deliveryQuery.isError ? (
-              <p className="prefs-alerts-error" role="alert">
-                {t(deliveryQuery.error.message)}
-              </p>
-            ) : null}
-            {pushDeviceQuery.isError ? (
-              <p className="prefs-alerts-error" role="alert">
-                {t(pushDeviceQuery.error.message)}
-              </p>
-            ) : null}
-          </section>
-          <details
-            name="notification-settings"
-            className="ticket-alert-defaults-details"
-          >
-            <summary>{t("Alert defaults")}</summary>
-            <p>
-              {t(
-                "These defaults apply to manually watched films and Letterboxd sources. Additional sessions and dates do not repeat an availability alert.",
-              )}
+    <section
+      className="prefs-alerts-setting"
+      aria-label={t("Movie notifications")}
+    >
+      <details name="notification-settings" className="prefs-disclosure">
+        <AlertSummary
+          icon={Ticket}
+          title={t("Ticket alerts")}
+          hint={t("When tickets go on sale")}
+          count={visibleAlerts.length}
+        />
+        <div className="prefs-disclosure-content">
+          {alertsQuery.isPending ? (
+            <p className="prefs-alerts-empty" role="status">
+              {t("Loading your alerts…")}
             </p>
-            {preferencesQuery.isError ? (
-              <p className="prefs-alerts-error" role="alert">
-                {t(preferencesQuery.error.message)}
-              </p>
-            ) : null}
-            <TicketAlertCriteriaEditor
-              key={JSON.stringify(defaults)}
-              mode="defaults"
-              value={defaults}
-              defaults={defaults}
-              saving={
-                preferencesMutation.isPending || preferencesQuery.isPending
-              }
-              onSave={(value) =>
-                preferencesMutation.mutate(value as TicketAlertCriteria)
-              }
-            />
-            {preferencesMutation.error ? (
-              <p className="prefs-alerts-error" role="alert">
-                {t(preferencesMutation.error.message)}
-              </p>
-            ) : null}
-          </details>
-          <details
-            name="notification-settings"
-            className="prefs-disclosure prefs-alert-list-details"
-          >
-            <summary className="prefs-disclosure-summary">
-              <span className="prefs-disclosure-copy">
-                <strong>{t("Watched movies")}</strong>
-                <span>
-                  {t(
-                    visibleAlerts.length === 1
-                      ? "{count} active alert"
-                      : "{count} active alerts",
-                    { count: visibleAlerts.length },
-                  )}
-                </span>
-              </span>
-              <ChevronDown
-                className="prefs-disclosure-chevron"
-                size={18}
-                aria-hidden="true"
-              />
-            </summary>
-            <div className="prefs-disclosure-content">
-              {alertsQuery.isPending ? (
-                <p className="prefs-alerts-empty" role="status">
-                  {t("Loading your alerts…")}
-                </p>
-              ) : alertsQuery.isError &&
-                !alertsQuery.data ? null : visibleAlerts.length === 0 ? (
-                <p className="prefs-alerts-empty">
-                  {t("Click Notify me on a coming soon movie to see it here.")}
-                </p>
-              ) : (
-                <ul className="prefs-alerts-list">
-                  {visibleAlerts.map((alert) => (
-                    <UserTicketAlertItem
-                      key={alert.tmdbId}
-                      userId={userId}
-                      alert={alert}
-                      movie={moviesById.get(alert.tmdbId)}
-                      defaults={defaults}
-                    />
-                  ))}
-                </ul>
-              )}
-              {alertsQuery.error ? (
-                <div className="prefs-alerts-error" role="alert">
-                  <p>{t(alertsQuery.error.message)}</p>
-                  <button
-                    className="prefs-alert-remove"
-                    type="button"
-                    onClick={() => void alertsQuery.refetch()}
-                  >
-                    {t("Try again")}
-                  </button>
-                </div>
-              ) : null}
+          ) : alertsQuery.isError &&
+            !alertsQuery.data ? null : visibleAlerts.length === 0 ? (
+            <p className="prefs-alerts-empty">
+              {t("Choose “Notify me” on a Coming Soon movie to add it here.")}
+            </p>
+          ) : (
+            <ul className="prefs-alerts-list">
+              {visibleAlerts.map((alert) => (
+                <UserTicketAlertItem
+                  key={alert.tmdbId}
+                  userId={userId}
+                  alert={alert}
+                  movie={moviesById.get(alert.tmdbId)}
+                  defaults={defaults}
+                />
+              ))}
+            </ul>
+          )}
+          {alertsQuery.error ? (
+            <div className="prefs-alerts-error" role="alert">
+              <p>{t(alertsQuery.error.message)}</p>
+              <button
+                className="prefs-alert-remove"
+                type="button"
+                onClick={() => void alertsQuery.refetch()}
+              >
+                {t("Try again")}
+              </button>
             </div>
-          </details>
+          ) : null}
         </div>
-      </section>
+      </details>
       <ComingSoonDateWatchlist userId={userId} />
       <LetterboxdSourceWatchlist userId={userId} />
-    </>
+      <details
+        name="notification-settings"
+        className="ticket-alert-defaults-details"
+      >
+        <summary>
+          <SlidersHorizontal size={17} aria-hidden="true" />
+          {t("Ticket alert settings")}
+          <ChevronDown
+            className="prefs-disclosure-chevron"
+            size={18}
+            aria-hidden="true"
+          />
+        </summary>
+        <p>
+          {t(
+            "Applies to ticket alerts for individual movies and Letterboxd lists.",
+          )}
+        </p>
+        {preferencesQuery.isError ? (
+          <p className="prefs-alerts-error" role="alert">
+            {t(preferencesQuery.error.message)}
+          </p>
+        ) : null}
+        <TicketAlertCriteriaEditor
+          key={JSON.stringify(defaults)}
+          mode="defaults"
+          value={defaults}
+          defaults={defaults}
+          saving={preferencesMutation.isPending || preferencesQuery.isPending}
+          onSave={(value) =>
+            preferencesMutation.mutate(value as TicketAlertCriteria)
+          }
+        />
+        {preferencesMutation.error ? (
+          <p className="prefs-alerts-error" role="alert">
+            {t(preferencesMutation.error.message)}
+          </p>
+        ) : null}
+      </details>
+    </section>
   );
 }

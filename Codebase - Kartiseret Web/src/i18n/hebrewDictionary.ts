@@ -793,7 +793,7 @@ const HEBREW_TEXT: Readonly<Record<string, string>> = {
   "Loading your movie preferences…": "טוען את העדפות הסרטים שלכם…",
   "Loading your tickets…": "טוען את הכרטיסים שלכם…",
   "Loading your title watches…": "טוען את מעקבי תאריכי היציאה שלכם…",
-  "Local Coming Soon date: {date}": "תאריך יציאה בישראל: {date}",
+  "Opens in Israel on {date}": "בקולנוע בישראל מ־{date}",
   "Movie display": "תצוגת סרטים",
   "Movie notifications": "התראות על סרטים",
   "Movie or show": "סרט או מופע",
@@ -803,7 +803,7 @@ const HEBREW_TEXT: Readonly<Record<string, string>> = {
   Neither: "ללא התראות",
   "No TMDb titles matched that search.": "לא נמצאו סרטים תואמים ב־TMDb.",
   "No active movie alerts": "אין התראות פעילות על סרטים",
-  "No local Coming Soon date yet": "אין עדיין תאריך יציאה בישראל",
+  "No Israeli release date yet": "אין עדיין תאריך יציאה בישראל",
   "No new ticket QR code was found. Retry with a clearer screenshot or use the original ticket.":
     "לא נמצא קוד QR חדש. נסו צילום מסך ברור יותר או השתמשו בכרטיס המקורי.",
   "No recent showtime suggestion is available. Enter the screening details above.":
@@ -938,14 +938,36 @@ const HEBREW_TEXT: Readonly<Record<string, string>> = {
     "אם Apple Wallet אינו זמין, אפשר להציג את קודי ה־QR באפליקציה או באתר של כרטיסרט. את הכרטיס המקורי אפשר למצוא בעמוד הכרטיסים של הקולנוע או בהודעת הדוא״ל ממנו.",
   "Use {color} site color": "בחירת צבע האתר: {color}",
   "Using account defaults": "לפי ברירת המחדל של החשבון",
-  "Waiting for a local Coming Soon date": "ממתין לתאריך יציאה בישראל",
-  "Watch date": "מעקב אחר תאריך היציאה",
-  "Watched movies": "סרטים במעקב",
+  "Waiting for a release date": "ממתין לתאריך יציאה בישראל",
+  "Track date": "מעקב אחר תאריך היציאה",
+  "Your date alerts": "התראות תאריך היציאה שלכם",
+  "Searching…": "מחפש…",
+  "Loading lists…": "טוען רשימות…",
+  "Movie alerts": "התראות על סרטים",
+  "Ticket alerts": "התראות על כרטיסים",
+  "When tickets go on sale": "כשנפתחת מכירת הכרטיסים לסרטים שבמעקב",
+  "Release dates": "תאריכי יציאה",
+  "When an Israeli release date is announced":
+    "כשמתפרסם לראשונה תאריך יציאה בישראל",
+  "Letterboxd lists": "רשימות Letterboxd",
+  "Dates and tickets for films on your lists":
+    "תאריכי יציאה וכרטיסים לסרטים ברשימות שלכם",
+  "Ticket alert settings": "הגדרות להתראות על כרטיסים",
+  "Applies to ticket alerts for individual movies and Letterboxd lists.":
+    "חל על התראות כרטיסים לסרטים בודדים ולרשימות Letterboxd.",
+  "Enable notifications in Kartiseret on your iPhone or iPad.":
+    "הפעילו התראות באפליקציית כרטיסרט ב־iPhone או ב־iPad.",
+  "Choose “Notify me” on a Coming Soon movie to add it here.":
+    "כדי להוסיף סרט, לחצו על ״עדכנו אותי״ בסרט שיוצא בקרוב.",
+  "Paste a list or watchlist link that opens without signing in. Lists sync daily. The first sync is silent.":
+    "הדביקו קישור לרשימה או לרשימת צפייה שנפתחת ללא התחברות. הרשימות מתעדכנות מדי יום. העדכון הראשון לא שולח התראות.",
+  "Add list": "הוספת רשימה",
+  "No lists connected yet.": "עדיין אין רשימות מחוברות.",
   Watching: "במעקב",
   "Watching {cities}": "במעקב בערים: {cities}",
   "When to notify": "מתי לשלוח התראה",
   "You are not tracking any sources yet.": "אין עדיין מקורות במעקב.",
-  "You are not watching any titles yet.": "אין עדיין סרטים במעקב.",
+  "No date alerts yet.": "אין עדיין סרטים במעקב.",
   "You have not set any movie display choices.":
     "טרם בחרתם העדפות תצוגה לסרטים.",
   "Your account": "החשבון שלכם",
@@ -956,8 +978,8 @@ const HEBREW_TEXT: Readonly<Record<string, string>> = {
   "{count} active alert": "התראה פעילה אחת",
   "{count} active alerts": "{count} התראות פעילות",
   "{count} cities selected": "נבחרו {count} ערים",
-  "{count} film in source": "סרט אחד במקור",
-  "{count} films in source": "{count} סרטים במקור",
+  "{count} film in list": "סרט אחד ברשימה",
+  "{count} films in list": "{count} סרטים ברשימה",
   "{count} movie being watched": "סרט אחד במעקב",
   "{count} movies being watched": "{count} סרטים במעקב",
   "{count} new ticket QR code read on this device. Screenshots were not uploaded or saved.":
@@ -984,7 +1006,7 @@ const HEBREW_TEXT: Readonly<Record<string, string>> = {
   "{count} tracked titles": "{count} סרטים במעקב",
   "{provider} disconnected.": "החיבור ל־{provider} נותק.",
   "{sources} +{count} more": "{sources} ועוד {count}",
-  "{title} already has a local Coming Soon date: {date}.":
+  "{title} opens in Israel on {date}.":
     "לסרט {title} כבר נקבע תאריך יציאה בישראל: {date}.",
   Pink: "ורוד",
   Red: "אדום",

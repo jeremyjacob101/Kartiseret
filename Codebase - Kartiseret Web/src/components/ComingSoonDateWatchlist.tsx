@@ -3,8 +3,9 @@ import { useMovieDisplayPreferences } from "../contexts/MovieDisplayPreferencesC
 import type { AppLanguage } from "@kartiseret/contracts/preferences";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { MoviePosterArtwork } from "./MoviePosterArtwork";
+import { AlertSummary } from "./AlertSummary";
+import { CalendarDays } from "lucide-react";
 import { useLocale } from "../i18n/locale";
-import { ChevronDown } from "lucide-react";
 import { useMemo, useState } from "react";
 
 const EMPTY_WATCHES: ComingSoonDateWatch[] = [];
@@ -75,25 +76,12 @@ export function ComingSoonDateWatchlist({ userId }: { userId: string | null }) {
       name="notification-settings"
       className="prefs-disclosure prefs-coming-soon-watch-setting"
     >
-      <summary className="prefs-disclosure-summary">
-        <span className="prefs-disclosure-copy">
-          <strong>{t("Coming Soon date watches")}</strong>
-          <span>
-            {t(
-              visibleWatches.length === 1
-                ? "{count} tracked title"
-                : "{count} tracked titles",
-              { count: visibleWatches.length },
-            )}{" "}
-            · {t("Follow a film's local release date")}
-          </span>
-        </span>
-        <ChevronDown
-          className="prefs-disclosure-chevron"
-          size={18}
-          aria-hidden="true"
-        />
-      </summary>
+      <AlertSummary
+        icon={CalendarDays}
+        title={t("Release dates")}
+        hint={t("When an Israeli release date is announced")}
+        count={visibleWatches.length}
+      />
       <div className="prefs-disclosure-content">
         <label
           className="coming-soon-watch-search-label"
@@ -108,24 +96,22 @@ export function ComingSoonDateWatchlist({ userId }: { userId: string | null }) {
           autoComplete="off"
           value={query}
           onChange={(event) => setQuery(event.currentTarget.value)}
-          placeholder={t("Search TMDb")}
+          placeholder={t("Movie title")}
         />
-        {normalizedQuery.length < 2 ? (
+        {!normalizedQuery ? null : normalizedQuery.length < 2 ? (
           <p className="prefs-alerts-empty">
             {t("Enter at least two characters to search.")}
           </p>
         ) : searchQuery.isFetching ? (
           <p className="prefs-alerts-empty" role="status">
-            {t("Searching TMDb…")}
+            {t("Searching…")}
           </p>
         ) : searchQuery.isError ? (
           <p className="prefs-alerts-error" role="alert">
             {t(searchQuery.error.message)}
           </p>
         ) : results.length === 0 ? (
-          <p className="prefs-alerts-empty">
-            {t("No TMDb titles matched that search.")}
-          </p>
+          <p className="prefs-alerts-empty">{t("No movies found.")}</p>
         ) : (
           <ul
             className="coming-soon-watch-results"
@@ -152,10 +138,10 @@ export function ComingSoonDateWatchlist({ userId }: { userId: string | null }) {
                     </span>
                     <span className="prefs-alert-date">
                       {result.comingSoonDate
-                        ? t("Local Coming Soon date: {date}", {
+                        ? t("Opens in Israel on {date}", {
                             date: formatDate(result.comingSoonDate, language),
                           })
-                        : t("No local Coming Soon date yet")}
+                        : t("No Israeli release date yet")}
                     </span>
                   </div>
                   {existing ? (
@@ -180,7 +166,7 @@ export function ComingSoonDateWatchlist({ userId }: { userId: string | null }) {
                         })
                       }
                     >
-                      {t(watchMutation.isPending ? "Saving…" : "Watch date")}
+                      {t(watchMutation.isPending ? "Saving…" : "Track date")}
                     </button>
                   )}
                 </li>
@@ -190,7 +176,7 @@ export function ComingSoonDateWatchlist({ userId }: { userId: string | null }) {
         )}
         {watchMutation.data?.kind === "known" ? (
           <p className="prefs-alerts-empty" role="status">
-            {t("{title} already has a local Coming Soon date: {date}.", {
+            {t("{title} opens in Israel on {date}.", {
               title: watchMutation.data.title,
               date: formatDate(watchMutation.data.comingSoonDate, language),
             })}
@@ -202,17 +188,11 @@ export function ComingSoonDateWatchlist({ userId }: { userId: string | null }) {
           </p>
         ) : null}
 
-        <div className="coming-soon-watch-list-heading">
-          <span className="prefs-setting-label">
-            {t("Titles you are watching")}
-          </span>
-          <span className="prefs-setting-summary">
-            {t(
-              visibleWatches.length === 1 ? "{count} title" : "{count} titles",
-              { count: visibleWatches.length },
-            )}
-          </span>
-        </div>
+        {visibleWatches.length > 0 && (
+          <div className="coming-soon-watch-list-heading">
+            <span className="prefs-setting-label">{t("Your date alerts")}</span>
+          </div>
+        )}
         {watchesQuery.isPending ? (
           <p className="prefs-alerts-empty" role="status">
             {t("Loading your title watches…")}
@@ -222,9 +202,7 @@ export function ComingSoonDateWatchlist({ userId }: { userId: string | null }) {
             {t(watchesQuery.error.message)}
           </p>
         ) : visibleWatches.length === 0 ? (
-          <p className="prefs-alerts-empty">
-            {t("You are not watching any titles yet.")}
-          </p>
+          <p className="prefs-alerts-empty">{t("No date alerts yet.")}</p>
         ) : (
           <ul className="prefs-alerts-list">
             {visibleWatches.map((watch) => {
@@ -248,12 +226,12 @@ export function ComingSoonDateWatchlist({ userId }: { userId: string | null }) {
                     </span>
                     <span className="prefs-alert-date">
                       {watch.comingSoonDate
-                        ? t("Local Coming Soon date: {date}", {
+                        ? t("Opens in Israel on {date}", {
                             date: formatDate(watch.comingSoonDate, language),
                           }) +
                           " · " +
                           t(watch.notifiedAt ? "Alert sent" : "Alert pending")
-                        : t("Waiting for a local Coming Soon date")}
+                        : t("Waiting for a release date")}
                     </span>
                   </div>
                   <button
@@ -265,7 +243,7 @@ export function ComingSoonDateWatchlist({ userId }: { userId: string | null }) {
                     disabled={unwatchMutation.isPending}
                     onClick={() => unwatchMutation.mutate(watch.tmdbId)}
                   >
-                    {t(unwatchMutation.isPending ? "Removing…" : "Unwatch")}
+                    {t(unwatchMutation.isPending ? "Removing…" : "Remove")}
                   </button>
                 </li>
               );

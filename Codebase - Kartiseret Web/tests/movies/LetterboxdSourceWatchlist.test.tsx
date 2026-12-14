@@ -96,13 +96,13 @@ describe("LetterboxdSourceWatchlist", () => {
         "Synced Oct 21, 2026 · 87 films match cinema data",
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText("124 films in source")).toBeInTheDocument();
+    expect(screen.getByText("124 films in list")).toBeInTheDocument();
 
     await user.type(
       screen.getByLabelText("Letterboxd URL"),
       "https://letterboxd.com/fixture/list/favorites/",
     );
-    await user.click(screen.getByRole("button", { name: "Track source" }));
+    await user.click(screen.getByRole("button", { name: "Add list" }));
 
     expect(
       await screen.findByRole("link", {
@@ -136,7 +136,7 @@ describe("LetterboxdSourceWatchlist", () => {
     );
 
     expect(
-      await screen.findByText("You are not tracking any sources yet."),
+      await screen.findByText("No lists connected yet."),
     ).toBeInTheDocument();
     expect(
       fetchMock.mock.calls.some(

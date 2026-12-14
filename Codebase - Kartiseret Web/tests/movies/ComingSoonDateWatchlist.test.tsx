@@ -109,13 +109,11 @@ describe("ComingSoonDateWatchlist", () => {
     expect(
       await screen.findByText("Uncatalogued Future Film (2028)"),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText("No local Coming Soon date yet"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("No Israeli release date yet")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Watch date" }));
+    await user.click(screen.getByRole("button", { name: "Track date" }));
     expect(
-      await screen.findByText("Waiting for a local Coming Soon date"),
+      await screen.findByText("Waiting for a release date"),
     ).toBeInTheDocument();
     await waitFor(() => {
       const post = fetchMock.mock.calls.find(
@@ -137,10 +135,10 @@ describe("ComingSoonDateWatchlist", () => {
     await user.type(screen.getByLabelText("Search movie titles"), "Already");
 
     expect(
-      await screen.findByText("Local Coming Soon date: Apr 12, 2027"),
+      await screen.findByText("Opens in Israel on Apr 12, 2027"),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Watch date" }),
+      screen.queryByRole("button", { name: "Track date" }),
     ).not.toBeInTheDocument();
   });
 
@@ -162,8 +160,6 @@ describe("ComingSoonDateWatchlist", () => {
         name: "Stop watching Uncatalogued Future Film",
       }),
     );
-    expect(
-      await screen.findByText("You are not watching any titles yet."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("No date alerts yet.")).toBeInTheDocument();
   });
 });

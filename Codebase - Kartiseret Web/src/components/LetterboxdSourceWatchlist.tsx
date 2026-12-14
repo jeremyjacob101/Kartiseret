@@ -3,7 +3,8 @@ import type { AppLanguage } from "@kartiseret/contracts/preferences";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useLocale, type Translate } from "../i18n/locale";
 import { useState, type FormEvent } from "react";
-import { ChevronDown } from "lucide-react";
+import { AlertSummary } from "./AlertSummary";
+import { ListVideo } from "lucide-react";
 
 const dateFormatter = {
   en: new Intl.DateTimeFormat(undefined, {
@@ -76,29 +77,16 @@ export function LetterboxdSourceWatchlist({
       name="notification-settings"
       className="prefs-disclosure prefs-letterboxd-source-setting"
     >
-      <summary className="prefs-disclosure-summary">
-        <span className="prefs-disclosure-copy">
-          <strong>{t("Letterboxd sources")}</strong>
-          <span>
-            {t(
-              sources.length === 1
-                ? "{count} tracked source"
-                : "{count} tracked sources",
-              { count: sources.length },
-            )}{" "}
-            · {t("Add public watchlists and lists")}
-          </span>
-        </span>
-        <ChevronDown
-          className="prefs-disclosure-chevron"
-          size={18}
-          aria-hidden="true"
-        />
-      </summary>
+      <AlertSummary
+        icon={ListVideo}
+        title={t("Letterboxd lists")}
+        hint={t("Dates and tickets for films on your lists")}
+        count={sources.length}
+      />
       <div className="prefs-disclosure-content">
         <p className="prefs-alerts-empty letterboxd-source-note">
           {t(
-            "Add a public watchlist or list URL, or a share link for a list visible to anyone with the link. Sources that require Letterboxd sign-in are not supported. Sources sync daily; their first sync is silent. Your movie notification cities, filters, and mode apply to these films.",
+            "Paste a list or watchlist link that opens without signing in. Lists sync daily. The first sync is silent.",
           )}
         </p>
         <form className="letterboxd-source-form" onSubmit={submit}>
@@ -120,7 +108,7 @@ export function LetterboxdSourceWatchlist({
               type="submit"
               disabled={!sourceUrl.trim() || addMutation.isPending}
             >
-              {t(addMutation.isPending ? "Adding…" : "Track source")}
+              {t(addMutation.isPending ? "Adding…" : "Add list")}
             </button>
           </div>
         </form>
@@ -130,17 +118,9 @@ export function LetterboxdSourceWatchlist({
           </p>
         ) : null}
 
-        <div className="coming-soon-watch-list-heading">
-          <span className="prefs-setting-label">{t("Tracked sources")}</span>
-          <span className="prefs-setting-summary">
-            {t(sources.length === 1 ? "{count} source" : "{count} sources", {
-              count: sources.length,
-            })}
-          </span>
-        </div>
         {sourcesQuery.isPending ? (
           <p className="prefs-alerts-empty" role="status">
-            {t("Loading your Letterboxd sources…")}
+            {t("Loading lists…")}
           </p>
         ) : sourcesQuery.isError ? (
           <div className="prefs-alerts-error" role="alert">
@@ -154,9 +134,7 @@ export function LetterboxdSourceWatchlist({
             </button>
           </div>
         ) : sources.length === 0 ? (
-          <p className="prefs-alerts-empty">
-            {t("You are not tracking any sources yet.")}
-          </p>
+          <p className="prefs-alerts-empty">{t("No lists connected yet.")}</p>
         ) : (
           <ul className="prefs-alerts-list">
             {sources.map((source) => (
@@ -185,8 +163,8 @@ export function LetterboxdSourceWatchlist({
                   <span className="prefs-alert-date">
                     {t(
                       source.filmCount === 1
-                        ? "{count} film in source"
-                        : "{count} films in source",
+                        ? "{count} film in list"
+                        : "{count} films in list",
                       { count: source.filmCount },
                     )}
                   </span>

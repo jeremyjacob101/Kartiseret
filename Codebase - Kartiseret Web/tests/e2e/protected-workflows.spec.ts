@@ -133,6 +133,83 @@ test("signed-in appearance exposes the same device accessibility settings", asyn
   ).toBeChecked();
 });
 
+test("movie alert icons independently save all four delivery choices and recover from failure", async ({
+  page,
+}) => {
+  await login(page);
+  await page
+    .getByRole("button", { name: "Notifications", exact: true })
+    .click();
+  const group = page.getByRole("group", { name: "Send movie alerts to" });
+  const email = group.getByRole("button", { name: "Email", exact: true });
+  const phone = group.getByRole("button", { name: "iPhone", exact: true });
+  const check = async (mailOn: boolean, phoneOn: boolean) => {
+    await expect(email).toBeEnabled();
+    await expect(email).toHaveAttribute("aria-pressed", String(mailOn));
+    await expect(phone).toHaveAttribute("aria-pressed", String(phoneOn));
+  };
+  const toggle = async (button: Locator, choice: string) => {
+    const saved = page.waitForResponse(
+      (r) =>
+        r.request().method() === "PATCH" &&
+        r.url().endsWith("/api/v1/preferences"),
+    );
+    await button.click();
+    const response = await saved;
+    expect(response.status()).toBe(200);
+    expect(response.request().postDataJSON()).toEqual({
+      notificationDelivery: choice,
+    });
+  };
+
+  await check(true, false);
+  await email.hover();
+  await expect(email.getByText("Email")).toBeVisible();
+  await page.mouse.move(0, 0);
+  await email.focus();
+  await page.keyboard.press("Tab");
+  await expect(phone.getByText("iPhone")).toBeVisible();
+  await toggle(phone, "both");
+  await check(true, true);
+  await expect(
+    page.getByText(/Enable notifications in Kartiseret/),
+  ).toBeVisible();
+  await toggle(email, "iphone");
+  await check(false, true);
+  await page.reload();
+  await check(false, true);
+  await toggle(phone, "neither");
+  await check(false, false);
+  await expect(
+    page.getByText(/Enable notifications in Kartiseret/),
+  ).toHaveCount(0);
+  await toggle(email, "email");
+  await check(true, false);
+  await page.route(
+    "**/api/v1/preferences",
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: {
+          data: null,
+          error: {
+            code: "fixture_save_failure",
+            message: "Alert save unavailable",
+          },
+        },
+      }),
+    { times: 1 },
+  );
+  await phone.click();
+  await expect(page.getByText("Alert save unavailable")).toBeVisible();
+  await check(true, false);
+  await page.getByText("Release dates", { exact: true }).click();
+  await expect(page.getByLabel("Search movie titles")).toBeVisible();
+  await page.getByText("Letterboxd lists", { exact: true }).click();
+  await expect(page.getByLabel("Letterboxd URL")).toBeVisible();
+  await expect(page.getByLabel("Search movie titles")).toBeHidden();
+});
+
 test("account settings, failed save rollback, alerts, refresh and logout use protected APIs", async ({
   page,
 }) => {
@@ -191,7 +268,7 @@ test("account settings, failed save rollback, alerts, refresh and logout use pro
   await page
     .getByRole("button", { name: "Notifications", exact: true })
     .click();
-  await page.getByText("Watched movies", { exact: true }).click();
+  await page.getByText("Ticket alerts", { exact: true }).click();
   await page
     .getByRole("button", { name: "Cancel ticket alert for Dev Coming Soon" })
     .click();

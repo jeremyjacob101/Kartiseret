@@ -406,8 +406,7 @@ button.prefs-disclosure-summary[aria-expanded="true"]
   gap: 10px;
 }
 
-.prefs-showtime-heading h3,
-.prefs-alerts-header h3 {
+.prefs-showtime-heading h3 {
   margin: 0;
   color: var(--prefs-foreground);
   font-size: 1rem;
@@ -754,68 +753,125 @@ html[dir="rtl"] .prefs-switch-row input:checked + .prefs-switch-visual::after {
   background: color-mix(in srgb, var(--main-app-color) 12%, transparent);
 }
 
+.prefs-category-header:has(.prefs-delivery-buttons) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.prefs-category-header:has(.prefs-delivery-buttons) p {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.prefs-category-header .prefs-alerts-error {
+  color: #ffb7c3;
+}
+
+.prefs-delivery-buttons {
+  display: flex;
+  gap: 10px;
+}
+
+.prefs-delivery-buttons button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: var(--prefs-surface);
+  color: var(--prefs-secondary);
+  border: 1px solid var(--prefs-divider);
+  border-radius: 14px;
+  cursor: pointer;
+}
+
+.prefs-delivery-buttons button[aria-pressed="true"] {
+  background: var(--main-app-color);
+  color: var(--accent-foreground);
+  border-color: transparent;
+}
+
+.prefs-delivery-buttons button:disabled {
+  cursor: wait;
+}
+
+.prefs-delivery-check {
+  position: absolute;
+  inset-inline-end: -4px;
+  bottom: -4px;
+  background: var(--prefs-foreground);
+  color: #212121;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--app-bg);
+  padding: 1px;
+}
+
+.prefs-delivery-tooltip {
+  visibility: hidden;
+  position: absolute;
+  z-index: 1;
+  bottom: calc(100% + 9px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 9px;
+  border-radius: 7px;
+  color: #211b27;
+  background: var(--prefs-foreground);
+  font: 600 0.8rem/1.4 "Avenir Next", sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.prefs-delivery-buttons button:is(:hover, :focus-visible) {
+  outline: 2px solid var(--prefs-foreground);
+  outline-offset: 3px;
+}
+
+.prefs-delivery-buttons button:is(:hover, :focus-visible) .prefs-delivery-tooltip {
+  visibility: visible;
+}
+
 .prefs-alerts-setting {
   min-width: 0;
-  padding: 18px 0 20px;
-  border-bottom: 1px solid var(--prefs-divider);
 }
 
-.prefs-notification-delivery {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(130px, 200px);
-  align-items: center;
-  gap: 8px 16px;
-  padding: 14px 16px;
-  border: 1px solid var(--prefs-border, rgba(255, 255, 255, 0.1));
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.025);
-}
-
-.prefs-notification-delivery h3,
-.prefs-notification-delivery p {
-  margin: 0;
-}
-
-.prefs-notification-delivery h3 {
-  font-size: 0.95rem;
-}
-
-.prefs-notification-delivery p {
-  margin-top: 4px;
-  color: var(--prefs-muted, rgba(255, 255, 255, 0.65));
-  font-size: 0.82rem;
-}
-
-.prefs-notification-delivery select {
-  width: 100%;
-  min-height: 42px;
-  padding: 0 12px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 10px;
-  background: #1b1822;
-  color: inherit;
-}
-
-.prefs-notification-delivery .prefs-alerts-device-status,
-.prefs-notification-delivery .prefs-alerts-error {
-  grid-column: 1 / -1;
-}
-
-.prefs-alerts-content {
-  display: grid;
+.prefs-page .prefs-alert-summary {
   gap: 12px;
+  padding-block: 16px;
 }
 
-.prefs-alerts-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 14px;
+.prefs-alert-summary .prefs-disclosure-copy {
+  flex: 1;
+  gap: 2px;
 }
 
-.prefs-alerts-header .prefs-setting-copy {
+.prefs-alert-symbol,
+.prefs-alert-count {
   display: grid;
-  gap: 4px;
+  place-items: center;
+  flex: none;
+  color: color-mix(in srgb, var(--main-app-color) 54%, white);
+  background: color-mix(in srgb, var(--main-app-color) 13%, transparent);
+}
+
+.prefs-alert-symbol {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+}
+
+.prefs-alert-count {
+  min-width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  padding-inline: 6px;
+  font-size: 0.8rem;
+  font-weight: 700;
 }
 
 .prefs-alerts-list {
@@ -891,26 +947,30 @@ a.prefs-alert-title:focus-visible {
   line-height: 1.4;
 }
 
-.prefs-alert-list-details {
-  border-bottom: 0;
-}
-
-.prefs-alert-list-details > .prefs-disclosure-summary {
-  min-height: 58px;
-  border-top: 1px solid var(--prefs-divider);
-}
-
 .ticket-alert-defaults-details,
 .ticket-alert-criteria-details {
   color: var(--prefs-secondary);
   font-size: 0.82rem;
 }
 
-.ticket-alert-defaults-details {
-  margin: 0;
-  padding: 11px 0;
-  border-top: 1px solid var(--prefs-divider);
-  border-bottom: 1px solid var(--prefs-divider);
+.ticket-alert-defaults-details > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  list-style: none;
+}
+
+.ticket-alert-defaults-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ticket-alert-defaults-details .prefs-disclosure-chevron {
+  margin-inline-start: auto;
+}
+
+.ticket-alert-defaults-details[open] .prefs-disclosure-chevron {
+  transform: rotate(180deg);
 }
 
 .ticket-alert-defaults-details > summary,
@@ -1693,11 +1753,6 @@ details.prefs-options {
 }
 
 @media (max-width: 520px) {
-  .prefs-notification-delivery {
-    grid-template-columns: minmax(0, 1fr);
-    padding: 12px;
-  }
-
   .prefs-color-swatches {
     display: grid;
     grid-template-columns: repeat(5, 1fr);

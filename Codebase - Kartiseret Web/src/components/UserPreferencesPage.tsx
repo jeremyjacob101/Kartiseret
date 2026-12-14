@@ -5,6 +5,7 @@ import { useShallow } from "zustand/react/shallow";
 import { getAuthClient } from "../lib/authClient";
 import "./UserPreferencesPage.css";
 import { getSiteColorLabel, type SiteColor, type SiteColorOption } from "../prefs/definitions/siteColor";
+import { NotificationDeliveryButtons } from "./NotificationDeliveryButtons";
 import { UserMovieDisplayPreferences } from "./UserMovieDisplayPreferences";
 import { useUserPreferencesStore } from "../stores/userPreferencesStore";
 import { loadCityLocationPicker } from "./maps/loadCityLocationPicker";
@@ -245,7 +246,14 @@ export function UserPreferencesPage() {
 
         <div className="prefs-page-card">
           <header className="prefs-category-header">
-            <h2 aria-live="polite">{categoryHeading}</h2>
+            <h2 aria-live="polite">
+              {activeCategory === "notifications"
+                ? t("Movie alerts")
+                : categoryHeading}
+            </h2>
+            {activeCategory === "notifications" && user && (
+              <NotificationDeliveryButtons key={user.id} userId={user.id} />
+            )}
           </header>
 
           <div className="prefs-category-content">
