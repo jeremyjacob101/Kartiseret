@@ -15,9 +15,9 @@ import { AccountSecuritySettings } from "./AccountSecuritySettings";
 import { UserShowtimePreferences } from "./UserShowtimePreferences";
 import { type AppLocation } from "../prefs/definitions/locations";
 import { DeleteAccountSection } from "./DeleteAccountSection";
-import { useLocale, type Translate } from "../i18n/locale";
 import { UserTicketAlerts } from "./UserTicketAlerts";
 import { UserTicketPasses } from "./UserTicketPasses";
+import { useLocale } from "../i18n/locale";
 
 const CityLocationPicker = lazy(async () => {
   const module = await loadCityLocationPicker();
@@ -25,13 +25,20 @@ const CityLocationPicker = lazy(async () => {
   return { default: module.CityLocationPicker };
 });
 
-const sourceLabelMap: Record<RatingSource, string> = {
-  imdbRating: "IMDb",
-  rtAudienceRating: "Rotten Tomatoes Audience",
-  rtCriticRating: "Rotten Tomatoes Critics",
-  lbRating: "Letterboxd",
-  tmdbRating: "TMDB",
-};
+const ratingSourceLogos: Record<RatingSource, { label: string; src: string }> =
+  {
+    imdbRating: { label: "IMDb", src: "/logos/imdb.svg" },
+    rtAudienceRating: {
+      label: "Rotten Tomatoes Audience",
+      src: "/logos/rtAudienceGood.svg",
+    },
+    rtCriticRating: {
+      label: "Rotten Tomatoes Critics",
+      src: "/logos/rtCriticGood.svg",
+    },
+    lbRating: { label: "Letterboxd", src: "/logos/letterboxd.svg" },
+    tmdbRating: { label: "TMDB", src: "/logos/tmdb.svg" },
+  };
 
 const preferenceCategories = [
   { id: "showtimes", label: "Showtimes", icon: CalendarDays },
@@ -41,25 +48,6 @@ const preferenceCategories = [
   { id: "notifications", label: "Notifications", icon: Bell },
   { id: "account", label: "Account", icon: UserRound },
 ] as const;
-
-function getSourcesSummary(
-  sources: readonly RatingSource[],
-  t: Translate,
-): string {
-  if (sources.length === 0) {
-    return t("No sources selected");
-  }
-
-  const labels = sources.map((source) => t(sourceLabelMap[source]));
-  if (labels.length <= 2) {
-    return labels.join(", ");
-  }
-
-  return t("{sources} +{count} more", {
-    sources: labels.slice(0, 2).join(", "),
-    count: labels.length - 2,
-  });
-}
 
 function getVisibleSiteColors(
   siteColor: SiteColor,
@@ -111,6 +99,7 @@ export function UserPreferencesPage() {
     allSiteColors,
     siteColor,
     defaultSiteColor,
+    loading,
     syncing,
     error,
     saveSources,
@@ -128,6 +117,7 @@ export function UserPreferencesPage() {
       allSiteColors: state.allSiteColors,
       siteColor: state.preferences.siteColor,
       defaultSiteColor: state.defaultSiteColor,
+      loading: state.loading,
       syncing: state.syncing,
       error: state.error,
       saveSources: state.saveSources,
@@ -160,7 +150,6 @@ export function UserPreferencesPage() {
     }
   }
   const [isCityPickerOpen, setIsCityPickerOpen] = useState(false);
-  const [isSourcesOpen, setIsSourcesOpen] = useState(false);
   const visibleSiteColors = useMemo(
     () => getVisibleSiteColors(siteColor, allSiteColors),
     [allSiteColors, siteColor],
@@ -309,50 +298,34 @@ export function UserPreferencesPage() {
 
             {activeCategory === "discovery" ? (
               <div className="prefs-settings-stack">
-                <section className="prefs-disclosure prefs-sources-setting">
-                  <button
-                    type="button"
-                    className="prefs-disclosure-summary"
-                    aria-expanded={isSourcesOpen}
-                    aria-controls="prefs-rating-sources"
-                    onClick={() => setIsSourcesOpen((open) => !open)}
-                  >
-                    <span className="prefs-disclosure-copy">
-                      <strong>{t("Rating sources")}</strong>
-                      <span>{getSourcesSummary(sources, t)}</span>
-                    </span>
-                    <DisclosureChevron />
-                  </button>
-                  {isSourcesOpen ? (
-                    <div
-                      className="prefs-disclosure-content"
-                      id="prefs-rating-sources"
-                    >
-                      <div className="prefs-setting-options">
-                        {allSources.map((source) => {
-                          const checked = sources.includes(source);
-
-                          return (
-                            <label
-                              key={source}
-                              className={`prefs-setting-option${checked ? " is-selected" : ""}`}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                disabled={syncing}
-                                onChange={() => {
-                                  void handleSourceToggle(source);
-                                }}
-                              />
-                              <span>{t(sourceLabelMap[source])}</span>
-                            </label>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ) : null}
-                </section>
+                <div
+                  className="prefs-rating-sources"
+                  role="group"
+                  aria-labelledby="prefs-rating-heading"
+                >
+                  <strong id="prefs-rating-heading">
+                    {t("Rating sources")}
+                  </strong>
+                  <div className="prefs-rating-logos">
+                    {allSources.map((source) => {
+                      const { label, src } = ratingSourceLogos[source];
+                      const name = t(label);
+                      return (
+                        <button
+                          key={source}
+                          type="button"
+                          aria-label={name}
+                          title={name}
+                          aria-pressed={sources.includes(source)}
+                          disabled={loading || syncing}
+                          onClick={() => void handleSourceToggle(source)}
+                        >
+                          <img src={src} alt="" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
 
                 <section
                   className="prefs-release-setting"

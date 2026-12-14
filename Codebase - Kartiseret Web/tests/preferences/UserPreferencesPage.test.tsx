@@ -1,5 +1,6 @@
 import { useUserPreferencesStore } from "../../src/stores/userPreferencesStore";
 import { UserPreferencesPage } from "../../src/components/UserPreferencesPage";
+import type { RatingSource } from "../../src/prefs/definitions/ratingSources";
 import { render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
@@ -126,9 +127,58 @@ describe("UserPreferencesPage", () => {
     expect(
       within(categoryNav).getByRole("button", { name: "Discovery" }),
     ).toHaveAttribute("aria-pressed", "true");
-    expect(
-      screen.getByRole("button", { name: /Rating sources/ }),
-    ).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("group", { name: "Rating sources" })).toBeVisible();
+  });
+
+  it("toggles rating logos independently, including turning off all sources", async () => {
+    const user = userEvent.setup();
+    const saveSources = vi.fn(async (sources: readonly RatingSource[]) => {
+      useUserPreferencesStore.setState((state) => ({
+        preferences: { ...state.preferences, ratingSources: [...sources] },
+      }));
+      return true;
+    });
+    useUserPreferencesStore.setState({
+      preferences: {
+        ...useUserPreferencesStore.getState().preferences,
+        ratingSources: ["imdbRating"],
+      },
+      loading: false,
+      syncing: false,
+      saveSources,
+    });
+    render(
+      <MemoryRouter initialEntries={["/user?tab=discovery"]}>
+        <UserPreferencesPage />
+      </MemoryRouter>,
+    );
+
+    const group = within(screen.getByRole("group", { name: "Rating sources" }));
+    expect(group.queryByRole("checkbox")).not.toBeInTheDocument();
+    const buttons = group.getAllByRole("button");
+    expect(buttons).toHaveLength(5);
+    for (const button of buttons) {
+      expect(button).toHaveAccessibleName();
+      expect(button).toHaveTextContent(/^$/);
+      expect(within(button).getByRole("presentation")).toBeVisible();
+    }
+    const imdb = group.getByRole("button", { name: "IMDb", pressed: true });
+    const audience = group.getByRole("button", {
+      name: "Rotten Tomatoes Audience",
+      pressed: false,
+    });
+    await user.click(audience);
+    expect(saveSources).toHaveBeenLastCalledWith([
+      "imdbRating",
+      "rtAudienceRating",
+    ]);
+    expect(audience).toHaveAttribute("aria-pressed", "true");
+    await user.keyboard(" ");
+    expect(saveSources).toHaveBeenLastCalledWith(["imdbRating"]);
+    expect(audience).toHaveAttribute("aria-pressed", "false");
+    await user.click(imdb);
+    expect(saveSources).toHaveBeenLastCalledWith([]);
+    expect(group.getAllByRole("button", { pressed: false })).toHaveLength(5);
   });
 
   it("saves the preference to hide Re-Releases from the three listings", async () => {
