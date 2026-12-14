@@ -18,8 +18,8 @@ class FilmScheduleTest {
         assertEquals(listOf("smBcm2HtRvQA"), request.excludedCinemaIds)
         assertEquals(1 shl 13, request.filterMask)
         val route = IncomingRoute.Movie("Ab1", request.city, day, request.filterMask, request.excludedCinemaIds)
-        assertEquals(selection.copy(preferences = prefs.copy(excludedCinemaIds = request.excludedCinemaIds)), route.selection(day))
-        assertNull(IncomingRoute.Movie("Ab1").selection(day))
+        assertEquals(selection.copy(preferences = prefs.copy(excludedCinemaIds = request.excludedCinemaIds)), route.selection())
+        assertNull(IncomingRoute.Movie("Ab1").selection())
         assertTrue(publicShareUrl("/a1b2c3d4", true).endsWith("/he/a1b2c3d4"))
         assertTrue(runCatching { publicShareUrl("//example.org", false) }.isFailure)
     }

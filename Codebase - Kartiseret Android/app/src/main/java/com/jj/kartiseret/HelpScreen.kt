@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun HelpScreen(onBack: () -> Unit, openWeb: (String) -> Unit) {
-    val isHebrew = LocalConfiguration.current.locales[0].language == "he"
+    val isHebrew = prefersHebrew()
     val prefix = if (isHebrew) "/he" else ""
     val root = BuildConfig.API_BASE_URL.trimEnd('/')
     val links = listOf(

@@ -10,6 +10,7 @@ sealed interface IncomingRoute {
     data class Catalog(val soon: Boolean) : IncomingRoute
     data class Movie(val movieCode: String, val city: String? = null, val date: LocalDate? = null, val filterMask: Int? = null, val excludedCinemaIds: List<String> = emptyList()) : IncomingRoute
     data object Tickets : IncomingRoute
+    data class Account(val page: String) : IncomingRoute
     data class Giveaway(val isHebrew: Boolean) : IncomingRoute
     data class PublicCode(val code: String) : IncomingRoute
     data class CityShowtimes(val city: String) : IncomingRoute
@@ -31,6 +32,19 @@ object MovieShareCodec {
     fun decode(code: String, currentCity: String, today: LocalDate): IncomingRoute.Movie? {
         if (!code.all { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' }) return null
         if (code.length == 3) return IncomingRoute.Movie(code)
+        if (code.length == 10 && code.last() != 'i') {
+            // Structured links pack an absolute date and 21 bits of filters. The
+            // last character uses radix 61 to reserve "i" for legacy edit links.
+            val offset = decodeBase62(code.substring(3, 5)) ?: return null
+            val prefix = decodeBase62(code.substring(5, 9)) ?: return null
+            val alphabet = urlAlphabet.replace("i", "")
+            val suffix = alphabet.indexOf(code.last()).takeIf { it >= 0 } ?: return null
+            val packed = prefix * alphabet.length + suffix
+            val key = urlAlphabet.getOrNull(packed ushr 21) ?: return null
+            val city = cityNames[key.toString()] ?: return null
+            return IncomingRoute.Movie(code.take(3), city, LocalDate.of(2026, 1, 1).plusDays(offset.toLong()),
+                packed and ((1 shl 21) - 1))
+        }
         if (code.length !in setOf(6, 7, 9, 10)) return null
         val cityCode = code[3].toString()
         val city = if (cityCode == "1") currentCity else cityNames[cityCode] ?: return null
@@ -95,7 +109,7 @@ object MovieShareCodec {
 fun parseIncomingLink(uri: URI, fallbackCity: String): IncomingRoute? {
     if (uri.scheme != "https" || uri.host != BuildConfig.APP_LINK_HOST || uri.userInfo != null || uri.port != -1) return null
     val query = decodeForm(uri.rawQuery)
-    if (query.containsKey("no_universal_links")) return null
+    if (uri.rawFragment == "no_universal_links" || query.containsKey("no_universal_links")) return null
     if (uri.rawQuery == null && uri.rawFragment == null) {
         val raw = uri.rawPath.orEmpty()
         if (raw.matches(Regex("/r[A-Za-z0-9_-]{16,256}"))) return IncomingRoute.EmailAction(true, raw.drop(2))
@@ -121,9 +135,18 @@ fun parseIncomingLink(uri: URI, fallbackCity: String): IncomingRoute? {
         "/soons" -> return IncomingRoute.Catalog(soon = true)
         "/showtimes" -> return IncomingRoute.Tab(AppTab.SHOWTIMES)
         "/cinematheques" -> return IncomingRoute.Tab(AppTab.CINEMATHEQUES)
-        "/user" -> return if (query["tab"] == "tickets") IncomingRoute.Tickets else IncomingRoute.Tab(AppTab.YOU)
+        "/user" -> return when (query["tab"]) {
+            "tickets" -> IncomingRoute.Tickets
+            "showtimes", "discovery", "appearance" -> IncomingRoute.Account("preferences")
+            "notifications" -> IncomingRoute.Account("alerts")
+            "account" -> IncomingRoute.Account("security")
+            else -> IncomingRoute.Tab(AppTab.YOU)
+        }
     }
     val segments = path.trim('/').split('/')
+    if (segments.size == 2 && segments[0] == "cinemas") {
+        return CinemaIdentities.all.firstOrNull { it.path() == "/cinemas/${segments[1]}" }?.let { IncomingRoute.Cinema(it.id) }
+    }
     if (segments.size == 2 && segments[0] in setOf("c", "__cinema") && CinemaIdentities.byId(segments[1]) != null) return IncomingRoute.Cinema(segments[1])
     if (segments.size == 2 && segments[0] == "showtimes") {
         val city = ALL_CITIES.firstOrNull { citySlug(it).equals(segments[1], ignoreCase = true) } ?: return null
@@ -138,6 +161,8 @@ fun parseIncomingLink(uri: URI, fallbackCity: String): IncomingRoute? {
     return parsed.copy(date = explicitDate ?: parsed.date, excludedCinemaIds = excluded)
 }
 
+internal fun CinemaIdentity.path() = "/cinemas/" + citySlug(java.text.Normalizer.normalize(displayName, java.text.Normalizer.Form.NFKC))
+
 private fun citySlug(city: String) = city.lowercase(java.util.Locale.ROOT)
     .replace(Regex("[^a-z0-9]+"), "-").trim('-')
 
@@ -147,7 +172,8 @@ internal fun parseResolvedPublicLink(path: String, fallbackCity: String): Incomi
     if (uri.rawFragment != null) return null
     return when (val route = parseIncomingLink(uri, fallbackCity)) {
         is IncomingRoute.Movie, is IncomingRoute.Cinema, is IncomingRoute.CityShowtimes,
-        is IncomingRoute.Catalog, is IncomingRoute.Tab, is IncomingRoute.Giveaway -> route
+        is IncomingRoute.Catalog, is IncomingRoute.Tab, is IncomingRoute.Giveaway,
+        is IncomingRoute.Account, IncomingRoute.Tickets -> route
         else -> null
     }
 }

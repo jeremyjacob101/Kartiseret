@@ -39,7 +39,7 @@ internal fun MovieScreen(
     val id = movie.tmdbId
     val context = LocalContext.current
     val today = KartiseretApi.cinemaDay()
-    val shared = link?.selection(today)
+    val shared = link?.selection()
     var usingShared by rememberSaveable(id, link) { mutableStateOf(shared != null) }
     val active = shared?.takeIf { usingShared }
     var city by rememberSaveable(id, active) { mutableStateOf(active?.city ?: state.selectedCity) }
@@ -225,9 +225,10 @@ private fun ShareFilm(vm: KartiseretViewModel, request: ShareRequest) {
 internal fun FilmDatePicker(day: LocalDate, today: LocalDate, dismiss: () -> Unit, pick: (LocalDate) -> Unit) {
     val context = LocalContext.current
     DisposableEffect(day, today, context) {
+        val start = day.coerceIn(today, today.plusDays(179))
         val picker = android.app.DatePickerDialog(context, { _, year, month, date ->
             pick(LocalDate.of(year, month + 1, date))
-        }, day.year, day.monthValue - 1, day.dayOfMonth)
+        }, start.year, start.monthValue - 1, start.dayOfMonth)
         // The platform picker interprets bounds in the device zone, even when cinema days are Israeli.
         val zone = ZoneId.systemDefault()
         picker.datePicker.minDate = today.atStartOfDay(zone).toInstant().toEpochMilli()

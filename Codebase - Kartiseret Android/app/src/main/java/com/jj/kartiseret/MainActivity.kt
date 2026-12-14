@@ -10,6 +10,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -64,6 +67,7 @@ import coil.compose.AsyncImage
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import java.security.SecureRandom
 import java.time.LocalDate
 import java.time.ZoneId
@@ -96,7 +100,7 @@ class MainActivity : ComponentActivity() {
             isAppearanceLightStatusBars = false
             isAppearanceLightNavigationBars = false
         }
-        incoming.value = IncomingLinkIntent(
+        if (savedInstanceState == null) incoming.value = IncomingLinkIntent(
             ++incomingSequence,
             intent?.data,
             intent?.getStringExtra(TicketReminderScheduler.EXTRA_TICKET_REMINDER_ID),
@@ -121,7 +125,9 @@ private fun KartiseretApp(incoming: IncomingLinkIntent?) {
     val vm: KartiseretViewModel = viewModel()
     val raw by vm.state.collectAsState()
     val state = remember(raw) { raw.withDisplayRules() }
-    LocalizedKartiseret(state.preferences.language) {
+    val guestLanguage = incoming?.uri?.takeIf { !state.isSignedIn && it.scheme == "https" &&
+        it.host == BuildConfig.APP_LINK_HOST && (it.path == "/he" || it.path?.startsWith("/he/") == true) }?.let { "he" }
+    LocalizedKartiseret(state.preferences.language ?: guestLanguage) {
         KartiseretNavigation(incoming, vm, state)
     }
 }
@@ -159,7 +165,7 @@ private fun LocalizedKartiseret(language: String?, content: @Composable () -> Un
 private fun KartiseretNavigation(incoming: IncomingLinkIntent?, vm: KartiseretViewModel, state: KartiseretState) {
     val nav = rememberNavController()
     val context = LocalContext.current
-    var giveawayLanguageOverride by remember { mutableStateOf<Boolean?>(null) }
+    var giveawayLanguageOverride by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val backStack by nav.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route.orEmpty()
     val tab = when {
@@ -208,6 +214,11 @@ private fun KartiseretNavigation(incoming: IncomingLinkIntent?, vm: KartiseretVi
                     nav.navigate("discover") { popUpTo("discover") { inclusive = false }; launchSingleTop = true }
                 }
                 is IncomingRoute.CityShowtimes -> nav.navigate("showtimes") { launchSingleTop = true }
+                is IncomingRoute.Account -> {
+                    val current = vm.state.first { !it.accountLoading }
+                    val destination = if (current.isSignedIn || route.page == "preferences") "account/${route.page}" else "you"
+                    nav.navigate(destination) { launchSingleTop = true }
+                }
                 IncomingRoute.Tickets -> nav.navigate("account/tickets") { launchSingleTop = true }
                 is IncomingRoute.Giveaway -> {
                     giveawayLanguageOverride = route.isHebrew
@@ -303,10 +314,10 @@ private fun KartiseretNavigation(incoming: IncomingLinkIntent?, vm: KartiseretVi
                 composable("account/password-setup") {
                     PasswordActionScreen(null, PasswordMode.SETUP, vm, initialEmail = state.user?.email) { nav.popBackStack() }
                 }
-                composable("account/tickets") { MyTicketsScreen(vm, state.user?.id, state.selectedCity, state.preferences.language == "he" || (state.preferences.language == null && java.util.Locale.getDefault().language == "he")) { nav.popBackStack() } }
+                composable("account/tickets") { MyTicketsScreen(vm, state.user?.id, state.selectedCity, prefersHebrew()) { nav.popBackStack() } }
                 composable("account/tickets/{ticketId}", arguments = listOf(navArgument("ticketId") { type = NavType.StringType })) { entry ->
                     val ticketId = entry.arguments?.getString("ticketId")
-                    MyTicketsScreen(vm, state.user?.id, state.selectedCity, state.preferences.language == "he" || (state.preferences.language == null && java.util.Locale.getDefault().language == "he"), ticketId) { nav.popBackStack() }
+                    MyTicketsScreen(vm, state.user?.id, state.selectedCity, prefersHebrew(), ticketId) { nav.popBackStack() }
                 }
                 composable("account/help") { HelpScreen(onBack = { nav.popBackStack() }, openWeb = { openExternal(context, it) }) }
                 composable("account/preferences") { PreferencesScreen(state, vm, onBack = { nav.popBackStack() }) }
@@ -586,24 +597,47 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun CatalogScreen(mode: String?, state: KartiseretState, vm: KartiseretViewModel, onBack: () -> Unit, openMovie: (Movie) -> Unit) {
     val soon = mode == "soon"
     var query by rememberSaveable(soon) { mutableStateOf("") }
     var category by rememberSaveable(mode) { mutableStateOf(if (mode == "again") ReleaseCategory.RE_RELEASES else ReleaseCategory.NEW_RELEASES) }
     val showCategories = !soon && !state.preferences.hideReReleases
-    val currentYear = java.time.Year.now().value
-    val movies = vm.visibleMovies(soon).filter { movie ->
-        (!showCategories || releaseCategory(movie, currentYear) == category) &&
-            (query.isBlank() || movie.title.contains(query, true) || movie.hebrewTitle?.contains(query, true) == true || movie.year.toString().contains(query))
-    }
+    val currentYear = KartiseretApi.cinemaDay().year
+    var useGrid by rememberSaveable { mutableStateOf(true) }
+    val largeText = androidx.compose.ui.platform.LocalConfiguration.current.fontScale >= 1.3f
+    val catalog = vm.visibleMovies(soon).filter { !showCategories || releaseCategory(it, currentYear) == category }
+    val movies = if (query.isBlank()) catalog else rankedSearch(catalog, query, Int.MAX_VALUE)
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(if (soon) "Coming Soon" else "Now Playing", if (soon) "Upcoming cinema releases" else "Films currently in cinemas", onBack)
+        ScreenHeader(if (soon) "Coming Soon" else "Now Playing",
+            if (soon) "Upcoming cinema releases" else "Films currently in cinemas", onBack) {
+            if (!largeText) IconButton(onClick = { useGrid = !useGrid }) {
+                if (useGrid) Icon(Icons.Default.ViewList, localizedCopy("List view"))
+                else Icon(Icons.Default.GridView, localizedCopy("Poster grid"))
+            }
+        }
         if (showCategories) ReleaseCategoryPicker(category, onChange = { category = it })
         SearchBox(query, { query = it })
-        if (state.catalogLoading && movies.isEmpty()) LoadingLine("Finding films…")
-        else if (movies.isEmpty()) EmptyCard("No films found", if (query.isBlank()) "The catalog is empty." else "Try another title or year.") { vm.refreshPublic() }
-        else LazyColumn(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
-            items(movies, key = Movie::tmdbId) { movie -> MovieListRow(movie, openMovie, state.preferences.ratingSources) }
+        state.error?.let { ErrorCard(it) { vm.refreshPublic() } }
+        PullToRefreshBox(state.catalogLoading, { vm.refreshPublic() }, Modifier.fillMaxSize()) {
+            when {
+                movies.isEmpty() && !state.catalogLoading ->
+                    EmptyCard("No films found", if (query.isBlank()) "The catalog is empty." else "Try another title or year.") { vm.refreshPublic() }
+                useGrid && !largeText -> LazyVerticalGrid(
+                    columns = GridCells.Adaptive(112.dp), contentPadding = PaddingValues(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(18.dp)
+                ) {
+                    gridItems(movies, key = Movie::tmdbId) { movie ->
+                        Column {
+                            MoviePosterCard(movie, Modifier.fillMaxWidth(), openMovie)
+                            if (soon) movie.releaseDate?.let { Text(it, color = violet, fontSize = 12.sp) }
+                        }
+                    }
+                }
+                else -> LazyColumn(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
+                    items(movies, key = Movie::tmdbId) { movie -> MovieListRow(movie, openMovie, state.preferences.ratingSources) }
+                }
+            }
         }
     }
 }
@@ -645,7 +679,7 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
         MovieArtwork(movie.localizedPoster(), movie.localizedTitle(), Modifier.size(width = 72.dp, height = 106.dp).clip(RoundedCornerShape(8.dp)).background(surface))
         Column(Modifier.weight(1f).padding(start = 13.dp)) {
             Text(movie.localizedTitle(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Text(listOfNotNull(movie.year.takeIf { it > 0 }?.toString(), movie.runtime.takeIf { it > 0 }?.let { "$it min" }, movie.genres.firstOrNull()).joinToString(" · "), color = secondaryText, fontSize = 12.sp)
+            Text(listOfNotNull(movie.year.takeIf { it > 0 }?.toString(), movie.runtime.takeIf { it > 0 }?.let { localizedCopy("$it min") }, movie.genres.firstOrNull()).joinToString(" · "), color = secondaryText, fontSize = 12.sp)
             movie.releaseDate?.let { Text(stringResource(R.string.copy_film_release_date, it), color = secondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
             Ratings(movie, ratingSources, linksEnabled = false)
         }
@@ -726,7 +760,7 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
         if (!state.preferences.hideReReleases) ReleaseCategoryPicker(selectedReleaseCategory, onChange = { selectedReleaseCategory = it })
         if (state.scheduleLoading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = violet)
         val moviesById = (state.allMovies + state.scheduleMovies).distinctBy(Movie::tmdbId).associateBy(Movie::tmdbId)
-        val currentYear = java.time.Year.now().value
+        val currentYear = KartiseretApi.cinemaDay().year
         val filtered = state.showtimes.filter { row ->
             val movie = moviesById[row.tmdbId]
             val category = movie?.let { releaseCategory(it, currentYear) } ?: ReleaseCategory.NEW_RELEASES
@@ -821,7 +855,7 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
             (0..13).forEach { index -> val day = today.plusDays(index.toLong()); FilterChip(selected = day.toString() == state.selectedDate, onClick = { vm.setDate(day) }, label = { Text(day.format(DateTimeFormatter.ofPattern("EEE d", androidx.compose.ui.platform.LocalConfiguration.current.locales[0]))) }) }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp)) { state.cities.forEach { city -> FilterChip(state.selectedCity == city.name, { vm.selectCity(city.name) }, label = { Text(localizedCityName(city.name, state.cities)) }) } }
-        val currentYear = java.time.Year.now().value
+        val currentYear = KartiseretApi.cinemaDay().year
         val visibleMovieIds = (state.allMovies + state.scheduleMovies)
             .filter { movie -> vm.isMovieVisible(movie) && (!state.preferences.hideReReleases || releaseCategory(movie, currentYear) == ReleaseCategory.NEW_RELEASES) }
             .mapTo(mutableSetOf(), Movie::tmdbId)
@@ -859,6 +893,13 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     if (filtering) ShowtimeFilterDialog(state, vm) { filtering = false }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(page?.let { localizedCinemaName(it.displayName, it.city, theaters) } ?: localizedCopy("Cinema"), page?.let { localizedCityName(it.city, state.cities) }, onBack) {
+            val hebrew = prefersHebrew()
+            CinemaIdentities.byId(id)?.let { cinema ->
+                IconButton(onClick = {
+                    val prefix = if (hebrew) "/he" else ""
+                    share(context, "https://${BuildConfig.APP_LINK_HOST}$prefix${cinema.path()}")
+                }) { Icon(Icons.Default.Share, localizedCopy("Share cinema")) }
+            }
             IconButton(onClick = { filtering = true }) { Icon(Icons.Default.FilterList, localizedCopy("Filter screenings")) }
         }
         if (state.cinemaError != null) ErrorCard(state.cinemaError) { vm.loadCinema(id) }
@@ -1432,7 +1473,7 @@ internal fun openExternal(context: android.content.Context, url: String) {
 }
 
 internal fun share(context: android.content.Context, url: String) {
-    val chooser = Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), localizedCopy(context, "Share Kartiseret film"))
+    val chooser = Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), localizedCopy(context, "Share Kartiseret"))
     runCatching { context.startActivity(chooser) }
 }
 

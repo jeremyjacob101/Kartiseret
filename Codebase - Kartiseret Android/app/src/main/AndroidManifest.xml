@@ -33,6 +33,8 @@
                 <data android:scheme="https" android:host="${appLinkHost}" android:path="/giveaway" />
                 <data android:scheme="https" android:host="${appLinkHost}" android:path="/user" />
                 <data android:scheme="https" android:host="${appLinkHost}" android:path="/confirm-account-deletion" />
+                <data android:scheme="https" android:host="${appLinkHost}" android:pathPrefix="/cinemas/" />
+                <data android:scheme="https" android:host="${appLinkHost}" android:pathPrefix="/he/cinemas/" />
                 <data android:scheme="https" android:host="${appLinkHost}" android:pathPrefix="/c/" />
                 <data android:scheme="https" android:host="${appLinkHost}" android:pathPrefix="/__cinema/" />
                 <data android:scheme="https" android:host="${appLinkHost}" android:pathAdvancedPattern="/[A-Za-z0-9]{3,10}" />

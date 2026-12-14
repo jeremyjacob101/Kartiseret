@@ -4,6 +4,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalConfiguration
 
 private val englishToHebrew = mapOf(
+    "Poster grid" to "תצוגת כרזות",
+    "List view" to "תצוגת רשימה",
+    "Share cinema" to "שיתוף בית הקולנוע",
+    "Share Kartiseret" to "שיתוף קרטיסרט",
+    "Pick date" to "בחירת תאריך",
+    "Pick time" to "בחירת שעה",
+    "Admissions" to "כרטיסי כניסה",
+
     "Saved on this device" to "נשמר במכשיר הזה",
     "Some account data could not be loaded. Try refreshing." to "חלק מנתוני החשבון לא נטענו. נסו לרענן.",
     "Tickets are already available." to "כבר יש כרטיסים זמינים.",
@@ -211,14 +219,14 @@ internal fun translateHebrewCopy(value: String): String = when {
 
 @Composable
 internal fun localizedCopy(value: String): String =
-    if (LocalConfiguration.current.locales[0].language == "he") translateHebrewCopy(value) else value
+    if (prefersHebrew()) translateHebrewCopy(value) else value
 
 internal fun localizedCopy(context: android.content.Context, value: String): String =
-    if (context.resources.configuration.locales[0].language == "he") translateHebrewCopy(value) else value
+    if (context.resources.configuration.locales[0].language in setOf("he", "iw")) translateHebrewCopy(value) else value
 
 @Composable
 internal fun localizedError(value: String): String {
-    if (LocalConfiguration.current.locales[0].language != "he") return value
+    if (!prefersHebrew()) return value
     val translated = translateHebrewCopy(value)
     if (translated != value || value.none(Char::isLetter)) return translated
     if (value.any { it in '\u0590'..'\u05ff' }) return value

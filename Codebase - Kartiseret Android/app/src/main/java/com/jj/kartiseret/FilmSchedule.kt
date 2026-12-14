@@ -18,9 +18,9 @@ internal data class FilmSelection(val city: String, val date: LocalDate, val pre
     }
 }
 
-internal fun IncomingRoute.Movie.selection(today: LocalDate): FilmSelection? {
+internal fun IncomingRoute.Movie.selection(): FilmSelection? {
     val filters = filterMask?.let(MovieShareCodec::uncheckedFromFilterMask) ?: return null
-    val day = date?.takeIf { it in today..today.plusDays(179) } ?: today
+    val day = date ?: return null
     return FilmSelection(city ?: return null, day, ShowtimePreferences(FilterState(unchecked = filters), excludedCinemaIds))
 }
 

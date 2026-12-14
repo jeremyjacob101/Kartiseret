@@ -1,0 +1,59 @@
+package com.jj.kartiseret
+
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import org.junit.Rule
+import org.junit.Test
+
+/** Runs only in the offline fixture variant. */
+class BrowseTest {
+    // A reused emulator may have a guest language or filters saved. Restore
+    // the fixture preferences after each test, even when an assertion fails.
+    @get:Rule(order = 0) val guest = object : org.junit.rules.ExternalResource() {
+        private val prefs by lazy {
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+                .getSharedPreferences("kartiseret_guest", 0)
+        }
+        private var saved: String? = null
+        private var city: String? = null
+        override fun before() {
+            saved = prefs.getString("preferences", null)
+            city = prefs.getString("city", null)
+            prefs.edit().putString("preferences", """{"language":"en"}""").putString("city","Jerusalem").commit()
+        }
+        override fun after() {
+            prefs.edit().putString("preferences", saved).putString("city", city).commit()
+        }
+    }
+    @get:Rule(order = 1) val ui = createAndroidComposeRule<MainActivity>()
+
+    private fun text(label: String): SemanticsNodeInteraction {
+        ui.waitUntil(8_000) { ui.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+        return ui.onAllNodesWithText(label).onFirst()
+    }
+    private fun tap(label: String) = text(label).performClick()
+
+    @Test fun catalogFilmOpensLocalShowtimesAndCityPicker() {
+        tap("Now Playing")
+        text("A Quiet Harbor").assertIsDisplayed().performClick()
+        text("Jerusalem").performScrollTo().performClick()
+        text("Choose a city").assertIsDisplayed()
+    }
+
+    @Test fun cinemathequesLoadsAndShowsNextDay() {
+        tap("Cinematheques")
+        val tomorrow = KartiseretApi.cinemaDay().plusDays(1)
+        val label = tomorrow.format(java.time.format.DateTimeFormatter.ofPattern("EEE d", java.util.Locale.ENGLISH))
+        tap(label)
+        text("Small Hours").assertIsDisplayed()
+    }
+
+    @Test fun guestLanguageChangesNavigation() {
+        tap("You")
+        text("Preferences").performScrollTo().performClick()
+        tap("עברית")
+        text("שפת האפליקציה").assertIsDisplayed()
+        tap("English")
+        text("App language").assertIsDisplayed()
+    }
+}

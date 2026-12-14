@@ -62,7 +62,7 @@ private val spaces = Regex("\\s+")
 private fun normalized(value: String) = Normalizer.normalize(value, Normalizer.Form.NFD)
     .replace(accents, "").lowercase().trim().replace(spaces, " ")
 
-internal fun rankedSearch(movies: List<Movie>, value: String): List<Movie> {
+internal fun rankedSearch(movies: List<Movie>, value: String, limit: Int = 20): List<Movie> {
     val query = normalized(value)
     if (query.isEmpty()) return emptyList()
     return movies.distinctBy(Movie::tmdbId).mapNotNull { movie ->
@@ -81,5 +81,5 @@ internal fun rankedSearch(movies: List<Movie>, value: String): List<Movie> {
         if (score == 0) null else movie to score
     }.sortedWith(compareByDescending<Pair<Movie, Int>> { it.second }
         .thenByDescending { it.first.year }.thenBy { it.first.title.lowercase() })
-        .take(20).map { it.first }
+        .take(limit).map { it.first }
 }

@@ -133,6 +133,13 @@ private fun SignedInTickets(vm: KartiseretViewModel, city: String, userId: Strin
         else if (ticket != null) error = reminderPermissionDeniedMessage
     }
 
+    androidx.activity.compose.BackHandler(enabled = editing || addingCodes || selected != null) {
+        if (!busy) {
+            error = null
+            if (editing || addingCodes) { editing = false; addingCodes = false } else selected = null
+        }
+    }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) revision++
@@ -154,6 +161,7 @@ private fun SignedInTickets(vm: KartiseretViewModel, city: String, userId: Strin
             }
         }
         if (!online) tickets = vm.cachedTickets()
+        selected = selected?.let { old -> tickets.firstOrNull { it.id == old.id } }
         busy = false
     }
 
@@ -298,6 +306,8 @@ private fun SignedInTickets(vm: KartiseretViewModel, city: String, userId: Strin
                     }) {
                         Column {
                             Text(ticket.title)
+                            if (ticket.reminderEnabled) Text(stringResource(R.string.copy_reminder_enabled))
+                            Text(localizedCopy("Admissions") + " · " + ticket.qrCodes.size)
                             Text(localizedCopy("${ticket.cinema} · ${ticket.screeningDate} · ${ticket.screeningTime}"))
                         }
                     }
@@ -470,6 +480,20 @@ private fun TicketEditor(
         TicketField(stringResource(R.string.copy_film), screening.title, !busy) { screening = screening.copy(title = it, tmdbId = null) }
         TicketField(stringResource(R.string.copy_city), screening.city, !busy) { screening = screening.copy(city = it) }
         TicketField(stringResource(R.string.copy_cinema), screening.cinema, !busy) { screening = screening.copy(cinema = it) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(enabled = !busy, onClick = {
+                val day = runCatching { java.time.LocalDate.parse(screening.screeningDate) }.getOrElse { KartiseretApi.cinemaDay() }
+                android.app.DatePickerDialog(context, { _, year, month, date ->
+                    screening = screening.copy(screeningDate = java.time.LocalDate.of(year, month + 1, date).toString())
+                }, day.year, day.monthValue - 1, day.dayOfMonth).show()
+            }) { Text(localizedCopy("Pick date")) }
+            OutlinedButton(enabled = !busy, onClick = {
+                val time = runCatching { java.time.LocalTime.parse(screening.screeningTime) }.getOrElse { java.time.LocalTime.of(20, 0) }
+                android.app.TimePickerDialog(context, { _, hour, minute ->
+                    screening = screening.copy(screeningTime = java.time.LocalTime.of(hour, minute).toString())
+                }, time.hour, time.minute, true).show()
+            }) { Text(localizedCopy("Pick time")) }
+        }
         TicketField(stringResource(R.string.copy_date_yyyy_mm_dd), screening.screeningDate, !busy) { screening = screening.copy(screeningDate = it) }
         TicketField(stringResource(R.string.copy_time_hh_mm), screening.screeningTime, !busy) { screening = screening.copy(screeningTime = it) }
     }

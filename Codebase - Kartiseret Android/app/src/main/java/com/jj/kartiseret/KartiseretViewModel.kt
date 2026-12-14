@@ -513,7 +513,7 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
     fun visibleMovies(soon: Boolean): List<Movie> {
         val current = mutableState.value
         val collection = if (soon) current.comingSoon else current.nowPlaying
-        val now = java.time.Year.now().value
+        val now = KartiseretApi.cinemaDay().year
         return collection.mapNotNull { it.displayed(current.displayRules) }.filter { movie -> !(current.preferences.hideReReleases && !soon && movie.year in 1..(now - 3)) }
     }
 
@@ -715,7 +715,7 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
                 // Opening a friend's selection must never change saved city or filters.
                 mutableState.update { it.copy(incomingMovie = route, pendingMovieCode = route.movieCode, pendingMovieLinkError = null) }
             }
-            is IncomingRoute.PublicCode, is IncomingRoute.Giveaway, IncomingRoute.Tickets -> Unit
+            is IncomingRoute.Account, is IncomingRoute.PublicCode, is IncomingRoute.Giveaway, IncomingRoute.Tickets -> Unit
             is IncomingRoute.CityShowtimes -> {
                 mutableState.update { it.copy(selectedCity = route.city) }
                 selectTab(AppTab.SHOWTIMES)
