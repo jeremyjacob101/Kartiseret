@@ -316,11 +316,15 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         activate(token)
     }
     private suspend fun activate(token: String) {
-        sessions.save(token)
-        ++accountGeneration
+        val generation = ++accountGeneration
         val account = api.account(token)
         val prefs = api.initializePreferences(token, mutableState.value.selectedCity, account.user.id)
-        mutableState.update { it.copy(user = account.user, isAdmin = account.isAdmin, preferences = prefs, selectedCity = prefs.location, accountError = null, accountLoading = false) }
+        check(generation == accountGeneration) { "Your account changed." }
+        sessions.save(token)
+        mutableState.update { it.copy(user = account.user, isAdmin = account.isAdmin, preferences = prefs,
+            selectedCity = prefs.location, accountError = null, accountNotice = null, accountLoading = false,
+            accountBusy = false, displayRules = emptyList(), ticketAlerts = emptyList(),
+            ticketAlertPreferences = AlertCriteria(), watches = emptyList(), letterboxdSources = emptyList()) }
         loadProviders(); loadAccountFeatures(token, account.user.id)
     }
     private suspend fun loadProviders() {
@@ -528,6 +532,15 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         return collection.mapNotNull { it.displayed(current.displayRules) }.filter { movie -> !(current.preferences.hideReReleases && !soon && movie.year in 1..(now - 3)) }
     }
 
+    fun refreshCinemaDay() {
+        val today = KartiseretApi.cinemaDay()
+        if (LocalDate.parse(mutableState.value.selectedDate) < today) {
+            setDate(today)
+            refreshPublic()
+            if (programmeDay != null) loadCinematheques(true)
+        }
+    }
+
     fun isMovieVisible(movie: Movie): Boolean = mutableState.value.displayRules.firstOrNull { it.tmdbId == movie.tmdbId }?.treatment != "remove"
 
     suspend fun resolveLink(uri: java.net.URI): IncomingRoute? {
@@ -572,13 +585,15 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
 
     internal fun rememberTicketScreening(movie: Movie?, row: Screening) {
         if (movie == null || !mutableState.value.isSignedIn) return
+        val clickedAt = java.time.Instant.now().toString()
         val screening = TicketScreening(movie.title, row.screeningCity, row.cinema,
             row.dateOfShowing, row.showtime.trim().take(5), movie.tmdbId).normalized()
         if (!screening.isValid()) return
         viewModelScope.launch {
             try {
                 ticketRequest("/recent-click", RecentTicketScreening.serializer(), "POST",
-                    api.json.encodeToString(screening))
+                    JsonObject(api.json.encodeToJsonElement(TicketScreening.serializer(), screening)
+                        .let { it as JsonObject } + ("clickedAt" to kotlinx.serialization.json.JsonPrimitive(clickedAt))).toString())
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

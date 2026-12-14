@@ -23,37 +23,40 @@
             </intent-filter>
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="${appLinkHost}" android:path="/" />
-                <data android:scheme="https" android:host="${appLinkHost}" android:path="/he" />
-                <data android:scheme="https" android:host="${appLinkHost}" android:path="/showtimes" />
-                <data android:scheme="https" android:host="${appLinkHost}" android:pathPrefix="/showtimes/" />
-                <data android:scheme="https" android:host="${appLinkHost}" android:path="/cinematheques" />
-                <data android:scheme="https" android:host="${appLinkHost}" android:path="/movies" />
-                <data android:scheme="https" android:host="${appLinkHost}" android:path="/soons" />
-                <data android:scheme="https" android:host="${appLinkHost}" android:path="/giveaway" />
-                <data android:scheme="https" android:host="${appLinkHost}" android:path="/user" />
-                <data android:scheme="https" android:host="${appLinkHost}" android:path="/confirm-account-deletion" />
-                <data android:scheme="https" android:host="${appLinkHost}" android:pathPrefix="/cinemas/" />
-                <data android:scheme="https" android:host="${appLinkHost}" android:pathPrefix="/he/cinemas/" />
-                <data android:scheme="https" android:host="${appLinkHost}" android:pathPrefix="/c/" />
-                <data android:scheme="https" android:host="${appLinkHost}" android:pathPrefix="/__cinema/" />
-                <data android:scheme="https" android:host="${appLinkHost}" android:pathAdvancedPattern="/[A-Za-z0-9]{3,10}" />
-                <data android:scheme="https" android:host="${appLinkHost}" android:pathAdvancedPattern="/he/[A-Za-z0-9]{3,10}" />
-                <data android:scheme="https" android:host="${appLinkHost}" android:pathAdvancedPattern="/r[A-Za-z0-9_-]{16,256}" />
-                <data android:scheme="https" android:host="${appLinkHost}" android:pathAdvancedPattern="/e[A-Za-z0-9._-]{24,4094}" />
-                <data android:scheme="https" android:host="${appLinkHost}" android:pathAdvancedPattern="/d[A-Za-z0-9_-]{16,256}" />
-                <data android:scheme="https" android:host="${appLinkHost}" android:pathPrefix="/he/showtimes/" />
-                <data android:scheme="https" android:host="${appLinkHost}" android:path="/he/cinematheques" />
-                <data android:scheme="https" android:host="${appLinkHost}" android:path="/he/movies" />
-                <data android:scheme="https" android:host="${appLinkHost}" android:path="/he/soons" />
-                <data android:scheme="https" android:host="${appLinkHost}" android:path="/he/giveaway" />
-                <data android:scheme="https" android:host="${appLinkHost}" android:path="/he/user" />
-                <data android:scheme="https" android:host="${appLinkHost}" android:pathPrefix="/he/c/" />
-                <data android:scheme="https" android:host="${appLinkHost}" android:pathPrefix="/he/__cinema/" />
+                <data android:scheme="https" />
+                <data android:host="${appLinkHost}" />
+                <data android:path="/" />
+                <data android:path="/he" />
+                <data android:path="/showtimes" />
+                <data android:pathPrefix="/showtimes/" />
+                <data android:path="/cinematheques" />
+                <data android:path="/movies" />
+                <data android:path="/soons" />
+                <data android:path="/giveaway" />
+                <data android:path="/user" />
+                <data android:path="/confirm-account-deletion" />
+                <data android:pathPrefix="/cinemas/" />
+                <data android:pathPrefix="/he/cinemas/" />
+                <data android:pathPrefix="/c/" />
+                <data android:pathPrefix="/__cinema/" />
+                <data android:pathAdvancedPattern="/[A-Za-z0-9]{3,10}" />
+                <data android:pathAdvancedPattern="/he/[A-Za-z0-9]{3,10}" />
+                <data android:pathAdvancedPattern="/r[A-Za-z0-9_-]{16,256}" />
+                <data android:pathAdvancedPattern="/e[A-Za-z0-9._-]{24,4094}" />
+                <data android:pathAdvancedPattern="/d[A-Za-z0-9_-]{16,256}" />
+                <data android:pathPrefix="/he/showtimes/" />
+                <data android:path="/he/cinematheques" />
+                <data android:path="/he/movies" />
+                <data android:path="/he/soons" />
+                <data android:path="/he/giveaway" />
+                <data android:path="/he/user" />
+                <data android:pathPrefix="/he/c/" />
+                <data android:pathPrefix="/he/__cinema/" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="kartiseret" android:host="auth-complete" />
+                <data android:scheme="kartiseret" />
+                <data android:host="auth-complete" />
             </intent-filter>
         </activity>
     </application>

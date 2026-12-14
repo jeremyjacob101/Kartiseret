@@ -115,7 +115,7 @@ internal fun CityPickerDialog(
         title = { Text(localizedCopy(title)) },
         text = {
             Column(Modifier.heightIn(max = 540.dp)) {
-                OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), label = { Text(localizedCopy("Search cities")) }, singleLine = true)
+                OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), label = { Text(androidx.compose.ui.res.stringResource(R.string.copy_search_cities)) }, singleLine = true)
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (mappedTheaters.isNotEmpty()) {
                         OutlinedButton(onClick = { mapOpen = true }, enabled = BuildConfig.GOOGLE_MAPS_API_KEY.isNotBlank()) {

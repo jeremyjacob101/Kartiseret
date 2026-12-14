@@ -4,6 +4,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalConfiguration
 
 private val englishToHebrew = mapOf(
+    "Pink" to "ורוד",
+    "Red" to "אדום",
+    "Orange" to "כתום",
+    "Yellow" to "צהוב",
+    "Green" to "ירוק",
+    "Teal" to "טורקיז",
+    "Blue" to "כחול",
+    "Indigo" to "אינדיגו",
+    "Purple" to "סגול",
+    "Current" to "נוכחי",
+    "Show options" to "הצגת אפשרויות",
+    "Collapse" to "צמצום",
+
     "Use a permanent email address to sign up." to "להרשמה יש להשתמש בכתובת אימייל קבועה.",
     "Edit catalog listing" to "עריכת הסרט בקטלוג",
     "Homepage promotions" to "קידומים בדף הבית",

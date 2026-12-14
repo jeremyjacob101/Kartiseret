@@ -19,14 +19,12 @@
     <string name="copy_email">דוא״ל</string>
     <string name="copy_email_address">כתובת אימייל</string>
     <string name="copy_enter_a_valid_email_address">יש להזין כתובת אימייל תקינה.</string>
-    <string name="copy_enter_the_launch_giveaway">הרשמה להגרלת ההשקה</string>
     <string name="copy_entries_are_closed">ההרשמה להגרלה הסתיימה.</string>
     <string name="copy_entries_will_open_soon">ההרשמה תיפתח בקרוב.</string>
     <string name="copy_film">סרט</string>
     <string name="copy_find_screenings">חיפוש הקרנות</string>
     <string name="copy_forgot_password">שכחת את הסיסמה?</string>
     <string name="copy_hide_re_releases">הסתרת סרטים שהופצו מחדש</string>
-    <string name="copy_import_qr_from_image">ייבוא קוד QR מתמונה</string>
     <string name="copy_israeli_cinema_all_in_one_place">הקולנוע בישראל, במקום אחד</string>
     <string name="copy_launch_giveaway">הגרלת ההשקה</string>
     <string name="copy_map">מפה</string>
@@ -52,7 +50,6 @@
     <string name="copy_try_again">ניסיון חוזר</string>
     <string name="copy_unlink">ניתוק</string>
     <string name="copy_use_recent_screening">בחירת הקרנה אחרונה</string>
-    <string name="copy_your_entry_has_been_received">ההרשמה התקבלה.</string>
     <string name="copy_your_kartiseret">כרטיסרט שלי</string>
     <string name="copy_choose_a_city">בחירת עיר</string>
     <string name="copy_choose_a_screening">בחירת הקרנה</string>
@@ -73,7 +70,6 @@
     <string name="copy_accent_color">צבע הדגשה</string>
     <string name="copy_add_a_film_above_then_hide_its_title_or_replace_its_artwork_treatment">הוסיפו סרט למעלה כדי להסתיר אותו או לשנות את אופן הצגת התמונה שלו.</string>
     <string name="copy_add_admission_qr_codes">הוספת קודי QR לכניסה</string>
-    <string name="copy_add_rule">הוספת כלל</string>
     <string name="copy_alert_cities">ערים לקבלת התראות</string>
     <string name="copy_all_its_admission_codes_will_be_removed_from_my_tickets">כל קודי הכניסה בהזמנה יוסרו מהכרטיסים שלי.</string>
     <string name="copy_an_empty_city_list_disables_alerts_for_every_city">רשימת ערים ריקה מכבה התראות בכל הערים.</string>
@@ -101,7 +97,6 @@
     <string name="copy_explore_deterministic_sample_films_screenings_cinema_pages_search_and_guest_preferences_without_contacting_kartiseret_or_a_production_account">אפשר לעיין בסרטים, בהקרנות ובהעדפות לדוגמה ללא חיבור לשרת או לחשבון אמיתי.</string>
     <string name="copy_film_alert_settings">הגדרות התראה לסרט</string>
     <string name="copy_film_display">תצוגת סרטים</string>
-    <string name="copy_find_a_film_to_customize">חיפוש סרט להתאמה אישית</string>
     <string name="copy_first_city">העיר הראשונה</string>
     <string name="copy_guest_preferences">העדפות אורח</string>
     <string name="copy_kartiseret_sends_a_confirmation_email_deletion_only_happens_after_you_open_its_confirmation_link_and_confirm_here">כרטיסרט שולחת הודעת אימות. המחיקה תתבצע לאחר פתיחת הקישור ואישור כאן.</string>
@@ -118,12 +113,10 @@
     <string name="copy_qr_text">טקסט של קוד QR</string>
     <string name="copy_ratings">דירוגים</string>
     <string name="copy_refresh">רענון</string>
-    <string name="copy_release_date_watch_is_active">מעקב אחר תאריך יציאה פעיל</string>
     <string name="copy_reload_sign_in_methods">טעינת שיטות כניסה מחדש</string>
     <string name="copy_review_deletion">בדיקת פרטי המחיקה</string>
     <string name="copy_screening_filters">מסנני הקרנות</string>
     <string name="copy_search_results">תוצאות חיפוש</string>
-    <string name="copy_search_titles">חיפוש סרטים</string>
     <string name="copy_search_titles_or_years">חיפוש לפי שם סרט או שנה</string>
     <string name="copy_see_all">הצגת הכול</string>
     <string name="copy_sign_in_to_open_my_tickets">יש להיכנס לחשבון כדי לפתוח את הכרטיסים שלי.</string>
@@ -156,7 +149,6 @@
     <string name="copy_app_language_description">בחרו את שפת התצוגה בכרטיסרט.</string>
     <string name="copy_city_discover">%1$s · סרטים, הקרנות ובתי קולנוע</string>
     <string name="copy_film_release_date">תאריך יציאה · %1$s</string>
-    <string name="copy_showtimes_in_city">הקרנות ב%1$s</string>
     <string name="copy_no_screenings_date">אין הקרנות רשומות לתאריך %1$s.</string>
     <string name="copy_letterboxd_match_count">נמצאו התאמות ל-%1$d מתוך %2$d סרטים</string>
     <string name="copy_disable_device_push">כיבוי התראות במכשיר זה</string>

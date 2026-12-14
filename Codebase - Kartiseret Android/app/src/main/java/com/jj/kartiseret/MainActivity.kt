@@ -124,6 +124,14 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun KartiseretApp(incoming: IncomingLinkIntent?) {
     val vm: KartiseretViewModel = viewModel()
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) vm.refreshCinemaDay()
+        }
+        lifecycle.lifecycle.addObserver(observer)
+        onDispose { lifecycle.lifecycle.removeObserver(observer) }
+    }
     val raw by vm.state.collectAsState()
     val state = remember(raw) { raw.withDisplayRules() }
     val guestLanguage = incoming?.uri?.takeIf { !state.isSignedIn && it.scheme == "https" &&
@@ -781,7 +789,7 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
             val categoryMatches = if (state.preferences.hideReReleases) category == ReleaseCategory.NEW_RELEASES else category == selectedReleaseCategory
             row.screeningCity == state.selectedCity && row.dateOfShowing == state.selectedDate &&
                 matchesRowPreferences(row, state.preferences.showtimePreferences) && isUpcoming(row) &&
-                (movie?.let(vm::isMovieVisible) ?: true) && categoryMatches
+                movie != null && vm.isMovieVisible(movie) && categoryMatches
         }
             .groupBy(Screening::tmdbId).toList().sortedBy { (_, rows) -> rows.minOfOrNull { KartiseretApi.sortShowtime(it.showtime) } ?: Int.MAX_VALUE }
         if (state.scheduleError != null) ErrorCard(state.scheduleError) { vm.loadShowtimes() }
@@ -836,7 +844,7 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
             val ticket = row.bookingLink(prefersHebrew())
             val description = showtimeTicketAccessibilityLabel(row, cinemaName, movieTitle, ticket != null, prefersHebrew())
             val chipSemantics = Modifier.semantics(mergeDescendants = true) { contentDescription = description }
-            if (ticket == null) AssistChip(modifier = chipSemantics, onClick = {}, label = { Text(row.showtime) }, leadingIcon = { Icon(Icons.Default.Schedule, null) })
+            if (ticket == null) AssistChip(modifier = chipSemantics, enabled = false, onClick = {}, label = { Text(row.showtime) }, leadingIcon = { Icon(Icons.Default.Schedule, null) })
             else AssistChip(modifier = chipSemantics, onClick = { openExternal(context, ticket); onBooking(row) }, label = { Text(row.showtime) }, leadingIcon = { Icon(Icons.Default.ConfirmationNumber, null) })
             val metadata = listOfNotNull(row.screeningTech, row.screeningType, row.dubLanguage).filterNot { it.isBlank() || it.equals("regular", true) }
             if (metadata.isNotEmpty()) Text(localizedShowtimeMetadata(metadata.joinToString(" · ")), Modifier.align(Alignment.CenterVertically), color = secondaryText, fontSize = 11.sp)
@@ -997,7 +1005,7 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     var name by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var busy by rememberSaveable { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
     var message by rememberSaveable { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
         ScreenHeader(stringResource(R.string.copy_your_kartiseret), state.user?.email ?: "Your account and preferences")
@@ -1095,6 +1103,8 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
 }
 
 @Composable private fun PreferencesScreen(state: KartiseretState, vm: KartiseretViewModel, onBack: () -> Unit) {
+    var filtersExpanded by rememberSaveable { mutableStateOf(false) }
+    var venuesExpanded by rememberSaveable { mutableStateOf(false) }
     val sources = listOf("imdbRating", "rtAudienceRating", "rtCriticRating", "lbRating", "tmdbRating")
     val labels = mapOf("imdbRating" to "IMDb", "rtAudienceRating" to "Rotten Tomatoes Audience", "rtCriticRating" to "Rotten Tomatoes Critics", "lbRating" to "Letterboxd", "tmdbRating" to "TMDb")
     Column(Modifier.fillMaxSize()) {
@@ -1104,9 +1114,23 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
             item { SectionCard(stringResource(R.string.copy_default_city), "Used for showtimes and ticket alerts") { CitySelector(state, vm) } }
             item { SectionCard(stringResource(R.string.copy_ratings), "Choose the rating sources shown on film cards") { sources.forEach { key -> Row(Modifier.fillMaxWidth().clickable { val next = state.preferences.ratingSources.toMutableList().also { if (key in it) it.remove(key) else it.add(key) }; vm.savePreference("ratingSources", vm.api.json.encodeToString(next)) }.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) { Checkbox(key in state.preferences.ratingSources, { checked -> val next = state.preferences.ratingSources.toMutableList().also { if (checked) it.add(key) else it.remove(key) }; vm.savePreference("ratingSources", vm.api.json.encodeToString(next)) }); Text(labels.getValue(key), color = Color.White) } } } }
             item { SectionCard(stringResource(R.string.copy_catalog), "Hide films from earlier release years in New Releases") { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text(stringResource(R.string.copy_hide_re_releases), Modifier.weight(1f), color = Color.White); Switch(state.preferences.hideReReleases, { vm.savePreference("hideReReleases", it.toString()) }) } } }
-            item { SectionCard(stringResource(R.string.copy_accent_color), "Choose the accent used across Kartiseret") { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) { listOf("#e269ba", "#ed4c57", "#d97f3a", "#bebe2d", "#63ae3d", "#3caa8e", "#69b0e2", "#4375d9", "#a66ae3").forEach { hex -> val color = Color(android.graphics.Color.parseColor(hex)); Box(Modifier.size(36.dp).clip(CircleShape).background(color).clickable { vm.savePreference("siteColor", vm.api.json.encodeToString(hex)) }, contentAlignment = Alignment.Center) { if (state.preferences.siteColor.equals(hex, true)) Icon(Icons.Default.Check, null, tint = Color.White) } } } } }
-            item { SectionCard(stringResource(R.string.copy_showtime_filters), "Filters apply to showtimes on this device and your account") { ShowtimeFilterEditor(state, vm) } }
-            item { SectionCard(stringResource(R.string.copy_cinema_exclusions), "Hide venues from the showtimes and cinematheque lists") { CinemaExclusionEditor(state, vm) } }
+            item {
+                SectionCard(stringResource(R.string.copy_accent_color), "Choose the accent used across Kartiseret") {
+                    AccentPicker(state.preferences.siteColor) { hex -> vm.savePreference("siteColor", vm.api.json.encodeToString(hex)) }
+                }
+            }
+            item {
+                SectionCard(stringResource(R.string.copy_showtime_filters)) {
+                    ExpandSettings(filtersExpanded) { filtersExpanded = !filtersExpanded }
+                    if (filtersExpanded) ShowtimeFilterEditor(state, vm)
+                }
+            }
+            item {
+                SectionCard(stringResource(R.string.copy_cinema_exclusions), "Hide venues from the showtimes and cinematheque lists") {
+                    ExpandSettings(venuesExpanded) { venuesExpanded = !venuesExpanded }
+                    if (venuesExpanded) CinemaExclusionEditor(state, vm)
+                }
+            }
             if (state.isSignedIn) item { SectionCard(stringResource(R.string.copy_film_display), "Hide a title or backdrop when it needs correction") {
                 AccountTitleSearch(vm, state, SearchPurpose.DISPLAY)
                 state.displayRules.forEach { rule ->
@@ -1124,6 +1148,33 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
                 if (state.displayRules.isEmpty()) Text(stringResource(R.string.copy_add_a_film_above_then_hide_its_title_or_replace_its_artwork_treatment), Modifier.padding(top = 5.dp), color = secondaryText, fontSize = 12.sp)
             } }
             item { state.accountError?.let { InlineMessage(it, true) } }
+        }
+    }
+}
+
+@Composable private fun ExpandSettings(expanded: Boolean, toggle: () -> Unit) {
+    TextButton(onClick = toggle) {
+        Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
+        Text(localizedCopy(if (expanded) "Collapse" else "Show options"))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable private fun AccentPicker(selected: String, choose: (String) -> Unit) {
+    val colors = linkedMapOf(
+        "#e269ba" to "Pink", "#ed4c57" to "Red", "#d97f3a" to "Orange", "#bebe2d" to "Yellow",
+        "#63ae3d" to "Green", "#3caa8e" to "Teal", "#69b0e2" to "Blue", "#4375d9" to "Indigo", "#a66ae3" to "Purple"
+    )
+    if (selected.matches(Regex("#[0-9a-f]{6}")) && selected !in colors) colors[selected] = "Current"
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        colors.forEach { (hex, label) ->
+            val active = selected.equals(hex, true)
+            FilterChip(selected = active, onClick = { choose(hex) }, label = { Text(localizedCopy(label)) },
+                leadingIcon = {
+                    Box(Modifier.size(20.dp).background(Color(android.graphics.Color.parseColor(hex)), CircleShape)) {
+                        if (active) Icon(Icons.Default.Check, null, tint = Color.White)
+                    }
+                })
         }
     }
 }
