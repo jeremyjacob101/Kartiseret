@@ -949,11 +949,19 @@ describe.sequential(
         expect(callback.status).toBe(302);
         return new URL(callback.headers.location).searchParams;
       }
-      async function completeLink(initiator: string, token: string) {
+      async function completeLink(
+        initiator: string,
+        token: string,
+        currentSession = initiator,
+      ) {
         const start = await startLink(initiator);
         expect(start.status).toBe(200);
         const state = new URL(start.body.url).searchParams.get("state")!;
-        return finishLink(state, token, cookies(start));
+        return finishLink(
+          state,
+          token,
+          [currentSession, cookies(start)].filter(Boolean).join("; "),
+        );
       }
       try {
         const [sameEmailToken, relayToken] = tokens;
@@ -963,49 +971,80 @@ describe.sequential(
           id: created.body.user.id as string,
           cookie: cookies(created),
         };
-        const secondSession = cookies(await signIn(googleToken, "google"));
+        const secondSignIn = await signIn(googleToken, "google");
+        expect(secondSignIn.status).toBe(200);
+        const secondSession = cookies(secondSignIn);
         expect((await startLink("")).status).toBe(401);
         const implicit = await signIn(sameEmailToken);
         expect(implicit.status).toBe(401);
         expect(implicit.body.message).toBe("account not linked");
-        const revokedStart = await startLink(secondSession);
-        expect(revokedStart.status).toBe(200);
-        const revokedState = new URL(revokedStart.body.url).searchParams.get(
-          "state",
-        )!;
-        const latestSession = await admin.pool.query(
-          "SELECT id FROM app_auth.sessions WHERE user_id=$1 ORDER BY created_at DESC LIMIT 1",
-          [member.id],
-        );
-        await admin.pool.query("DELETE FROM app_auth.sessions WHERE id=$1", [
-          latestSession.rows[0].id,
-        ]);
-        // The state cookie is valid, but the initiating server session has
-        // since been revoked, so the application rejects the link.
-        expect(
-          (
-            await finishLink(revokedState, relayToken, cookies(revokedStart))
-          ).get("error"),
-        ).toBe("link_session_changed");
+        // The OAuth state cookie alone cannot authorize linking in a browser.
+        for (const current of ["", secondSession, otherMember.cookie]) {
+          expect(
+            (await completeLink(member.cookie, relayToken, current)).get(
+              "error",
+            ),
+          ).toBe("link_session_changed");
+        }
 
-        // Android starts OAuth with its bearer session and returns from Apple's
-        // hosted authorization page without sharing a browser cookie with the app.
+        const androidLink = {
+          provider: "apple",
+          callbackURL: `${origin}/user?tab=account&linked=android`,
+          errorCallbackURL: `${origin}/user?tab=account&linkError=android`,
+          disableRedirect: true,
+        };
+        const startBearerLink = (bearer: string, body = androidLink) =>
+          request(app)
+            .post("/api/auth/link-social")
+            .set("Origin", origin)
+            .set("Authorization", `Bearer ${bearer}`)
+            .send(body);
+        const stateOf = (start: request.Response) => {
+          expect(start.status).toBe(200);
+          return new URL(start.body.url).searchParams.get("state")!;
+        };
         const nativeToken = created.headers["set-auth-token"] as string;
         expect(nativeToken).toBeTruthy();
-        const nativeStart = await request(app)
-          .post("/api/auth/link-social")
-          .set("Origin", origin)
-          .set("Authorization", `Bearer ${nativeToken}`)
-          .send({
-            provider: "apple",
-            callbackURL: `${origin}/user?linked=android`,
-            errorCallbackURL: `${origin}/user?linkError=android`,
-            disableRedirect: true,
-          });
-        expect(nativeStart.status).toBe(200);
-        const nativeState = new URL(nativeStart.body.url).searchParams.get(
-          "state",
-        )!;
+        // Neither Android return URLs alone nor a bearer token used with a
+        // web return URL should relax browser session checks.
+        for (const start of [
+          await post("/api/auth/link-social", androidLink, member.cookie),
+          await startBearerLink(nativeToken, {
+            ...androidLink,
+            callbackURL: `${origin}/user?linked=1`,
+          }),
+        ]) {
+          expect(
+            (await finishLink(stateOf(start), relayToken, cookies(start))).get(
+              "error",
+            ),
+          ).toBe("link_session_changed");
+        }
+
+        const revokedStart = await startLink(secondSession);
+        const revokedState = stateOf(revokedStart);
+        const revokedAndroidState = stateOf(
+          await startBearerLink(
+            secondSignIn.headers["set-auth-token"] as string,
+          ),
+        );
+        const signOut = await post("/api/auth/sign-out", {}, secondSession);
+        expect(signOut.status).toBe(200);
+        expect(
+          (
+            await finishLink(
+              revokedState,
+              relayToken,
+              [secondSession, cookies(revokedStart)].join("; "),
+            )
+          ).get("error"),
+        ).toBe("link_session_changed");
+        expect(
+          (await finishLink(revokedAndroidState, relayToken)).get("error"),
+        ).toBe("link_session_changed");
+
+        // A live Android bearer session may finish in a separate Custom Tab.
+        const nativeState = stateOf(await startBearerLink(nativeToken));
         const nativeLinkResult = await finishLink(nativeState, relayToken);
         expect(nativeLinkResult.get("linked")).toBe("android");
         const signedIn = await signIn(relayToken);

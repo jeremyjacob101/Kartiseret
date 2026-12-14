@@ -408,9 +408,21 @@ function createApplicationAuthOptions(
             message: "Sign in again before connecting a sign-in method.",
           });
         }
+        // Only the Android Apple flow returns through a separate Custom Tab.
+        // A browser session or an unrelated Authorization header must never
+        // opt a web link out of the callback's session check.
+        const androidNativeLink =
+          !headers?.has("cookie") &&
+          /^Bearer [^\s]+$/i.test(headers?.get("authorization") ?? "") &&
+          ctx.body?.provider === "apple" &&
+          ctx.body.disableRedirect === true &&
+          ctx.body.callbackURL ===
+            `${options.baseURL}/user?tab=account&linked=android` &&
+          ctx.body.errorCallbackURL ===
+            `${options.baseURL}/user?tab=account&linkError=android`;
         await addOAuthServerContext({
           linkingSessionId: session.session.id,
-          ...(headers?.get("authorization") ? { androidNativeLink: true } : {}),
+          ...(androidNativeLink ? { androidNativeLink: true } : {}),
         });
       }),
       after: createAuthMiddleware(async (ctx) => {
@@ -493,7 +505,7 @@ function createApplicationAuthOptions(
       },
     },
     user: {
-      validateUserInfo: async ({ user: identity, source }) => {
+      validateUserInfo: async ({ user: identity, source }, ctx) => {
         if (
           source.action === "create-user" &&
           identity.email !== undefined &&
@@ -508,39 +520,42 @@ function createApplicationAuthOptions(
           return;
         const state = await getOAuthState();
         const linkingSessionId = state?.serverContext?.linkingSessionId;
-        if (typeof linkingSessionId !== "string") {
-          return {
-            error: "link_session_changed",
-            errorDescription:
-              "Sign in again and restart the connection from your account settings.",
-          };
-        }
-        // Native clients authenticate the OAuth start request with a bearer
-        // token, which is not shared with the browser used for Apple's hosted
-        // authorization page. Bind the callback to the session recorded in the
-        // server-side OAuth state and verify it is still live and belongs to
-        // the account receiving the provider link. This keeps web linking's
-        // same session guarantee without depending on a shared browser cookie.
-        const [linkingSession] = await database
-          .select({
-            id: authSession.id,
-            userId: authSession.userId,
-            expiresAt: authSession.expiresAt,
-          })
-          .from(authSession)
-          .where(eq(authSession.id, linkingSessionId))
-          .limit(1);
+        const sessionChanged = {
+          error: "link_session_changed",
+          errorDescription:
+            "Sign in again and restart the connection from your account settings.",
+        };
         if (
-          !linkingSession ||
-          linkingSession.userId !== identity.id ||
-          linkingSession.expiresAt <= new Date()
-        ) {
-          return {
-            error: "link_session_changed",
-            errorDescription:
-              "Sign in again and restart the connection from your account settings.",
-          };
+          typeof linkingSessionId !== "string" ||
+          typeof identity.id !== "string"
+        )
+          return sessionChanged;
+
+        if (state?.serverContext?.androidNativeLink !== true) {
+          const session = await getAuthoritativeSessionFromCtx(ctx);
+          if (
+            !session ||
+            session.user.id !== identity.id ||
+            session.session.id !== linkingSessionId
+          )
+            return sessionChanged;
+          return;
         }
+
+        // The Android browser has no app bearer token. The initiating app
+        // session must still be live and belong to the account being linked.
+        const [linkingSession] = await database
+          .select({ id: authSession.id })
+          .from(authSession)
+          .where(
+            and(
+              eq(authSession.id, linkingSessionId),
+              eq(authSession.userId, identity.id),
+              gt(authSession.expiresAt, new Date()),
+            ),
+          )
+          .limit(1);
+        if (!linkingSession) return sessionChanged;
       },
       deleteUser: {
         enabled: true,
