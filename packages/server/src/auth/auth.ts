@@ -2,13 +2,19 @@ import {
   PASSWORD_MIN_LENGTH,
   PASSWORD_MAX_LENGTH,
 } from "@kartiseret/contracts/private-data";
-import { randomUUID } from "node:crypto";
+import {
+  createHash,
+  randomBytes,
+  randomUUID,
+  timingSafeEqual,
+} from "node:crypto";
 import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
 import { betterAuth } from "better-auth/minimal";
 import type { Auth, BetterAuthOptions } from "better-auth";
 import {
   APIError,
   addOAuthServerContext,
+  createAuthEndpoint,
   createAuthMiddleware,
   dispatchAuthEndpoint,
   getAuthoritativeSessionFromCtx,
@@ -16,11 +22,17 @@ import {
   getSession,
 } from "better-auth/api";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
-import { and, eq } from "drizzle-orm";
+import { and, eq, gt, like, lt } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { Pool } from "pg";
 import { z } from "zod";
-import { account, authSchema, user } from "./schema.js";
+import {
+  account,
+  authSchema,
+  session as authSession,
+  user,
+  verification,
+} from "./schema.js";
 import type { AuthMailer } from "./mail.js";
 import { getOpaqueEmailActionUrl } from "./email-links.js";
 import { isDisposableEmail } from "./disposable-email.js";
@@ -45,6 +57,131 @@ export interface ApplicationAuthOptions {
   mailer: AuthMailer;
   socialProviders?: SocialProviderEnvironment;
   backgroundTask?: (promise: Promise<unknown>) => void;
+}
+
+const NATIVE_HANDOFF_PREFIX = "android-native-handoff:";
+const NATIVE_HANDOFF_TTL_MS = 2 * 60 * 1_000;
+
+function createNativeHandoffPlugin(database: ReturnType<typeof drizzle>) {
+  return {
+    id: "kartiseret-android-handoff",
+    endpoints: {
+      createAndroidHandoff: createAuthEndpoint(
+        "/native-handoff",
+        {
+          method: "POST",
+          body: z.object({
+            codeChallenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+          }),
+        },
+        async (ctx) => {
+          const current = await getAuthoritativeSessionFromCtx(ctx);
+          if (!current?.session)
+            throw APIError.from("UNAUTHORIZED", {
+              code: "UNAUTHORIZED",
+              message: "Sign in before opening Kartiseret on Android.",
+            });
+          const now = new Date();
+          const code = randomBytes(32).toString("base64url");
+          const identifier =
+            NATIVE_HANDOFF_PREFIX +
+            createHash("sha256").update(code).digest("base64url");
+          await database.transaction(async (tx) => {
+            await tx
+              .delete(verification)
+              .where(
+                and(
+                  like(verification.identifier, `${NATIVE_HANDOFF_PREFIX}%`),
+                  lt(verification.expiresAt, now),
+                ),
+              );
+            await tx.insert(verification).values({
+              id: randomUUID(),
+              identifier,
+              value: JSON.stringify({
+                sessionId: current.session.id,
+                codeChallenge: ctx.body.codeChallenge,
+              }),
+              expiresAt: new Date(now.getTime() + NATIVE_HANDOFF_TTL_MS),
+            });
+          });
+          return ctx.json({
+            code,
+            expiresInSeconds: NATIVE_HANDOFF_TTL_MS / 1_000,
+          });
+        },
+      ),
+      exchangeAndroidHandoff: createAuthEndpoint(
+        "/native-handoff/exchange",
+        {
+          method: "POST",
+          body: z.object({
+            code: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+            codeVerifier: z.string().regex(/^[A-Za-z0-9._~-]{43,128}$/),
+          }),
+        },
+        async (ctx) => {
+          const identifier =
+            NATIVE_HANDOFF_PREFIX +
+            createHash("sha256").update(ctx.body.code).digest("base64url");
+          const codeChallenge = createHash("sha256")
+            .update(ctx.body.codeVerifier)
+            .digest("base64url");
+          const token = await database.transaction(async (tx) => {
+            const [handoff] = await tx
+              .select()
+              .from(verification)
+              .where(eq(verification.identifier, identifier))
+              .for("update")
+              .limit(1);
+            if (!handoff || handoff.expiresAt <= new Date())
+              throw APIError.from("BAD_REQUEST", {
+                code: "ANDROID_HANDOFF_EXPIRED",
+                message:
+                  "This sign-in link expired. Start again in Kartiseret.",
+              });
+            const binding = z
+              .object({
+                sessionId: z.string().uuid(),
+                codeChallenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+              })
+              .safeParse(JSON.parse(handoff.value));
+            if (
+              !binding.success ||
+              !timingSafeEqual(
+                Buffer.from(binding.data.codeChallenge),
+                Buffer.from(codeChallenge),
+              )
+            )
+              throw APIError.from("BAD_REQUEST", {
+                code: "ANDROID_HANDOFF_INVALID",
+                message: "This sign-in could not be confirmed on this device.",
+              });
+            const [activeSession] = await tx
+              .select({ token: authSession.token })
+              .from(authSession)
+              .where(
+                and(
+                  eq(authSession.id, binding.data.sessionId),
+                  gt(authSession.expiresAt, new Date()),
+                ),
+              )
+              .limit(1);
+            if (!activeSession)
+              throw APIError.from("UNAUTHORIZED", {
+                code: "ANDROID_HANDOFF_SESSION_EXPIRED",
+                message: "Your sign-in expired. Start again in Kartiseret.",
+              });
+            await tx
+              .delete(verification)
+              .where(eq(verification.id, handoff.id));
+            return activeSession.token;
+          });
+          return ctx.json({ token });
+        },
+      ),
+    },
+  };
 }
 
 function createApplicationAuthOptions(
@@ -127,7 +264,7 @@ function createApplicationAuthOptions(
     baseURL: options.baseURL,
     basePath: "/api/auth",
     secret: options.secret,
-    plugins: [bearer()],
+    plugins: [bearer(), createNativeHandoffPlugin(database)],
     trustedOrigins: [
       ...options.trustedOrigins,
       ...(options.socialProviders?.apple ? ["https://appleid.apple.com"] : []),
@@ -176,6 +313,72 @@ function createApplicationAuthOptions(
         ) {
           throw APIError.from("FORBIDDEN", disposableEmailError);
         }
+        if (ctx.path === "/sign-in/social" && ctx.body?.provider === "apple") {
+          const callbackURL = z.string().url().safeParse(ctx.body.callbackURL);
+          if (callbackURL.success) {
+            const callback = new URL(callbackURL.data);
+            if (
+              callback.origin === options.baseURL &&
+              callback.pathname === "/android-auth-return.html" &&
+              /^[A-Za-z0-9_-]{43}$/.test(
+                callback.searchParams.get("challenge") ?? "",
+              )
+            ) {
+              // Android keeps its PKCE verifier in Android Keystore. The OAuth
+              // state row and the later one-time exchange bind this callback to
+              // that app instance, so it does not depend on a browser state cookie.
+              await addOAuthServerContext({ androidNativeSignIn: true });
+            }
+          }
+          return;
+        }
+        if (ctx.path.startsWith("/callback/")) {
+          const requestURL = ctx.request?.url ? new URL(ctx.request.url) : null;
+          const state = requestURL?.searchParams.get("state");
+          if (state) {
+            const [storedState] = await database
+              .select({ value: verification.value })
+              .from(verification)
+              .where(eq(verification.identifier, `auth-state:${state}`))
+              .limit(1);
+            let allowNativeStateWithoutCookie = false;
+            if (storedState) {
+              try {
+                const nativeState = z
+                  .object({
+                    serverContext: z
+                      .object({
+                        androidNativeLink: z.literal(true).optional(),
+                        androidNativeSignIn: z.literal(true).optional(),
+                      })
+                      .passthrough()
+                      .optional(),
+                  })
+                  .safeParse(JSON.parse(storedState.value));
+                allowNativeStateWithoutCookie =
+                  nativeState.success &&
+                  Boolean(
+                    nativeState.data.serverContext?.androidNativeLink ||
+                    nativeState.data.serverContext?.androidNativeSignIn,
+                  );
+              } catch {
+                // A malformed state record must keep the normal browser check.
+              }
+            }
+            if (allowNativeStateWithoutCookie) {
+              // The mobile OAuth state is a random, one-use database record.
+              // Linking also validates its active server session below, and
+              // native sign-in requires a later PKCE-bound code exchange.
+              // Avoid requiring a cookie from the OkHttp request to exist in
+              // the separate Custom Tab cookie jar.
+              ctx.context.oauthConfig = {
+                ...ctx.context.oauthConfig,
+                skipStateCookieCheck: true,
+              };
+            }
+          }
+          return;
+        }
         if (ctx.path !== "/link-social") return;
         // A before hook runs before the bearer plugin's translated headers
         // reach this endpoint. Dispatch session lookup through its own hooks.
@@ -205,7 +408,22 @@ function createApplicationAuthOptions(
             message: "Sign in again before connecting a sign-in method.",
           });
         }
-        await addOAuthServerContext({ linkingSessionId: session.session.id });
+        // Only the Android Apple flow returns through a separate Custom Tab.
+        // A browser session or an unrelated Authorization header must never
+        // opt a web link out of the callback's session check.
+        const androidNativeLink =
+          !headers?.has("cookie") &&
+          /^Bearer [^\s]+$/i.test(headers?.get("authorization") ?? "") &&
+          ctx.body?.provider === "apple" &&
+          ctx.body.disableRedirect === true &&
+          ctx.body.callbackURL ===
+            `${options.baseURL}/user?tab=account&linked=android` &&
+          ctx.body.errorCallbackURL ===
+            `${options.baseURL}/user?tab=account&linkError=android`;
+        await addOAuthServerContext({
+          linkingSessionId: session.session.id,
+          ...(androidNativeLink ? { androidNativeLink: true } : {}),
+        });
       }),
       after: createAuthMiddleware(async (ctx) => {
         if (
@@ -301,18 +519,43 @@ function createApplicationAuthOptions(
         if (source.action !== "link-account" || source.method !== "oauth")
           return;
         const state = await getOAuthState();
-        const session = await getAuthoritativeSessionFromCtx(ctx);
+        const linkingSessionId = state?.serverContext?.linkingSessionId;
+        const sessionChanged = {
+          error: "link_session_changed",
+          errorDescription:
+            "Sign in again and restart the connection from your account settings.",
+        };
         if (
-          !session ||
-          session.user.id !== identity.id ||
-          session.session.id !== state?.serverContext?.linkingSessionId
-        ) {
-          return {
-            error: "link_session_changed",
-            errorDescription:
-              "Sign in again and restart the connection from your account settings.",
-          };
+          typeof linkingSessionId !== "string" ||
+          typeof identity.id !== "string"
+        )
+          return sessionChanged;
+
+        if (state?.serverContext?.androidNativeLink !== true) {
+          const session = await getAuthoritativeSessionFromCtx(ctx);
+          if (
+            !session ||
+            session.user.id !== identity.id ||
+            session.session.id !== linkingSessionId
+          )
+            return sessionChanged;
+          return;
         }
+
+        // The Android browser has no app bearer token. The initiating app
+        // session must still be live and belong to the account being linked.
+        const [linkingSession] = await database
+          .select({ id: authSession.id })
+          .from(authSession)
+          .where(
+            and(
+              eq(authSession.id, linkingSessionId),
+              eq(authSession.userId, identity.id),
+              gt(authSession.expiresAt, new Date()),
+            ),
+          )
+          .limit(1);
+        if (!linkingSession) return sessionChanged;
       },
       deleteUser: {
         enabled: true,
