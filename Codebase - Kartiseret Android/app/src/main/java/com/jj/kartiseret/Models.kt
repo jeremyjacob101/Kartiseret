@@ -21,7 +21,8 @@ import kotlinx.serialization.Serializable
     val rtCriticRating: Double? = null, val rtCriticVotes: Double? = null, val lbId: String? = null,
     val lbRating: Double? = null, val lbVotes: Double? = null, val tmdbRating: Double? = null,
     val tmdbVotes: Double? = null, val runtimeMinutes: Int? = null, val publicRouteCode: String? = null,
-    val hebrewTitle: String? = null, val hebrewPosterSrc: String? = null
+    val hebrewTitle: String? = null, val hebrewPosterSrc: String? = null, val popularity: Double = 0.0,
+    val noCurrentShowtimes: Boolean = false
 )
 @Serializable data class City(val name: String, val hebrewName: String? = null, val altSpellings: List<String> = emptyList(), val latitude: Double? = null, val longitude: Double? = null, val neighboringCities: List<String> = emptyList())
 @Serializable data class Theater(val city: City? = null, val chain: String = "", val address: String = "", val hebrewAddress: String? = null, val theaterName: String = "", val hebrewName: String? = null, val location: String = "", val lat: Double? = null, val lng: Double? = null)
@@ -57,11 +58,21 @@ import kotlinx.serialization.Serializable
 @Serializable data class ProviderData(val providers: List<String> = emptyList())
 @Serializable internal data class SocialAuthorizationResponse(val url: String = "", val redirect: Boolean = false)
 @Serializable internal data class NativeHandoffExchangeResponse(val token: String = "")
-@Serializable data class HomepageFeatured(val lineup: WeeklyLineup? = null, val highlights: List<HomepageHighlight> = emptyList(), val promotions: List<HomepagePromotion> = emptyList(), val metadata: FeaturedMetadata = FeaturedMetadata())
+@Serializable data class HomepageFeatured(val lineup: WeeklyLineup? = null, val highlights: List<HomepageHighlight> = emptyList(), val promotions: List<HomepagePromotion> = emptyList(), val ranking: FeaturedMetadata = FeaturedMetadata())
 @Serializable data class WeeklyLineup(val nowPlayingIds: List<String> = emptyList(), val comingSoonIds: List<String> = emptyList())
-@Serializable data class HomepageHighlight(val tmdbId: String, val label: String? = null, val title: String? = null, val subtitle: String? = null, val posterUrl: String? = null, val backdropUrl: String? = null, val ctaHref: String? = null)
-@Serializable data class HomepagePromotion(val id: String, val title: String, val body: String? = null, val imageUrl: String? = null, val ctaLabel: String? = null, val ctaHref: String? = null)
-@Serializable data class FeaturedMetadata(val localReleaseDates: Map<String, String> = emptyMap(), val ticketedUpcomingIds: List<String> = emptyList())
+@Serializable data class HomepageHighlight(
+    val tmdbId: String, val label: String? = null, val priority: Int = 5,
+    val startsOn: String = "", val endsOn: String = "9999-12-31", val enabled: Boolean = true
+)
+@Serializable data class HomepagePromotion(
+    val id: String, val title: String, val body: String, val priority: Int = 0,
+    val ctaLabel: String? = null, val ctaHref: String? = null,
+    val startsOn: String = "", val endsOn: String = "9999-12-31", val enabled: Boolean = true
+)
+@Serializable data class FeaturedMetadata(
+    val asOf: String? = null, val localReleaseDates: Map<String, String> = emptyMap(),
+    val ticketedUpcomingIds: List<String> = emptyList()
+)
 @Serializable data class TmdbSearchResult(val tmdbId: String, val title: String, val releaseYear: Int? = null, val posterPath: String? = null, val comingSoonDate: String? = null)
 @Serializable data class TmdbSearchData(val titles: List<TmdbSearchResult> = emptyList())
 

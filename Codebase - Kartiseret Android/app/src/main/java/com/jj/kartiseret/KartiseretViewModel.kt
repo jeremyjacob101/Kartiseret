@@ -58,7 +58,7 @@ data class KartiseretState(
     val pendingDeletionToken: String? = null
 ) {
     val isSignedIn get() = user != null
-    val allMovies get() = (nowPlaying + comingSoon + searchResults.map(TmdbSearchResult::asMovie)).distinctBy(Movie::tmdbId)
+    val allMovies get() = (nowPlaying + comingSoon + scheduleMovies + searchResults.map(TmdbSearchResult::asMovie)).distinctBy(Movie::tmdbId)
     val selectedMovie get() = movieId?.let { id -> allMovies.firstOrNull { it.tmdbId == id } ?: scheduleMovies.firstOrNull { it.tmdbId == id } }
 }
 
@@ -645,7 +645,7 @@ private data class PendingAppleAuth(val verifier: String, val createdAtMillis: L
 
 private const val PENDING_APPLE_AUTH_TTL_MILLIS = 15 * 60 * 1_000L
 
-private fun TmdbSearchResult.asMovie() = Movie(
+internal fun TmdbSearchResult.asMovie() = Movie(
     tmdbId = tmdbId,
     title = title,
     year = releaseYear ?: 0,

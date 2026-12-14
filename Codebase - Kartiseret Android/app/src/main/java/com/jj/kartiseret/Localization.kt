@@ -4,6 +4,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalConfiguration
 
 private val englishToHebrew = mapOf(
+    "Win 2 movie tickets! Enter our launch giveaway" to "זכו בזוג כרטיסים לקולנוע! השתתפו בהגרלת ההשקה",
+    "Sci-Fi" to "מדע בדיוני",
+    "Kids" to "ילדים",
+    "Marvel" to "מארוול",
+    "Tickets on sale" to "כרטיסים למכירה",
+    "On the horizon" to "בקרוב בקולנוע",
+    "Back on the big screen" to "שוב על המסך הגדול",
+
     "This Kartiseret link is available on the website." to "הקישור הזה של כרטיסרט זמין באתר.",
     "Back" to "חזרה",
     "Clear search" to "ניקוי החיפוש",

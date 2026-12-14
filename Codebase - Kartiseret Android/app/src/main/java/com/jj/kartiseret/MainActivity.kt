@@ -10,6 +10,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -253,19 +257,18 @@ private fun KartiseretNavigation(incoming: IncomingLinkIntent?, vm: KartiseretVi
         ) { insets ->
             NavHost(navController = nav, startDestination = "discover", modifier = Modifier.padding(insets)) {
         composable("giveaway") {
-            val giveawayIsHebrew = giveawayLanguageOverride ?: (state.preferences.language == "he")
+            val giveawayIsHebrew = giveawayLanguageOverride ?: prefersHebrew()
             LocalizedKartiseret(if (giveawayIsHebrew) "he" else "en") {
                 GiveawayScreen(
                     vm = vm,
                     isHebrew = giveawayIsHebrew,
-                    onLanguageChange = { giveawayLanguageOverride = it },
                     onBack = { nav.popBackStack() }
                 )
             }
         }
         composable("discover") { DiscoverScreen(state, vm, openMovie = { nav.navigate("movie/${it.tmdbId}") }, openCatalog = { nav.navigate("catalog/$it") }, openGiveaway = { giveawayLanguageOverride = null; nav.navigate("giveaway") }) }
                 composable("catalog/{mode}", arguments = listOf(navArgument("mode") { type = NavType.StringType })) { entry ->
-                    CatalogScreen(entry.arguments?.getString("mode") == "soon", state, vm) { nav.navigate("movie/${it.tmdbId}") }
+                    CatalogScreen(entry.arguments?.getString("mode"), state, vm, { nav.popBackStack() }) { nav.navigate("movie/${it.tmdbId}") }
                 }
                 composable("showtimes") { ShowtimeScreen(state, vm, openMovie = { nav.navigate("movie/${it.tmdbId}") }, openCinema = { nav.navigate("cinema/${Uri.encode(it)}") }) }
                 composable("cinematheques") { CinemathequesScreen(state, vm, openMovie = { nav.navigate("movie/${it.tmdbId}") }, openCinema = { nav.navigate("cinema/${Uri.encode(it)}") }) }
@@ -341,7 +344,6 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
 @Composable private fun GiveawayScreen(
     vm: KartiseretViewModel,
     isHebrew: Boolean,
-    onLanguageChange: (Boolean) -> Unit,
     onBack: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -352,7 +354,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     var email by remember { mutableStateOf("") }
     var submitting by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
-    var termsExpanded by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val endsAtMillis = giveawayDeadlineMillis(campaign?.endsAt)
     val acceptsEntries = !loadFailed && campaign?.status == "active" &&
@@ -380,19 +382,18 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ScreenHeader(
             stringResource(R.string.copy_launch_giveaway),
-            back = onBack,
-            action = {
-                TextButton(onClick = { onLanguageChange(!isHebrew) }) {
-                    Text(if (isHebrew) "English" else "עברית")
-                }
-            }
+            back = onBack
         )
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(localizedCopy("Win two movie tickets"), style = MaterialTheme.typography.headlineSmall)
+            Image(
+                painter = androidx.compose.ui.res.painterResource(if (isHebrew) R.drawable.launch_he else R.drawable.launch_en),
+                contentDescription = localizedCopy("Win two movie tickets"),
+                modifier = Modifier.fillMaxWidth().aspectRatio(1734f / 907f).clip(RoundedCornerShape(16.dp))
+            )
             Text(localizedCopy("To celebrate Kartiseret’s launch, one winner will receive two movie tickets."),
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             formatGiveawayDeadline(campaign?.endsAt, isHebrew)?.let { formatted ->
-                Text(localizedCopy("Entries close %@ (Israel time)").replace("%@", formatted).replace("%s", formatted))
+                Text(if (isHebrew) "מועד סיום ההרשמה $formatted (שעון ישראל)" else "Entries close $formatted (IST)")
             }
             when {
                 loading && campaign == null -> CircularProgressIndicator()
@@ -412,7 +413,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
                 else -> {
                     OutlinedTextField(
                         email,
-                        { email = it; result = null },
+                        { email = it.take(254); result = null },
                         label = { Text(stringResource(R.string.copy_email_address)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                         singleLine = true,
@@ -436,30 +437,42 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
                     }
                 }
             }
-            TextButton(onClick = { termsExpanded = !termsExpanded }) {
-                Text(localizedCopy("Giveaway terms and privacy"))
-                Icon(if (termsExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
-            }
-            if (termsExpanded) {
-                Text(localizedCopy("The winner will be drawn at random after entries close and contacted by email. We use your email only to administer the giveaway."),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            TextButton(onClick = {
+                val id = if (isHebrew) "f2baa12df3f7ee1603417ec69448a23d" else "2400a18faa794145f98b2984a01590d3"
+                openExternal(context, "https://gist.github.com/jeremyjacob101/$id")
+            }) { Text(localizedCopy("Giveaway terms and privacy")) }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun DiscoverScreen(state: KartiseretState, vm: KartiseretViewModel, openMovie: (Movie) -> Unit, openCatalog: (String) -> Unit, openGiveaway: () -> Unit) {
-    val campaign by produceState<GiveawayCampaign?>(null, vm) { value = screenRequestOrNull { vm.giveaway() } }
+    val campaign by produceState<GiveawayCampaign?>(null, vm) {
+        while (true) {
+            val loaded = screenRequestOrNull { vm.giveaway() }
+            val remaining = (giveawayDeadlineMillis(loaded?.endsAt) ?: 0L) - System.currentTimeMillis()
+            value = loaded?.takeIf { remaining > 0 }
+            kotlinx.coroutines.delay(if (remaining > 0) minOf(remaining, 30_000L) else 30_000L)
+        }
+    }
     val query = state.query.trim()
-    val searchMatches = state.allMovies.filter { vm.isMovieVisible(it) && query.isNotBlank() && (it.title.contains(query, true) || it.hebrewTitle?.contains(query, true) == true || it.year.toString().contains(query)) }.distinctBy(Movie::tmdbId)
     val filteredNow = vm.visibleMovies(false)
     val filteredSoon = vm.visibleMovies(true)
+    val year = KartiseretApi.cinemaDay().year
+    val searchMatches = remember(query, state.nowPlaying, state.comingSoon, state.scheduleMovies, state.searchResults, state.displayRules, state.preferences.hideReReleases) {
+        rankedSearch((filteredNow + filteredSoon + state.scheduleMovies + state.searchResults.map { it.asMovie() })
+            .filter(vm::isMovieVisible), query)
+    }
+    LaunchedEffect(query.isNotEmpty(), state.selectedCity) {
+        if (query.isNotEmpty()) vm.loadCinematheques()
+    }
+    PullToRefreshBox(isRefreshing = state.catalogLoading && state.nowPlaying.isNotEmpty(), onRefresh = { vm.refreshPublic() }) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 18.dp)) {
         item {
             Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(raised, canvas))).padding(horizontal = 22.dp, vertical = 24.dp)) {
                 Text(stringResource(R.string.copy_israeli_cinema_all_in_one_place), color = violet, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
                 Spacer(Modifier.height(8.dp)); Text(localizedCopy("Find your next\nnight at the movies."), color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold, lineHeight = 37.sp)
-                Spacer(Modifier.height(8.dp)); Text(stringResource(R.string.copy_city_discover, state.selectedCity), color = secondaryText, fontSize = 14.sp)
+                Spacer(Modifier.height(8.dp)); Text(stringResource(R.string.copy_city_discover, localizedCityName(state.selectedCity, state.cities)), color = secondaryText, fontSize = 14.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 14.dp)) {
                     Button(onClick = { openCatalog("now") }) { Text(stringResource(R.string.copy_now_playing)) }
                     OutlinedButton(onClick = { openCatalog("soon") }) { Text(stringResource(R.string.copy_coming_soon)) }
@@ -468,10 +481,18 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
         }
         if (query.isBlank() && campaign?.status == "active" && campaign?.announcementEnabled == true) item {
             TextButton(onClick = openGiveaway, modifier = Modifier.padding(horizontal = 16.dp)) {
-                Text(stringResource(R.string.copy_enter_the_launch_giveaway))
+                Text(localizedCopy("Win 2 movie tickets! Enter our launch giveaway"), fontWeight = FontWeight.Bold)
             }
         }
-        if (query.isBlank() && state.featured?.highlights?.isNotEmpty() == true) item { FeaturedShelf(state, openMovie) }
+        if (query.isBlank()) state.featured?.let { featured ->
+            item {
+                val slides = remember(featured, filteredNow, filteredSoon, year) {
+                    featured.slides(moviesInReleaseCategory(filteredNow, ReleaseCategory.NEW_RELEASES, year),
+                        moviesInReleaseCategory(filteredSoon, ReleaseCategory.NEW_RELEASES, year), KartiseretApi.cinemaDay())
+                }
+                FeaturedShelf(slides, openMovie)
+            }
+        }
         item { SearchBox(state.query, vm::setQuery) }
         if (state.error != null) item { ErrorCard(state.error) { vm.refreshPublic(); vm.clearError() } }
         state.pendingMovieLinkError?.let { message -> item {
@@ -487,25 +508,53 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
             if (searchMatches.isEmpty() && !state.searchLoading) item { EmptyCard("No films found", "Try a different title. Online search starts after two characters.") {} }
             items(searchMatches, key = Movie::tmdbId) { MovieListRow(it, openMovie, state.preferences.ratingSources) }
         } else {
-        item { MovieShelf("New Releases", "Now Playing", filteredNow.filter { it.year == 0 || it.year > java.time.Year.now().value - 3 }, openMovie, { openCatalog("now") }) }
+        item { MovieShelf("New Releases", "Now Playing", moviesInReleaseCategory(filteredNow, ReleaseCategory.NEW_RELEASES, year), openMovie, { openCatalog("now") }) }
         item { MovieShelf("Coming Soon", "On the horizon", filteredSoon, openMovie, { openCatalog("soon") }) }
-        if (!state.preferences.hideReReleases) item { MovieShelf("Re-Releases", "Back on the big screen", filteredNow.filter { it.year in 1..(java.time.Year.now().value - 3) }, openMovie, { openCatalog("now") }) }
+        if (!state.preferences.hideReReleases) item { MovieShelf("Re-Releases", "Back on the big screen", moviesInReleaseCategory(filteredNow, ReleaseCategory.RE_RELEASES, year), openMovie, { openCatalog("again") }) }
         }
         if (state.catalogLoading && state.nowPlaying.isEmpty()) item { LoadingLine("Finding films…") }
         if (!state.catalogLoading && state.nowPlaying.isEmpty() && state.comingSoon.isEmpty()) item { EmptyCard("No movies available", "Pull to refresh the catalogs.") { vm.refreshPublic() } }
     }
 }
 
+}
+
 @Composable private fun SearchBox(value: String, onValue: (String) -> Unit) {
     OutlinedTextField(value, onValue, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), placeholder = { Text(stringResource(R.string.copy_search_titles_or_years)) }, leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }, trailingIcon = { if (value.isNotEmpty()) IconButton(onClick = { onValue("") }) { Icon(Icons.Default.Close, contentDescription = localizedCopy("Clear search")) } }, singleLine = true, shape = RoundedCornerShape(14.dp))
 }
 
-@Composable private fun FeaturedShelf(state: KartiseretState, openMovie: (Movie) -> Unit) {
-    val item = state.featured?.highlights?.firstOrNull() ?: return
-    val movie = state.allMovies.firstOrNull { it.tmdbId == item.tmdbId } ?: return
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(18.dp)).background(surface).clickable { openMovie(movie) }) {
-        MovieArtwork(item.backdropUrl ?: movie.backdropSrc ?: movie.localizedPoster(), item.title ?: movie.localizedTitle(), Modifier.fillMaxWidth().height(190.dp))
-        Column(Modifier.padding(16.dp)) { Text(localizedCopy(item.label ?: "Featured"), color = violet, fontSize = 12.sp, fontWeight = FontWeight.Bold); Text(if (prefersHebrew()) movie.localizedTitle() else item.title ?: movie.localizedTitle(), color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold); item.subtitle?.let { Text(localizedCopy(it), color = secondaryText) } }
+@Composable private fun FeaturedShelf(slides: List<FeaturedSlide>, openMovie: (Movie) -> Unit) {
+    if (slides.isEmpty()) return
+    val pager = rememberPagerState { slides.size }
+    val context = LocalContext.current
+    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(localizedCopy("Featured"), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        if (slides.size > 1) Text("${pager.currentPage + 1} / ${slides.size}", color = secondaryText)
+    }
+    HorizontalPager(state = pager, contentPadding = PaddingValues(horizontal = 16.dp), pageSpacing = 12.dp) { index ->
+        val card = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(surface)
+        when (val slide = slides[index]) {
+            is FeaturedSlide.Film -> {
+                val movie = slide.movie
+                Row(card.clickable { openMovie(movie) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MovieArtwork(movie.localizedPoster().ifBlank { movie.backdropSrc.orEmpty() }, movie.localizedTitle(),
+                        Modifier.size(100.dp, 150.dp).clip(RoundedCornerShape(10.dp)))
+                    Column(Modifier.weight(1f).padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        slide.label?.let { Text(localizedCopy(if (it == "sci-fi") "Sci-Fi" else it.replaceFirstChar(Char::uppercase)), color = violet) }
+                        Text(movie.localizedTitle(), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                        Text(localizedCopy(if (slide.onSale) "Tickets on sale" else "Coming Soon"), color = secondaryText)
+                    }
+                }
+            }
+            is FeaturedSlide.Promotion -> with(slide.promotion) {
+                Column(card.heightIn(min = 178.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(body)
+                    val target = promotionUrl(ctaHref, BuildConfig.API_BASE_URL)
+                    if (target != null && ctaLabel != null) TextButton(onClick = { openExternal(context, target) }) { Text(ctaLabel) }
+                }
+            }
+        }
     }
 }
 
@@ -513,12 +562,12 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     val largeText = androidx.compose.ui.platform.LocalConfiguration.current.fontScale >= 1.3f
     Column(Modifier.padding(top = 14.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { Text(title, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold); Text(subtitle, color = secondaryText, fontSize = 12.sp) }
+            Column(Modifier.weight(1f)) { Text(localizedCopy(title), color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold); Text(localizedCopy(subtitle), color = secondaryText, fontSize = 12.sp) }
             TextButton(onClick = seeAll) { Text(stringResource(R.string.copy_see_all)) }
         }
         if (movies.isEmpty()) Text(stringResource(R.string.copy_no_films_to_show), Modifier.padding(horizontal = 18.dp, vertical = 12.dp), color = secondaryText, fontSize = 13.sp)
-        else Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            movies.take(36).forEach { movie -> MoviePosterCard(movie, Modifier.width(if (largeText) 220.dp else 128.dp), openMovie) }
+        else LazyRow(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(movies.take(36), key = Movie::tmdbId) { movie -> MoviePosterCard(movie, Modifier.width(if (largeText) 220.dp else 128.dp), openMovie) }
         }
     }
 }
@@ -532,9 +581,10 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     }
 }
 
-@Composable private fun CatalogScreen(soon: Boolean, state: KartiseretState, vm: KartiseretViewModel, openMovie: (Movie) -> Unit) {
+@Composable private fun CatalogScreen(mode: String?, state: KartiseretState, vm: KartiseretViewModel, onBack: () -> Unit, openMovie: (Movie) -> Unit) {
+    val soon = mode == "soon"
     var query by rememberSaveable(soon) { mutableStateOf("") }
-    var category by rememberSaveable(soon) { mutableStateOf(ReleaseCategory.NEW_RELEASES) }
+    var category by rememberSaveable(mode) { mutableStateOf(if (mode == "again") ReleaseCategory.RE_RELEASES else ReleaseCategory.NEW_RELEASES) }
     val showCategories = !soon && !state.preferences.hideReReleases
     val currentYear = java.time.Year.now().value
     val movies = vm.visibleMovies(soon).filter { movie ->
@@ -542,12 +592,13 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
             (query.isBlank() || movie.title.contains(query, true) || movie.hebrewTitle?.contains(query, true) == true || movie.year.toString().contains(query))
     }
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(if (soon) "Coming Soon" else "Now Playing", if (soon) "Upcoming cinema releases" else "Films currently in cinemas")
+        ScreenHeader(if (soon) "Coming Soon" else "Now Playing", if (soon) "Upcoming cinema releases" else "Films currently in cinemas", onBack)
         if (showCategories) ReleaseCategoryPicker(category, onChange = { category = it })
         SearchBox(query, { query = it })
-        if (movies.isEmpty()) EmptyCard("No films found", if (query.isBlank()) "The catalog is empty." else "Try another title or year.") { vm.refreshPublic() }
+        if (state.catalogLoading && movies.isEmpty()) LoadingLine("Finding films…")
+        else if (movies.isEmpty()) EmptyCard("No films found", if (query.isBlank()) "The catalog is empty." else "Try another title or year.") { vm.refreshPublic() }
         else LazyColumn(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
-            items(movies, key = Movie::tmdbId) { movie -> MovieListRow(movie, openMovie) }
+            items(movies, key = Movie::tmdbId) { movie -> MovieListRow(movie, openMovie, state.preferences.ratingSources) }
         }
     }
 }
@@ -1493,6 +1544,6 @@ private fun posterImageUrl(path: String?): String? = path?.takeIf(String::isNotB
             }
         }
     } else {
-        AsyncImage(model = source, contentDescription = localizedCopy("$title artwork"), modifier = modifier)
+        AsyncImage(model = source, contentScale = androidx.compose.ui.layout.ContentScale.Crop, contentDescription = localizedCopy("$title artwork"), modifier = modifier)
     }
 }

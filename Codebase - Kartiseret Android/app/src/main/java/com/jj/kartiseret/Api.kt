@@ -71,7 +71,7 @@ class KartiseretApi(private val base: String = BuildConfig.API_BASE_URL) {
     }
 
     suspend fun giveaway(): GiveawayCampaign {
-        if (BuildConfig.FLAVOR == "fixture") return GiveawayCampaign("active", announcementEnabled = true)
+        if (BuildConfig.FLAVOR == "fixture") return GiveawayCampaign("active", endsAt = java.time.Instant.now().plusSeconds(86400).toString(), announcementEnabled = true)
         return json.decodeFromString(request("/api/v1/giveaway").body)
     }
 
