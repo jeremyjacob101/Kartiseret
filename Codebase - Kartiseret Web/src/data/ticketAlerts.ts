@@ -47,6 +47,8 @@ export const ticketAlertQueryKeys = {
   availabilities: () => ["ticketAlerts", "availability"] as const,
   subscriptions: (userId: string | null) =>
     ["ticketAlerts", "subscriptions", userId] as const,
+  preferencesChange: (userId: string | null) =>
+    ["ticketAlerts", "preferencesChange", userId] as const,
   preferences: (userId: string | null) =>
     ["ticketAlerts", "preferences", userId] as const,
   availability: (tmdbId: string, cinemaDate: string) =>
@@ -451,8 +453,10 @@ export function ticketAlertPreferencesMutationOptions(
   const validatedUserId = userId
     ? parseBoundary(userIdSchema, userId, "ticket alert user ID")
     : null;
+  const mutationKey = ticketAlertQueryKeys.preferencesChange(validatedUserId);
   return mutationOptions({
-    mutationKey: ["ticketAlerts", "preferencesChange", validatedUserId],
+    mutationKey,
+    scope: { id: JSON.stringify(mutationKey) },
     retry: false,
     mutationFn: async (preferences: TicketAlertCriteria) => {
       if (!validatedUserId)
@@ -466,10 +470,9 @@ export function ticketAlertPreferencesMutationOptions(
     },
     onSuccess: async (preferences) => {
       if (!validatedUserId) return;
-      client.setQueryData(
-        ticketAlertQueryKeys.preferences(validatedUserId),
-        preferences,
-      );
+      const queryKey = ticketAlertQueryKeys.preferences(validatedUserId);
+      await client.cancelQueries({ queryKey, exact: true });
+      client.setQueryData(queryKey, preferences);
       await client.invalidateQueries({
         queryKey: ticketAlertQueryKeys.subscriptions(validatedUserId),
         exact: true,
@@ -510,10 +513,13 @@ export function ticketAlertCriteriaMutationOptions(
       if (!validatedUserId || result.kind !== "account") return;
       const queryKey = ticketAlertQueryKeys.subscriptions(validatedUserId);
       await client.cancelQueries({ queryKey, exact: true });
+      // Editing an existing alert must not reorder rows under the pointer.
+      const updated = result.subscription;
       client.setQueryData<UserTicketAlertSubscription[]>(queryKey, (current) =>
-        current
-          ? mergeUserTicketAlert(current, id, result.subscription)
-          : undefined);
+        updated
+          ? current?.map((item) => item.tmdbId === id ? updated : item)
+          : current?.filter((item) => item.tmdbId !== id),
+      );
       await invalidateUserTicketAlertQueries(client, validatedUserId);
     },
   });

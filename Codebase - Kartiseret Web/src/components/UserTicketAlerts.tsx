@@ -1,10 +1,10 @@
 import { ticketAlertCriteriaMutationOptions, ticketAlertMutationOptions, ticketAlertPreferencesMutationOptions, ticketAlertPreferencesQueryOptions, ticketAlertQueryKeys, userTicketAlertSubscriptionsQueryOptions, type UserTicketAlertSubscription } from "../data/ticketAlerts";
 import { DEFAULT_TICKET_ALERT_CRITERIA, type TicketAlertCriteria, type TicketAlertCriteriaOverride } from "@kartiseret/contracts/private-data";
+import { useIsMutating, useMutation, useMutationState, useQuery, type UseMutationOptions } from "@tanstack/react-query";
 import { movieCollectionQueryOptions, selectMovies, type Movie } from "../data/movieCatalog";
 import { useMovieDisplayPreferences } from "../contexts/MovieDisplayPreferencesContext";
 import { resolveTicketAlertCriteria } from "@kartiseret/contracts/private-data";
 import { applyMovieDisplayPreferences } from "../data/movieDisplayPreferences";
-import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
 import { useUserPreferencesStore } from "../stores/userPreferencesStore";
 import { TicketAlertCriteriaEditor } from "./TicketAlertCriteriaEditor";
 import { SlidersHorizontal, ChevronDown, Pencil } from "lucide-react";
@@ -46,6 +46,31 @@ function formatAlertDate(
     : alertDateFormatter[language].format(parsed);
 }
 
+function useCriteriaAutosave<T, Result>(
+  options: UseMutationOptions<Result, Error, T> & {
+    mutationKey: readonly unknown[];
+  },
+  confirmed: T,
+) {
+  const { mutate, error } = useMutation(options);
+  // A reopened editor can have saves still queued from its previous mount.
+  const queued = useMutationState({
+    filters: {
+      mutationKey: options.mutationKey,
+      exact: true,
+      status: "pending",
+    },
+    select: (mutation) => mutation.state.variables as T,
+  }).at(-1);
+  const [local, setLocal] = useState<T>();
+  function save(next: T) {
+    // Update controlled inputs during the click, before query notifications.
+    setLocal(next);
+    mutate(next, { onSettled: () => setLocal(undefined) });
+  }
+  return { value: local ?? queued ?? confirmed, save, error };
+}
+
 function UserTicketAlertItem({
   userId,
   alert,
@@ -68,15 +93,17 @@ function UserTicketAlertItem({
       mutationKey: ticketAlertQueryKeys.change(userId, alert.tmdbId),
       exact: true,
     }) > 0;
-  const criteriaMutation = useMutation(
+  const criteriaMutation = useCriteriaAutosave(
     ticketAlertCriteriaMutationOptions(userId, alert.tmdbId),
+    alert.criteriaOverrides,
   );
+  const overrides = criteriaMutation.value;
   const preferredCity = useUserPreferencesStore(
     (state) => state.preferences.location,
   );
   const criteria = resolveTicketAlertCriteria(
     defaults,
-    alert.criteriaOverrides,
+    overrides,
     preferredCity,
   );
   const completed = alert.completedCities ?? [];
@@ -154,13 +181,12 @@ function UserTicketAlertItem({
         hidden={!editing}
       >
         <TicketAlertCriteriaEditor
-          key={`${alert.tmdbId}-${JSON.stringify(defaults)}-${JSON.stringify(alert.criteriaOverrides)}`}
           mode="title"
-          value={alert.criteriaOverrides}
+          value={overrides}
           defaults={defaults}
-          saving={criteriaMutation.isPending}
+          disabled={pending}
           onSave={(value) =>
-            criteriaMutation.mutate(value as TicketAlertCriteriaOverride)
+            criteriaMutation.save(value as TicketAlertCriteriaOverride)
           }
         />
       </div>
@@ -180,8 +206,9 @@ export function UserTicketAlerts({ userId }: { userId: string | null }) {
     userTicketAlertSubscriptionsQueryOptions(userId),
   );
   const preferencesQuery = useQuery(ticketAlertPreferencesQueryOptions(userId));
-  const preferencesMutation = useMutation(
+  const preferencesMutation = useCriteriaAutosave(
     ticketAlertPreferencesMutationOptions(userId),
+    preferencesQuery.data ?? DEFAULT_TICKET_ALERT_CRITERIA,
   );
   const { data: rawNowPlaying = EMPTY_MOVIES } = useQuery({
     ...movieCollectionQueryOptions("nowPlaying"),
@@ -209,7 +236,7 @@ export function UserTicketAlerts({ userId }: { userId: string | null }) {
       displayPreferences.preferencesById.get(alert.tmdbId)?.treatment !==
       "remove",
   );
-  const defaults = preferencesQuery.data ?? DEFAULT_TICKET_ALERT_CRITERIA;
+  const defaults = preferencesMutation.value;
 
   if (!userId) {
     return null;
@@ -293,13 +320,12 @@ export function UserTicketAlerts({ userId }: { userId: string | null }) {
           </p>
         ) : null}
         <TicketAlertCriteriaEditor
-          key={JSON.stringify(defaults)}
           mode="defaults"
           value={defaults}
           defaults={defaults}
-          saving={preferencesMutation.isPending || preferencesQuery.isPending}
+          disabled={!preferencesQuery.data}
           onSave={(value) =>
-            preferencesMutation.mutate(value as TicketAlertCriteria)
+            preferencesMutation.save(value as TicketAlertCriteria)
           }
         />
         {preferencesMutation.error ? (

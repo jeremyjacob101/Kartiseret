@@ -2,9 +2,9 @@ import { comingSoonDateWatchQueryKeys } from "../../src/data/comingSoonDateWatch
 import { DEFAULT_TICKET_ALERT_CRITERIA } from "@kartiseret/contracts/private-data";
 import { letterboxdSourceQueryKeys } from "../../src/data/letterboxdSources";
 import { UserTicketAlerts } from "../../src/components/UserTicketAlerts";
+import { render, screen, within, waitFor } from "@testing-library/react";
 import { movieCatalogQueryKeys } from "../../src/data/movieCatalog";
 import { ticketAlertQueryKeys } from "../../src/data/ticketAlerts";
-import { render, screen, within } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "../../src/lib/queryClient";
 import userEvent from "@testing-library/user-event";
@@ -17,8 +17,8 @@ vi.mock("../../src/data/privateApi", () => ({ privateApiResponse: request }));
 
 afterEach(() => queryClient.clear());
 
-it("edits and removes only the selected movie's ticket alert", async () => {
-  const user = userEvent.setup();
+function renderAlerts() {
+  request.mockReset();
   const alerts = ["First movie", "Second movie"].map((
     deliveryTitle,
     index,
@@ -44,6 +44,19 @@ it("edits and removes only the selected movie's ticket alert", async () => {
     });
   }
 
+  render(
+    <MemoryRouter>
+      <QueryClientProvider client={queryClient}>
+        <UserTicketAlerts userId={userId} />
+      </QueryClientProvider>
+    </MemoryRouter>,
+  );
+  return alerts;
+}
+
+it("edits and removes only the selected movie's ticket alert", async () => {
+  const user = userEvent.setup();
+  const alerts = renderAlerts();
   const edited = {
     ...alerts[1],
     criteriaOverrides: { notificationMode: "first_per_city" },
@@ -58,13 +71,6 @@ it("edits and removes only the selected movie's ticket alert", async () => {
       data: { subscriptions: [alerts[0]], nextOffset: null },
     });
 
-  render(
-    <MemoryRouter>
-      <QueryClientProvider client={queryClient}>
-        <UserTicketAlerts userId={userId} />
-      </QueryClientProvider>
-    </MemoryRouter>,
-  );
   const panel = within(screen.getByRole("tabpanel"));
   const edit = panel.getByRole("button", {
     name: "Edit alert for Second movie",
@@ -76,13 +82,15 @@ it("edits and removes only the selected movie's ticket alert", async () => {
   expect(
     panel.getByRole("button", { name: "Edit alert for First movie" }),
   ).toHaveAttribute("aria-expanded", "false");
-  await user.click(
-    panel.getByRole("checkbox", { name: "Use account notification mode" }),
-  );
+  expect(
+    panel.queryByRole("checkbox", { name: /Use account/ }),
+  ).not.toBeInTheDocument();
   await user.click(
     panel.getByRole("radio", { name: /First in each selected city/ }),
   );
-  await user.click(panel.getByRole("button", { name: "Save criteria" }));
+  expect(
+    panel.queryByRole("button", { name: "Save criteria" }),
+  ).not.toBeInTheDocument();
   expect(await panel.findByText(/· Watching Jerusalem$/)).toBeVisible();
   expect(request).toHaveBeenCalledWith(
     "/api/v1/ticket-alerts/2/criteria",
@@ -94,6 +102,9 @@ it("edits and removes only the selected movie's ticket alert", async () => {
     },
   );
   expect(panel.getByText(/· Watching$/)).toBeVisible();
+  expect(
+    await panel.findByRole("button", { name: "Use account defaults" }),
+  ).toBeEnabled();
   await user.click(edit);
   expect(edit).toHaveAttribute("aria-expanded", "false");
   const remove = panel.getByRole("button", {
@@ -106,4 +117,60 @@ it("edits and removes only the selected movie's ticket alert", async () => {
     panel.getByRole("button", { name: "Edit alert for First movie" }),
   ).toBeVisible();
   expect(panel.queryByText("Second movie")).not.toBeInTheDocument();
+});
+
+it("queues rapid default changes and rolls a failed save back to the last confirmed choice", async () => {
+  const user = userEvent.setup();
+  const alerts = renderAlerts();
+  const first = {
+    ...DEFAULT_TICKET_ALERT_CRITERIA,
+    filters: { ...DEFAULT_TICKET_ALERT_CRITERIA.filters, showType: ["VIP"] },
+  };
+  let finishFirst!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finishFirst = resolve;
+  });
+  request
+    .mockImplementationOnce(async () => {
+      await pending;
+      return { data: { preferences: first } };
+    })
+    .mockResolvedValueOnce({
+      data: { subscriptions: alerts, nextOffset: null },
+    })
+    .mockRejectedValueOnce(new Error("Could not save criteria"));
+
+  const summary = screen.getByText("Ticket alert settings");
+  await user.click(summary);
+  const settings = within(summary.closest("details")!);
+  const vip = settings.getByRole("button", { name: "VIP", pressed: true });
+  const imax = settings.getByRole("button", { name: "IMAX", pressed: true });
+  await user.click(vip);
+  await user.click(imax);
+  expect(vip).toHaveAttribute("aria-pressed", "false");
+  expect(imax).toHaveAttribute("aria-pressed", "false");
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(request).toHaveBeenCalledWith(
+    "/api/v1/ticket-alerts/preferences",
+    expect.anything(),
+    { userId, method: "PATCH", body: first },
+  );
+  finishFirst();
+  expect(await settings.findByRole("alert")).toHaveTextContent(
+    "Could not save criteria",
+  );
+  expect(request).toHaveBeenLastCalledWith(
+    "/api/v1/ticket-alerts/preferences",
+    expect.anything(),
+    {
+      method: "PATCH",
+      userId,
+      body: {
+        ...first,
+        filters: { ...first.filters, screeningTech: ["IMAX"] },
+      },
+    },
+  );
+  await waitFor(() => expect(imax).toHaveAttribute("aria-pressed", "true"));
+  expect(vip).toHaveAttribute("aria-pressed", "false");
 });

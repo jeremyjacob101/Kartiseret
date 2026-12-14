@@ -5,9 +5,10 @@ import { useUserPreferencesStore } from "../stores/userPreferencesStore";
 import { ALL_LOCATIONS } from "@kartiseret/contracts/preferences";
 import { useLocale } from "../i18n/locale";
 import { ChevronDown } from "lucide-react";
-import { useId, useState } from "react";
+import { useId } from "react";
 
 type FilterGroup = keyof TicketAlertCriteria["filters"];
+type Criterion = "cities" | "notificationMode" | FilterGroup;
 type Draft = TicketAlertCriteria | TicketAlertCriteriaOverride;
 
 const FILTER_LABELS: Record<FilterGroup, string> = {
@@ -17,28 +18,20 @@ const FILTER_LABELS: Record<FilterGroup, string> = {
   dubLanguage: "Language",
 };
 
-const ALL_FILTER_OPTIONS_LABELS: Record<FilterGroup, string> = {
-  showType: "All show type options",
-  screenFormat: "All screen format options",
-  screeningTech: "All screening technology options",
-  dubLanguage: "All language options",
-};
-
 export function TicketAlertCriteriaEditor({
   mode,
-  value,
+  value: draft,
   defaults,
-  saving = false,
+  disabled = false,
   onSave,
 }: {
   mode: "defaults" | "title";
   value: TicketAlertCriteria | TicketAlertCriteriaOverride;
   defaults: TicketAlertCriteria;
-  saving?: boolean;
+  disabled?: boolean;
   onSave: (value: Draft) => void;
 }) {
   const { t, cityName } = useLocale();
-  const [draft, setDraft] = useState<Draft>(value);
   const modeGroup = useId();
   const location = useUserPreferencesStore(
     (state) => state.preferences.location,
@@ -47,18 +40,11 @@ export function TicketAlertCriteriaEditor({
     ALL_LOCATIONS.find((city) => city === location) ?? "Jerusalem";
 
   const isTitle = mode === "title";
-  const titleDraft = draft as TicketAlertCriteriaOverride;
-  const fullDraft = draft as TicketAlertCriteria;
-  const effectiveCities = isTitle
-    ? titleDraft.cities === undefined
-      ? defaults.cities
-      : titleDraft.cities
-    : fullDraft.cities;
-  const citiesInherited = isTitle && titleDraft.cities === undefined;
+  const effectiveCities =
+    draft.cities === undefined ? defaults.cities : draft.cities;
   const selectedCities = effectiveCities ?? [preferredCity];
-  const citySummary = citiesInherited
-    ? t("Using account defaults")
-    : effectiveCities === null
+  const citySummary =
+    effectiveCities === null
       ? t("Preferred city ({city})", {
           city: cityName(preferredCity),
         })
@@ -67,74 +53,61 @@ export function TicketAlertCriteriaEditor({
         : selectedCities.length === 1
           ? cityName(selectedCities[0])
           : t("{count} cities selected", { count: selectedCities.length });
-  const effectiveMode =
-    draft.notificationMode ?? defaults.notificationMode ?? "first_any_city";
+  const effectiveMode = draft.notificationMode ?? defaults.notificationMode;
 
   function setCities(next: TicketAlertCriteria["cities"]) {
-    setDraft((current) => ({ ...current, cities: next }));
-  }
-
-  function setCityInheritance(inherit: boolean) {
-    setDraft((current) => {
-      const next = { ...(current as TicketAlertCriteriaOverride) };
-      if (inherit) delete next.cities;
-      else next.cities = defaults.cities;
-      return next;
-    });
-  }
-
-  function valuesFor(group: FilterGroup): string[] {
-    if (!isTitle) return fullDraft.filters[group];
-    return titleDraft.filters?.[group] ?? defaults.filters[group];
-  }
-
-  function groupInherited(group: FilterGroup): boolean {
-    return isTitle && titleDraft.filters?.[group] === undefined;
+    onSave({ ...draft, cities: next });
   }
 
   function updateFilter(group: FilterGroup, unchecked: string[]) {
-    setDraft((current) => {
-      if (!isTitle) {
-        const next = current as TicketAlertCriteria;
-        return { ...next, filters: { ...next.filters, [group]: unchecked } };
-      }
-      const next = current as TicketAlertCriteriaOverride;
-      return {
-        ...next,
-        filters: { ...next.filters, [group]: unchecked },
-      };
+    onSave({
+      ...draft,
+      filters: { ...draft.filters, [group]: unchecked },
     });
   }
 
-  function setFilterInheritance(group: FilterGroup, inherit: boolean) {
-    setDraft((current) => {
-      const next = current as TicketAlertCriteriaOverride;
+  function resetCriterion(field: Criterion) {
+    const next: TicketAlertCriteriaOverride = { ...draft };
+    if (field === "cities" || field === "notificationMode") {
+      delete next[field];
+    } else {
       const filters = { ...next.filters };
-      if (inherit) delete filters[group];
-      else filters[group] = defaults.filters[group];
-      return {
-        ...next,
-        ...(Object.keys(filters).length ? { filters } : { filters: undefined }),
-      };
-    });
+      delete filters[field];
+      if (Object.keys(filters).length) next.filters = filters;
+      else delete next.filters;
+    }
+    onSave(next);
   }
 
-  function setModeInheritance(inherit: boolean) {
-    setDraft((current) => {
-      const next = { ...current };
-      if (inherit)
-        delete (next as TicketAlertCriteriaOverride).notificationMode;
-      else next.notificationMode = defaults.notificationMode;
-      return next;
-    });
+  function accountDefaults(field: Criterion) {
+    if (!isTitle) return null;
+    const inherited =
+      field === "cities" || field === "notificationMode"
+        ? draft[field] === undefined
+        : draft.filters?.[field] === undefined;
+    if (inherited && field !== "cities" && field !== "notificationMode") {
+      return null;
+    }
+    return inherited ? (
+      <span className="ticket-alert-default-note">
+        {t("Using account defaults")}
+      </span>
+    ) : (
+      <button
+        className="ticket-alert-reset"
+        type="button"
+        disabled={disabled}
+        onClick={() => resetCriterion(field)}
+      >
+        {t("Use account defaults")}
+      </button>
+    );
   }
 
   function toggleCity(city: (typeof ALL_LOCATIONS)[number], checked: boolean) {
-    const selected =
-      effectiveCities === null ? [preferredCity] : [...effectiveCities];
     const next = checked
-      ? [...new Set([...selected, city])]
-      : selected.filter((entry) => entry !== city);
+      ? [...new Set([...selectedCities, city])]
+      : selectedCities.filter((entry) => entry !== city);
     setCities(next);
   }
 
@@ -142,31 +115,15 @@ export function TicketAlertCriteriaEditor({
     <div className="ticket-alert-criteria-editor">
       <fieldset className="ticket-alert-criteria-group">
         <legend>{t("When to notify")}</legend>
-        {isTitle ? (
-          <label className="ticket-alert-inherit">
-            <input
-              type="checkbox"
-              checked={titleDraft.notificationMode === undefined}
-              onChange={(event) =>
-                setModeInheritance(event.currentTarget.checked)
-              }
-            />
-            {t("Use account notification mode")}
-          </label>
-        ) : null}
+        {accountDefaults("notificationMode")}
         <label>
           <input
             type="radio"
             name={modeGroup}
             checked={effectiveMode === "first_any_city"}
-            disabled={
-              saving || (isTitle && titleDraft.notificationMode === undefined)
-            }
+            disabled={disabled}
             onChange={() =>
-              setDraft((current) => ({
-                ...current,
-                notificationMode: "first_any_city",
-              }))
+              onSave({ ...draft, notificationMode: "first_any_city" })
             }
           />
           {t("First in any selected city — one alert per film")}
@@ -176,14 +133,9 @@ export function TicketAlertCriteriaEditor({
             type="radio"
             name={modeGroup}
             checked={effectiveMode === "first_per_city"}
-            disabled={
-              saving || (isTitle && titleDraft.notificationMode === undefined)
-            }
+            disabled={disabled}
             onChange={() =>
-              setDraft((current) => ({
-                ...current,
-                notificationMode: "first_per_city",
-              }))
+              onSave({ ...draft, notificationMode: "first_per_city" })
             }
           />
           {t("First in each selected city — one alert per film per city")}
@@ -191,18 +143,7 @@ export function TicketAlertCriteriaEditor({
       </fieldset>
       <fieldset className="ticket-alert-criteria-group">
         <legend>{t("Cities")}</legend>
-        {isTitle ? (
-          <label className="ticket-alert-inherit">
-            <input
-              type="checkbox"
-              checked={citiesInherited}
-              onChange={(event) =>
-                setCityInheritance(event.currentTarget.checked)
-              }
-            />
-            {t("Use account default")}
-          </label>
-        ) : null}
+        {accountDefaults("cities")}
         <details className="ticket-alert-city-picker">
           <summary aria-label={t("Choose cities")}>
             <span>{t("Choose cities")}</span>
@@ -218,7 +159,7 @@ export function TicketAlertCriteriaEditor({
               <button
                 type="button"
                 className="ticket-alert-select-all"
-                disabled={citiesInherited || saving || effectiveCities === null}
+                disabled={disabled || effectiveCities === null}
                 onClick={() => setCities(null)}
               >
                 {t("Use preferred city ({city})", {
@@ -228,7 +169,7 @@ export function TicketAlertCriteriaEditor({
               <button
                 className="ticket-alert-select-all"
                 type="button"
-                disabled={citiesInherited || saving}
+                disabled={disabled}
                 onClick={() => setCities([...ALL_LOCATIONS])}
               >
                 {t("All cities")}
@@ -240,7 +181,7 @@ export function TicketAlertCriteriaEditor({
                   <input
                     type="checkbox"
                     checked={selectedCities.includes(city)}
-                    disabled={citiesInherited || saving}
+                    disabled={disabled}
                     onChange={(event) =>
                       toggleCity(city, event.currentTarget.checked)
                     }
@@ -253,79 +194,62 @@ export function TicketAlertCriteriaEditor({
         </details>
       </fieldset>
 
-      {(Object.keys(SHOWTIME_FILTER_OPTIONS) as FilterGroup[]).map((group) => {
-        const inherited = groupInherited(group);
-        const unchecked = valuesFor(group);
-        const options = SHOWTIME_FILTER_OPTIONS[group];
-        return (
-          <details
-            className="ticket-alert-criteria-group prefs-options"
-            key={group}
-          >
-            <summary>
-              {t(FILTER_LABELS[group])}
-              <span>
-                {inherited
-                  ? t("Use account default")
-                  : `${options.filter((option) => !unchecked.includes(option)).length} / ${options.length}`}
-              </span>
-            </summary>
-            {isTitle ? (
-              <label className="ticket-alert-inherit">
-                <input
-                  type="checkbox"
-                  checked={inherited}
-                  onChange={(event) =>
-                    setFilterInheritance(group, event.currentTarget.checked)
-                  }
-                />
-                {t("Use account default")}
-              </label>
-            ) : null}
-            <button
-              className="ticket-alert-select-all"
-              type="button"
-              disabled={inherited || unchecked.length === 0}
-              onClick={() => updateFilter(group, [])}
+      <div className="ticket-alert-filters">
+        {(Object.keys(SHOWTIME_FILTER_OPTIONS) as FilterGroup[]).map((
+          group,
+        ) => {
+          const unchecked: string[] =
+            draft.filters?.[group] ?? defaults.filters[group];
+          const options = SHOWTIME_FILTER_OPTIONS[group];
+          const allSelected = unchecked.length === 0;
+          return (
+            <fieldset
+              key={group}
+              className="ticket-alert-filter-column"
+              disabled={disabled}
             >
-              {t(ALL_FILTER_OPTIONS_LABELS[group])}
-            </button>
-            <div className="ticket-alert-filter-options">
-              {options.map((option) => (
-                <label key={option}>
-                  <input
-                    type="checkbox"
-                    checked={!unchecked.includes(option)}
-                    disabled={inherited || saving}
-                    onChange={(event) =>
-                      updateFilter(
-                        group,
-                        event.currentTarget.checked
-                          ? unchecked.filter((entry) => entry !== option)
-                          : [...unchecked, option],
-                      )
-                    }
-                  />
-                  {t(
-                    group === "screeningTech"
-                      ? formatScreeningTechLabel(option)
-                      : option,
-                  )}
-                </label>
-              ))}
-            </div>
-          </details>
-        );
-      })}
-
-      <button
-        className="ticket-alert-save-criteria"
-        type="button"
-        disabled={saving}
-        onClick={() => onSave(draft)}
-      >
-        {t(saving ? "Saving…" : "Save criteria")}
-      </button>
+              <legend>{t(FILTER_LABELS[group])}</legend>
+              <div className="ticket-alert-filter-options">
+                <button
+                  type="button"
+                  className="ticket-alert-filter-all"
+                  aria-pressed={allSelected}
+                  onClick={() =>
+                    updateFilter(group, allSelected ? [...options] : [])
+                  }
+                >
+                  {t("All")}
+                </button>
+                {options.map((option) => {
+                  const selected = !unchecked.includes(option);
+                  return (
+                    <button
+                      key={option}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() =>
+                        updateFilter(
+                          group,
+                          selected
+                            ? [...unchecked, option]
+                            : unchecked.filter((entry) => entry !== option),
+                        )
+                      }
+                    >
+                      {t(
+                        group === "screeningTech"
+                          ? formatScreeningTechLabel(option)
+                          : option,
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+              {accountDefaults(group)}
+            </fieldset>
+          );
+        })}
+      </div>
     </div>
   );
 }
