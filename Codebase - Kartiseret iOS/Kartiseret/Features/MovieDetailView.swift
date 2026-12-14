@@ -22,6 +22,7 @@ struct MovieDetailView: View {
 
     @Environment(AppStore.self) private var store
     @Environment(AccountStore.self) private var account
+    @State private var temporaryFilters: AccountPreferences.Showtime?
     @State private var showingFilters = false
     @State private var showingTrailer = false
     @State private var usingSharedShowtimeContext = true
@@ -57,8 +58,8 @@ struct MovieDetailView: View {
     }
 
     private var showtimePreferences: AccountPreferences.Showtime {
-        guard let context = activeSharedShowtimeContext else { return account.preferences.showtimePreferences }
-        var preferences = account.preferences.showtimePreferences
+        guard let context = activeSharedShowtimeContext else { return temporaryFilters ?? account.preferences.showtimePreferences }
+        var preferences = temporaryFilters ?? account.preferences.showtimePreferences
         preferences.screeningFilters = context.filterState
         preferences.excludedCinemaIds = context.excludedCinemaIDs
         return preferences
@@ -139,7 +140,7 @@ struct MovieDetailView: View {
             }
         }
         .sheet(isPresented: $showingFilters) {
-            NavigationStack { ShowtimePreferencesView() }
+            NavigationStack { ShowtimePreferencesView(override: $temporaryFilters) }
         }
         .task(id: request) {
             if route.movie == nil { await store.loadCatalog(route.mode) }

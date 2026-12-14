@@ -173,7 +173,7 @@ actor FixtureAPIClient: KartiseretAPI {
     ) async throws -> CinemathequeSnapshot {
         let programmeOnly = Movie(tmdbId: "9100201", title: "Archive Film", hebrewTitle: "סרט ארכיון",
                                   year: 2020, releaseDate: nil, genres: ["Drama"], runtime: 90)
-        let movies = city == nil ? nowPlaying.movies + [programmeOnly] : nowPlaying.movies
+        let movies = city == nil || city == "Jerusalem" ? nowPlaying.movies + [programmeOnly] : nowPlaying.movies
         let screenings: [Showtime] = city == nil || city == "Jerusalem" ? [
             Showtime(tmdbId: "9100001", screeningCity: city ?? "Jerusalem", dateOfShowing: startDate, cinema: "Jerusalem Cinematheque", showtime: "19:00", englishHref: "https://tickets.example/cinematheque", hebrewHref: nil, screeningTech: "35mm", screeningType: "Film", dubLanguage: nil)
         ] : []
@@ -182,7 +182,7 @@ actor FixtureAPIClient: KartiseretAPI {
                                         englishHref: "https://tickets.example/archive", hebrewHref: nil,
                                         screeningTech: "35mm", screeningType: "Film", dubLanguage: nil)
         return CinemathequeSnapshot(
-            data: CinemathequeData(movies: movies, movieCodesStatus: "ready", showtimes: city == nil ? screenings + [archiveScreening] : screenings),
+            data: CinemathequeData(movies: movies, movieCodesStatus: "ready", showtimes: city == nil || city == "Jerusalem" ? screenings + [archiveScreening] : screenings),
             publicationRevision: publicationRevision ?? "fixture-1"
         )
     }

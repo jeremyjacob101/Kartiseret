@@ -4,6 +4,12 @@ struct CinemathequesView: View {
     @Environment(\.locale) private var locale
     @State private var showingCityPicker = false
     let isActive: Bool
+    var search: CinemathequeSearchRoute? = nil
+    @State private var resolvedSearch = false
+    @State private var jumped = false
+    @State private var highlighted: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     @Environment(AppStore.self) private var app
     @Environment(AccountStore.self) private var account
@@ -16,17 +22,21 @@ struct CinemathequesView: View {
         (app.today.isoDate, app.today.addingDays(13).isoDate)
     }
 
-    private var visibleShowtimes: [Showtime] {
-        guard let selectedDate else { return snapshot?.data.showtimes ?? [] }
-        return (snapshot?.data.showtimes ?? []).filter { $0.dateOfShowing == selectedDate }
-    }
-
     private var schedule: [CinemaScheduleSection] {
         guard let snapshot else { return [] }
         let movies = Dictionary(snapshot.data.movies.compactMap { movie -> (String, Movie)? in
             guard let displayed = account.displayedMovie(movie) else { return nil }
             return (displayed.tmdbId, displayed)
         }, uniquingKeysWith: { _, new in new })
+        let now = app.currentInstant
+        let upcoming = snapshot.data.showtimes.filter { $0.isUpcoming(at: now) }
+        let days = Dictionary(grouping: upcoming, by: \.dateOfShowing)
+        return days.keys.sorted().filter { selectedDate == nil || selectedDate == $0 }.flatMap { date in
+            sections(date: date, visibleShowtimes: days[date] ?? [], movies: movies)
+        }
+    }
+
+    private func sections(date: String, visibleShowtimes: [Showtime], movies: [String: Movie]) -> [CinemaScheduleSection] {
         let byCinema = Dictionary(grouping: visibleShowtimes.compactMap { showtime -> (String, Movie, Showtime)? in
             guard let movie = movies[showtime.tmdbId] else { return nil }
             return (showtime.cinema, movie, showtime)
@@ -39,7 +49,7 @@ struct CinemathequesView: View {
                 let showtimes = rows.map { $0.2 }.sorted { $0.showtime < $1.showtime }
                 return CinemaFilmSchedule(movie: movie, showtimes: showtimes)
             }.sorted { $0.showtimes.first?.showtime == $1.showtimes.first?.showtime ? $0.movie.title < $1.movie.title : ($0.showtimes.first?.showtime ?? "") < ($1.showtimes.first?.showtime ?? "") }
-            return CinemaScheduleSection(cinema: cinema, movies: movieRows)
+            return CinemaScheduleSection(date: date, cinema: cinema, movies: movieRows)
         }
     }
 
@@ -48,15 +58,36 @@ struct CinemathequesView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                cityPicker
-                datePicker
-                screenings
-                if let error, snapshot != nil { InlineError(message: error) { Task { await load(force: true) } } }
+        let sections = schedule
+        let target = search.flatMap { route in
+            sections.first { section in section.movies.contains { $0.id == route.movie.id } }
+                .map { $0.id + "|" + route.movie.id }
+        }
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    cityPicker
+                    datePicker
+                    screenings(sections)
+                    if let error, snapshot != nil { InlineError(message: error) { Task { await load(force: true) } } }
+                }
+                .padding(16)
+                .padding(.bottom, 24)
             }
-            .padding(16)
-            .padding(.bottom, 24)
+            .task(id: target) {
+                guard let target, !jumped else { return }
+                do {
+                    try await Task.sleep(for: .milliseconds(100))
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.4)) {
+                        proxy.scrollTo(target, anchor: .center)
+                    }
+                    if !reduceMotion { try await Task.sleep(for: .milliseconds(400)) }
+                    jumped = true
+                    highlighted = target
+                    defer { highlighted = nil }
+                    try await Task.sleep(for: .seconds(2))
+                } catch {}
+            }
         }
         .background(BrandStyle.background)
         .navigationTitle("Cinematheques")
@@ -65,15 +96,26 @@ struct CinemathequesView: View {
             guard isActive else { return }
             snapshot = nil
             error = nil
-            selectedDate = dates.first
+            selectedDate = nil
+            if let search, !resolvedSearch {
+                await app.loadCities()
+                guard !Task.isCancelled else { return }
+                resolvedSearch = true
+                let neighbors = app.cities.first { $0.name == app.selectedCity }?.neighboringCities ?? []
+                let available = search.showtimes.filter { $0.isUpcoming(at: app.currentInstant) }.map(\.screeningCity)
+                if let city = CinemathequeSearchRoute.destination(current: app.selectedCity, neighbors: neighbors, available: available),
+                   city != app.selectedCity {
+                    app.selectCity(city)
+                    return
+                }
+            }
             await load(force: true)
         }
         .refreshable { await load(force: true) }
     }
 
     @ViewBuilder
-    private var screenings: some View {
-        let sections = schedule
+    private func screenings(_ sections: [CinemaScheduleSection]) -> some View {
         if isLoading && snapshot == nil {
             LoadingState(message: "Loading cinematheque screenings…")
         } else if let error, snapshot == nil {
@@ -82,21 +124,23 @@ struct CinemathequesView: View {
             EmptyState(title: "No screenings listed", message: "Try another day or city, or check back for the next programme.")
         } else {
             ForEach(sections) { section in
-                screenings(at: section)
+                if sections.first(where: { $0.date == section.date })?.id == section.id {
+                    HStack {
+                        dayLabel(section.date)
+                        Text(section.date.suffix(5).replacingOccurrences(of: "-", with: "/"))
+                            .foregroundStyle(BrandStyle.secondary)
+                    }.font(.title2.bold())
+                }
+                cinemaHeader(section.cinema)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 200 : 130), spacing: 12, alignment: .top)], spacing: 18) {
+                    ForEach(section.movies) { entry in
+                        let key = section.id + "|" + entry.id
+                        CinemathequeMovieRow(movie: entry.movie, showtimes: entry.showtimes, highlighted: highlighted == key)
+                            .id(key)
+                    }
+                }
             }
         }
-    }
-
-    private func screenings(at section: CinemaScheduleSection) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            cinemaHeader(section.cinema)
-            ForEach(section.movies) { entry in
-                CinemathequeMovieRow(movie: entry.movie, showtimes: entry.showtimes)
-                    .accessibilityIdentifier("cinematheques.movie.\(entry.movie.tmdbId)")
-            }
-        }
-        .padding(14)
-        .background(BrandStyle.surface, in: RoundedRectangle(cornerRadius: 18))
     }
 
     private var cityPicker: some View {
@@ -120,6 +164,10 @@ struct CinemathequesView: View {
     private var datePicker: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
+                Button("All") { selectedDate = nil }
+                    .buttonStyle(.bordered)
+                    .tint(selectedDate == nil ? BrandStyle.accent : BrandStyle.secondary)
+                    .accessibilityAddTraits(selectedDate == nil ? .isSelected : [])
                 ForEach(dates, id: \.self) { date in
                     Button {
                         selectedDate = date
@@ -170,7 +218,9 @@ struct CinemathequesView: View {
         error = nil
         defer { isLoading = false }
         do {
-            snapshot = try await app.api.loadCinematheques(city: app.selectedCity, startDate: dateRange.start, endDate: dateRange.end, publicationRevision: nil)
+            let loaded = try await app.api.loadCinematheques(city: app.selectedCity, startDate: dateRange.start, endDate: dateRange.end, publicationRevision: nil)
+            try Task.checkCancellation()
+            snapshot = loaded
         } catch is CancellationError {
         } catch {
             self.error = error.localizedDescription
@@ -192,32 +242,39 @@ struct CinemathequesView: View {
 private struct CinemathequeMovieRow: View {
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var typeSize
-    private var ticketMetrics = ShowtimeTicketMetrics()
+    var ticketMetrics = ShowtimeTicketMetrics()
     let movie: Movie
     let showtimes: [Showtime]
     @Environment(AppStore.self) private var app
     @Environment(\.openURL) private var openURL
 
-    init(movie: Movie, showtimes: [Showtime]) {
-        self.movie = movie
-        self.showtimes = showtimes
-    }
+    let highlighted: Bool
+    @Environment(AccountStore.self) private var account
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             NavigationLink(value: MovieRoute(mode: .nowPlaying, movieID: movie.tmdbId, movie: movie)) {
-                HStack(spacing: 12) {
-                    MovieArtwork(movie: movie, width: 58, height: 86)
-                    VStack(alignment: .leading, spacing: 7) {
-                        Text(movie.title(in: locale)).font(.headline).foregroundStyle(.white).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
-                        Text([String(movie.year), movie.runtime > 0 ? "\(movie.runtime) min" : nil, movie.genres.first].compactMap { $0 }.joined(separator: " · "))
-                            .font(.caption).foregroundStyle(BrandStyle.secondary).lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(BrandStyle.secondary)
+                VStack(alignment: .leading, spacing: 6) {
+                    Color.clear.aspectRatio(2.0 / 3.0, contentMode: .fit)
+                        .overlay {
+                            GeometryReader { size in
+                                MovieArtwork(movie: movie, width: size.size.width, height: size.size.height)
+                            }
+                        }
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 12)
+                                .trim(from: 0, to: highlighted ? 1 : 0)
+                                .stroke(Color(hexString: account.preferences.siteColor) ?? BrandStyle.accent, lineWidth: 4)
+                                .animation(reduceMotion ? nil : .easeOut(duration: highlighted ? 0.6 : 0.2), value: highlighted)
+                        }
+                    Text(movie.title(in: locale)).font(.subheadline.bold()).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                    Text([String(movie.year), movie.runtime > 0 ? "\(movie.runtime) min" : nil, movie.genres.first].compactMap { $0 }.joined(separator: " · "))
+                        .font(.caption).foregroundStyle(BrandStyle.secondary)
                 }
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("cinematheques.movie.\(movie.tmdbId)")
             LazyVGrid(columns: ticketMetrics.columns, alignment: .leading, spacing: 7) {
                 ForEach(showtimes) { showtime in
                     if let url = showtime.bookingURL(in: locale) {
@@ -231,7 +288,7 @@ private struct CinemathequeMovieRow: View {
                             Task { await app.api.recordTicketLinkClick(click) }
                             openURL(url)
                         } label: {
-                            ShowtimeTicketCell(showtime: showtime, theme: .cinematheque)
+                            ShowtimeTicketCell(showtime: showtime, theme: .forCinema(showtime.cinema, city: showtime.screeningCity))
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(ShowtimeLogic.ticketAccessibilityLabel(
@@ -242,7 +299,7 @@ private struct CinemathequeMovieRow: View {
                             locale: locale
                         ))
                     } else {
-                        ShowtimeTicketCell(showtime: showtime, theme: .cinematheque)
+                        ShowtimeTicketCell(showtime: showtime, theme: .forCinema(showtime.cinema, city: showtime.screeningCity))
                             .accessibilityLabel(ShowtimeLogic.ticketAccessibilityLabel(
                                 for: showtime,
                                 cinemaName: showtime.cinema,
@@ -253,8 +310,7 @@ private struct CinemathequeMovieRow: View {
                 }
             }
         }
-        .padding(11)
-        .background(BrandStyle.raised.opacity(0.75), in: RoundedRectangle(cornerRadius: 14))
+
     }
 }
 
@@ -266,12 +322,13 @@ struct CinemaPageView: View {
     @Environment(\.openURL) private var openURL
     @State private var snapshot: CinemaPageSnapshot?
     @State private var error: String?
+    @State private var temporaryFilters: AccountPreferences.Showtime?
     @State private var showingFilters = false
 
     private var identity: CinemaIdentity? { CinemaIdentity.byID(cinemaID) }
     private var screenings: [CinemaScreening] {
         (snapshot?.data.screenings ?? []).filter { entry in
-            let prefs = account.preferences.showtimePreferences
+            let prefs = temporaryFilters ?? account.preferences.showtimePreferences
             guard ShowtimeLogic.matchesSavedFilters(entry.screening, state: prefs.screeningFilters) else { return false }
             guard let movie = account.displayedMovie(entry.movie) else { return false }
             return !account.preferences.hideReReleases || ShowtimeLogic.releaseCategory(for: movie) == .newReleases
@@ -309,7 +366,7 @@ struct CinemaPageView: View {
         .navigationTitle(snapshot?.data.displayName ?? identity?.displayName ?? "Cinema")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showingFilters) {
-            NavigationStack { ShowtimePreferencesView() }
+            NavigationStack { ShowtimePreferencesView(override: $temporaryFilters, showCinemas: false) }
         }
         .task(id: cinemaID) { await load() }
     }
@@ -327,9 +384,10 @@ private struct CinemaFilmSchedule: Identifiable {
 }
 
 private struct CinemaScheduleSection: Identifiable {
+    let date: String
     let cinema: String
     let movies: [CinemaFilmSchedule]
-    var id: String { cinema }
+    var id: String { date + "|" + cinema }
 }
 
 private struct CinemaScreeningRow: View {
@@ -368,7 +426,7 @@ private struct CinemaScreeningRow: View {
                     Task { await app.api.recordTicketLinkClick(click) }
                     openURL(url)
                 } label: {
-                    ShowtimeTicketCell(showtime: entry.screening, theme: ShowtimeTheme.forCinema(entry.screening.cinema))
+                    ShowtimeTicketCell(showtime: entry.screening, theme: ShowtimeTheme.forCinema(entry.screening.cinema, city: entry.screening.screeningCity))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(ShowtimeLogic.ticketAccessibilityLabel(
@@ -379,7 +437,7 @@ private struct CinemaScreeningRow: View {
                     locale: locale
                 ))
             } else {
-                ShowtimeTicketCell(showtime: entry.screening, theme: ShowtimeTheme.forCinema(entry.screening.cinema))
+                ShowtimeTicketCell(showtime: entry.screening, theme: ShowtimeTheme.forCinema(entry.screening.cinema, city: entry.screening.screeningCity))
                     .accessibilityLabel(ShowtimeLogic.ticketAccessibilityLabel(
                         for: entry.screening,
                         cinemaName: entry.screening.cinema,
@@ -399,52 +457,15 @@ struct CinemathequeSearchRoute: Hashable {
     let showtimes: [Showtime]
 }
 
-struct CinemathequeSearchProgramme: View {
-    @Environment(\.locale) private var locale
-    @Environment(AppStore.self) private var store
-    @Environment(\.openURL) private var openURL
-    let route: CinemathequeSearchRoute
-
-    private var days: [String: [Showtime]] {
-        Dictionary(grouping: route.showtimes.filter { screening in
-            guard let day = CinemaDay(isoDate: screening.dateOfShowing) else { return false }
-            return ShowtimeLogic.shouldInclude(screening, for: day, at: store.currentInstant)
-        }, by: \.dateOfShowing)
+extension Showtime {
+    func isUpcoming(at instant: Date) -> Bool {
+        guard let day = CinemaDay(isoDate: dateOfShowing) else { return false }
+        return ShowtimeLogic.shouldInclude(self, for: day, at: instant)
     }
+}
 
-    var body: some View {
-        List {
-            if days.isEmpty {
-                Text("No upcoming cinematheque screenings.")
-            }
-            ForEach(days.keys.sorted(), id: \.self) { date in
-                Section(CinemaDay(isoDate: date)?.displayName(in: locale) ?? date) {
-                    ForEach((days[date] ?? []).sorted { $0.showtime < $1.showtime }) { screening in
-                        if let url = screening.bookingURL(in: locale) {
-                            Button {
-                                let click = TicketLinkClickRequest(showtime: screening, title: route.movie.title,
-                                                                  city: screening.screeningCity, cinema: screening.cinema)
-                                Task { await store.api.recordTicketLinkClick(click) }
-                                openURL(url)
-                            } label: {
-                                row(screening)
-                            }
-                        } else {
-                            row(screening)
-                        }
-                    }
-                }
-            }
-        }
-        .navigationTitle(route.movie.title(in: locale))
-        .accessibilityIdentifier("cinematheque.searchProgramme")
-    }
-
-    private func row(_ screening: Showtime) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(screening.cinema)
-            Text("\(store.cityName(screening.screeningCity, in: locale)) · \(screening.displayTime)")
-                .font(.caption).foregroundStyle(.secondary)
-        }
+extension CinemathequeSearchRoute {
+    static func destination(current: String, neighbors: [String], available: [String]) -> String? {
+        ([current] + neighbors).first(where: available.contains) ?? available.first
     }
 }

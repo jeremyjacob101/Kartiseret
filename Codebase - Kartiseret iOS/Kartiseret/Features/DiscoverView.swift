@@ -43,7 +43,7 @@ struct DiscoverView: View {
         .background(highContrast ? Color.black : BrandStyle.background)
         .navigationTitle("Kartiseret")
         .navigationBarTitleDisplayMode(.large)
-        .navigationDestination(for: CinemathequeSearchRoute.self) { CinemathequeSearchProgramme(route: $0) }
+        .navigationDestination(for: CinemathequeSearchRoute.self) { CinemathequesView(isActive: true, search: $0) }
         .toolbar {
             if account.state == .guest {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -120,7 +120,7 @@ struct DiscoverView: View {
                     LoadingState(message: "Loading upcoming films…")
                 }
                 if !account.preferences.hideReReleases, !reReleases.isEmpty {
-                    MovieShelf(title: "Re-Releases", subtitle: "Back on the big screen", movies: reReleases, mode: .nowPlaying)
+                    MovieShelf(title: "Back in Theaters", subtitle: "Back on the big screen", movies: reReleases, mode: .nowPlaying)
                 }
                 if nowPlaying.isEmpty && comingSoon.isEmpty && !store.catalogLoading.contains(.nowPlaying) && !store.catalogLoading.contains(.comingSoon) {
                     EmptyState(title: "No movies available", message: "Pull down to refresh the catalogs.")
@@ -606,7 +606,8 @@ private struct CatalogSearchView: View {
             account.displayedMovies(store.catalogs[mode]?.data.movies ?? [], mode: mode)
                 .map { CatalogSearchResult(movie: $0, mode: mode, cinematheque: false) }
         }
-        let programme = cinemathequeMovies.compactMap(account.displayedMovie)
+        let upcoming = Set(cinemathequeShowtimes.filter { $0.isUpcoming(at: store.currentInstant) }.map(\.tmdbId))
+        let programme = cinemathequeMovies.filter { upcoming.contains($0.tmdbId) }.compactMap(account.displayedMovie)
             .map { CatalogSearchResult(movie: $0, mode: .nowPlaying, cinematheque: true) }
         var seen = Set<String>()
         return (catalogs + programme).compactMap { result -> (result: CatalogSearchResult, score: Int)? in

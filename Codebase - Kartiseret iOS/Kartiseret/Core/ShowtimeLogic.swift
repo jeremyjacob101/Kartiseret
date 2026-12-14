@@ -14,7 +14,7 @@ enum ShowtimeLogic {
         case reReleases
 
         var id: Self { self }
-        var title: String { self == .newReleases ? "New Releases" : "Re-Releases" }
+        var title: String { self == .newReleases ? "New Releases" : "Back in Theaters" }
     }
 
     static func releaseCategory(for movie: Movie, currentYear: Int = Calendar.current.component(.year, from: .now)) -> ReleaseCategory {

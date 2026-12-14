@@ -3,6 +3,17 @@ import XCTest
 @testable import Kartiseret
 
 final class MovieRatingLogicTests: XCTestCase {
+    func testProgrammeCityAndVenuePriority() {
+        let available = ["Haifa", "Jerusalem", "Tel Aviv"]
+        XCTAssertEqual(CinemathequeSearchRoute.destination(current: "Tel Aviv", neighbors: ["Haifa"], available: available), "Tel Aviv")
+        XCTAssertEqual(CinemathequeSearchRoute.destination(current: "Holon", neighbors: ["Jerusalem", "Haifa"], available: available), "Jerusalem")
+        XCTAssertEqual(CinemathequeSearchRoute.destination(current: "Holon", neighbors: [], available: available), "Haifa")
+        XCTAssertNil(CinemathequeSearchRoute.destination(current: "Holon", neighbors: [], available: []))
+        XCTAssertEqual(ShowtimeTheme.forCinema("Sam Spiegel Cinema", city: "Jerusalem").accentHex, 0x76C99F)
+        XCTAssertEqual(ShowtimeTheme.forCinema("Jaffa Cinema", city: "Tel Aviv"), .cinematheque)
+        XCTAssertEqual(ShowtimeLogic.ReleaseCategory.reReleases.title, "Back in Theaters")
+    }
+
     func testRatingBadgesUseWebsiteMarksAndThresholds() throws {
         let movie = Movie(
             tmdbId: "123",

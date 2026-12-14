@@ -10,7 +10,7 @@ struct ShowtimeSections: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             ForEach(cinemas) { cinema in
-                let theme = ShowtimeTheme.forCinema(cinema.name)
+                let theme = ShowtimeTheme.forCinema(cinema.name, city: city)
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 10) {
                         Circle()
@@ -164,6 +164,7 @@ struct ShowtimesView: View {
     @Environment(AccountStore.self) private var account
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var selectedCategory: ShowtimeLogic.ReleaseCategory = .newReleases
+    @State private var temporaryFilters: AccountPreferences.Showtime?
     @State private var showingFilters = false
 
     private var request: ShowtimeRequest {
@@ -178,7 +179,7 @@ struct ShowtimesView: View {
     private var rows: [Showtime]? { store.showtimes[request] }
     private var groups: [MovieShowtimes] {
         guard let rows else { return [] }
-        return ShowtimeLogic.group(rows, movies: visibleMovies, city: request.city, day: request.day, at: store.currentInstant, preferences: account.preferences.showtimePreferences)
+        return ShowtimeLogic.group(rows, movies: visibleMovies, city: request.city, day: request.day, at: store.currentInstant, preferences: temporaryFilters ?? account.preferences.showtimePreferences)
     }
 
     var body: some View {
@@ -219,7 +220,7 @@ struct ShowtimesView: View {
             }
         }
         .sheet(isPresented: $showingFilters) {
-            NavigationStack { ShowtimePreferencesView() }
+            NavigationStack { ShowtimePreferencesView(override: $temporaryFilters) }
         }
         .onChange(of: account.preferences.hideReReleases) { _, hidden in
             if hidden { selectedCategory = .newReleases }
@@ -257,11 +258,11 @@ struct ShowtimesView: View {
         } else if store.showtimeLoading.contains(request), rows == nil {
             LoadingState(message: "Loading showtimes…")
         } else if let rows {
-            let groups = ShowtimeLogic.group(rows, movies: visibleMovies, city: request.city, day: request.day, at: store.currentInstant, preferences: account.preferences.showtimePreferences)
+            let groups = ShowtimeLogic.group(rows, movies: visibleMovies, city: request.city, day: request.day, at: store.currentInstant, preferences: temporaryFilters ?? account.preferences.showtimePreferences)
             if groups.isEmpty {
                 EmptyState(title: "No showtimes found", message: "Try another city, day, or screening filter.")
                 ShowtimeAlternatives(request: request, movies: visibleMovies,
-                                     preferences: account.preferences.showtimePreferences) { city, day in
+                                     preferences: temporaryFilters ?? account.preferences.showtimePreferences) { city, day in
                     store.selectCity(city)
                     store.selectDay(day)
                 }

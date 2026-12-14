@@ -422,6 +422,10 @@ struct ShowtimePreferencesView: View {
     @Environment(AppStore.self) private var app
     @Environment(\.dismiss) private var dismiss
 
+    @Binding var override: AccountPreferences.Showtime?
+    var showCinemas = true
+    private var effective: AccountPreferences.Showtime { override ?? account.preferences.showtimePreferences }
+
     private let groups: [(String, [String])] = [
         ("Show type", ShowtimeLogic.filterOptions["showType"] ?? []),
         ("Screen format", ShowtimeLogic.filterOptions["screenFormat"] ?? []),
@@ -437,7 +441,7 @@ struct ShowtimePreferencesView: View {
     var body: some View {
         Form {
             Section {
-                if !cinemas.isEmpty {
+                if showCinemas && !cinemas.isEmpty {
                     DisclosureGroup("\(app.selectedCity) cinemas") {
                         ForEach(cinemas) { cinema in
                             Toggle(cinema.displayName, isOn: cinemaSelection(cinema.id))
@@ -456,11 +460,13 @@ struct ShowtimePreferencesView: View {
                 }
             }
             Section {
+                Button("Restore my defaults") { override = nil }
+                    .disabled(override == nil)
                 Button("Show everything") {
-                    var value = account.preferences.showtimePreferences
+                    var value = effective
                     value.screeningFilters.unchecked = .init()
                     value.excludedCinemaIds = []
-                    Task { await account.saveShowtimePreferences(value) }
+                    override = value
                 }
             }
         }
@@ -477,14 +483,14 @@ struct ShowtimePreferencesView: View {
 
     private func selection(for title: String, option: String) -> Binding<Bool> {
         Binding(
-            get: { !unchecked(in: account.preferences.showtimePreferences, group: title).contains(option) },
+            get: { !unchecked(in: effective, group: title).contains(option) },
             set: { selected in
-                var value = account.preferences.showtimePreferences
+                var value = effective
                 var values = unchecked(in: value, group: title)
                 if selected { values.removeAll { $0 == option } }
                 else if !values.contains(option) { values.append(option) }
                 setUnchecked(values.sorted(), in: &value, group: title)
-                Task { await account.saveShowtimePreferences(value) }
+                override = value
             }
         )
     }
@@ -509,13 +515,13 @@ struct ShowtimePreferencesView: View {
 
     private func cinemaSelection(_ cinemaID: String) -> Binding<Bool> {
         Binding(
-            get: { !account.preferences.showtimePreferences.excludedCinemaIds.contains(cinemaID) },
+            get: { !effective.excludedCinemaIds.contains(cinemaID) },
             set: { included in
-                var value = account.preferences.showtimePreferences
+                var value = effective
                 if included { value.excludedCinemaIds.removeAll { $0 == cinemaID } }
                 else if !value.excludedCinemaIds.contains(cinemaID) { value.excludedCinemaIds.append(cinemaID) }
                 value.excludedCinemaIds.sort()
-                Task { await account.saveShowtimePreferences(value) }
+                override = value
             }
         )
     }

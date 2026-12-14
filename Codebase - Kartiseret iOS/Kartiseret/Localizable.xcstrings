@@ -1904,7 +1904,17 @@
         }
       }
     },
-    "Re-Releases": {
+    "All": {
+      "localizations": {
+        "he": { "stringUnit": { "state": "translated", "value": "הכול" } }
+      }
+    },
+    "Restore my defaults": {
+      "localizations": {
+        "he": { "stringUnit": { "state": "translated", "value": "שחזור ברירות המחדל שלי" } }
+      }
+    },
+    "Back in Theaters": {
       "extractionState": "manual",
       "localizations": {
         "he": {

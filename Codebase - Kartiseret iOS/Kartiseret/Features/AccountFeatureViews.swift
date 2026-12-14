@@ -327,6 +327,7 @@ struct PreferencesView: View {
             settingsLink("Alert defaults", icon: "slider.horizontal.3") { TicketAlertPreferencesView() }
             settingsLink("Movie alerts", icon: "ticket") { TicketAlertsView() }
             settingsLink("Coming Soon watches", icon: "calendar") { ComingSoonWatchesView() }
+            settingsLink("Letterboxd lists", icon: "list.bullet") { LetterboxdSourcesView() }
         }
     }
 
@@ -357,7 +358,6 @@ struct PreferencesView: View {
                     }
                 }
             }
-            settingsLink("Letterboxd lists", icon: "list.bullet") { LetterboxdSourcesView() }
             preferencePanel {
                 DisclosureGroup("Delete account") { DeleteAccountView() }
                     .tint(.red)

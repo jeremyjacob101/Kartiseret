@@ -8,7 +8,18 @@ struct ShowtimeTheme: Equatable, Sendable {
     static let fallback = ShowtimeTheme(startHex: 0xA66AE3, endHex: 0x68439C, accentHex: 0xA66AE3)
     static let cinematheque = ShowtimeTheme(startHex: 0x31A26D, endHex: 0x207047, accentHex: 0x31A26D)
 
-    static func forCinema(_ name: String) -> ShowtimeTheme {
+    static func forCinema(_ name: String, city: String? = nil) -> ShowtimeTheme {
+        if let city, let identity = CinemaIdentity.forScreening(city: city, cinema: name),
+           identity.cinemaNameKeys.contains("Cinematheque") {
+            let venues = CinemaIdentity.all.filter {
+                $0.city == identity.city && $0.cinemaNameKeys.contains("Cinematheque")
+            }.sorted { $0.displayName < $1.displayName }
+            switch venues.firstIndex(of: identity) ?? 0 {
+            case 0: return .cinematheque
+            case 1: return ShowtimeTheme(startHex: 0x86CFAB, endHex: 0x559173, accentHex: 0x76C99F)
+            default: return ShowtimeTheme(startHex: 0x3B815D, endHex: 0x175133, accentHex: 0x207047)
+            }
+        }
         let normalized = name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
         if normalized.contains("planet cinema") { return ShowtimeTheme(startHex: 0xD9710F, endHex: 0xB05806, accentHex: 0xD9710F) }
         if normalized.contains("cinema city") { return ShowtimeTheme(startHex: 0x186BDF, endHex: 0x084CAB, accentHex: 0x186BDF) }

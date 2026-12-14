@@ -32,8 +32,8 @@ final class KartiseretUITests: XCTestCase {
         let result = app.buttons["search.cinematheque.9100201"]
         XCTAssertTrue(result.waitForExistence(timeout: 5))
         result.tap()
-        XCTAssertTrue(app.navigationBars["Archive Film"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Jerusalem Cinematheque"].exists)
+        XCTAssertTrue(app.buttons["cinematheques.movie.9100201"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["cinematheques.cinema.smBcm2HtRvQA"].exists)
     }
 
     func testGuestSettingsOpensAndKeepsDeviceAccessibilityChoices() {
@@ -302,7 +302,7 @@ final class KartiseretUITests: XCTestCase {
         let today = dateButtons.element(boundBy: 0)
         let tomorrow = dateButtons.element(boundBy: 1)
         XCTAssertTrue(today.waitForExistence(timeout: 5))
-        XCTAssertTrue(today.isSelected)
+        XCTAssertFalse(today.isSelected)
         tomorrow.tap()
         XCTAssertFalse(today.isSelected)
         XCTAssertTrue(tomorrow.isSelected)
@@ -310,7 +310,7 @@ final class KartiseretUITests: XCTestCase {
 
         let cinema = app.buttons["cinematheques.cinema.smBcm2HtRvQA"]
         XCTAssertTrue(cinema.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Fixture Feature"].exists)
+        XCTAssertTrue(app.buttons["cinematheques.movie.9100001"].exists)
         cinema.tap()
         XCTAssertTrue(app.staticTexts["Upcoming showtimes"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["View on map"].exists)
@@ -347,6 +347,12 @@ final class KartiseretUITests: XCTestCase {
         let types = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Show type")).firstMatch
         XCTAssertTrue(types.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Jerusalem cinemas"].exists)
+        let restore = app.buttons["Restore my defaults"]
+        XCTAssertFalse(restore.isEnabled)
+        app.buttons["Show everything"].tap()
+        XCTAssertTrue(restore.isEnabled)
+        restore.tap()
+        XCTAssertFalse(restore.isEnabled)
         XCTAssertFalse(app.switches["Regular"].exists)
         types.tap()
         XCTAssertTrue(app.switches["Regular"].waitForExistence(timeout: 5))
@@ -372,7 +378,7 @@ final class KartiseretUITests: XCTestCase {
         XCTAssertTrue(app.buttons["day.next"].isEnabled)
 
         let current = app.buttons["New Releases"]
-        let rereleases = app.buttons["Re-Releases"]
+        let rereleases = app.buttons["Back in Theaters"]
         XCTAssertTrue(current.exists)
         XCTAssertTrue(current.isSelected)
         assertHorizontallyContained(rereleases, in: app)
