@@ -578,6 +578,10 @@ def run_shared_cleanup(
     from backend.utils.supabase.clear_orphan_final_movies import clear_orphan_final_movies
     from backend.utils.supabase.clear_orphan_final_theque_movies import clear_orphan_final_theque_movies
 
+    report["publications"] = cleanup_abandoned_publications(
+        _supabase_client(), apply=apply, lease_guard=renew
+    )
+    renew()
     report["supabase_old_entries"] = clear_old_entries(apply=apply, lease_guard=renew)
     renew()
     report["orphan_final_movies"] = clear_orphan_final_movies(apply=apply, lease_guard=renew)
@@ -664,6 +668,9 @@ def run_pipeline_preflight(store: RunArtifactStore, *, lease_token: str, run_dai
             ))
             if supabase.get("blocked"):
                 rows.append(("Supabase guard status", str(supabase.get("reason") or "Blocked")))
+        if "publications" in result:
+            counts = result["publications"]
+            rows.append(("Abandoned publications", f"{counts['eligible']} eligible, {counts['deleted']} deleted"))
         for label, key in (("D1 before", "d1_before"), ("D1 after", "d1_after")):
             d1 = result.get(key)
             if isinstance(d1, dict) and "size" in d1:

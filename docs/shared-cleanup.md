@@ -2,9 +2,9 @@
 
 `backend.utils.log.shared_cleanup` is the one preflight and scheduled cleanup entry point. It runs the established Supabase old-entry sweep, final-movie orphan sweeps, 30-day artwork and social-card cleanup, the existing D1 screenshot retention check, and a conservative audit of old orphan run artifacts.
 
-The separate `weekly_publication_cleanup.yml` GitHub Actions workflow runs every Sunday at 06:00 Israel time (Asia/Jerusalem). It removes every `prepared` publication whose `utilRunLogs.running_now` flag is false or whose run record no longer exists; there is no minimum age. Applied receipts are preserved, and deleting a preparation cascades to its staged JSON parts. The cleanup reports eligible and deleted publication counts without fetching payloads, processes at most 100 publications per database call, and verifies the target lease between batches. If another job holds the lease, it reports a safe skip for the next weekly run.
+GitHub Actions schedules daily cleanup at 03:00 Asia/Jerusalem. The 04:00 Mac cron checks the same daily marker and runs the sweep before scraping if still due. Both paths prune inactive prepared publications in batches of up to 100 under the target lease. Deletion cascades to their staged parts. Active runs and applied receipts are protected. The standalone --publications-only command remains available without updating the daily marker.
 
-Apply the `weekly_publication_cleanup` Supabase migration to development and production before merging the new workflow; merging then enables the Sunday schedule automatically. The standalone workflow can also be dispatched manually for a selected target, with the same dry-run/apply choice. Its `--publications-only` path uses the target lease but does not consult or update the daily cleanup marker.
+Expired-row cleanup retries confirmed PostgreSQL lock timeouts after 1, 2, 4, 8 and 16 seconds, with a shared retry budget per table and a lease check before every attempt. Exhaustion stops the scrape.
 
 ## Bounded expired-row cleanup
 
@@ -34,7 +34,7 @@ Before a prepared category is published, the runner measures size again. If it i
 
 ## Dry-run rollout
 
-Automatic deletion is off by default. Pipeline preflight reads `KARTISERET_SHARED_CLEANUP_APPLY` and defaults to `false`. The `KARTISERET_SHARED_CLEANUP_ENABLED` repository variable gates only the daily shared cleanup workflow; it does not gate the separate Sunday publication cleanup workflow. Once that weekly workflow is merged, it runs each Sunday and uses `KARTISERET_SHARED_CLEANUP_APPLY` to choose dry-run or apply. Manual dispatch on either workflow has an explicit `apply` checkbox. Inspect the counts in the workflow output before enabling automatic deletion, then set `KARTISERET_SHARED_CLEANUP_APPLY` to `true` in GitHub and on the pipeline scheduler host when ready.
+Automatic deletion is off by default. Pipeline preflight reads `KARTISERET_SHARED_CLEANUP_APPLY` and defaults to `false`. The `KARTISERET_SHARED_CLEANUP_ENABLED` repository variable gates the daily GitHub workflow. Manual dispatch has an explicit `apply` checkbox. Inspect the counts in the workflow output before enabling automatic deletion, then set `KARTISERET_SHARED_CLEANUP_APPLY` to `true` in GitHub and on the pipeline scheduler host when ready.
 
 Commands:
 
