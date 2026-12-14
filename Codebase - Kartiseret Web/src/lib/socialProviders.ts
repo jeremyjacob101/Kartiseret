@@ -11,6 +11,7 @@ const providersResponseSchema = z.object({
 export async function loadSocialProviders(
   signal?: AbortSignal,
 ): Promise<SocialProvider[]> {
+  if (import.meta.env.DEV_TEST_ACCOUNT) return [];
   try {
     const response = await fetch("/api/v1/auth/providers", {
       credentials: "same-origin",
