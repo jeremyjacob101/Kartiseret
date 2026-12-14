@@ -233,6 +233,7 @@ export function ShowtimeDayPicker({
   const isTouchingRef = useRef(false);
   const isNativeTouchSettlingRef = useRef(false);
   const [edgePadding, setEdgePadding] = useState(0);
+  const previousEdgePadding = useRef(edgePadding);
   const [isPointerDragging, setIsPointerDragging] = useState(false);
 
   const setPreviewDateIfChanged = useCallback(
@@ -563,6 +564,14 @@ export function ShowtimeDayPicker({
     if (!selectedEntryDate) {
       setPreviewDateIfChanged(null);
       return;
+    }
+
+    // Resizing the strip can trigger a native snap to a neighboring day.
+    // Keep the chosen date centered once the new spacers have rendered.
+    const resized = previousEdgePadding.current !== edgePadding;
+    previousEdgePadding.current = edgePadding;
+    if (resized && !isTouchingRef.current && !pointerDragRef.current?.didDrag) {
+      centerDate(selectedEntryDate, "auto");
     }
 
     const frameId = window.requestAnimationFrame(() => {

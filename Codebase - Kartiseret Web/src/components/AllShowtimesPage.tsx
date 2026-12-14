@@ -1,4 +1,3 @@
-import { isCinemathequeTheaterName } from "../data/cinematheques";
 import { getNextShowtimePrefetchDayCount, loadAdditionalShowtimeDays, loadShowtimesAroundDate, movieCollectionQueryOptions, selectBroadMovieShowtimeDays, selectMovies, showtimeCityQueryOptions, SHOWTIME_PREFETCH_CHUNK_DAY_COUNT, SHOWTIME_WINDOW_DAY_COUNT, type Movie, type ShowtimeCityData, type ShowtimeEntry, type TheaterShowtimes } from "../data/movieCatalog";
 import { buildShowtimeFilterSelections, filterTheatersBySelections, getShowtimeFilterOptions, updateShowtimeFilterState, type ShowtimeFilterOptions, type ShowtimeFilterSelections } from "./showtimes/showtimeFilters";
 import { filterMoviesByReleaseCategory, MOVIE_RELEASE_CATEGORY_LABELS, type MovieReleaseCategory } from "../domain/movieRelease";
@@ -13,6 +12,7 @@ import { usePublicRenderClock } from "../contexts/PublicRenderClock";
 import { ShowtimeFilterMenu } from "./showtimes/ShowtimeFilterMenu";
 import { ReleaseCategorySwitcher } from "./ReleaseCategorySwitcher";
 import { useNavbarCitySelection } from "./maps/navbarCitySelection";
+import { isCinemathequeTheaterName } from "../data/cinematheques";
 import { ShowtimesMovieRow } from "./showtimes/ShowtimesMovieRow";
 import { ShowtimeDayPicker } from "./showtimes/ShowtimeDayPicker";
 import { MovieTrailerModal } from "./showtimes/ShowtimeShared";
@@ -29,8 +29,9 @@ import { usePublicRouteLocation } from "../routing/PublicRouteLocation";
 import { addCalendarDays } from "@kartiseret/contracts/showtime-links";
 import { normalizeLocation } from "../prefs/definitions/locations";
 import { CinemaRouteLink } from "../routing/CinemaRouteLink";
+import { CinemaMapDialog } from "./maps/CinemaMapDialog";
+import { ArrowRight, Landmark, MapPin } from "lucide-react";
 import { Link, useNavigate } from "react-router";
-import { Landmark, MapPin } from "lucide-react";
 import { useLocale } from "../i18n/locale";
 
 type ShowtimesDayPanel = {
@@ -636,9 +637,21 @@ export function AllShowtimesPage({
     };
   }, [cinema, dayPanels.length, location]);
 
-  const hasCinematheque = getCinemaIdentitiesForCity(location).some((venue) =>
-    venue.cinemaNameKeys.some(isCinemathequeTheaterName),
-  );
+  const hasCinematheque =
+    !cinema &&
+    getCinemaIdentitiesForCity(location).some((venue) =>
+      venue.cinemaNameKeys.some(isCinemathequeTheaterName));
+  const cinemaCityLink = cinema ? (
+    <Link
+      className="cinema-showtimes-city-link"
+      to={getShowtimesCityPath(location)}
+    >
+      <span>
+        {t("All {city} showtimes", { city: cityName(location) })}&nbsp;
+        <ArrowRight size={17} aria-hidden="true" />
+      </span>
+    </Link>
+  ) : null;
   const cinemathequeLink = hasCinematheque ? (
     <Link
       to="/cinematheques"
@@ -681,48 +694,28 @@ export function AllShowtimesPage({
           ) : null}
         </p>
       ) : null}
-      {cinema ? (
-        <header className="cinema-showtimes-context">
-          <p className="section-kicker">
-            {t("Cinema")} · {cityName(cinema.city)}
-          </p>
-          <h1 className="section-title">
-            {t(cinema.displayName)} {t("showtimes")}
-          </h1>
-          {cinema.displayName.toLocaleLowerCase("en").includes("planet") ? (
-            <p className="cinema-showtimes-alias">
-              {t("Also known as Yes Planet")} {cityName(cinema.city)}
-            </p>
-          ) : null}
-          {cinema.address ? <p>{cinema.address}</p> : null}
-          <div className="cinema-showtimes-context-links">
-            <a href={cinema.mapUrl} target="_blank" rel="noreferrer">
-              {t("View location")}
-            </a>
-            <Link to={getShowtimesCityPath(location)}>
-              {t("More showtimes in")} {cityName(location)}
-            </Link>
-          </div>
-        </header>
-      ) : null}
-      <div className="catalog-page-header">
-        <div>
-          {cinema ? (
+      <header className="catalog-page-header">
+        {cinema ? (
+          <div className="cinema-showtimes-context">
             <p className="section-kicker">
-              {t("Showtimes at")} {t(cinema.displayName)}
+              {t("Cinema")} · {cityName(cinema.city)}
             </p>
-          ) : (
+            <h1 className="section-title">{t(cinema.displayName)}</h1>
+            <CinemaMapDialog key={cinema.id} cinema={cinema} />
+          </div>
+        ) : (
+          <div>
             <h1 className="section-kicker">
               {routeCity
                 ? `${t("Movie showtimes in")} ${cityName(routeCity)}`
                 : t("All Showtimes in Israel")}
             </h1>
-          )}
-          <h2 className="section-title">
-            {t(MOVIE_RELEASE_CATEGORY_LABELS[displayReleaseCategory])}
-            {!cinema && routeCity ? ` ${t("in")} ${cityName(routeCity)}` : ""}
-          </h2>
-        </div>
+            <h2 className="section-title">
+              {t(MOVIE_RELEASE_CATEGORY_LABELS[displayReleaseCategory])}
+              {routeCity ? ` ${t("in")} ${cityName(routeCity)}` : ""}
+            </h2>
+          </div>
+        )}
         {hideReReleases ? null : (
           <ReleaseCategorySwitcher
             category={displayReleaseCategory}
@@ -731,7 +724,7 @@ export function AllShowtimesPage({
           />
         )}
         {nowPlayingMovies.length === 0 ? cinemathequeLink : null}
-      </div>
+      </header>
 
       {nowPlayingMovies.length > 0 ? (
         <>
@@ -739,12 +732,7 @@ export function AllShowtimesPage({
             className="details-showtimes all-showtimes-day-picker-shell"
             aria-label={t("Showtime day picker")}
           >
-            {cinema ? (
-              <div className="cinema-showtimes-city-label">
-                <MapPin size={16} aria-hidden="true" />
-                <span>{cinema.city}</span>
-              </div>
-            ) : (
+            {cinemaCityLink ?? (
               <TheaterMapDialog
                 className="all-showtimes-page-city city-map-trigger"
                 triggerLabel={cityName(location)}
@@ -831,14 +819,7 @@ export function AllShowtimesPage({
                             : `${t("No showtimes on this day in")} ${cityName(location)}`}
                       </p>
 
-                      {cinema ? (
-                        <Link
-                          to={getShowtimesCityPath(location)}
-                          className="details-empty-city-button"
-                        >
-                          {t("Browse more showtimes in")} {cityName(location)}
-                        </Link>
-                      ) : (
+                      {!cinema && (
                         <div className="details-empty-actions all-showtimes-empty-actions">
                           {hasFilteredOutAllSelectedDayMovies ? (
                             <div className="details-empty-nearby">
@@ -911,6 +892,7 @@ export function AllShowtimesPage({
                         movie={movie}
                         prioritizePoster={index === 0}
                         theaters={theaters}
+                        compactTheaterNames={Boolean(cinema)}
                         city={location}
                         verifiedCinemaIds={
                           cinema ? undefined : verifiedCinemaIds
@@ -947,6 +929,7 @@ export function AllShowtimesPage({
               : `${t("in")} ${cityName(location)}`}
             .
           </p>
+          {cinemaCityLink}
         </section>
       )}
 

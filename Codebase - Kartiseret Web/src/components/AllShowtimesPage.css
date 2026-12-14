@@ -10,52 +10,62 @@
 }
 
 .cinema-showtimes-context {
-  width: 100%;
-  padding: 0 20px;
-  color: #f4efff;
+  min-width: 0;
 }
 
 .cinema-showtimes-context .section-kicker {
   margin-bottom: 8px;
 }
 
-.cinema-showtimes-context .section-title {
-  margin-top: 0;
-  margin-bottom: 12px;
-  color: #f4efff;
+.cinema-showtimes-city-link {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 42px;
+  color: #e6d5fa;
+  font-weight: 650;
+  line-height: 1.25;
+  text-decoration: none;
+  text-wrap: balance;
 }
 
-.cinema-showtimes-context > p:not(.section-kicker) {
-  margin: 7px 0;
-  color: rgba(236, 229, 248, 0.8);
+.all-showtimes-day-picker-shell .cinema-showtimes-city-link {
+  grid-column: 1;
+  justify-self: start;
 }
 
-.cinema-showtimes-alias {
-  font-size: 0.93rem;
+.cinema-showtimes-city-link svg {
+  display: inline-block;
+  vertical-align: middle;
 }
 
-.cinema-showtimes-context-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14px;
-  margin-top: 12px;
+[dir="rtl"] .cinema-showtimes-city-link svg {
+  transform: scaleX(-1);
 }
 
-.cinema-showtimes-context-links a {
-  color: #dfc6ff;
+.cinema-showtimes-city-link:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
-.cinema-showtimes-city-label {
-  grid-column: 1;
-  justify-self: start;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 42px;
-  color: #e6d5fa;
-  font-weight: 650;
+@media (min-width: 601px) {
+  .cinema-showtimes-page .catalog-page-header {
+    align-items: center;
+  }
+
+  .cinema-showtimes-context {
+    flex: 1 1 320px;
+  }
+
+  .cinema-showtimes-page .release-category-switcher {
+    margin-bottom: 18px;
+  }
+}
+
+html[data-device-type="desktop"]
+  .cinema-showtimes-page
+  .all-showtimes-day-picker-shell {
+  grid-template-columns: minmax(150px, 1fr) minmax(0, 620px) minmax(60px, 1fr);
 }
 
 .all-showtimes-empty-category {

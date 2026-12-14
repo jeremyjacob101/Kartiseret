@@ -604,8 +604,8 @@ async function getCinemaPage(cinemaId: string, instant = new Date()) {
     return {
       bootstrap,
       page: {
-        title: `${cinema.displayName}${identity.cinemaNameKeys.find((name) => /^Yes Planet\s/i.test(name)) ? ` (${identity.cinemaNameKeys.find((name) => /^Yes Planet\s/i.test(name))})` : ""} showtimes in ${cinema.city} | Kartiseret`,
-        description: `Browse upcoming movie showtimes at ${cinema.displayName}${identity.cinemaNameKeys.find((name) => /^Yes Planet\s/i.test(name)) ? `, also known as ${identity.cinemaNameKeys.find((name) => /^Yes Planet\s/i.test(name))}` : ""}, in ${cinema.city}.`,
+        title: `${cinema.displayName} showtimes in ${cinema.city} | Kartiseret`,
+        description: `Browse upcoming movie showtimes at ${cinema.displayName} in ${cinema.city}.`,
         canonicalPath: getCinemaPath(identity),
         jsonLd,
         noindex: cinema.screenings.length === 0,

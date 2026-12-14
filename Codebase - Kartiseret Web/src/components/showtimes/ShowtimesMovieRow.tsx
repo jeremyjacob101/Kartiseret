@@ -11,6 +11,7 @@ export function ShowtimesMovieRow({
   movie,
   theaters,
   city,
+  compactTheaterNames,
   verifiedCinemaIds,
   screeningDate,
   sources,
@@ -21,6 +22,7 @@ export function ShowtimesMovieRow({
   prioritizePoster?: boolean;
   theaters: readonly TheaterShowtimes[];
   city?: string;
+  compactTheaterNames?: boolean;
   verifiedCinemaIds?: ReadonlySet<string>;
   screeningDate: string;
   sources: readonly RatingSource[];
@@ -157,6 +159,7 @@ export function ShowtimesMovieRow({
           movie={movie}
           theaters={theaters}
           city={city}
+          compactTheaterNames={compactTheaterNames}
           verifiedCinemaIds={verifiedCinemaIds}
           screeningDate={screeningDate}
         />

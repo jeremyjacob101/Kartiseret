@@ -826,16 +826,50 @@ test("cinematheque showings appear after commercial cinemas in movie showtimes",
     await expect(page).toHaveURL("/cinemas/planet-cinema-jerusalem");
     await expect(
       page.getByRole("heading", {
-        name: "Planet Cinema Jerusalem showtimes",
+        name: "Planet Cinema Jerusalem",
         exact: true,
       }),
     ).toBeVisible();
     await expect(page).toHaveTitle(
-      "Planet Cinema Jerusalem (Yes Planet Jerusalem) showtimes in Jerusalem | Kartiseret",
+      "Planet Cinema Jerusalem showtimes in Jerusalem | Kartiseret",
+    );
+    await expect(page.getByText(/Also known as Yes Planet/)).toHaveCount(0);
+    const cinemaPage = page.locator(".cinema-showtimes-page");
+    await expect(
+      cinemaPage.getByRole("link", { name: "Cinematheque showtimes" }),
+    ).toHaveCount(0);
+    await expect(
+      cinemaPage.getByRole("link", { name: "All Jerusalem showtimes" }),
+    ).toHaveAttribute("href", "/showtimes/jerusalem");
+    await expect(
+      cinemaPage.getByRole("heading", { name: "New Releases" }),
+    ).toHaveCount(0);
+    const header = cinemaPage.locator(".catalog-page-header");
+    await header.getByRole("button", { name: "Back in Theaters" }).click();
+    await expect(
+      cinemaPage.locator(".all-showtimes-empty-category"),
+    ).toBeVisible();
+    await expect(cinemaPage.locator('a[href="/cinematheques"]')).toHaveCount(0);
+    await header.getByRole("button", { name: "New Releases" }).click();
+    await page.route("https://www.google.com/maps?*", (route) =>
+      route.fulfill({ body: "" }));
+    const mapTrigger = cinemaPage.getByRole("button", { name: "View map" });
+    await expect(cinemaPage.locator("iframe")).toHaveCount(0);
+    await mapTrigger.click();
+    const mapDialog = page.getByRole("dialog", {
+      name: "Planet Cinema Jerusalem",
+    });
+    await expect(mapDialog.locator("iframe")).toHaveAttribute(
+      "src",
+      /output=embed/,
     );
     await expect(
-      page.getByText("Also known as Yes Planet Jerusalem", { exact: true }),
-    ).toBeVisible();
+      mapDialog.getByRole("link", { name: "Open in Google Maps" }),
+    ).toHaveAttribute("href", planetCinema.locationKeys[0]!);
+    await mapDialog.screenshot({ path: testInfo.outputPath("cinema-map.png") });
+    await page.keyboard.press("Escape");
+    await expect(mapDialog).toHaveCount(0);
+    await expect(mapTrigger).toBeFocused();
     const cinemaDateButton = page.getByRole("radio", {
       name: new RegExp(
         escapeRegularExpression(dateCalendarLabel(showtimeDate)),
@@ -850,10 +884,23 @@ test("cinematheque showings appear after commercial cinemas in movie showtimes",
     await expect(cinemaMovieRow).toBeVisible();
     await expect(
       cinemaMovieRow.locator(".details-theater-name > span:last-child"),
-    ).toHaveText(["Planet Cinema Jerusalem"]);
+    ).toHaveText(["Planet Cinema"]);
     await expect(
       cinemaMovieRow.locator(".details-time-pill--planet-cinema").first(),
     ).toBeVisible();
+    await cinemaPage.screenshot({
+      path: testInfo.outputPath("cinema-desktop.png"),
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(
+      cinemaPage.locator(".cinema-showtimes-city-link"),
+    ).toBeInViewport();
+    await expect(cinemaDateButton).toHaveClass(/showtime-day-button--preview/);
+    await expect(cinemaMovieRow).toBeVisible();
+    await cinemaPage.screenshot({
+      path: testInfo.outputPath("cinema-mobile.png"),
+    });
+    await page.setViewportSize({ width: 1280, height: 900 });
     await pickNavbarCity(page, "Tel Aviv");
     await expect(page).toHaveURL("/cinemas/planet-cinema-jerusalem");
     await expect(cinemaMovieRow).toBeVisible();

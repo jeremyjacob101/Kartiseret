@@ -1,12 +1,12 @@
 import { type CSSProperties, type MouseEventHandler, type RefObject, type ReactNode, useRef } from "react";
 import { type Movie, type ShowtimeEntry, type TheaterShowtimes } from "../../data/movieCatalog";
 import { getDubBadge, getScreeningTypeBadgeLabel, type MetricDisplay } from "./showtimeUtils";
+import { getCompactTheaterName, getTheaterTheme, type TheaterTheme } from "./theaterTheme";
 import { findCinemaIdentityForScreening } from "@kartiseret/contracts/cinema-identities";
 import { useUserPreferencesStore } from "../../stores/userPreferencesStore";
 import { getShowtimeBookingLink } from "../../data/showtimeBookingLink";
 import { recordWalletShowtimeClick } from "../../data/walletTickets";
 import { recordTicketLinkClick } from "../../data/ticketLinkClicks";
-import { getTheaterTheme, type TheaterTheme } from "./theaterTheme";
 import { CinemaRouteLink } from "../../routing/CinemaRouteLink";
 import { getShowtimeTechLabel } from "./showtimeTechLabels";
 import { useModalFocus } from "../../hooks/useModalFocus";
@@ -304,6 +304,7 @@ type ShowtimeTheatersProps = {
   movie: Movie;
   theaters: readonly TheaterShowtimes[];
   city?: string;
+  compactTheaterNames?: boolean;
   verifiedCinemaIds?: ReadonlySet<string>;
   screeningDate: string;
 };
@@ -312,6 +313,7 @@ export function ShowtimeTheaters({
   movie,
   theaters,
   city,
+  compactTheaterNames,
   verifiedCinemaIds,
   screeningDate,
 }: ShowtimeTheatersProps) {
@@ -347,7 +349,13 @@ export function ShowtimeTheaters({
                   {t(theater.theater)}
                 </CinemaRouteLink>
               ) : (
-                <span>{t(theater.theater)}</span>
+                <span>
+                  {t(
+                    compactTheaterNames
+                      ? getCompactTheaterName(theater.theater)
+                      : theater.theater,
+                  )}
+                </span>
               )}
             </div>
 

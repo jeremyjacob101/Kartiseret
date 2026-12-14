@@ -50,6 +50,14 @@ const theaterThemes: Record<string, TheaterTheme> = {
   },
 };
 
+export function getCompactTheaterName(displayName: string): string {
+  if (displayName.endsWith(" Cinematheque")) return "Cinematheque";
+  return (
+    Object.keys(theaterThemes).find((chain) =>
+      displayName.startsWith(`${chain} `)) ?? displayName
+  );
+}
+
 const fallbackTheaterThemes: TheaterTheme[] = [
   {
     accent: "#d29bff",

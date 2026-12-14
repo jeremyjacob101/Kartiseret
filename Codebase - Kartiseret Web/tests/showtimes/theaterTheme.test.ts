@@ -1,4 +1,4 @@
-import { getTheaterTheme } from "../../src/components/showtimes/theaterTheme";
+import { getCompactTheaterName, getTheaterTheme } from "../../src/components/showtimes/theaterTheme";
 import { describe, expect, it } from "vitest";
 
 describe("cinematheque theater colors", () => {
@@ -31,4 +31,15 @@ it("uses chain colors for registered full venue names", () => {
   expect(getTheaterTheme("Cinema City Jerusalem", 0, "Jerusalem")).toEqual(
     getTheaterTheme("Cinema City", 0, "Jerusalem"),
   );
+});
+
+it.each([
+  ["Planet Cinema Jerusalem", "Planet Cinema"],
+  ["Cinema City Rishon Letzion", "Cinema City"],
+  ["Rav Hen Givataim", "Rav Hen"],
+  ["Tel Aviv Cinematheque", "Cinematheque"],
+  ["Sam Spiegel Cinema", "Sam Spiegel Cinema"],
+  ["Jaffa Cinema", "Jaffa Cinema"],
+])("uses the short ticket label for %s", (venue, label) => {
+  expect(getCompactTheaterName(venue)).toBe(label);
 });

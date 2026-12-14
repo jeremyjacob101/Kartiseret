@@ -39,7 +39,6 @@ export function CinemaPage() {
   const alias = identity?.cinemaNameKeys.find((name) =>
     /^Yes Planet\s/i.test(name));
   const localizedCinemaName = identity ? t(identity.displayName) : "";
-  const localizedAlias = alias ? t(alias) : null;
   const localizedCity = identity ? cityName(identity.city) : "";
 
   useEffect(() => {
@@ -55,12 +54,12 @@ export function CinemaPage() {
     setSeoMetadata({
       title:
         language === "he"
-          ? `${localizedCinemaName}${localizedAlias ? ` (${localizedAlias})` : ""} — הקרנות סרטים ב${localizedCity} | סרטרט`
-          : `${identity.displayName}${alias ? ` (${alias})` : ""} showtimes in ${identity.city} | Kartiseret`,
+          ? `${localizedCinemaName} — הקרנות סרטים ב${localizedCity} | סרטרט`
+          : `${identity.displayName} showtimes in ${identity.city} | Kartiseret`,
       description:
         language === "he"
-          ? `עיון בהקרנות הסרטים הקרובות ב${localizedCinemaName}${localizedAlias ? ` (מוכר גם בשם ${localizedAlias})` : ""}, ${localizedCity}.`
-          : `Browse upcoming movie showtimes at ${identity.displayName}${alias ? `, also known as ${alias}` : ""}, in ${identity.city}.`,
+          ? `עיון בהקרנות הסרטים הקרובות ב${localizedCinemaName}, ${localizedCity}.`
+          : `Browse upcoming movie showtimes at ${identity.displayName} in ${identity.city}.`,
       canonicalPath: window.location.pathname,
       robots: cinema?.screenings.length ? "index, follow" : "noindex, nofollow",
       jsonLd: cinema
@@ -89,7 +88,6 @@ export function CinemaPage() {
     cinema,
     identity,
     language,
-    localizedAlias,
     localizedCity,
     localizedCinemaName,
     t,
