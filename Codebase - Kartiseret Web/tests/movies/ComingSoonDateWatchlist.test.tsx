@@ -144,13 +144,28 @@ describe("ComingSoonDateWatchlist", () => {
     renderWatchlist();
     await user.type(screen.getByLabelText("Search movie titles"), "Already");
 
-    expect(
-      await screen.findByText("Opens in Israel on Apr 12, 2027"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Opens Apr 12, 2027")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Track date" }),
     ).not.toBeInTheDocument();
   });
+
+  it.each([null, "2026-12-14T10:00:00.000Z"])(
+    "shows just the opening date for a watched film with notifiedAt %s",
+    async (notifiedAt) => {
+      watches.push({
+        tmdbId: "9100101",
+        title: "Already Announced Film",
+        releaseYear: 2026,
+        posterPath: null,
+        createdAt: "2026-10-21T10:00:00.000Z",
+        notifiedAt,
+        comingSoonDate: "2026-12-17",
+      });
+      renderWatchlist();
+      expect(await screen.findByText("Opens Dec 17, 2026")).toBeInTheDocument();
+    },
+  );
 
   it("removes a watched title from the owner's list", async () => {
     watches.push({
@@ -165,11 +180,12 @@ describe("ComingSoonDateWatchlist", () => {
     const user = userEvent.setup();
     renderWatchlist();
 
-    await user.click(
-      await screen.findByRole("button", {
-        name: "Stop watching Uncatalogued Future Film",
-      }),
-    );
+    const remove = await screen.findByRole("button", {
+      name: "Stop watching Uncatalogued Future Film",
+    });
+    expect(remove).toHaveTextContent(/^$/);
+    expect(remove.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    await user.click(remove);
     expect(await screen.findByText("No date alerts yet.")).toBeInTheDocument();
   });
 });

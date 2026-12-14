@@ -7,13 +7,14 @@ import { applyMovieDisplayPreferences } from "../data/movieDisplayPreferences";
 import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
 import { useUserPreferencesStore } from "../stores/userPreferencesStore";
 import { TicketAlertCriteriaEditor } from "./TicketAlertCriteriaEditor";
+import { SlidersHorizontal, ChevronDown, Pencil } from "lucide-react";
 import type { AppLanguage } from "@kartiseret/contracts/preferences";
-import { SlidersHorizontal, ChevronDown } from "lucide-react";
 import { useLocale, type Translate } from "../i18n/locale";
 import { MoviePosterArtwork } from "./MoviePosterArtwork";
+import { AlertRemoveButton } from "./AlertRemoveButton";
 import { MovieAlertTabs } from "./MovieAlertTabs";
+import { useId, useMemo, useState } from "react";
 import { Link } from "react-router";
-import { useMemo } from "react";
 
 const EMPTY_MOVIES: Movie[] = [];
 const EMPTY_ALERTS: UserTicketAlertSubscription[] = [];
@@ -57,6 +58,8 @@ function UserTicketAlertItem({
   defaults: TicketAlertCriteria;
 }) {
   const { t, language, cityName, movieTitle } = useLocale();
+  const [editing, setEditing] = useState(false);
+  const editorId = useId();
   const mutation = useMutation(
     ticketAlertMutationOptions(userId, alert.tmdbId),
   );
@@ -94,6 +97,7 @@ function UserTicketAlertItem({
     ? movieTitle(movie)
     : (alert.deliveryTitle ?? t("Coming soon movie"));
   const releaseDate = movie?.releaseDate ?? alert.deliveryDate ?? null;
+  const error = criteriaMutation.error ?? mutation.error;
 
   return (
     <li className="prefs-alert-row">
@@ -114,11 +118,7 @@ function UserTicketAlertItem({
       </div>
       <div className="prefs-alert-copy">
         {movie?.movieCode ? (
-          <Link
-            className="prefs-alert-title"
-            to={`/${movie.movieCode}`}
-            aria-label={t("Edit alert for {title}", { title })}
-          >
+          <Link className="prefs-alert-title" to={`/${movie.movieCode}`}>
             {title}
           </Link>
         ) : (
@@ -128,39 +128,47 @@ function UserTicketAlertItem({
           {formatAlertDate(releaseDate, language, t)}
           {` · ${watchStatus}`}
         </span>
-        <details className="ticket-alert-criteria-details">
-          <summary>{t("Edit notification criteria")}</summary>
-          <TicketAlertCriteriaEditor
-            key={`${alert.tmdbId}-${JSON.stringify(defaults)}-${JSON.stringify(alert.criteriaOverrides)}`}
-            mode="title"
-            value={alert.criteriaOverrides}
-            defaults={defaults}
-            saving={criteriaMutation.isPending}
-            onSave={(value) =>
-              criteriaMutation.mutate(value as TicketAlertCriteriaOverride)
-            }
-          />
-        </details>
-        {criteriaMutation.error ? (
-          <p className="prefs-alerts-error" role="alert">
-            {t(criteriaMutation.error.message)}
-          </p>
-        ) : null}
-        {mutation.error ? (
-          <p className="prefs-alerts-error" role="alert">
-            {t(mutation.error.message)}
-          </p>
-        ) : null}
       </div>
-      <button
-        className="prefs-alert-remove"
-        type="button"
-        aria-label={t("Cancel ticket alert for {movie}", { movie: title })}
-        disabled={pending}
-        onClick={() => mutation.mutate({ action: "cancel" })}
+      <div className="prefs-alert-actions">
+        <button
+          className="prefs-alert-action"
+          type="button"
+          title={t("Edit notification criteria")}
+          aria-label={t("Edit alert for {title}", { title })}
+          aria-expanded={editing}
+          aria-controls={editorId}
+          disabled={pending}
+          onClick={() => setEditing((open) => !open)}
+        >
+          <Pencil size={19} aria-hidden="true" />
+        </button>
+        <AlertRemoveButton
+          label={t("Cancel ticket alert for {movie}", { movie: title })}
+          pending={pending}
+          onRemove={() => mutation.mutate({ action: "cancel" })}
+        />
+      </div>
+      <div
+        className="ticket-alert-criteria-details"
+        id={editorId}
+        hidden={!editing}
       >
-        {t(pending ? "Removing…" : "Remove")}
-      </button>
+        <TicketAlertCriteriaEditor
+          key={`${alert.tmdbId}-${JSON.stringify(defaults)}-${JSON.stringify(alert.criteriaOverrides)}`}
+          mode="title"
+          value={alert.criteriaOverrides}
+          defaults={defaults}
+          saving={criteriaMutation.isPending}
+          onSave={(value) =>
+            criteriaMutation.mutate(value as TicketAlertCriteriaOverride)
+          }
+        />
+      </div>
+      {error ? (
+        <p className="prefs-alerts-error" role="alert">
+          {t(error.message)}
+        </p>
+      ) : null}
     </li>
   );
 }

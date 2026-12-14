@@ -166,11 +166,12 @@ describe("LetterboxdSourceWatchlist", () => {
     const user = userEvent.setup();
     const { fetchMock } = setup();
 
-    await user.click(
-      await screen.findByRole("button", {
-        name: `Remove Letterboxd source ${source.sourceUrl}`,
-      }),
-    );
+    const remove = await screen.findByRole("button", {
+      name: `Remove Letterboxd source ${source.sourceUrl}`,
+    });
+    expect(remove).toHaveTextContent(/^$/);
+    expect(remove.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    await user.click(remove);
 
     expect(
       await screen.findByText("No lists connected yet."),

@@ -1057,6 +1057,12 @@ a.prefs-alert-title:focus-visible {
   line-height: 1.4;
 }
 
+.ticket-alert-criteria-details,
+.prefs-alert-row > .prefs-alerts-error {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
 .ticket-alert-defaults-details,
 .ticket-alert-criteria-details {
   color: var(--prefs-secondary);
@@ -1087,8 +1093,7 @@ a.prefs-alert-title:focus-visible {
   transform: rotate(180deg);
 }
 
-.ticket-alert-defaults-details > summary,
-.ticket-alert-criteria-details > summary {
+.ticket-alert-defaults-details > summary {
   color: var(--prefs-foreground);
   font-weight: 650;
   line-height: 1.4;
@@ -1494,8 +1499,44 @@ a.prefs-alert-title:focus-visible {
   color: var(--prefs-foreground);
 }
 
-.letterboxd-source-row {
+.prefs-alert-row.letterboxd-source-row {
   grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.prefs-alert-actions {
+  display: flex;
+}
+
+.prefs-alert-action {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--prefs-secondary);
+  cursor: pointer;
+}
+
+.prefs-alert-action:is(:enabled:hover, :focus-visible, [aria-expanded="true"]) {
+  color: var(--prefs-foreground);
+  background: color-mix(in srgb, var(--main-app-color) 18%, transparent);
+}
+
+.prefs-alert-delete {
+  color: #ffb7c3;
+}
+
+.prefs-alert-delete:enabled:hover,
+.prefs-alert-delete:focus-visible {
+  background: rgba(174, 43, 75, 0.2);
+}
+
+.prefs-alert-action:disabled {
+  opacity: 0.52;
+  cursor: wait;
 }
 
 .prefs-account-stack .prefs-disclosure-summary {
@@ -1703,18 +1744,18 @@ a.prefs-alert-title:focus-visible {
   }
 
   .prefs-alert-row {
-    grid-template-columns: 38px minmax(0, 1fr);
-    align-items: start;
+    grid-template-columns: 38px minmax(0, 1fr) auto;
+    column-gap: 6px;
+  }
+
+  .prefs-alert-row .prefs-alert-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .prefs-alert-poster-shell {
     width: 38px;
     height: 53px;
-  }
-
-  .prefs-alert-row > .prefs-alert-remove {
-    grid-column: 2;
-    justify-self: start;
   }
 
   .movie-display-result,
@@ -1746,11 +1787,6 @@ a.prefs-alert-title:focus-visible {
     align-items: stretch;
     flex-direction: column;
   }
-
-  .letterboxd-source-row > .prefs-alert-remove {
-    grid-column: 2;
-    justify-self: start;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1776,10 +1812,6 @@ html[data-device-type="mobile"]
   min-width: 0;
   max-width: 100%;
   overflow-wrap: anywhere;
-}
-
-.prefs-page .prefs-alert-row {
-  align-items: start;
 }
 
 .prefs-page .prefs-setting-options {

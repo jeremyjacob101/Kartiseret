@@ -3,6 +3,7 @@ import { useMovieDisplayPreferences } from "../contexts/MovieDisplayPreferencesC
 import { useMutation, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import type { AppLanguage } from "@kartiseret/contracts/preferences";
 import { MoviePosterArtwork } from "./MoviePosterArtwork";
+import { AlertRemoveButton } from "./AlertRemoveButton";
 import type { Movie } from "../data/movieCatalog";
 import { useLocale } from "../i18n/locale";
 import { useMemo, useState } from "react";
@@ -10,7 +11,7 @@ import { useMemo, useState } from "react";
 const EMPTY_WATCHES: ComingSoonDateWatch[] = [];
 const EMPTY_RESULTS: TmdbTitleSearchResult[] = [];
 const dateFormatter = {
-  en: new Intl.DateTimeFormat(undefined, {
+  en: new Intl.DateTimeFormat("en-US", {
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -131,7 +132,7 @@ export function ComingSoonDateWatchlist({
                   </span>
                   <span className="prefs-alert-date">
                     {result.comingSoonDate
-                      ? t("Opens in Israel on {date}", {
+                      ? t("Opens {date}", {
                           date: formatDate(result.comingSoonDate, language),
                         })
                       : t("No Israeli release date yet")}
@@ -223,25 +224,19 @@ export function ComingSoonDateWatchlist({
                   </span>
                   <span className="prefs-alert-date">
                     {watch.comingSoonDate
-                      ? t("Opens in Israel on {date}", {
+                      ? t("Opens {date}", {
                           date: formatDate(watch.comingSoonDate, language),
-                        }) +
-                        " · " +
-                        t(watch.notifiedAt ? "Alert sent" : "Alert pending")
+                        })
                       : t("Waiting for a release date")}
                   </span>
                 </div>
-                <button
-                  className="prefs-alert-remove"
-                  type="button"
-                  aria-label={t("Stop watching {title}", {
+                <AlertRemoveButton
+                  label={t("Stop watching {title}", {
                     title: watch.title,
                   })}
-                  disabled={unwatchMutation.isPending}
-                  onClick={() => unwatchMutation.mutate(watch.tmdbId)}
-                >
-                  {t(unwatchMutation.isPending ? "Removing…" : "Remove")}
-                </button>
+                  pending={unwatchMutation.isPending}
+                  onRemove={() => unwatchMutation.mutate(watch.tmdbId)}
+                />
               </li>
             );
           })}

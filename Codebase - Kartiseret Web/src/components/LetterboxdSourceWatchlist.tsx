@@ -1,5 +1,6 @@
 import { addLetterboxdSourceMutationOptions, removeLetterboxdSourceMutationOptions, type LetterboxdSource } from "../data/letterboxdSources";
 import { useMutation, type UseQueryResult } from "@tanstack/react-query";
+import { AlertRemoveButton } from "./AlertRemoveButton";
 import type { Movie } from "../data/movieCatalog";
 import { useState, type FormEvent } from "react";
 import { useLocale } from "../i18n/locale";
@@ -167,17 +168,13 @@ export function LetterboxdSourceWatchlist({
                   </div>
                 )}
               </div>
-              <button
-                className="prefs-alert-remove"
-                type="button"
-                aria-label={t("Remove Letterboxd source {url}", {
+              <AlertRemoveButton
+                label={t("Remove Letterboxd source {url}", {
                   url: source.sourceUrl,
                 })}
-                disabled={removeMutation.isPending}
-                onClick={() => removeMutation.mutate(source.id)}
-              >
-                {t(removeMutation.isPending ? "Removing…" : "Remove")}
-              </button>
+                pending={removeMutation.isPending}
+                onRemove={() => removeMutation.mutate(source.id)}
+              />
             </li>
           ))}
         </ul>
