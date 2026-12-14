@@ -105,6 +105,7 @@ test("shows localized announcements and collects an entry on the Hebrew page", a
   await expect(page.locator(".giveaway-page time")).toContainText(
     "21 December 2026 at 23:59",
   );
+  await expect(english.getByText(/Entries close/)).toContainText("(IST)");
   await expect(
     page.getByRole("link", { name: "Giveaway terms and privacy" }),
   ).toHaveAttribute(

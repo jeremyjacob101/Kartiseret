@@ -113,7 +113,7 @@ export function GiveawayPage() {
               timeZone: "Asia/Jerusalem",
             }).format(new Date(campaign.endsAt))}
           </time>{" "}
-          {he ? "(שעון ישראל)" : "(Israel time)"}
+          {he ? "(שעון ישראל)" : "(IST)"}
         </p>
       )}
       {status === "active" && !failed && entry !== "accepted" && (
