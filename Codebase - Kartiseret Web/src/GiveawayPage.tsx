@@ -2,6 +2,7 @@ import { giveawayEndpoint, isCampaignStatus, useGiveawayCampaign } from "./useGi
 import { getRouteLanguage, localizePathname } from "./i18n/localeRouting";
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { giveawayMetadata } from "./routing/giveawayMetadata";
+import { CircleCheck, Clock, Ticket } from "lucide-react";
 import { setSeoMetadata } from "./routing/seoMetadata";
 import { useHref } from "react-router";
 import "./giveaway.css";
@@ -75,14 +76,15 @@ export function GiveawayPage() {
       : "Too many attempts. Try again in a minute.",
     accepted: he ? "ההרשמה התקבלה. בהצלחה!" : "You’re entered. Good luck!",
   };
-  const message =
-    entry === "accepted"
-      ? entry
-      : failed
-        ? "error"
-        : status === "active"
-          ? entry
-          : (status ?? "");
+  const accepted = entry === "accepted";
+  const message = accepted
+    ? entry
+    : failed
+      ? "error"
+      : status === "active"
+        ? entry
+        : (status ?? "");
+  const canEnter = status === "active" && !failed && !accepted;
   return (
     <section
       className="giveaway-page"
@@ -90,86 +92,105 @@ export function GiveawayPage() {
       dir={he ? "rtl" : "ltr"}
       aria-labelledby="giveaway-title"
     >
-      <h1 id="giveaway-title">
+      <div className="giveaway-art">
         <img
           src={`/giveaway-art/launch-${language}.webp`}
           width={1734}
           height={907}
           alt={he ? "זכו בזוג כרטיסים לקולנוע" : "Win two movie tickets"}
         />
-      </h1>
-      <p>
-        {he
-          ? "לכבוד ההשקה של קרטיסרט, אחד המשתתפים יזכה בזוג כרטיסים לקולנוע."
-          : "To celebrate Kartiseret’s launch, one winner will receive two movie tickets."}
-      </p>
-      {campaign?.endsAt && (
-        <p>
-          {he ? "מועד סיום ההרשמה " : "Entries close "}
-          <time dateTime={campaign.endsAt}>
-            {new Intl.DateTimeFormat(he ? "he-IL" : "en-IL", {
-              dateStyle: "long",
-              timeStyle: "short",
-              timeZone: "Asia/Jerusalem",
-            }).format(new Date(campaign.endsAt))}
-          </time>{" "}
-          {he ? "(שעון ישראל)" : "(IST)"}
-        </p>
-      )}
-      {status === "active" && !failed && entry !== "accepted" && (
-        <form onSubmit={submit} noValidate>
-          <label htmlFor="giveaway-email">
-            {he ? "כתובת אימייל" : "Email address"}
-          </label>
-          <input
-            id="giveaway-email"
-            name="email"
-            type="email"
-            maxLength={254}
-            autoComplete="email"
-            required
-          />
-          <div hidden>
-            <label>
-              Website
-              <input name="website" autoComplete="off" tabIndex={-1} />
+      </div>
+      <div className="giveaway-details">
+        <h1 id="giveaway-title">{he ? "הגרלת ההשקה!" : "Launch Giveaway!"}</h1>
+        {canEnter && (
+          <p className="giveaway-prize">
+            {he
+              ? "זוכה אחד יקבל זוג כרטיסים לקולנוע."
+              : "One winner gets two movie tickets."}
+          </p>
+        )}
+        {canEnter && campaign?.endsAt && (
+          <p className="giveaway-deadline">
+            <Clock size={16} aria-hidden="true" />
+            <span>
+              {he ? "ההרשמה נסגרת ב־" : "Entries close "}
+              <time dateTime={campaign.endsAt}>
+                {new Intl.DateTimeFormat(he ? "he-IL" : "en-IL", {
+                  dateStyle: "long",
+                  timeStyle: "short",
+                  timeZone: "Asia/Jerusalem",
+                }).format(new Date(campaign.endsAt))}
+              </time>{" "}
+              {he ? "(שעון ישראל)" : "(IST)"}
+            </span>
+          </p>
+        )}
+        {canEnter && (
+          <form onSubmit={submit} noValidate>
+            <label htmlFor="giveaway-email">
+              {he ? "כתובת אימייל" : "Email address"}
             </label>
-          </div>
-          <button type="submit" disabled={submitting}>
-            {submitting
-              ? he
-                ? "שולח…"
-                : "Entering…"
-              : he
-                ? "להרשמה להגרלה"
-                : "Enter the giveaway"}
-          </button>
-        </form>
-      )}
-      <p ref={feedbackRef} role="status" tabIndex={-1}>
-        {messages[message] ?? (!status ? (he ? "טוען…" : "Loading…") : "")}
-      </p>
-      {entry === "accepted" && (
-        <a href={localizePathname("/", language)}>
-          {he ? "לקטלוג של קרטיסרט" : "Explore Kartiseret"}
+            <input
+              id="giveaway-email"
+              name="email"
+              type="email"
+              dir="ltr"
+              placeholder="you@example.com"
+              aria-invalid={entry === "invalid"}
+              aria-describedby={entry ? "giveaway-feedback" : undefined}
+              maxLength={254}
+              autoComplete="email"
+              required
+            />
+            <div hidden>
+              <label>
+                Website
+                <input name="website" autoComplete="off" tabIndex={-1} />
+              </label>
+            </div>
+            <button type="submit" disabled={submitting}>
+              <Ticket size={20} aria-hidden="true" />
+              {submitting
+                ? he
+                  ? "שולח…"
+                  : "Entering…"
+                : he
+                  ? "להרשמה להגרלה"
+                  : "Enter the giveaway"}
+            </button>
+          </form>
+        )}
+        <p
+          id="giveaway-feedback"
+          ref={feedbackRef}
+          role="status"
+          tabIndex={-1}
+          className={accepted ? "giveaway-success" : undefined}
+        >
+          {accepted && <CircleCheck size={38} aria-hidden="true" />}
+          {messages[message] ?? (!status ? (he ? "טוען…" : "Loading…") : "")}
+        </p>
+        {accepted && (
+          <a
+            className="giveaway-explore"
+            href={localizePathname("/", language)}
+          >
+            {he ? "לקטלוג של קרטיסרט" : "Explore Kartiseret"}
+          </a>
+        )}
+        <a
+          className="giveaway-terms"
+          href={
+            he
+              ? "https://gist.github.com/jeremyjacob101/f2baa12df3f7ee1603417ec69448a23d"
+              : "https://gist.github.com/jeremyjacob101/2400a18faa794145f98b2984a01590d3"
+          }
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {he ? "תנאי ההגרלה ופרטיות" : "Giveaway terms and privacy"}
         </a>
-      )}
-      <p>
-        {he
-          ? "מוזמנים לשתף את קרטיסרט עם חברים."
-          : "Feel free to share Kartiseret with friends."}
-      </p>
-      <a
-        href={
-          he
-            ? "https://gist.github.com/jeremyjacob101/f2baa12df3f7ee1603417ec69448a23d"
-            : "https://gist.github.com/jeremyjacob101/2400a18faa794145f98b2984a01590d3"
-        }
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        {he ? "תנאי ההגרלה ופרטיות" : "Giveaway terms and privacy"}
-      </a>
+      </div>
     </section>
   );
 }

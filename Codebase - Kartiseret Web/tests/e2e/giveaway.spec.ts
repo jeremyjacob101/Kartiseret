@@ -7,7 +7,7 @@ const campaign = {
   endsAt: "2026-12-21T21:59:00.000Z",
 };
 
-test("shows localized announcements and collects an entry on the Hebrew page", async ({
+test("shows localized announcements and confirms entries in both languages", async ({
   page,
 }) => {
   const submitted: unknown[] = [];
@@ -46,7 +46,7 @@ test("shows localized announcements and collects an entry on the Hebrew page", a
   await page.locator(".giveaway-announcement").click();
   await expect(page).toHaveURL("/he/giveaway");
   await expect(page).toHaveTitle("הגרלת ההשקה של קרטיסרט");
-  const form = page.getByRole("region", { name: "זכו בזוג כרטיסים לקולנוע" });
+  const form = page.getByRole("region", { name: "הגרלת ההשקה!" });
   await expect(form).toHaveAttribute("dir", "rtl");
   await expect(form.getByRole("heading")).toHaveCSS("color", lightText);
   await expect(form.locator("time")).toHaveCSS("color", lightText);
@@ -74,6 +74,10 @@ test("shows localized announcements and collects an entry on the Hebrew page", a
     form.getByRole("link", { name: "לקטלוג של קרטיסרט" }),
   ).toHaveAttribute("href", "/he");
   await expect(form.getByRole("status")).toBeFocused();
+  await expect(form.getByText(/מוזמנים לשתף/)).toHaveCount(0);
+  await expect(
+    form.getByRole("link", { name: "תנאי ההגרלה ופרטיות" }),
+  ).toBeVisible();
   await expect(form.getByRole("status")).toHaveCSS("color", lightText);
   await expect(form.getByRole("textbox")).toHaveCount(0);
   expect(submitted[1]).toEqual({ email: "browser@example.test", website: "" });
@@ -99,7 +103,7 @@ test("shows localized announcements and collects an entry on the Hebrew page", a
   await expect(english.getByRole("link", { name: "עברית" })).toHaveCount(0);
   await expect(page).toHaveURL("/giveaway");
   await expect(
-    page.getByRole("heading", { name: "Win two movie tickets" }),
+    page.getByRole("heading", { name: "Launch Giveaway!" }),
   ).toBeVisible();
   await expect(page).toHaveTitle("Kartiseret launch giveaway");
   await expect(page.locator(".giveaway-page time")).toContainText(
@@ -112,9 +116,69 @@ test("shows localized announcements and collects an entry on the Hebrew page", a
     "href",
     "https://gist.github.com/jeremyjacob101/2400a18faa794145f98b2984a01590d3",
   );
+  await english
+    .getByRole("textbox", { name: "Email address" })
+    .fill("guest@example.test");
+  await english.getByRole("button", { name: "Enter the giveaway" }).click();
+  await expect(english.getByRole("status")).toHaveText(
+    "You’re entered. Good luck!",
+  );
+  await expect(
+    english.getByRole("link", { name: "Explore Kartiseret" }),
+  ).toHaveAttribute("href", "/");
+  await expect(english.getByText(/Feel free to share/)).toHaveCount(0);
+  await expect(
+    english.getByRole("link", { name: "Giveaway terms and privacy" }),
+  ).toBeVisible();
   expect(publicLookups).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+for (const path of ["/giveaway", "/he/giveaway"]) {
+  test(`keeps the terms centered and entry form in view on ${path}`, async ({
+    page,
+  }) => {
+    await page.route("**/api/v1/giveaway", (route) =>
+      route.fulfill({ json: campaign }));
+    await page.goto(path);
+    const section = page.locator(".giveaway-page");
+    const email = section.getByRole("textbox");
+    await expect(email).toHaveAttribute("dir", "ltr");
+    await expect(section.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(section.getByRole("img")).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [1280, 390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect
+        .poll(
+          () =>
+            section.evaluate((element) => {
+              const form = element
+                .querySelector("form")!
+                .getBoundingClientRect();
+              const terms = element
+                .querySelector(".giveaway-terms")!
+                .getBoundingClientRect();
+              return {
+                centered:
+                  Math.abs(form.left + form.right - terms.left - terms.right) <
+                  2,
+                noOverflow: element.scrollWidth <= element.clientWidth,
+                formFits: form.left >= 0 && form.right <= window.innerWidth,
+                termsInView: terms.bottom <= window.innerHeight,
+              };
+            }),
+          { message: `Giveaway layout at ${width}px` },
+        )
+        .toEqual({
+          centered: true,
+          noOverflow: true,
+          formFits: true,
+          termsInView: true,
+        });
+    }
+  });
+}
 
 test("uses the server clock and recovers if a manual close is reversed", async ({
   page,
