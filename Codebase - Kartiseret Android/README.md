@@ -14,7 +14,7 @@ Open this folder in Android Studio and select one of these build variants:
 | `stagingDebug` | `com.jj.kartiseret.staging` | Staging API at `https://staging.seret.site` |
 | `productionDebug` | `com.jj.kartiseret` | Production API at `https://seret.site` |
 
-The fixture build is the easiest way to explore the UI before staging credentials and app-link association are configured. Its ticket and map URLs point to reserved example domains and do not represent real bookings.
+The fixture build is the easiest way to explore the UI before staging credentials and app-link association are configured. External links, including Google Maps and ticket links, are disabled in this build.
 
 ## Feature coverage
 
@@ -24,7 +24,7 @@ The reference for these flows is the web and iOS source at `9ce55e1c`. The last 
 | --- | --- | --- |
 | Discovery | Scheduled highlights and promotions, bilingual search, new releases, rereleases, upcoming films, grid and list views | Compare the same day's catalog, ordering and artwork |
 | Film and schedule | Filters, city and date selection, nearby dates, presales, ticket availability, booking links and cinema details | Check ticket vendor redirects and late screenings in Jerusalem time |
-| Cinematheques | Nationwide two-week programme, venue filters and search for films outside the main catalog | Compare live programme data and map markers |
+| Cinematheques | Nationwide two-week programme, venue filters and search for films outside the main catalog | Compare live programme data and check Google Maps links for cities and venues |
 | Sharing | Public codes, structured and legacy dates, filter masks and cinema exclusions. Shared choices stay separate from saved defaults | Check cold and warm app opens, expired selections and links in both languages |
 | Account | Guest and signed-in preferences, appearance, security, artwork rules, hidden titles, alerts, release watches and Letterboxd | Verify account changes, alert delivery and revocation on staging |
 | Tickets | Multiple QR codes, offline snapshot, editing, reminders and Google Wallet | Test a real pass on a device with a test issuer account |
@@ -54,12 +54,20 @@ Offline fixture builds and public catalog browsing require no credentials. Andro
 
 ### Build settings
 
-Use `~/.gradle/gradle.properties` locally, or export the same names as environment variables in CI. Gradle properties take precedence. Android Studio must see the environment when it starts. A repository `.env` file is not read by Gradle. Rebuild after changing these settings.
+Keep local settings in the ignored `.env.android.local` in this Android folder. Gradle reads exported variables, with Gradle properties taking precedence. To load settings for just one release build, run the following from this folder. In CI, supply the same names as environment variables. Rebuild after changing settings.
+
+```sh
+(
+  set -a
+  . ./.env.android.local || exit 1
+  set +a
+  ./gradlew bundleProductionRelease
+)
+```
 
 | Production build | Where to get the value |
 | --- | --- |
 | `KARTISERET_PRODUCTION_GOOGLE_WEB_CLIENT_ID` | Google Cloud OAuth **Web** client ID used by the server. Also register an Android OAuth client for the package and signing SHA-1. |
-| `KARTISERET_GOOGLE_MAPS_API_KEY` | Google Cloud Maps SDK for Android key. Restrict it to the SDK and approved package and certificate pairs. |
 | `KARTISERET_PRODUCTION_FCM_APP_ID` | Firebase Android app ID, `client_info.mobilesdk_app_id` in the matching client entry in google-services.json. |
 | `KARTISERET_PRODUCTION_FCM_API_KEY` | Firebase Android client API key, `api_key[].current_key` in that entry. |
 | `KARTISERET_PRODUCTION_FCM_PROJECT_ID` | Firebase project ID, `project_info.project_id`. |
@@ -71,7 +79,7 @@ Use `~/.gradle/gradle.properties` locally, or export the same names as environme
 
 Set all four release values together, or leave all four unset for unsigned builds. Keep the keystore and passwords private. The Google and Firebase client identifiers are embedded in builds. Provide the four Firebase values together to enable push registration. The app initializes Firebase directly and does not need a checked-in google-services.json.
 
-Staging uses `com.jj.kartiseret.staging` and its own registrations. Production uses `com.jj.kartiseret`. Maps uses the same build setting for both. These are the staging-specific names.
+Staging uses `com.jj.kartiseret.staging` and its own registrations. Production uses `com.jj.kartiseret`. These are the staging-specific names.
 
 ```properties
 KARTISERET_STAGING_GOOGLE_WEB_CLIENT_ID=
@@ -112,7 +120,8 @@ The Android branch already includes its Wallet endpoints, Android push transport
 ### Registration notes
 
 - Enable email verification, password reset and email delivery on the selected Better Auth deployment. Apple sign-in runs in a Custom Tab with a one-time, PKCE-bound handoff. It requires no Android secret.
-- Register the SHA-1 fingerprints for each Android OAuth and Maps client. Enable billing and the Maps SDK for Android. Without a Maps key, users can still search for cities and use location where coordinates are available. See the [Maps Compose setup](https://developers.google.com/maps/documentation/android-sdk/maps-compose) and [API key restrictions](https://developers.google.com/maps/documentation/android-sdk/get-api-key?setupProd=configure).
+- Register the SHA-1 fingerprint for each Android OAuth client.
+- In the city picker, tap a city to select it or its map icon to search for cinemas in that city. On a cinema page, **Open in Google Maps** opens the venue listing. Both actions fall back to a browser when Google Maps is unavailable. These [Maps URLs](https://developers.google.com/maps/documentation/urls/get-started) require no Maps SDK, API key or billing account.
 - The older `KARTISERET_GOOGLE_WEB_CLIENT_ID` key remains a staging-only fallback. Explicit environment-specific names are preferred.
 - Register the Play signing certificate for production links and OAuth. Keep debug fingerprints on staging hosts.
 

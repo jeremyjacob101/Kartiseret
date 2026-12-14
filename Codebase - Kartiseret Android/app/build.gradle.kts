@@ -24,9 +24,6 @@ require(stagingOrigin.matches(Regex("https://[A-Za-z0-9.-]+(:[0-9]{1,5})?"))) {
 }
 require(stagingHost.matches(Regex("[A-Za-z0-9.-]+"))) { "KARTISERET_STAGING_LINK_HOST must be a hostname." }
 
-val googleMapsApiKey = setting("KARTISERET_GOOGLE_MAPS_API_KEY").orNull.orEmpty()
-require(googleMapsApiKey.matches(Regex("[A-Za-z0-9_-]*"))) { "Invalid Google Maps API key value." }
-
 val stagingGoogleWebClientId = setting("KARTISERET_STAGING_GOOGLE_WEB_CLIENT_ID").orNull
     ?: setting("KARTISERET_GOOGLE_WEB_CLIENT_ID").orNull.orEmpty()
 val productionGoogleWebClientId = setting("KARTISERET_PRODUCTION_GOOGLE_WEB_CLIENT_ID").orNull.orEmpty()
@@ -52,13 +49,11 @@ android {
         applicationId = "com.jj.kartiseret"
         minSdk = 31
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.0.1"
         buildConfigField("String", "API_BASE_URL", "\"https://seret.site\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"\"")
         buildConfigField("String", "APP_LINK_HOST", "\"seret.site\"")
-        buildConfigField("String", "GOOGLE_MAPS_API_KEY", "\"$googleMapsApiKey\"")
-        manifestPlaceholders["googleMapsApiKey"] = googleMapsApiKey
         manifestPlaceholders["appLinkHost"] = "seret.site"
         listOf("APP_ID", "API_KEY", "PROJECT_ID", "SENDER_ID").forEach {
             buildConfigField("String", "FCM_$it", firebaseValue(it, "PRODUCTION"))
@@ -93,8 +88,6 @@ android {
             buildConfigField("String", "API_BASE_URL", buildConfigString(stagingOrigin))
             buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", buildConfigString(stagingGoogleWebClientId))
             buildConfigField("String", "APP_LINK_HOST", buildConfigString(stagingHost))
-            buildConfigField("String", "GOOGLE_MAPS_API_KEY", "\"$googleMapsApiKey\"")
-            manifestPlaceholders["googleMapsApiKey"] = googleMapsApiKey
             manifestPlaceholders["appLinkHost"] = stagingHost
         }
         create("production") {
@@ -110,8 +103,6 @@ android {
             buildConfigField("String", "API_BASE_URL", "\"https://seret.site\"")
             buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"\"")
             buildConfigField("String", "APP_LINK_HOST", "\"invalid.local\"")
-            buildConfigField("String", "GOOGLE_MAPS_API_KEY", "\"\"")
-            manifestPlaceholders["googleMapsApiKey"] = ""
             manifestPlaceholders["appLinkHost"] = "invalid.local"
         }
     }
@@ -134,7 +125,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
-    implementation("com.google.maps.android:maps-compose:6.4.4")
     implementation("com.google.firebase:firebase-messaging:25.0.1")
     implementation("com.google.zxing:core:3.5.3")
     implementation("io.coil-kt:coil-compose:2.7.0")

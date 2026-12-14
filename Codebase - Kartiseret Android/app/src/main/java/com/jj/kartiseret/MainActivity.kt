@@ -970,9 +970,13 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
                 val address = if (prefersHebrew()) theater?.hebrewAddress?.takeIf(String::isNotBlank) ?: page.address else page.address
                 Text(address, color = secondaryText)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 10.dp)) {
-                    OutlinedButton(onClick = { openExternal(context, page.mapUrl) }) { Icon(Icons.Default.Map, null); Text(stringResource(R.string.copy_map)) }
-                    Text(localizedCopy("${page.latitude}, ${page.longitude}"), color = secondaryText, modifier = Modifier.align(Alignment.CenterVertically), fontSize = 12.sp)
+                OutlinedButton(
+                    onClick = { openGoogleMaps(context, page.googleMapsUrl()) },
+                    modifier = Modifier.padding(vertical = 10.dp)
+                ) {
+                    Icon(Icons.Default.Map, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.open_in_google_maps))
                 }
             }
             val visible = page.screenings.filter { it.movie.tmdbId !in hiddenMovieIds && isUpcoming(it.screening) &&

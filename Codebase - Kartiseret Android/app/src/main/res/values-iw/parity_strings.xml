@@ -27,7 +27,8 @@
     <string name="copy_hide_re_releases">הסתרת סרטים שהופצו מחדש</string>
     <string name="copy_israeli_cinema_all_in_one_place">הקולנוע בישראל, במקום אחד</string>
     <string name="copy_launch_giveaway">הגרלת ההשקה</string>
-    <string name="copy_map">מפה</string>
+    <string name="open_in_google_maps">פתיחה במפות Google</string>
+    <string name="open_city_cinemas_in_maps">פתיחת בתי קולנוע ב%1$s במפות Google</string>
     <string name="copy_matching_showtimes">הקרנות מתאימות</string>
     <string name="copy_name">שם</string>
     <string name="copy_no_saved_tickets_yet">אין עדיין כרטיסים שמורים.</string>

@@ -27,7 +27,8 @@
     <string name="copy_hide_re_releases">Hide Re-Releases</string>
     <string name="copy_israeli_cinema_all_in_one_place">ISRAELI CINEMA, ALL IN ONE PLACE</string>
     <string name="copy_launch_giveaway">Launch giveaway</string>
-    <string name="copy_map">Map</string>
+    <string name="open_in_google_maps">Open in Google Maps</string>
+    <string name="open_city_cinemas_in_maps">Open cinemas in %1$s in Google Maps</string>
     <string name="copy_matching_showtimes">Matching showtimes</string>
     <string name="copy_name">Name</string>
     <string name="copy_no_saved_tickets_yet">No saved tickets yet.</string>

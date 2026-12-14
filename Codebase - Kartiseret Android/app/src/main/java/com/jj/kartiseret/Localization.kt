@@ -231,13 +231,10 @@ private val englishToHebrew = mapOf(
     "Audio language" to "שפת שמע",
     "Alert sent" to "ההתראה נשלחה",
     "Featured" to "מומלץ",
-    "Choose on map" to "בחירה במפה",
     "Use my location" to "שימוש במיקום שלי",
     "Your location is unavailable. You can still choose a city." to "המיקום אינו זמין. עדיין אפשר לבחור עיר.",
     "Search cities" to "חיפוש ערים",
     "Close" to "סגירה",
-    "Cinema map" to "מפת בתי הקולנוע",
-    "The cinema map is not configured for this build." to "מפת בתי הקולנוע אינה מוגדרת בגרסה הזו.",
     "External link was blocked." to "הקישור החיצוני נחסם.",
     "Could not complete the ticket request." to "לא ניתן להשלים את בקשת הכרטיס.",
     "This booking is too large to add to Google Wallet at once. Add each admission separately." to "ההזמנה גדולה מדי להוספה ל-Google Wallet בבת אחת. הוסיפו כל כרטיס בנפרד."
@@ -252,7 +249,6 @@ internal fun translateHebrewCopy(value: String): String = when {
     value.matches(Regex(".+ min")) -> "${value.removeSuffix(" min")} דקות"
     value.startsWith("You are signed in as ") -> "התחברתם לחשבון ${value.removePrefix("You are signed in as ").removeSuffix(".")}."
     value.startsWith("Release date · ") -> "תאריך יציאה · ${value.removePrefix("Release date · ")}"
-    value.startsWith("Choose this city: ") -> "בחירת העיר ${value.removePrefix("Choose this city: ")}"
     value.startsWith("Film ") -> "סרט ${value.removePrefix("Film ")}"
     value.startsWith("Open ") && value.endsWith(" artwork") -> "תמונת הסרט ${value.removePrefix("Open ").removeSuffix(" artwork")}"
     value.endsWith(" artwork") -> "תמונת הסרט ${value.removeSuffix(" artwork")}"

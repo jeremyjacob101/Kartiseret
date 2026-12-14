@@ -38,6 +38,10 @@ class BrowseTest {
         text("A Quiet Harbor").assertIsDisplayed().performClick()
         text("Jerusalem").performScrollTo().performClick()
         text("Choose a city").assertIsDisplayed()
+        ui.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput("Haifa")
+        ui.onNodeWithContentDescription("Open cinemas in Haifa in Google Maps").assertIsDisplayed().performClick()
+        ui.onNode(hasText("Haifa") and hasAnyAncestor(isDialog()) and !hasSetTextAction()).assertIsDisplayed().performClick()
+        ui.onNode(isDialog()).assertDoesNotExist()
     }
 
     @Test fun cinemathequesLoadsAndShowsNextDay() {
