@@ -145,3 +145,29 @@ class RetentionCleanupTests(TestCase):
             with redirect_stdout(StringIO()), self.assertRaises(APIError):
                 cleanup._retire_table(client,"allShowtimes","2026-01-01",apply=True,lease_guard=None)
             self.assertEqual(client.rpc.call_count, attempts)
+
+    def test_lock_wait_resets_after_success_and_rechecks_lease(self):
+        from postgrest.exceptions import APIError
+        timeout = APIError({"code": "55P03", "message": "canceling statement due to lock timeout"})
+        client, guard = Mock(), Mock()
+        client.rpc.return_value.execute.side_effect = [
+            timeout, SimpleNamespace(data=self.result(50, True)), timeout, timeout,
+            SimpleNamespace(data=self.result(3))]
+        with patch.object(cleanup.time, "sleep") as sleep, redirect_stdout(StringIO()):
+            total = cleanup._retire_table(client, "allShowtimes", "2026-01-01",
+                                          apply=True, lease_guard=guard, batch_size=50)
+        self.assertEqual(total, 53)
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], [5, 5, 10])
+        self.assertEqual(guard.verify.call_count, 5)
+        self.assertEqual(client.rpc.call_args_list, [client.rpc.call_args] * 5)
+
+    def test_only_confirmed_lock_timeout_gets_five_retries(self):
+        from postgrest.exceptions import APIError
+        for message, waits in [("canceling statement due to lock timeout", [5, 10, 20, 30, 60]),
+                               ("could not obtain lock on row", [])]:
+            client = Mock()
+            client.rpc.return_value.execute.side_effect = APIError({"code": "55P03", "message": message})
+            with patch.object(cleanup.time, "sleep") as sleep, redirect_stdout(StringIO()), self.assertRaises(APIError):
+                cleanup._retire_table(client, "allShowtimes", "2026-01-01", apply=True, lease_guard=None)
+            self.assertEqual([c.args[0] for c in sleep.call_args_list], waits)
+            self.assertEqual(client.rpc.call_count, len(waits) + 1)
