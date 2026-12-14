@@ -82,7 +82,21 @@ test("shows localized announcements and collects an entry on the Hebrew page", a
       (element) => element.scrollWidth <= element.clientWidth,
     ),
   ).toBe(true);
-  await form.getByRole("link", { name: "English" }).click();
+  await expect(form.getByRole("link", { name: "English" })).toHaveCount(0);
+  await expect(form.getByRole("img")).toHaveAttribute(
+    "src",
+    "/giveaway-art/launch-he.webp",
+  );
+  await expect(form.getByRole("img")).toHaveJSProperty("naturalWidth", 1734);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/giveaway");
+  const english = page.locator(".giveaway-page");
+  await expect(english.getByRole("img")).toHaveAttribute(
+    "src",
+    "/giveaway-art/launch-en.webp",
+  );
+  await expect(english.getByRole("img")).toHaveJSProperty("naturalWidth", 1734);
+  await expect(english.getByRole("link", { name: "עברית" })).toHaveCount(0);
   await expect(page).toHaveURL("/giveaway");
   await expect(
     page.getByRole("heading", { name: "Win two movie tickets" }),

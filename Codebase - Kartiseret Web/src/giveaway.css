@@ -4,9 +4,20 @@
 }
 
 .giveaway-page {
-  max-width: 36rem;
-  margin: clamp(2rem, 8vw, 6rem) auto;
-  padding-inline: 1.25rem;
+  width: min(100%, 36rem);
+  margin: clamp(1rem, 3vw, 2rem) auto;
+  padding-inline: 0.5rem;
+}
+
+.giveaway-page h1 {
+  margin: 0;
+}
+
+.giveaway-page h1 img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 1rem;
 }
 
 .giveaway-page a {

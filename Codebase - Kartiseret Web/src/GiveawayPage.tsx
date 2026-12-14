@@ -90,14 +90,13 @@ export function GiveawayPage() {
       dir={he ? "rtl" : "ltr"}
       aria-labelledby="giveaway-title"
     >
-      <a
-        lang={he ? "en" : "he"}
-        href={localizePathname("/giveaway", he ? "en" : "he")}
-      >
-        {he ? "English" : "עברית"}
-      </a>
       <h1 id="giveaway-title">
-        {he ? "זכו בזוג כרטיסים לקולנוע" : "Win two movie tickets"}
+        <img
+          src={`/giveaway-art/launch-${language}.webp`}
+          width={1734}
+          height={907}
+          alt={he ? "זכו בזוג כרטיסים לקולנוע" : "Win two movie tickets"}
+        />
       </h1>
       <p>
         {he
