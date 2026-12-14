@@ -132,3 +132,31 @@ test("uses the server clock and recovers if a manual close is reversed", async (
     "The launch giveaway has ended. Thanks for taking part!",
   );
 });
+
+test("giveaway banner follows the saved language even on the opposite homepage", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/giveaway", (route) =>
+    route.fulfill({ json: campaign }));
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "guest_language_v1",
+      location.pathname === "/he" ? "en" : "he",
+    );
+  });
+  const banner = page.locator(".giveaway-announcement");
+  await page.goto("/he");
+  await expect(banner).toHaveText(
+    "Win 2 movie tickets! Enter our launch giveaway",
+  );
+  await expect(banner).toHaveAttribute("lang", "en");
+  await expect(banner).toHaveAttribute("dir", "ltr");
+  await expect(banner).toHaveAttribute("href", "/giveaway");
+  await page.goto("/");
+  await expect(banner).toHaveText(
+    "זכו בזוג כרטיסים לקולנוע! השתתפו בהגרלת ההשקה",
+  );
+  await expect(banner).toHaveAttribute("lang", "he");
+  await expect(banner).toHaveAttribute("dir", "rtl");
+  await expect(banner).toHaveAttribute("href", "/he/giveaway");
+});
