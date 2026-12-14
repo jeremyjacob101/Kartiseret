@@ -452,7 +452,48 @@ export function UserMenu() {
                 </div>
               ) : null}
 
-              {!user ? (
+              {!user && import.meta.env.DEV_TEST_ACCOUNT ? (
+                <div className="user-menu-auth-form">
+                  <p>
+                    Local test account. Preferences stay in this browser. Live
+                    account actions are disabled.
+                  </p>
+                  <form
+                    className="user-menu-auth-fields"
+                    autoComplete="off"
+                    onSubmit={async (event) => {
+                      event.preventDefault();
+                      const fields = new FormData(event.currentTarget);
+                      const { login } = await import("../lib/localAccount");
+                      if (
+                        !login(
+                          String(fields.get("username")),
+                          String(fields.get("password")),
+                        )
+                      ) {
+                        setAuthError("Incorrect test username or password.");
+                      }
+                    }}
+                  >
+                    <label className="user-menu-field">
+                      <span>Username</span>
+                      <input
+                        name="username"
+                        type="text"
+                        autoCapitalize="none"
+                        required
+                      />
+                    </label>
+                    <label className="user-menu-field">
+                      <span>Password</span>
+                      <input name="password" type="password" required />
+                    </label>
+                    <button type="submit" className="user-menu-submit">
+                      Log in as Test User
+                    </button>
+                  </form>
+                </div>
+              ) : !user ? (
                 <div className="user-menu-auth-form">
                   {authMode === "forgotPassword" ? (
                     <button

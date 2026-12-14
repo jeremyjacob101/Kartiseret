@@ -9,6 +9,7 @@ const nodeOnlyTestFiles = [
   "tests/cinemas/cinemaIdentities.test.ts",
   "tests/cinemas/cinematheques.test.ts",
   "tests/tooling/deploymentConfig.test.ts",
+  "tests/tooling/prodData.test.ts",
   "tests/shared/externalSchemas.test.ts",
   "tests/movies/movieCatalog.test.ts",
   "tests/movies/movieCatalogLoading.test.ts",

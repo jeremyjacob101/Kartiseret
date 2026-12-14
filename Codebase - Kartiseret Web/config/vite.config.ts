@@ -8,12 +8,29 @@ const configDir = dirname(fileURLToPath(import.meta.url));
 const appRoot = resolve(configDir, "..");
 const repoRoot = resolve(appRoot, "..");
 
-export default defineConfig(({ mode }) => {
+// Match the raw path exactly so traversal and encoded paths cannot reach private routes.
+export function isPublicRead(method?: string, url = "") {
+  return (
+    (method === "GET" || method === "HEAD") &&
+    /^\/api\/(?:v1\/(?:catalog\/(?:now-playing|coming-soon)|showtimes(?:\/nearby)?|cinematheques|cinemas\/[\w-]+|theaters|ticket-availability|giveaway|homepage\/featured)|images\/(?:[\w-]+\/)+[\w.-]+)$/.test(
+      url.split("?")[0],
+    )
+  );
+}
+
+export default defineConfig(({ mode, command, isPreview }) => {
+  const mock =
+    command === "serve" &&
+    !isPreview &&
+    mode === "prod-data" &&
+    process.env.npm_lifecycle_event === "dev:prod-data";
   const env = loadEnv(mode, repoRoot, "");
-  const apiProxyTarget =
-    process.env.VITE_API_PROXY_TARGET ?? env.VITE_API_PROXY_TARGET ?? "";
+  const apiProxyTarget = mock
+    ? "https://kartiseret.vercel.app"
+    : (process.env.VITE_API_PROXY_TARGET ?? env.VITE_API_PROXY_TARGET ?? "");
   return {
     envDir: repoRoot,
+    define: { "import.meta.env.DEV_TEST_ACCOUNT": JSON.stringify(mock) },
     plugins: [
       react(),
       {
@@ -55,10 +72,30 @@ Object.entries(navbarColors).forEach(function(entry) { root.style.setProperty(en
     },
     server: apiProxyTarget
       ? {
+          ...(mock && { port: 5174, strictPort: true }),
           proxy: {
             "/api": {
               target: apiProxyTarget,
               changeOrigin: true,
+              ...(mock && {
+                bypass: (request) => {
+                  if (isPublicRead(request.method, request.url)) return;
+                  return false;
+                },
+                configure(proxy) {
+                  proxy.on("proxyReq", (outgoing) => {
+                    for (const header of [
+                      "cookie",
+                      "authorization",
+                      "x-kartiseret-account-id",
+                    ])
+                      outgoing.removeHeader(header);
+                  });
+                  proxy.on("proxyRes", (response) => {
+                    delete response.headers["set-cookie"];
+                  });
+                },
+              }),
             },
           },
         }
