@@ -51,12 +51,13 @@ class RetentionCleanupTests(TestCase):
         client = Mock()
         client.rpc.side_effect = lambda name, args: SimpleNamespace(execute=lambda: SimpleNamespace(
             data={"table":args['p_table'],"eligible":7,"deleted":0,"has_more":False}))
-        with patch.object(cleanup, 'create_client', return_value=client), redirect_stdout(StringIO()):
+        with patch.object(cleanup, 'create_client', return_value=client), redirect_stdout(StringIO()), patch.object(cleanup, 'datetime') as clock:
+            clock.now.side_effect = lambda tz: datetime(2026, 7, 4, 23, 30, tzinfo=timezone.utc).astimezone(tz)
             counts = cleanup.clear_old_entries('soons', soons_days_ago=20, apply=False)
         self.assertEqual(counts, {'allSoons':7,'finalSoons':7})
         calls = client.rpc.call_args_list
-        self.assertEqual(calls[0].args[1]['p_cutoff'], (datetime.now(timezone.utc).date()-timedelta(days=20)).isoformat())
-        self.assertEqual(calls[1].args[1]['p_cutoff'], datetime.now(timezone.utc).date().isoformat())
+        self.assertEqual(calls[0].args[1]['p_cutoff'], '2026-06-15')
+        self.assertEqual(calls[1].args[1]['p_cutoff'], '2026-07-05')
 
     def test_standalone_showtime_retention_uses_smaller_production_raw_batches(self):
         for target, batch_size in (("production", 50), ("development", 200)):

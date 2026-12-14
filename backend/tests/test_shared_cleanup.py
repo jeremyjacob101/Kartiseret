@@ -420,8 +420,8 @@ class SharedCleanupTests(unittest.TestCase):
         daily = Path(".github/workflows/daily_shared_cleanup.yml").read_text()
         self.assertFalse(Path(".github/workflows/weekly_publication_cleanup.yml").exists())
         self.assertEqual(daily.count("- cron:"), 1)
-        self.assertIn('    - cron: "0 3 * * *"\n      timezone: "Asia/Jerusalem"', daily)
-        self.assertIn("github.event.schedule == '0 3 * * *'", daily)
+        self.assertIn('    - cron: "30 2 * * *"\n      timezone: "Asia/Jerusalem"', daily)
+        self.assertIn("github.event.schedule == '30 2 * * *'", daily)
         self.assertIn("workflow_dispatch:", daily)
         self.assertNotIn("--publications-only", daily)
 
@@ -685,7 +685,7 @@ class SharedCleanupTests(unittest.TestCase):
         self.assertIn("already-cleaned-today", output.getvalue())
 
     def test_complete_dry_run_records_only_dry_run_day_and_reports_all_categories(self):
-        now = datetime(2026, 11, 5, 2, tzinfo=timezone.utc)
+        now = datetime(2026, 7, 4, 23, 30, tzinfo=timezone.utc)  # 02:30 July 5 in Israel
         order = []
         report = {"eligible_objects": 0, "deleted": 0}
         with patch.object(self.store, "check_storage", side_effect=lambda **_kwargs: {"size": 10}), patch.object(
@@ -724,7 +724,7 @@ class SharedCleanupTests(unittest.TestCase):
         self.assertIn("d1_before", result)
         self.assertIn("d1_after", result)
         self.assertFalse(prune.call_args.kwargs["apply"])
-        mark.assert_called_once_with(now.date().isoformat(), successful=False)
+        mark.assert_called_once_with("2026-07-05", successful=False)
 
     def test_orphan_run_artifact_cleanup_retains_references_and_uncertain_runs(self):
         old = datetime.now(timezone.utc) - timedelta(days=31)

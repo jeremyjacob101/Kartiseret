@@ -15,6 +15,7 @@ from pathlib import Path
 import re
 import sys
 import time
+from zoneinfo import ZoneInfo
 
 from backend.config.target_environment import PROFILE_KEYS, resolve_target_environment
 from backend.utils.log.cloudflare_storage import CloudflareStorageError, recovery_root
@@ -537,7 +538,7 @@ def run_shared_cleanup(
     if artwork is None:
         raise RuntimeError("Selected target artwork R2 credentials are required for shared cleanup")
     now = now or datetime.now(timezone.utc)
-    day = now.date().isoformat()
+    day = now.astimezone(ZoneInfo("Asia/Jerusalem")).date().isoformat()
     state = store.cleanup_state()
 
     renew = lease_renewal_callback(store, lease_token)
@@ -545,7 +546,8 @@ def run_shared_cleanup(
     report: dict = {
         "target": target,
         "mode": "apply" if apply else "dry-run",
-        "day_utc": day,
+        "day_utc": now.astimezone(timezone.utc).date().isoformat(),
+        "cleanup_day_israel": day,
     }
     # Preserve the existing D1 350/300 MB retention checks before and after.
     report["d1_before"] = store.check_storage(lease_token=lease_token)

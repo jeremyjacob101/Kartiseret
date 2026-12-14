@@ -2,7 +2,8 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 import argparse
 import json
 import time
@@ -251,8 +252,8 @@ def clear_old_entries(*args, apply=True, lease_guard=None, **kwargs):
         "soons": (("allSoons", "soons_days_ago"), ("finalSoons", "final_soons_days_ago")),
         "cinematheques": (("allTheques", "theques_days_ago"), ("finalTheques", "final_theques_days_ago")),
     }
-    # Match the shared UTC daily marker on both the Mac and GitHub runner.
-    today = datetime.now(timezone.utc).date()
+    # Match the shared Israel daily marker on both the Mac and GitHub runner.
+    today = datetime.now(ZoneInfo("Asia/Jerusalem")).date()
     for name, tables in scopes.items():
         if selected is not None and selected != name:
             continue

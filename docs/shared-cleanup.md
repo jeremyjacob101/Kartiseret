@@ -2,7 +2,7 @@
 
 `backend.utils.log.shared_cleanup` is the one preflight and scheduled cleanup entry point. It runs the established Supabase old-entry sweep, final-movie orphan sweeps, 30-day artwork and social-card cleanup, the existing D1 screenshot retention check, and a conservative audit of old orphan run artifacts.
 
-GitHub Actions schedules daily cleanup at 03:00 Asia/Jerusalem. The 04:00 Mac cron checks the same daily marker and runs the sweep before scraping if still due. Both paths prune inactive prepared publications in batches of up to 100 under the target lease. Deletion cascades to their staged parts. Active runs and applied receipts are protected. The standalone --publications-only command remains available without updating the daily marker.
+GitHub Actions schedules daily cleanup at 02:30 Asia/Jerusalem. The 04:00 Mac cron checks the same daily marker and runs the sweep before scraping if still due. Both paths prune inactive prepared publications in batches of up to 100 under the target lease. Deletion cascades to their staged parts. Active runs and applied receipts are protected. The standalone --publications-only command remains available without updating the daily marker.
 
 ## Bounded expired-row cleanup
 
@@ -27,7 +27,7 @@ Before a prepared category is published, the runner measures size again. If it i
 - Commands have a five-hour maximum total lifetime including shutdown. Defaults remain 4.5 hours for normal jobs and 30 minutes for realtime updates. Shorter workflow timeouts still apply.
 - Cleanup scans the selected target only. `--target` is required unless `KARTISERET_TARGET` is already selected; the target resolver checks Supabase project, artwork bucket, D1 UUID shape, and private artifact bucket names before work starts.
 - The R2 artwork, social-card, and orphan-artifact stages delete at most 500 objects each per invocation. Artwork and social references must scan completely and pass validation before deletion. Ordinary run artifacts are eligible only when older than 30 days, absent from D1 references, and owned by a confirmed successful run; active, failed, unconfirmed, unknown, or recoverable runs are retained. Scrape snapshots use the completed-run retention rules below, including failed runs.
-- A successful applied cleanup is recorded in the target's D1 database and suppresses expensive catalog scans until the next UTC day. Dry-runs have a separate daily marker and never count as a successful cleanup. D1 storage checks still run before and after jobs.
+- A successful applied cleanup is recorded in the target's D1 database and suppresses expensive catalog scans until the next calendar day in Israel. Dry-runs have a separate daily marker and never count as a successful cleanup. D1 storage checks still run before and after jobs.
 - Do not delete R2 buckets. The cleanup only deletes individually verified objects.
 
 ## Dry-run rollout
@@ -62,7 +62,7 @@ Use `--target production` only for the production lock. Recovery checks the exac
 
 ## GitHub Actions configuration
 
-The `Daily Shared Cleanup` workflow is scheduled for 03:00 Israel time (Asia/Jerusalem), one hour before the 04:00 local scrape year-round. The standalone retention cutoff and success marker use UTC. GitHub can delay scheduled workflows, so this is a daily opportunity rather than a precise timer. No scheduled validation or cleanup jobs run until `KARTISERET_SHARED_CLEANUP_ENABLED=true`. Manual dispatch performs read-only validation first and defaults to dry-run. Its `force` checkbox repeats a scan when a pipeline preflight already used that target's daily scan. Add these repository or organization **Actions secrets** (the workflow does not bind to named GitHub environments):
+The `Daily Shared Cleanup` workflow is scheduled for 02:30 Israel time (Asia/Jerusalem), 90 minutes before the 04:00 local scrape year-round. The standalone retention cutoff and success marker use the Israel calendar date. GitHub can delay scheduled workflows, so this is a daily opportunity rather than a precise timer. No scheduled validation or cleanup jobs run until `KARTISERET_SHARED_CLEANUP_ENABLED=true`. Manual dispatch performs read-only validation first and defaults to dry-run. Its `force` checkbox repeats a scan when a pipeline preflight already used that target's daily scan. Add these repository or organization **Actions secrets** (the workflow does not bind to named GitHub environments):
 
 - Shared: `R2_ACCOUNT_ID`
 - Development: `DEV_SUPABASE_URL`, `DEV_SUPABASE_SERVICE_ROLE_KEY`, `DEV_R2_BUCKET`, `DEV_R2_IMAGE_ORIGIN`, `DEV_R2_ACCESS_KEY_ID`, `DEV_R2_SECRET_ACCESS_KEY`, `DEV_D1_DATABASE_ID`, `DEV_D1_API_TOKEN`, `DEV_RUN_ARTIFACTS_R2_BUCKET`, `DEV_RUN_ARTIFACTS_R2_ACCESS_KEY_ID`, `DEV_RUN_ARTIFACTS_R2_SECRET_ACCESS_KEY`
@@ -112,6 +112,6 @@ The same command accepts `development`. Migration writes reserve against one per
 
 ## Existing publication cleanup
 
-Category-specific post-publication cleanup remains in place because a publication can make rows obsolete after preflight. The preflight sweep is idempotent and runs at most once per target per UTC day after a successful applied run. The two former commented-out daily workflows have been consolidated into `daily_shared_cleanup.yml`.
+Category-specific post-publication cleanup remains in place because a publication can make rows obsolete after preflight. The preflight sweep is idempotent and runs at most once per target per Israel calendar day after a successful applied run. The two former commented-out daily workflows have been consolidated into `daily_shared_cleanup.yml`.
 
 If a target uses the direct PostgreSQL publisher, configure its `DEV_` or `PROD_PUBLICATION_DATABASE_URL` and matching `PUBLICATION_DATABASE_SSL_CA_CERT` Actions secrets (with the same target prefix on both). The workflow passes those target-specific values into validation and cleanup. Targets without them retain the existing PostgREST publication path. Direct publisher SQL also verifies job ownership before execution.
