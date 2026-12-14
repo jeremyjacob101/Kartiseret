@@ -9,6 +9,7 @@ import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import android.net.Uri
+import androidx.core.net.toUri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -242,7 +243,7 @@ private fun SignedInTickets(vm: KartiseretViewModel, city: String, userId: Strin
                         runCatching {
                             context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
                         }.onFailure {
-                            runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))) }
+                            runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri())) }
                         }
                     }) { Text(stringResource(R.string.copy_open_notification_settings)) }
                 }
@@ -251,7 +252,7 @@ private fun SignedInTickets(vm: KartiseretViewModel, city: String, userId: Strin
                         runCatching {
                             context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
                         }.onFailure {
-                            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+                            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()))
                         }
                     }) { Text(stringResource(R.string.copy_open_notification_settings)) }
                 }
@@ -263,7 +264,7 @@ private fun SignedInTickets(vm: KartiseretViewModel, city: String, userId: Strin
                             ticketAttempt({ error = it }) {
                                 val url = vm.googleWalletPass(current.id)
                                 androidx.browser.customtabs.CustomTabsIntent.Builder().build()
-                                    .launchUrl(context, Uri.parse(url))
+                                    .launchUrl(context, url.toUri())
                             }
                             busy = false
                         }
@@ -279,7 +280,7 @@ private fun SignedInTickets(vm: KartiseretViewModel, city: String, userId: Strin
                             ticketAttempt({ error = it }) {
                                 val url = vm.googleWalletPass(current.id, admission.id)
                                 androidx.browser.customtabs.CustomTabsIntent.Builder().build()
-                                    .launchUrl(context, Uri.parse(url))
+                                    .launchUrl(context, url.toUri())
                             }
                             busy = false
                         }

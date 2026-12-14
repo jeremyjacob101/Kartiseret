@@ -26,6 +26,22 @@ class CinemaRouteTest {
         assertNull(parse("/A7z1111111"))
     }
 
+    @Test fun browserFallbackUsesOnlyCanonicalPublicPaths() {
+        val root = "https://${BuildConfig.APP_LINK_HOST}"
+        assertEquals("$root/he/Ab3", movieWebUrl("Ab3", true))
+        assertEquals("$root/Ab3", movieWebUrl("Ab3", false))
+        assertNull(movieWebUrl("../", false))
+        assertNull(movieWebUrl("Ab3?token=hidden", true))
+        assertNull(movieWebUrl(null, false))
+        for (page in listOf("support", "terms", "privacy", "accessibility", "attribution")) {
+            assertEquals("$root/he/$page", siteInformationUrl(URI("$root/he/$page?tab=other#ignored")))
+            assertEquals("$root/$page", siteInformationUrl(URI("$root/$page")))
+        }
+        assertNull(siteInformationUrl(URI("$root/user")))
+        assertNull(siteInformationUrl(URI("https://invalid.example/privacy")))
+        assertNull(siteInformationUrl(URI("$root/../terms")))
+    }
+
     @Test fun accountTabsUseOnlyKnownDestinations() {
         assertEquals(IncomingRoute.Account("alerts"), parse("/he/user?tab=notifications"))
         assertEquals(IncomingRoute.Account("preferences"), parse("/user?tab=appearance"))

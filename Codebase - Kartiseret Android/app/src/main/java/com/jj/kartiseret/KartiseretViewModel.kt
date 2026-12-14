@@ -1,5 +1,7 @@
 package com.jj.kartiseret
 
+import androidx.core.content.edit
+
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -128,7 +130,12 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
     fun clearError() { mutableState.update { it.copy(error = null, accountError = null) } }
-    private fun saveGuestPreferences(preferences: Preferences) { guest.edit().putString("preferences", api.json.encodeToString(preferences)).putString("city", preferences.location).apply() }
+    private fun saveGuestPreferences(preferences: Preferences) {
+        guest.edit {
+            putString("preferences", api.json.encodeToString(preferences))
+            putString("city", preferences.location)
+        }
+    }
 
     fun refreshPublic() = viewModelScope.launch {
         if (mutableState.value.catalogLoading) return@launch

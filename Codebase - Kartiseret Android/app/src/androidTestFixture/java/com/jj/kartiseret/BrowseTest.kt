@@ -63,6 +63,24 @@ class BrowseTest {
         text("You’re entered. Good luck!").performScrollTo().assertIsDisplayed()
     }
 
+    @Test fun missingFilmLinkCanBeDismissedWithoutLeavingTheFixture() {
+        val instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        ui.activityRule.scenario.onActivity { activity ->
+            // ActivityScenario tracks the launch intent to identify lifecycle events.
+            val original = activity.intent
+            try {
+                instrumentation.callActivityOnNewIntent(activity, android.content.Intent(android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse("https://${BuildConfig.APP_LINK_HOST}/ZZZ")))
+            } finally {
+                activity.intent = original
+            }
+        }
+        text("Try again").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("View film on the website").assertDoesNotExist()
+        text("Close").performScrollTo().performClick()
+        ui.onNodeWithText("Try again").assertDoesNotExist()
+    }
+
     @Test fun guestLanguageChangesNavigation() {
         tap("You")
         text("Preferences").performScrollTo().performClick()

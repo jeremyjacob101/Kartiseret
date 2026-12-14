@@ -4,6 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalConfiguration
 
 private val englishToHebrew = mapOf(
+    "View film on the website" to "צפייה בעמוד הסרט באתר",
+    "This film could not be found in the current catalogs. Check your connection and try again." to "הסרט לא נמצא בקטלוגים הנוכחיים. בדקו את החיבור ונסו שוב.",
+
     "Pink" to "ורוד",
     "Red" to "אדום",
     "Orange" to "כתום",

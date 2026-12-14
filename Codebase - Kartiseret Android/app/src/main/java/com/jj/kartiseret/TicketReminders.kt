@@ -9,7 +9,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
+import androidx.core.net.toUri
 import android.os.Build
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -141,7 +141,7 @@ internal object TicketReminderScheduler {
     private fun pendingIntent(context: Context, ticketId: String): PendingIntent {
         val intent = Intent(context, TicketReminderReceiver::class.java)
             .setAction(ACTION_FIRE)
-            .setData(Uri.parse("kartiseret://ticket-reminder/$ticketId"))
+            .setData("kartiseret://ticket-reminder/$ticketId".toUri())
         return PendingIntent.getBroadcast(
             context,
             0,

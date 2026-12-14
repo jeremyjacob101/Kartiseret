@@ -106,6 +106,20 @@ object MovieShareCodec {
     private fun Double.pow(power: Int): Double = (0 until power).fold(1.0) { acc, _ -> acc * this }
 }
 
+// Keep broad App Link patterns from swallowing the site's information pages.
+// Reconstruct the URL, never forwarding a query, fragment, or credentials.
+internal fun siteInformationUrl(uri: URI): String? {
+    if (uri.scheme != "https" || uri.host != BuildConfig.APP_LINK_HOST || uri.userInfo != null || uri.port != -1) return null
+    val path = uri.rawPath ?: return null
+    if (!path.matches(Regex("/(he/)?(support|accessibility|privacy|terms|attribution)"))) return null
+    return "https://${BuildConfig.APP_LINK_HOST}$path"
+}
+
+internal fun movieWebUrl(code: String?, hebrew: Boolean): String? {
+    if (code == null || !code.matches(Regex("[A-Za-z0-9]{3}"))) return null
+    return "https://${BuildConfig.APP_LINK_HOST}${if (hebrew) "/he" else ""}/$code"
+}
+
 fun parseIncomingLink(uri: URI, fallbackCity: String): IncomingRoute? {
     if (uri.scheme != "https" || uri.host != BuildConfig.APP_LINK_HOST || uri.userInfo != null || uri.port != -1) return null
     val query = decodeForm(uri.rawQuery)

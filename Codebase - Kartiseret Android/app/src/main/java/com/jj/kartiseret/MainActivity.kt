@@ -52,6 +52,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.graphics.toColorInt
+import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -203,8 +205,13 @@ private fun KartiseretNavigation(incoming: IncomingLinkIntent?, vm: KartiseretVi
         }
         val uri = incoming?.uri ?: return@LaunchedEffect
         val link = runCatching { java.net.URI(uri.toString()) }.getOrNull() ?: return@LaunchedEffect
-        if (link.host == BuildConfig.APP_LINK_HOST) {
-            val callback = Uri.parse(uri.toString())
+        if (link.scheme == "https" && link.host == BuildConfig.APP_LINK_HOST && link.userInfo == null && link.port == -1) {
+            vm.consumePendingMovieLink()
+            siteInformationUrl(link)?.let {
+                openExternal(context, it)
+                return@LaunchedEffect
+            }
+            val callback = uri
             if (callback.path == "/user" && callback.getQueryParameter("linked") == "android") {
                 nav.navigate("account/security") { launchSingleTop = true }
                 return@LaunchedEffect
@@ -245,22 +252,20 @@ private fun KartiseretNavigation(incoming: IncomingLinkIntent?, vm: KartiseretVi
 
     LaunchedEffect(state.pendingMovieCode, state.allMovies, state.catalogLoaded, state.programmeLoading) {
         val code = state.pendingMovieCode ?: return@LaunchedEffect
-        val item = state.allMovies.firstOrNull { it.movieCode == code } ?: return@LaunchedEffect
-        vm.consumePendingMovieLink()
-        nav.navigate("movie/${item.tmdbId}?shared=true") { launchSingleTop = true }
-    }
-
-    LaunchedEffect(state.pendingMovieCode, state.allMovies, state.catalogLoaded, state.programmeLoading) {
-        val code = state.pendingMovieCode ?: return@LaunchedEffect
-        if (state.catalogLoaded && state.allMovies.none { it.movieCode == code }) {
+        val item = state.allMovies.firstOrNull { it.movieCode == code }
+        if (item != null) {
+            vm.consumePendingMovieLink()
+            nav.navigate("movie/${item.tmdbId}?shared=true") { launchSingleTop = true }
+        } else if (state.catalogLoaded && !state.programmeLoading) {
             if (state.programmeError == null) vm.loadCinematheques()
-            if (!vm.state.value.programmeLoading && vm.state.value.allMovies.none { it.movieCode == code })
+            val latest = vm.state.value
+            if (latest.pendingMovieCode == code && !latest.programmeLoading && latest.allMovies.none { it.movieCode == code })
                 vm.markPendingMovieLinkUnavailable()
         }
     }
 
     val appAccent = remember(state.preferences.siteColor) {
-        runCatching { Color(android.graphics.Color.parseColor(state.preferences.siteColor)) }.getOrDefault(Color(0xffa66ae3))
+        runCatching { Color(state.preferences.siteColor.toColorInt()) }.getOrDefault(Color(0xffa66ae3))
     }
     CompositionLocalProvider(LocalKartiseretAccent provides appAccent) {
     MaterialTheme(colorScheme = darkColorScheme(primary = appAccent, secondary = appAccent, background = canvas, surface = surface, onSurface = Color.White)) {
@@ -535,7 +540,17 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
         state.pendingMovieLinkError?.let { message -> item {
             Column {
                 InlineMessage(message, isError = true)
-                TextButton(onClick = vm::retryPendingMovieLink, modifier = Modifier.padding(start = 10.dp)) { Text(stringResource(R.string.copy_try_again)) }
+                val context = LocalContext.current
+                val page = movieWebUrl(state.pendingMovieCode, prefersHebrew())
+                if (page != null && BuildConfig.FLAVOR != "fixture") {
+                    TextButton(onClick = { openExternal(context, page) }, modifier = Modifier.padding(start = 10.dp)) {
+                        Text(localizedCopy("View film on the website"))
+                    }
+                }
+                Row(Modifier.padding(start = 10.dp)) {
+                    TextButton(onClick = vm::retryPendingMovieLink) { Text(stringResource(R.string.copy_try_again)) }
+                    TextButton(onClick = vm::consumePendingMovieLink) { Text(stringResource(R.string.copy_close)) }
+                }
             }
         } }
         if (query.isNotBlank()) {
@@ -1171,7 +1186,7 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
             val active = selected.equals(hex, true)
             FilterChip(selected = active, onClick = { choose(hex) }, label = { Text(localizedCopy(label)) },
                 leadingIcon = {
-                    Box(Modifier.size(20.dp).background(Color(android.graphics.Color.parseColor(hex)), CircleShape)) {
+                    Box(Modifier.size(20.dp).background(Color(hex.toColorInt()), CircleShape)) {
                         if (active) Icon(Icons.Default.Check, null, tint = Color.White)
                     }
                 })
@@ -1549,14 +1564,21 @@ internal fun findTheaterForCinema(city: String, name: String, theaters: List<The
     if (prefersHebrew()) hebrewPosterSrc?.takeIf(String::isNotBlank) ?: imageSrc else imageSrc
 
 internal fun openExternal(context: android.content.Context, url: String) {
-    val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return
+    val uri = runCatching { url.toUri() }.getOrNull() ?: return
     if (uri.scheme !in setOf("https", "http") || uri.host.isNullOrBlank() || uri.userInfo != null) return
     if (BuildConfig.FLAVOR == "fixture") {
         android.widget.Toast.makeText(context, localizedCopy(context, "External links are disabled in offline fixture mode."), android.widget.Toast.LENGTH_SHORT).show()
         return
     }
     runCatching {
-        CustomTabsIntent.Builder().setShowTitle(true).setColorScheme(CustomTabsIntent.COLOR_SCHEME_DARK).build().launchUrl(context, uri)
+        val tab = CustomTabsIntent.Builder().setShowTitle(true).setColorScheme(CustomTabsIntent.COLOR_SCHEME_DARK).build()
+        if (uri.host == BuildConfig.APP_LINK_HOST) {
+            // Otherwise verified Kartiseret links may open this activity again.
+            val browser = androidx.browser.customtabs.CustomTabsClient.getPackageName(context, emptyList())
+            if (browser != null) tab.intent.setPackage(browser)
+            else tab.intent.selector = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_BROWSER)
+        }
+        tab.launchUrl(context, uri)
     }.onFailure {
         android.widget.Toast.makeText(context, localizedCopy(context, "No browser is available to open this link."), android.widget.Toast.LENGTH_SHORT).show()
     }
