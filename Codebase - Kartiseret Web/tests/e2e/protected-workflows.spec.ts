@@ -203,11 +203,46 @@ test("movie alert icons independently save all four delivery choices and recover
   await phone.click();
   await expect(page.getByText("Alert save unavailable")).toBeVisible();
   await check(true, false);
-  await page.getByText("Release dates", { exact: true }).click();
-  await expect(page.getByLabel("Search movie titles")).toBeVisible();
-  await page.getByText("Letterboxd lists", { exact: true }).click();
-  await expect(page.getByLabel("Letterboxd URL")).toBeVisible();
-  await expect(page.getByLabel("Search movie titles")).toBeHidden();
+});
+
+test("movie alert tabs preserve drafts and support keyboard navigation", async ({
+  page,
+}) => {
+  await login(page);
+  await page
+    .getByRole("button", { name: "Notifications", exact: true })
+    .click();
+  const tabs = page.getByRole("tablist", { name: "Movie alerts" });
+  const tickets = tabs.getByRole("tab", { name: "Tickets" });
+  const dates = tabs.getByRole("tab", { name: "Dates" });
+  const lists = tabs.getByRole("tab", { name: "Letterboxd" });
+  const search = page.getByLabel("Search movie titles");
+  const url = page.getByLabel("Letterboxd URL");
+  await expect(tickets).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tabpanel")).toHaveCount(1);
+  await expect(
+    page.getByRole("heading", { name: "Ticket alerts" }),
+  ).toBeVisible();
+  await tickets.press("ArrowRight");
+  await expect(dates).toBeFocused();
+  await expect(page.getByRole("tabpanel", { name: "Dates" })).toBeVisible();
+  await expect(page.getByText("No date alerts yet.")).toBeVisible();
+  await search.fill("M");
+  await lists.click();
+  await expect(search).toBeHidden();
+  await expect(page.getByText("No lists connected yet.")).toBeVisible();
+  await url.fill("https://letterboxd.com/example/watchlist/");
+  await lists.press("ArrowRight");
+  await expect(tickets).toBeFocused();
+  await expect(url).toBeHidden();
+  await tickets.press("End");
+  await expect(lists).toBeFocused();
+  await expect(url).toHaveValue("https://letterboxd.com/example/watchlist/");
+  await lists.press("ArrowLeft");
+  await expect(search).toHaveValue("M");
+  await dates.press("Home");
+  await expect(tickets).toBeFocused();
+  await expect(page.getByRole("tabpanel")).toHaveCount(1);
 });
 
 test("account settings, failed save rollback, alerts, refresh and logout use protected APIs", async ({
@@ -268,7 +303,10 @@ test("account settings, failed save rollback, alerts, refresh and logout use pro
   await page
     .getByRole("button", { name: "Notifications", exact: true })
     .click();
-  await page.getByText("Ticket alerts", { exact: true }).click();
+  await expect(page.getByRole("tab", { name: "Tickets (1)" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   await page
     .getByRole("button", { name: "Cancel ticket alert for Dev Coming Soon" })
     .click();
@@ -277,6 +315,9 @@ test("account settings, failed save rollback, alerts, refresh and logout use pro
       name: "Cancel ticket alert for Dev Coming Soon",
     }),
   ).toHaveCount(0);
+  await expect(
+    page.getByRole("tab", { name: "Tickets", exact: true }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Account", exact: true }).click();
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(
@@ -822,24 +863,24 @@ test("Hebrew account settings translate each tab and its expanded controls", asy
   ).toBeVisible();
 
   await page.getByRole("button", { name: "התראות", exact: true }).click();
-  const delivery = page.getByRole("combobox", {
+  const delivery = page.getByRole("group", {
     name: "קבלת התראות על סרטים דרך",
   });
-  await expect(
-    delivery.getByRole("option", { name: "דוא״ל ו־iPhone" }),
-  ).toHaveAttribute("value", "both");
-  await page.getByText("ברירות מחדל להתראות", { exact: true }).click();
+  await expect(delivery.getByRole("button", { name: "דוא״ל" })).toBeVisible();
+  await expect(delivery.getByRole("button", { name: "iPhone" })).toBeVisible();
+  await page.getByText("הגדרות להתראות על כרטיסים", { exact: true }).click();
   await expectTextInsideViewport(
     page.getByLabel("בחירת ערים", { exact: true }),
   );
   await expect(
     page.getByRole("button", { name: "שמירת תנאי ההתראה" }),
   ).toBeVisible();
-  await page.getByText("מעקב אחר תאריכי יציאה", { exact: true }).click();
+  await page.getByRole("tab", { name: "כרטיסים" }).press("ArrowLeft");
+  await expect(page.getByRole("tab", { name: "תאריכים" })).toBeFocused();
   await expect(
     page.getByRole("searchbox", { name: "חיפוש לפי שם סרט" }),
   ).toBeVisible();
-  await page.getByText("מקורות מ־Letterboxd", { exact: true }).click();
+  await page.getByRole("tab", { name: "Letterboxd" }).click();
   await expect(page.getByLabel("כתובת ב־Letterboxd")).toBeVisible();
 
   await page.getByRole("button", { name: "הכרטיסים שלי", exact: true }).click();
@@ -906,6 +947,15 @@ test("compact preferences fit narrow screens and keep alert choices separate", a
   });
   expect(rows).toEqual([5, 4]);
   await nav.getByText("Notifications", { exact: true }).click();
+  for (const name of ["Tickets", "Dates", "Letterboxd"]) {
+    const tab = page.getByRole("tab", { name });
+    await expectTextInsideViewport(tab);
+    await tab.click();
+    await expect(page.getByRole("tabpanel", { name })).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(320);
+  }
   await page.locator(".ticket-alert-defaults-details > summary").click();
   const choices = page.locator(
     '.ticket-alert-defaults-details label:has(input[type="radio"])',

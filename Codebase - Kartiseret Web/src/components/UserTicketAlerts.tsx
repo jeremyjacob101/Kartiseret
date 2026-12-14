@@ -7,13 +7,11 @@ import { applyMovieDisplayPreferences } from "../data/movieDisplayPreferences";
 import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
 import { useUserPreferencesStore } from "../stores/userPreferencesStore";
 import { TicketAlertCriteriaEditor } from "./TicketAlertCriteriaEditor";
-import { LetterboxdSourceWatchlist } from "./LetterboxdSourceWatchlist";
-import { Ticket, SlidersHorizontal, ChevronDown } from "lucide-react";
 import type { AppLanguage } from "@kartiseret/contracts/preferences";
-import { ComingSoonDateWatchlist } from "./ComingSoonDateWatchlist";
+import { SlidersHorizontal, ChevronDown } from "lucide-react";
 import { useLocale, type Translate } from "../i18n/locale";
 import { MoviePosterArtwork } from "./MoviePosterArtwork";
-import { AlertSummary } from "./AlertSummary";
+import { MovieAlertTabs } from "./MovieAlertTabs";
 import { Link } from "react-router";
 import { useMemo } from "react";
 
@@ -224,56 +222,43 @@ export function UserTicketAlerts({ userId }: { userId: string | null }) {
       className="prefs-alerts-setting"
       aria-label={t("Movie notifications")}
     >
-      <details name="notification-settings" className="prefs-disclosure">
-        <AlertSummary
-          icon={Ticket}
-          title={t("Ticket alerts")}
-          hint={t("When tickets go on sale")}
-          count={visibleAlerts.length}
-        />
-        <div className="prefs-disclosure-content">
-          {alertsQuery.isPending ? (
-            <p className="prefs-alerts-empty" role="status">
-              {t("Loading your alerts…")}
-            </p>
-          ) : alertsQuery.isError &&
-            !alertsQuery.data ? null : visibleAlerts.length === 0 ? (
-            <p className="prefs-alerts-empty">
-              {t("Choose “Notify me” on a Coming Soon movie to add it here.")}
-            </p>
-          ) : (
-            <ul className="prefs-alerts-list">
-              {visibleAlerts.map((alert) => (
-                <UserTicketAlertItem
-                  key={alert.tmdbId}
-                  userId={userId}
-                  alert={alert}
-                  movie={moviesById.get(alert.tmdbId)}
-                  defaults={defaults}
-                />
-              ))}
-            </ul>
-          )}
-          {alertsQuery.error ? (
-            <div className="prefs-alerts-error" role="alert">
-              <p>{t(alertsQuery.error.message)}</p>
-              <button
-                className="prefs-alert-remove"
-                type="button"
-                onClick={() => void alertsQuery.refetch()}
-              >
-                {t("Try again")}
-              </button>
-            </div>
-          ) : null}
-        </div>
-      </details>
-      <ComingSoonDateWatchlist userId={userId} />
-      <LetterboxdSourceWatchlist userId={userId} />
-      <details
-        name="notification-settings"
-        className="ticket-alert-defaults-details"
-      >
+      <MovieAlertTabs userId={userId} ticketCount={visibleAlerts.length}>
+        {alertsQuery.isPending ? (
+          <p className="prefs-alerts-empty" role="status">
+            {t("Loading your alerts…")}
+          </p>
+        ) : alertsQuery.isError &&
+          !alertsQuery.data ? null : visibleAlerts.length === 0 ? (
+          <p className="prefs-alerts-empty">
+            {t("Choose “Notify me” on a Coming Soon movie to add it here.")}
+          </p>
+        ) : (
+          <ul className="prefs-alerts-list">
+            {visibleAlerts.map((alert) => (
+              <UserTicketAlertItem
+                key={alert.tmdbId}
+                userId={userId}
+                alert={alert}
+                movie={moviesById.get(alert.tmdbId)}
+                defaults={defaults}
+              />
+            ))}
+          </ul>
+        )}
+        {alertsQuery.error ? (
+          <div className="prefs-alerts-error" role="alert">
+            <p>{t(alertsQuery.error.message)}</p>
+            <button
+              className="prefs-alert-remove"
+              type="button"
+              onClick={() => void alertsQuery.refetch()}
+            >
+              {t("Try again")}
+            </button>
+          </div>
+        ) : null}
+      </MovieAlertTabs>
+      <details className="ticket-alert-defaults-details">
         <summary>
           <SlidersHorizontal size={17} aria-hidden="true" />
           {t("Ticket alert settings")}

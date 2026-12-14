@@ -1,7 +1,9 @@
+import { comingSoonDateWatchesQueryOptions } from "../../src/data/comingSoonDateWatches";
 import { ComingSoonDateWatchlist } from "../../src/components/ComingSoonDateWatchlist";
+import { QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { privateIdentityChanged } from "../../src/data/privateApi";
 import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "../../src/lib/queryClient";
 import userEvent from "@testing-library/user-event";
 
@@ -85,16 +87,24 @@ function mockFetch() {
   return fetchMock;
 }
 
+function TestWatchlist() {
+  const watchesQuery = useQuery(comingSoonDateWatchesQueryOptions(userId));
+  return (
+    <ComingSoonDateWatchlist userId={userId} watchesQuery={watchesQuery} />
+  );
+}
+
 function renderWatchlist() {
   return render(
     <QueryClientProvider client={queryClient}>
-      <ComingSoonDateWatchlist userId={userId} />
+      <TestWatchlist />
     </QueryClientProvider>,
   );
 }
 
 beforeEach(() => {
   queryClient.clear();
+  privateIdentityChanged(userId);
   watches.splice(0, watches.length);
   mockFetch();
 });

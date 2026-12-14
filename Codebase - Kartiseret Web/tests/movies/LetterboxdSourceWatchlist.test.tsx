@@ -1,9 +1,10 @@
 import { LetterboxdSourceWatchlist } from "../../src/components/LetterboxdSourceWatchlist";
+import { letterboxdSourcesQueryOptions } from "../../src/data/letterboxdSources";
 import type { LetterboxdSource } from "../../src/data/letterboxdSources";
+import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { privateIdentityChanged } from "../../src/data/privateApi";
 import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "../../src/lib/queryClient";
 import userEvent from "@testing-library/user-event";
 
@@ -28,6 +29,13 @@ vi.mock("../../src/lib/authClient", () => ({
 
 function response(data: unknown) {
   return Response.json({ data, error: null });
+}
+
+function TestWatchlist() {
+  const sourcesQuery = useQuery(letterboxdSourcesQueryOptions(userId));
+  return (
+    <LetterboxdSourceWatchlist userId={userId} sourcesQuery={sourcesQuery} />
+  );
 }
 
 function setup() {
@@ -74,7 +82,7 @@ function setup() {
   vi.stubGlobal("fetch", fetchMock);
   const view = render(
     <QueryClientProvider client={queryClient}>
-      <LetterboxdSourceWatchlist userId={userId} />
+      <TestWatchlist />
     </QueryClientProvider>,
   );
   return { ...view, fetchMock };

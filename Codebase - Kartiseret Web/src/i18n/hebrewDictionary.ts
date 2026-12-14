@@ -944,6 +944,8 @@ const HEBREW_TEXT: Readonly<Record<string, string>> = {
   "Searching…": "מחפש…",
   "Loading lists…": "טוען רשימות…",
   "Movie alerts": "התראות על סרטים",
+  Tickets: "כרטיסים",
+  Dates: "תאריכים",
   "Ticket alerts": "התראות על כרטיסים",
   "When tickets go on sale": "כשנפתחת מכירת הכרטיסים לסרטים שבמעקב",
   "Release dates": "תאריכי יציאה",
