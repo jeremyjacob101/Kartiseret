@@ -3,6 +3,7 @@ import { useMovieDisplayPreferences } from "../contexts/MovieDisplayPreferencesC
 import { useMutation, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import type { AppLanguage } from "@kartiseret/contracts/preferences";
 import { MoviePosterArtwork } from "./MoviePosterArtwork";
+import type { Movie } from "../data/movieCatalog";
 import { useLocale } from "../i18n/locale";
 import { useMemo, useState } from "react";
 
@@ -42,9 +43,11 @@ function posterUrl(path: string | null): string | null {
 
 export function ComingSoonDateWatchlist({
   userId,
+  previewMovies,
   watchesQuery,
 }: {
   userId: string;
+  previewMovies?: ReadonlyMap<string, Movie>;
   watchesQuery: UseQueryResult<ComingSoonDateWatch[]>;
 }) {
   const { t, language } = useLocale();
@@ -111,7 +114,11 @@ export function ComingSoonDateWatchlist({
                   <MoviePosterArtwork
                     title={result.title}
                     tmdbId={result.tmdbId}
-                    imageSrc={posterUrl(result.posterPath) ?? undefined}
+                    imageSrc={
+                      previewMovies?.get(result.tmdbId)?.imageSrc ??
+                      posterUrl(result.posterPath) ??
+                      undefined
+                    }
                     alt=""
                     className="prefs-alert-poster"
                     fallbackClassName="prefs-alert-poster"
@@ -198,7 +205,11 @@ export function ComingSoonDateWatchlist({
                   <MoviePosterArtwork
                     title={watch.title}
                     tmdbId={watch.tmdbId}
-                    imageSrc={posterUrl(watch.posterPath) ?? undefined}
+                    imageSrc={
+                      previewMovies?.get(watch.tmdbId)?.imageSrc ??
+                      posterUrl(watch.posterPath) ??
+                      undefined
+                    }
                     alt=""
                     className="prefs-alert-poster"
                     fallbackClassName="prefs-alert-poster"

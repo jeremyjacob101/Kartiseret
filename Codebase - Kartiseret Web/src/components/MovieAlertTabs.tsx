@@ -5,15 +5,18 @@ import { LetterboxdSourceWatchlist } from "./LetterboxdSourceWatchlist";
 import { ComingSoonDateWatchlist } from "./ComingSoonDateWatchlist";
 import { CalendarDays, ListVideo, Ticket } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
+import type { Movie } from "../data/movieCatalog";
 import { useQuery } from "@tanstack/react-query";
 import { useLocale } from "../i18n/locale";
 
 export function MovieAlertTabs({
   userId,
+  previewMovies,
   ticketCount,
   children,
 }: {
   userId: string;
+  previewMovies?: ReadonlyMap<string, Movie>;
   ticketCount: number;
   children: ReactNode;
 }) {
@@ -45,7 +48,11 @@ export function MovieAlertTabs({
       heading: t("Release dates"),
       hint: t("When an Israeli release date is announced"),
       content: (
-        <ComingSoonDateWatchlist userId={userId} watchesQuery={watchesQuery} />
+        <ComingSoonDateWatchlist
+          userId={userId}
+          watchesQuery={watchesQuery}
+          previewMovies={previewMovies}
+        />
       ),
     },
     {
@@ -58,6 +65,7 @@ export function MovieAlertTabs({
         <LetterboxdSourceWatchlist
           userId={userId}
           sourcesQuery={sourcesQuery}
+          previewMovies={previewMovies}
         />
       ),
     },
@@ -129,6 +137,33 @@ export function MovieAlertTabs({
           {content}
         </div>
       ))}
+      {import.meta.env.DEV_TEST_ACCOUNT && (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 8,
+            flexWrap: "wrap",
+            marginBottom: 12,
+          }}
+        >
+          <small>
+            {direction === "rtl"
+              ? "נתוני דוגמה בלבד · לא יישלחו התראות"
+              : "Local samples · No alerts sent"}
+          </small>
+          <button
+            type="button"
+            className="ticket-alert-select-all"
+            onClick={async () =>
+              (await import("../lib/localMovieAlerts")).resetLocalAlerts()
+            }
+          >
+            {direction === "rtl" ? "איפוס דוגמאות" : "Reset samples"}
+          </button>
+        </div>
+      )}
     </>
   );
 }

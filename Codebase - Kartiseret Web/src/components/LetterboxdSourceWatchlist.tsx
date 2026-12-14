@@ -2,6 +2,7 @@ import { addLetterboxdSourceMutationOptions, removeLetterboxdSourceMutationOptio
 import { useMutation, type UseQueryResult } from "@tanstack/react-query";
 import type { AppLanguage } from "@kartiseret/contracts/preferences";
 import { useLocale, type Translate } from "../i18n/locale";
+import type { Movie } from "../data/movieCatalog";
 import { useState, type FormEvent } from "react";
 
 const dateFormatter = {
@@ -44,11 +45,27 @@ function sourceStatus(
   });
 }
 
+function sampleMatches(
+  source: LetterboxdSource,
+  movies: ReadonlyMap<string, Movie>,
+) {
+  const posters = [...movies.values()].filter((movie) => movie.imageSrc);
+  if (!posters.length) return [];
+  // Keep each list's sample posters stable when other lists are added or removed.
+  const start = parseInt(source.id.slice(0, 8), 16) % posters.length;
+  return posters
+    .slice(start)
+    .concat(posters.slice(0, start))
+    .slice(0, source.matchedFilmCount);
+}
+
 export function LetterboxdSourceWatchlist({
   userId,
+  previewMovies,
   sourcesQuery,
 }: {
   userId: string;
+  previewMovies?: ReadonlyMap<string, Movie>;
   sourcesQuery: UseQueryResult<LetterboxdSource[]>;
 }) {
   const { t, language } = useLocale();
@@ -72,9 +89,13 @@ export function LetterboxdSourceWatchlist({
   return (
     <>
       <p className="prefs-alerts-empty letterboxd-source-note">
-        {t(
-          "Paste a list or watchlist link that opens without signing in. Lists sync daily. The first sync is silent.",
-        )}
+        {import.meta.env.DEV_TEST_ACCOUNT
+          ? language === "he"
+            ? "הדביקו קישור לרשימה כדי לראות דוגמאות ללא סנכרון עם Letterboxd."
+            : "Paste a list link to preview sample matches. No Letterboxd sync."
+          : t(
+              "Paste a list or watchlist link that opens without signing in. Lists sync daily. The first sync is silent.",
+            )}
       </p>
       <form className="letterboxd-source-form" onSubmit={submit}>
         <label htmlFor="letterboxd-source-url">{t("Letterboxd URL")}</label>
@@ -132,7 +153,11 @@ export function LetterboxdSourceWatchlist({
               <div className="prefs-alert-copy">
                 <a
                   className="prefs-alert-title"
-                  href={source.sourceUrl}
+                  href={
+                    import.meta.env.DEV_TEST_ACCOUNT
+                      ? undefined
+                      : source.sourceUrl
+                  }
                   target="_blank"
                   rel="noreferrer"
                 >
@@ -153,6 +178,29 @@ export function LetterboxdSourceWatchlist({
                     { count: source.filmCount },
                   )}
                 </span>
+                {import.meta.env.DEV_TEST_ACCOUNT && previewMovies && (
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: 6,
+                      flexWrap: "wrap",
+                      marginTop: 6,
+                    }}
+                  >
+                    {sampleMatches(source, previewMovies).map((movie) => (
+                      <img
+                        key={movie.tmdbId}
+                        src={movie.imageSrc}
+                        alt={movie.title}
+                        title={movie.title}
+                        width={38}
+                        height={57}
+                        style={{ borderRadius: 5, objectFit: "cover" }}
+                        loading="lazy"
+                      />
+                    ))}
+                  </div>
+                )}
               </div>
               <button
                 className="prefs-alert-remove"

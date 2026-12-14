@@ -28,7 +28,7 @@ export async function requestApiResponse<Schema extends z.ZodType>(
   inspectResponse?: (response: Response) => void,
 ): Promise<z.output<Schema>> {
   const local = import.meta.env.DEV_TEST_ACCOUNT
-    ? (await import("../lib/localAccount")).accountResponse(path, options)
+    ? await (await import("../lib/localAccount")).accountResponse(path, options)
     : undefined;
   const response =
     local ??

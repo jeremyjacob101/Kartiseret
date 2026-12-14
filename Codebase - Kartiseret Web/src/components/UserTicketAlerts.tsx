@@ -222,7 +222,13 @@ export function UserTicketAlerts({ userId }: { userId: string | null }) {
       className="prefs-alerts-setting"
       aria-label={t("Movie notifications")}
     >
-      <MovieAlertTabs userId={userId} ticketCount={visibleAlerts.length}>
+      <MovieAlertTabs
+        userId={userId}
+        ticketCount={visibleAlerts.length}
+        previewMovies={
+          import.meta.env.DEV_TEST_ACCOUNT ? moviesById : undefined
+        }
+      >
         {alertsQuery.isPending ? (
           <p className="prefs-alerts-empty" role="status">
             {t("Loading your alerts…")}

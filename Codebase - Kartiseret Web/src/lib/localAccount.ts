@@ -49,7 +49,7 @@ export function authResponse(input: RequestInfo | URL) {
   return Response.json(disabled, { status: 403 });
 }
 
-export function accountResponse(path: string, options: RequestInit) {
+export async function accountResponse(path: string, options: RequestInit) {
   const route = path.split("?")[0];
   const method = options.method ?? "GET";
   const ok = (data: unknown) => Response.json({ data, error: null });
@@ -74,20 +74,20 @@ export function accountResponse(path: string, options: RequestInit) {
     localStorage.setItem(preferencesKey, JSON.stringify(preferences));
     return ok(preferences);
   }
+  if (
+    /^\/api\/v1\/(?:ticket-alerts|coming-soon-watches|letterboxd-sources)(?:\/|$)/.test(
+      route,
+    ) ||
+    route === "/api/v1/tmdb/search"
+  ) {
+    const { localAlertResponse } = await import("./localMovieAlerts");
+    return localAlertResponse(path, options);
+  }
   const reads: Record<string, unknown> = {
     "/api/v1/account": { user, isAdmin: false },
     "/api/v1/preferences/movie-display": { preferences: [], nextCursor: null },
     "/api/v1/push/devices/status": { registered: false },
-    "/api/v1/ticket-alerts": { subscriptions: [], nextOffset: null },
-    "/api/v1/ticket-alerts/preferences": {
-      preferences: {
-        cities: null,
-        filters: DEFAULT_SHOWTIME_PREFERENCES.screeningFilters.unchecked,
-      },
-    },
-    "/api/v1/coming-soon-watches": { watches: [] },
     "/api/v1/ticket-passes": { tickets: [] },
-    "/api/v1/letterboxd-sources": { sources: [] },
   };
   if (method === "GET" && route in reads) return ok(reads[route]);
   if (method !== "GET" || route in reads)
