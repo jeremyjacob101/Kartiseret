@@ -90,14 +90,13 @@ export function GiveawayPage() {
       dir={he ? "rtl" : "ltr"}
       aria-labelledby="giveaway-title"
     >
-      <a
-        lang={he ? "en" : "he"}
-        href={localizePathname("/giveaway", he ? "en" : "he")}
-      >
-        {he ? "English" : "עברית"}
-      </a>
       <h1 id="giveaway-title">
-        {he ? "זכו בזוג כרטיסים לקולנוע" : "Win two movie tickets"}
+        <img
+          src={`/giveaway-art/launch-${language}.webp`}
+          width={1734}
+          height={907}
+          alt={he ? "זכו בזוג כרטיסים לקולנוע" : "Win two movie tickets"}
+        />
       </h1>
       <p>
         {he
@@ -114,7 +113,7 @@ export function GiveawayPage() {
               timeZone: "Asia/Jerusalem",
             }).format(new Date(campaign.endsAt))}
           </time>{" "}
-          {he ? "(שעון ישראל)" : "(Israel time)"}
+          {he ? "(שעון ישראל)" : "(IST)"}
         </p>
       )}
       {status === "active" && !failed && entry !== "accepted" && (
@@ -160,16 +159,17 @@ export function GiveawayPage() {
           ? "מוזמנים לשתף את קרטיסרט עם חברים."
           : "Feel free to share Kartiseret with friends."}
       </p>
-      <details>
-        <summary>
-          {he ? "תנאי ההגרלה ופרטיות" : "Giveaway terms and privacy"}
-        </summary>
-        <p>
-          {he
-            ? "הזוכה ייבחר באקראי לאחר סגירת ההרשמה ויקבל הודעה באימייל. כתובת האימייל תשמש לניהול ההגרלה בלבד."
-            : "The winner will be drawn at random after entries close and contacted by email. We use your email only to administer the giveaway."}
-        </p>
-      </details>
+      <a
+        href={
+          he
+            ? "https://gist.github.com/jeremyjacob101/f2baa12df3f7ee1603417ec69448a23d"
+            : "https://gist.github.com/jeremyjacob101/2400a18faa794145f98b2984a01590d3"
+        }
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {he ? "תנאי ההגרלה ופרטיות" : "Giveaway terms and privacy"}
+      </a>
     </section>
   );
 }

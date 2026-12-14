@@ -174,6 +174,9 @@ const emptyRefresh = async () => {};
 
 describe("release category surfaces", () => {
   beforeEach(() => {
+    // Keep same-day evening fixtures upcoming regardless of the CI clock.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(movieCatalog.fixedAppDateString + "T09:00:00Z"));
     useUserPreferencesStore.setState(
       {
         ...useUserPreferencesStore.getInitialState(),
@@ -186,6 +189,7 @@ describe("release category surfaces", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     useUserPreferencesStore.setState((state) => ({
       preferences: { ...state.preferences, hideReReleases: false },

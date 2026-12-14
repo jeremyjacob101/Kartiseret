@@ -107,13 +107,12 @@ class TmdbMovieDetailsCache:
         ids = sorted(ids_set)
         found: dict[int, dict] = {}
         client = self._get_client()
+        before = date(archive_cutoff_year() + 1, 1, 1).isoformat()
         for start in range(0, len(ids), 200):
-            response = (
-                client.table(self.table_name)
-                .select("tmdb_id,response_profile,payload,original_release_date,fetched_at,cache_format_version")
-                .in_("tmdb_id", ids[start : start + 200])
-                .execute()
-            )
+            batch = ids[start : start + 200]
+            response = client.rpc("tmdb_archive_details", {
+                "p_ids": batch, "p_before": before,
+            }).execute()
             for row in response.data or []:
                 if isinstance(row.get("tmdb_id"), bool):
                     continue
@@ -121,7 +120,7 @@ class TmdbMovieDetailsCache:
                     tmdb_id = int(row.get("tmdb_id"))
                 except (TypeError, ValueError, OverflowError):
                     continue
-                if row.get("response_profile") != TMDB_DETAILS_RESPONSE_PROFILE:
+                if tmdb_id not in batch or row.get("response_profile") != TMDB_DETAILS_RESPONSE_PROFILE:
                     continue
                 if row.get("cache_format_version") != TMDB_DETAILS_CACHE_FORMAT_VERSION:
                     continue
@@ -130,7 +129,7 @@ class TmdbMovieDetailsCache:
                     continue
                 payload_release_date = payload.get("release_date") or None
                 stored_release_date = row.get("original_release_date") or None
-                if stored_release_date != payload_release_date:
+                if stored_release_date != payload_release_date or not is_archived_release(stored_release_date):
                     continue
                 if stored_release_date:
                     try:
@@ -171,7 +170,7 @@ class TmdbMovieDetailsCache:
             "fetched_at": timestamp,
             "cache_format_version": TMDB_DETAILS_CACHE_FORMAT_VERSION,
         }
-        self._get_client().table(self.table_name).upsert(row, on_conflict="tmdb_id").execute()
+        self._get_client().table(self.table_name).upsert(row, on_conflict="tmdb_id", returning="minimal").execute()
         return row
 
     table_name = TMDB_DETAILS_CACHE_TABLE

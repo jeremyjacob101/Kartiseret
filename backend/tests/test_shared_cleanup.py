@@ -416,18 +416,27 @@ class SharedCleanupTests(unittest.TestCase):
         self.assertEqual(result, 0)
         cleanup.assert_not_called()
 
-    def test_publication_cleanup_has_a_separate_weekly_workflow(self):
+    def test_one_daily_cleanup_schedule(self):
         daily = Path(".github/workflows/daily_shared_cleanup.yml").read_text()
-        weekly = Path(".github/workflows/weekly_publication_cleanup.yml").read_text()
-        for workflow, cron in ((daily, "0 3 * * *"), (weekly, "0 6 * * 0")):
-            self.assertEqual(workflow.count("- cron:"), 1)
-            self.assertIn(f'    - cron: "{cron}"\n      timezone: "Asia/Jerusalem"', workflow)
-        self.assertIn("github.event.schedule == '0 3 * * *'", daily)
-        self.assertIn("workflow_dispatch:", weekly)
-        self.assertIn("--publications-only", weekly)
-        self.assertIn("concurrency:", weekly)
-        self.assertNotIn("KARTISERET_SHARED_CLEANUP_ENABLED", weekly)
-        self.assertIn("vars.KARTISERET_SHARED_CLEANUP_APPLY", weekly)
+        self.assertFalse(Path(".github/workflows/weekly_publication_cleanup.yml").exists())
+        self.assertEqual(daily.count("- cron:"), 1)
+        self.assertIn('    - cron: "30 2 * * *"\n      timezone: "Asia/Jerusalem"', daily)
+        self.assertIn("github.event.schedule == '30 2 * * *'", daily)
+        self.assertIn("workflow_dispatch:", daily)
+        self.assertNotIn("--publications-only", daily)
+
+    def test_pruning_failure_blocks_daily_marker(self):
+        with (
+            patch.object(self.store, "check_storage", return_value={}),
+            patch.object(self.store, "renew_run_lease"),
+            patch.object(self.store, "mark_cleanup_attempt") as mark,
+            patch("backend.dataflow.utils.ArtworkStorage.ArtworkStorage.from_environment", return_value=object()),
+            patch.object(shared_cleanup, "_supabase_client", return_value=object()),
+            patch.object(shared_cleanup, "cleanup_abandoned_publications", side_effect=RuntimeError("prune failed")),
+            self.assertRaisesRegex(RuntimeError, "prune failed"),
+        ):
+            shared_cleanup.run_shared_cleanup(self.store, lease_token="held", target="production", apply=True)
+        mark.assert_not_called()
 
     def test_publication_reference_source_rejects_missing_pages(self):
         from backend.dataflow.utils.PublicationWorkspace import PublicationWorkspace
@@ -581,11 +590,13 @@ class SharedCleanupTests(unittest.TestCase):
             shared_cleanup, "cleanup_r2_storage", return_value={}
         ), patch.object(
             shared_cleanup, "_supabase_client", return_value=object()
-        ):
+        ), patch.object(shared_cleanup, "cleanup_abandoned_publications", return_value={"eligible": 2, "deleted": 2}) as prune:
             result = shared_cleanup.run_shared_cleanup(
                 self.store, lease_token="held", target="development", apply=True, now=now,
             )
 
+        self.assertTrue(prune.call_args.kwargs["apply"])
+        self.assertEqual(result["publications"]["deleted"], 2)
         self.assertNotIn("skipped", result)
         self.assertFalse(result["supabase_storage"]["blocked"])
         self.assertEqual(result["supabase_storage"]["after_bytes"], DATABASE_HIGH_WATER_BYTES - 1)
@@ -674,7 +685,7 @@ class SharedCleanupTests(unittest.TestCase):
         self.assertIn("already-cleaned-today", output.getvalue())
 
     def test_complete_dry_run_records_only_dry_run_day_and_reports_all_categories(self):
-        now = datetime(2026, 11, 5, 2, tzinfo=timezone.utc)
+        now = datetime(2026, 7, 4, 23, 30, tzinfo=timezone.utc)  # 02:30 July 5 in Israel
         order = []
         report = {"eligible_objects": 0, "deleted": 0}
         with patch.object(self.store, "check_storage", side_effect=lambda **_kwargs: {"size": 10}), patch.object(
@@ -700,7 +711,9 @@ class SharedCleanupTests(unittest.TestCase):
         ), patch.object(
             shared_cleanup, "cleanup_orphan_run_artifacts",
             side_effect=lambda *_args, **kwargs: (order.append("artifacts"), report)[1],
-        ), patch.object(shared_cleanup, "_supabase_client", return_value=object()):
+        ), patch.object(shared_cleanup, "_supabase_client", return_value=object()), patch.object(
+            shared_cleanup, "cleanup_abandoned_publications", return_value={"eligible": 2, "deleted": 0}
+        ) as prune:
             result = shared_cleanup.run_shared_cleanup(
                 self.store, lease_token="held", target="development", apply=False, now=now,
             )
@@ -710,7 +723,8 @@ class SharedCleanupTests(unittest.TestCase):
         )
         self.assertIn("d1_before", result)
         self.assertIn("d1_after", result)
-        mark.assert_called_once_with(now.date().isoformat(), successful=False)
+        self.assertFalse(prune.call_args.kwargs["apply"])
+        mark.assert_called_once_with("2026-07-05", successful=False)
 
     def test_orphan_run_artifact_cleanup_retains_references_and_uncertain_runs(self):
         old = datetime.now(timezone.utc) - timedelta(days=31)

@@ -11,6 +11,15 @@ const appleAssociation = JSON.parse(
 };
 
 describe("deployment performance boundaries", () => {
+  it("redirects trailing slashes to the existing slashless routes", () => {
+    expect(config.trailingSlash).toBe(false);
+    for (const source of ["/he", "/movies", "/giveaway"]) {
+      expect(config.rewrites).toContainEqual(
+        expect.objectContaining({ source }),
+      );
+    }
+  });
+
   it("does not register obsolete /c cinema URLs in rewrites or app links", () => {
     const rewrites = config.rewrites as {
       source: string;

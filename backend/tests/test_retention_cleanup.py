@@ -51,15 +51,17 @@ class RetentionCleanupTests(TestCase):
         client = Mock()
         client.rpc.side_effect = lambda name, args: SimpleNamespace(execute=lambda: SimpleNamespace(
             data={"table":args['p_table'],"eligible":7,"deleted":0,"has_more":False}))
-        with patch.object(cleanup, 'create_client', return_value=client), redirect_stdout(StringIO()):
+        with patch.object(cleanup, 'create_client', return_value=client), redirect_stdout(StringIO()), patch.object(cleanup, 'datetime') as clock:
+            clock.now.side_effect = lambda tz: datetime(2026, 7, 4, 23, 30, tzinfo=timezone.utc).astimezone(tz)
             counts = cleanup.clear_old_entries('soons', soons_days_ago=20, apply=False)
         self.assertEqual(counts, {'allSoons':7,'finalSoons':7})
         calls = client.rpc.call_args_list
-        self.assertEqual(calls[0].args[1]['p_cutoff'], (datetime.now(timezone.utc).date()-timedelta(days=20)).isoformat())
-        self.assertEqual(calls[1].args[1]['p_cutoff'], datetime.now(timezone.utc).date().isoformat())
+        self.assertEqual(calls[0].args[1]['p_cutoff'], '2026-06-15')
+        self.assertEqual(calls[1].args[1]['p_cutoff'], '2026-07-05')
 
-    def test_standalone_showtime_retention_uses_smaller_production_raw_batches(self):
-        for target, batch_size in (("production", 50), ("development", 200)):
+    def test_standalone_showtime_retention_uses_200_row_batches_in_both_targets(self):
+        batch_size = 200
+        for target in ("production", "development"):
             with self.subTest(target=target):
                 client = self.client([
                     self.result(batch_size, True),
@@ -145,3 +147,29 @@ class RetentionCleanupTests(TestCase):
             with redirect_stdout(StringIO()), self.assertRaises(APIError):
                 cleanup._retire_table(client,"allShowtimes","2026-01-01",apply=True,lease_guard=None)
             self.assertEqual(client.rpc.call_count, attempts)
+
+    def test_lock_wait_resets_after_success_and_rechecks_lease(self):
+        from postgrest.exceptions import APIError
+        timeout = APIError({"code": "55P03", "message": "canceling statement due to lock timeout"})
+        client, guard = Mock(), Mock()
+        client.rpc.return_value.execute.side_effect = [
+            timeout, SimpleNamespace(data=self.result(50, True)), timeout, timeout,
+            SimpleNamespace(data=self.result(3))]
+        with patch.object(cleanup.time, "sleep") as sleep, redirect_stdout(StringIO()):
+            total = cleanup._retire_table(client, "allShowtimes", "2026-01-01",
+                                          apply=True, lease_guard=guard, batch_size=50)
+        self.assertEqual(total, 53)
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], [5, 5, 10])
+        self.assertEqual(guard.verify.call_count, 5)
+        self.assertEqual(client.rpc.call_args_list, [client.rpc.call_args] * 5)
+
+    def test_only_confirmed_lock_timeout_gets_five_retries(self):
+        from postgrest.exceptions import APIError
+        for message, waits in [("canceling statement due to lock timeout", [5, 10, 20, 30, 60]),
+                               ("could not obtain lock on row", [])]:
+            client = Mock()
+            client.rpc.return_value.execute.side_effect = APIError({"code": "55P03", "message": message})
+            with patch.object(cleanup.time, "sleep") as sleep, redirect_stdout(StringIO()), self.assertRaises(APIError):
+                cleanup._retire_table(client, "allShowtimes", "2026-01-01", apply=True, lease_guard=None)
+            self.assertEqual([c.args[0] for c in sleep.call_args_list], waits)
+            self.assertEqual(client.rpc.call_count, len(waits) + 1)

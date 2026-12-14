@@ -4,7 +4,7 @@ const campaign = {
   status: "active",
   announcementEnabled: true,
   serverNow: "2026-12-01T12:00:00.000Z",
-  endsAt: "2026-12-01T13:00:00.000Z",
+  endsAt: "2026-12-21T21:59:00.000Z",
 };
 
 test("shows localized announcements and collects an entry on the Hebrew page", async ({
@@ -54,6 +54,13 @@ test("shows localized announcements and collects an entry on the Hebrew page", a
     "color",
     lightText,
   );
+  await expect(form.locator("time")).toContainText("23:59");
+  await expect(
+    form.getByRole("link", { name: "תנאי ההגרלה ופרטיות" }),
+  ).toHaveAttribute(
+    "href",
+    "https://gist.github.com/jeremyjacob101/f2baa12df3f7ee1603417ec69448a23d",
+  );
   const email = form.getByRole("textbox", { name: "כתובת אימייל" });
   await email.fill("invalid");
   await form.getByRole("button", { name: "להרשמה להגרלה" }).click();
@@ -75,12 +82,36 @@ test("shows localized announcements and collects an entry on the Hebrew page", a
       (element) => element.scrollWidth <= element.clientWidth,
     ),
   ).toBe(true);
-  await form.getByRole("link", { name: "English" }).click();
+  await expect(form.getByRole("link", { name: "English" })).toHaveCount(0);
+  await expect(form.getByRole("img")).toHaveAttribute(
+    "src",
+    "/giveaway-art/launch-he.webp",
+  );
+  await expect(form.getByRole("img")).toHaveJSProperty("naturalWidth", 1734);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/giveaway");
+  const english = page.locator(".giveaway-page");
+  await expect(english.getByRole("img")).toHaveAttribute(
+    "src",
+    "/giveaway-art/launch-en.webp",
+  );
+  await expect(english.getByRole("img")).toHaveJSProperty("naturalWidth", 1734);
+  await expect(english.getByRole("link", { name: "עברית" })).toHaveCount(0);
   await expect(page).toHaveURL("/giveaway");
   await expect(
     page.getByRole("heading", { name: "Win two movie tickets" }),
   ).toBeVisible();
   await expect(page).toHaveTitle("Kartiseret launch giveaway");
+  await expect(page.locator(".giveaway-page time")).toContainText(
+    "21 December 2026 at 23:59",
+  );
+  await expect(english.getByText(/Entries close/)).toContainText("(IST)");
+  await expect(
+    page.getByRole("link", { name: "Giveaway terms and privacy" }),
+  ).toHaveAttribute(
+    "href",
+    "https://gist.github.com/jeremyjacob101/2400a18faa794145f98b2984a01590d3",
+  );
   expect(publicLookups).toEqual([]);
   expect(errors).toEqual([]);
 });
@@ -115,4 +146,32 @@ test("uses the server clock and recovers if a manual close is reversed", async (
   await expect(page.getByRole("status")).toHaveText(
     "The launch giveaway has ended. Thanks for taking part!",
   );
+});
+
+test("giveaway banner follows the saved language even on the opposite homepage", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/giveaway", (route) =>
+    route.fulfill({ json: campaign }));
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "guest_language_v1",
+      location.pathname === "/he" ? "en" : "he",
+    );
+  });
+  const banner = page.locator(".giveaway-announcement");
+  await page.goto("/he");
+  await expect(banner).toHaveText(
+    "Win 2 movie tickets! Enter our launch giveaway",
+  );
+  await expect(banner).toHaveAttribute("lang", "en");
+  await expect(banner).toHaveAttribute("dir", "ltr");
+  await expect(banner).toHaveAttribute("href", "/giveaway");
+  await page.goto("/");
+  await expect(banner).toHaveText(
+    "זכו בזוג כרטיסים לקולנוע! השתתפו בהגרלת ההשקה",
+  );
+  await expect(banner).toHaveAttribute("lang", "he");
+  await expect(banner).toHaveAttribute("dir", "rtl");
+  await expect(banner).toHaveAttribute("href", "/he/giveaway");
 });

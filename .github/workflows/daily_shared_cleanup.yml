@@ -2,7 +2,7 @@ name: Daily Shared Cleanup
 
 on:
   schedule:
-    - cron: "0 3 * * *"
+    - cron: "30 2 * * *"
       timezone: "Asia/Jerusalem"
   workflow_dispatch:
     inputs:
@@ -107,7 +107,7 @@ jobs:
         include:
           - target: development
           - target: production
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && github.event.schedule == '0 3 * * *' && vars.KARTISERET_SHARED_CLEANUP_ENABLED == 'true')
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && github.event.schedule == '30 2 * * *' && vars.KARTISERET_SHARED_CLEANUP_ENABLED == 'true')
     concurrency:
       group: kartiseret-shared-cleanup-${{ matrix.target }}
       cancel-in-progress: false

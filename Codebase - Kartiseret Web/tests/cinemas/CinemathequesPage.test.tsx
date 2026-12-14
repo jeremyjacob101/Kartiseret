@@ -58,8 +58,9 @@ function seedData() {
 }
 
 beforeEach(() => {
+  // Keep same-day evening fixtures upcoming regardless of the CI clock.
   vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date(`${fixedAppDateString}T09:00:00Z`));
+  vi.setSystemTime(new Date(fixedAppDateString + "T09:00:00Z"));
   queryClient.clear();
   useUserPreferencesStore.setState((state) => ({
     preferences: { ...state.preferences, location: DEFAULT_LOCATION },

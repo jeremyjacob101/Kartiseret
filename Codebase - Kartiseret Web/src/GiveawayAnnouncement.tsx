@@ -1,10 +1,10 @@
-import { getRouteLanguage, localizePathname } from "./i18n/localeRouting";
 import { useGiveawayCampaign } from "./useGiveawayCampaign";
-import { useHref } from "react-router";
+import { localizePathname } from "./i18n/localeRouting";
+import { useLocale } from "./i18n/locale";
 import "./giveaway.css";
 
 export function GiveawayAnnouncement() {
-  const language = getRouteLanguage(useHref("/"));
+  const { language, direction } = useLocale();
   const { campaign, status, failed } = useGiveawayCampaign();
   if (failed || status !== "active" || !campaign?.announcementEnabled)
     return null;
@@ -12,7 +12,7 @@ export function GiveawayAnnouncement() {
     <a
       className="giveaway-announcement"
       lang={language}
-      dir={language === "he" ? "rtl" : "ltr"}
+      dir={direction}
       href={localizePathname("/giveaway", language)}
     >
       {language === "he"

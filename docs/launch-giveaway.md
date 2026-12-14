@@ -5,7 +5,7 @@ The English and Hebrew pages are at `/giveaway` and `/he/giveaway`. Both use the
 After approval, apply the giveaway migrations through the normal production migration workflow. They create the launch campaign with this schedule in Israel time:
 
 - Opens Monday, December 14, 2026 at 00:00.
-- Accepts entries through Sunday, December 20. Closes Monday, December 21 at 00:00.
+- Closes Monday, December 21, 2026 at 23:59.
 
 The homepage announcement appears only during the entry window. The schedule migration preserves any existing campaign configuration. Confirm the launch row after applying the migrations.
 
@@ -42,4 +42,4 @@ UPDATE app_auth.giveaways SET closed = true, completed = true WHERE slug = 'laun
 DELETE FROM app_auth.giveaway_entries WHERE giveaway_slug = 'launch';
 ```
 
-Before opening entries, review the final terms, eligibility, privacy notice, retention and prize conditions. Replace placeholder copy in `GiveawayPage.tsx` and preview metadata in `src/routing/giveawayMetadata.ts`. The preview currently uses the existing homepage image at `/og/home.jpg`.
+The [English terms](https://gist.github.com/jeremyjacob101/2400a18faa794145f98b2984a01590d3) and [Hebrew terms](https://gist.github.com/jeremyjacob101/f2baa12df3f7ee1603417ec69448a23d) allow 72 hours for the winner to reply before a redraw. Delete entrant emails within 30 days of prize delivery.

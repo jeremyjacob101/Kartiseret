@@ -51,6 +51,63 @@ describe.sequential("Supabase storage guard migration", () => {
     }
   });
 
+  it.each([
+    ["allTheques", "date_of_showing", "cinematheques", 10],
+    ["allSoons", "release_date", "comingsoons", 31],
+  ] as const)(
+    "expires %s by date only during normal retention",
+    async (table, column, category, days) => {
+      const client = await pool.connect();
+      const snapshot = randomUUID();
+      const run = randomInt(1_700_000_000, 1_900_000_000);
+      try {
+        await client.query("BEGIN");
+        await client.query("SET LOCAL ROLE service_role");
+        await client.query(
+          `INSERT INTO public.pipeline_scrape_snapshots
+           (snapshot_id,run_id,table_name,source_name,cinema,status,row_count)
+         VALUES ($1,$2,$3,'daily-test','daily-test','complete',4)`,
+          [snapshot, run, table],
+        );
+        await client.query(
+          `INSERT INTO public.pipeline_publication_checkpoints
+           (category,snapshot_id,input_fingerprint,phase,has_unresolved)
+         VALUES ($1,$2,$3,'published',true)`,
+          [category, snapshot, "a".repeat(64)],
+        );
+        await client.query(
+          `INSERT INTO public."${table}" (${column},run_id,snapshot_id,cleaned,added)
+         SELECT (now() AT TIME ZONE 'Asia/Jerusalem')::date - $1::int + delta,$2,$3,processed,processed
+         FROM (VALUES (-1,true),(0,false),(1,false),(NULL,false)) v(delta,processed)`,
+          [days, run, snapshot],
+        );
+        const sweep = async (age: number, apply: boolean) =>
+          (
+            await client.query(
+              `SELECT public.retire_expired_rows($1,(now() AT TIME ZONE 'Asia/Jerusalem')::date - $2::int,$3,200) AS result`,
+              [table, age, apply],
+            )
+          ).rows[0].result;
+        expect(await sweep(days - 1, false)).toMatchObject({ eligible: 0 });
+        expect(await sweep(days, false)).toMatchObject({
+          eligible: 2,
+          deleted: 0,
+        });
+        expect(await sweep(days, true)).toMatchObject({ deleted: 2 });
+        const remaining = await client.query(
+          `SELECT row_count, (SELECT count(*)::int FROM public."${table}"
+          WHERE snapshot_id=$1 AND (${column} IS NULL OR ${column} > (now() AT TIME ZONE 'Asia/Jerusalem')::date - $2::int)) AS retained
+         FROM public.pipeline_scrape_snapshots WHERE snapshot_id=$1`,
+          [snapshot, days],
+        );
+        expect(remaining.rows[0]).toEqual({ row_count: 2, retained: 2 });
+      } finally {
+        await client.query("ROLLBACK");
+        client.release();
+      }
+    },
+  );
+
   it("preserves unfinished rows and repairs snapshot counts during pressure cleanup", async () => {
     const client = await pool.connect();
     const baseRunId = randomInt(1_700_000_000, 1_900_000_000);

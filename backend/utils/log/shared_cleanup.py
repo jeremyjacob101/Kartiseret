@@ -15,6 +15,7 @@ from pathlib import Path
 import re
 import sys
 import time
+from zoneinfo import ZoneInfo
 
 from backend.config.target_environment import PROFILE_KEYS, resolve_target_environment
 from backend.utils.log.cloudflare_storage import CloudflareStorageError, recovery_root
@@ -537,7 +538,7 @@ def run_shared_cleanup(
     if artwork is None:
         raise RuntimeError("Selected target artwork R2 credentials are required for shared cleanup")
     now = now or datetime.now(timezone.utc)
-    day = now.date().isoformat()
+    day = now.astimezone(ZoneInfo("Asia/Jerusalem")).date().isoformat()
     state = store.cleanup_state()
 
     renew = lease_renewal_callback(store, lease_token)
@@ -545,7 +546,8 @@ def run_shared_cleanup(
     report: dict = {
         "target": target,
         "mode": "apply" if apply else "dry-run",
-        "day_utc": day,
+        "day_utc": now.astimezone(timezone.utc).date().isoformat(),
+        "cleanup_day_israel": day,
     }
     # Preserve the existing D1 350/300 MB retention checks before and after.
     report["d1_before"] = store.check_storage(lease_token=lease_token)
@@ -578,6 +580,10 @@ def run_shared_cleanup(
     from backend.utils.supabase.clear_orphan_final_movies import clear_orphan_final_movies
     from backend.utils.supabase.clear_orphan_final_theque_movies import clear_orphan_final_theque_movies
 
+    report["publications"] = cleanup_abandoned_publications(
+        _supabase_client(), apply=apply, lease_guard=renew
+    )
+    renew()
     report["supabase_old_entries"] = clear_old_entries(apply=apply, lease_guard=renew)
     renew()
     report["orphan_final_movies"] = clear_orphan_final_movies(apply=apply, lease_guard=renew)
@@ -664,6 +670,9 @@ def run_pipeline_preflight(store: RunArtifactStore, *, lease_token: str, run_dai
             ))
             if supabase.get("blocked"):
                 rows.append(("Supabase guard status", str(supabase.get("reason") or "Blocked")))
+        if "publications" in result:
+            counts = result["publications"]
+            rows.append(("Abandoned publications", f"{counts['eligible']} eligible, {counts['deleted']} deleted"))
         for label, key in (("D1 before", "d1_before"), ("D1 after", "d1_after")):
             d1 = result.get(key)
             if isinstance(d1, dict) and "size" in d1:
