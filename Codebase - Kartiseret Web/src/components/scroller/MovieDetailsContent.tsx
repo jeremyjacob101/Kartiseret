@@ -1,9 +1,10 @@
-import { APP_TIME_ZONE, getMovieShowtimeCities, getMovieShowtimeDays, getNextShowtimePrefetchDayCount, INITIAL_SHOWTIME_WINDOW_DAY_COUNT, loadAdditionalShowtimeDays, loadShowtimesAroundDate, selectMovieShowtimeDays, showtimeCityQueryOptions, SHOWTIME_PREFETCH_CHUNK_DAY_COUNT, SHOWTIME_WINDOW_DAY_COUNT, type Movie, type MovieShowtimeDay } from "../../data/movieCatalog";
+import { APP_TIME_ZONE, getNextShowtimePrefetchDayCount, INITIAL_SHOWTIME_WINDOW_DAY_COUNT, loadAdditionalShowtimeDays, loadShowtimesAroundDate, selectMovieShowtimeDays, showtimeCityQueryOptions, SHOWTIME_PREFETCH_CHUNK_DAY_COUNT, SHOWTIME_WINDOW_DAY_COUNT, type Movie, type MovieShowtimeDay } from "../../data/movieCatalog";
 import { buildShowtimeFilterSelections, filterTheatersBySelections, getShowtimeFilterOptions, updateShowtimeFilterState, type ShowtimeFilterOptions, type ShowtimeFilterSelections, type ShowtimeFilterState } from "../showtimes/showtimeFilters";
 import { cinemaIdForLocation, findCinemaIdentityForScreening, getCinemaIdentitiesForCity } from "@kartiseret/contracts/cinema-identities";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type Ref } from "react";
 import { getDubBadge, getScreeningTypeBadgeLabel } from "../showtimes/showtimeUtils";
 import { useShowtimeViewPreferences } from "../showtimes/useShowtimeViewPreferences";
+import { ALL_LOCATIONS, type AppLocation } from "../../prefs/definitions/locations";
 import { usePublicationRevision } from "../../hooks/usePublicationRevision";
 import { useUserPreferencesStore } from "../../stores/userPreferencesStore";
 import { type RatingSource } from "../../prefs/definitions/ratingSources";
@@ -14,21 +15,22 @@ import { Clock8, ExternalLink, MapPin, MoveRight } from "lucide-react";
 import { getShowtimeTechLabel } from "../showtimes/showtimeTechLabels";
 import { addCalendarDays } from "@kartiseret/contracts/showtime-links";
 import { recordWalletShowtimeClick } from "../../data/walletTickets";
-import { type AppLocation } from "../../prefs/definitions/locations";
 import { ShowtimeFilterMenu } from "../showtimes/ShowtimeFilterMenu";
 import { recordTicketLinkClick } from "../../data/ticketLinkClicks";
 import { ShowtimeDayPicker } from "../showtimes/ShowtimeDayPicker";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CinemaRouteLink } from "../../routing/CinemaRouteLink";
 import { MovieTrailerModal } from "../showtimes/ShowtimeShared";
+import { getPublicationResponse } from "../../data/apiClient";
 import { ShowtimeBadges } from "../showtimes/ShowtimeBadges";
 import { TheaterMapDialog } from "../maps/TheaterMapDialog";
 import { getTheaterTheme } from "../showtimes/theaterTheme";
 import { MoviePosterArtwork } from "../MoviePosterArtwork";
 import { TicketAlertControl } from "./TicketAlertControl";
 import { useShallow } from "zustand/react/shallow";
+import { useQuery } from "@tanstack/react-query";
 import { useLocale } from "../../i18n/locale";
 import { Link } from "react-router";
+import { z } from "zod";
 
 const RT_CRITIC_FRESH_MIN_SCORE = 60;
 const RT_CRITIC_CERTIFIED_FRESH_MIN_SCORE = 75;
@@ -309,7 +311,7 @@ function getCriticBadge(
         description: "Fresh",
       }
     : {
-        src: "/logos/rtCriticBad.svg",
+        src: "/logos/rtCriticBad.webp",
         description: "Rotten",
       };
 }
@@ -388,7 +390,7 @@ function getMetricDisplay(
     case "rtCriticRating": {
       const logoSrc = criticBadge?.src ?? "/logos/rtCriticGood.svg";
       const logoClassName =
-        logoSrc === "/logos/rtCriticBad.svg"
+        logoSrc === "/logos/rtCriticBad.webp"
           ? "details-metric-logo details-metric-logo--rt-critic-bad"
           : logoSrc === "/logos/rtCriticHot.svg"
             ? "details-metric-logo details-metric-logo--rt-critic-hot"
@@ -554,8 +556,7 @@ export function MovieDetailsContent({
 }: MovieDetailsContentProps) {
   const { cityName, movieTitle, t, language } = useLocale();
   const localizedMovieTitle = movieTitle(movie);
-  const { cinemaDate } = usePublicRenderClock();
-  const queryClient = useQueryClient();
+  const { cinemaDate, include } = usePublicRenderClock();
   const publicationRevision = usePublicationRevision();
   const {
     location: viewLocation,
@@ -636,10 +637,12 @@ export function MovieDetailsContent({
       return false;
     }
 
-    return selectMovieShowtimeDays(showtimeCityData, movie.tmdbId).some(
-      (day) => day.theaters.length > 0,
-    );
-  }, [movie.tmdbId, showtimeCityData, variant]);
+    return selectMovieShowtimeDays(
+      showtimeCityData,
+      movie.tmdbId,
+      include,
+    ).some((day) => day.theaters.length > 0);
+  }, [movie.tmdbId, showtimeCityData, variant, include]);
   const shouldRenderShowtimes =
     variant === "nowPlaying" ||
     hasComingSoonShowtimes ||
@@ -650,7 +653,7 @@ export function MovieDetailsContent({
     }
 
     const loadedShowtimeDays = cloneShowtimeDays(
-      selectMovieShowtimeDays(showtimeCityData, movie.tmdbId),
+      selectMovieShowtimeDays(showtimeCityData, movie.tmdbId, include),
     );
 
     if (!exactDateShowtimeQueries || !showtimeDateWindowStart) {
@@ -691,6 +694,7 @@ export function MovieDetailsContent({
 
     return visibleDays;
   }, [
+    include,
     exactDateShowtimeQueries,
     movie.tmdbId,
     showtimeDateWindowStart,
@@ -960,72 +964,50 @@ export function MovieDetailsContent({
     hasLoadedShowtimeWindow &&
     showtimeDays.length > 0 &&
     !shouldShowCityUnavailableState;
-  const playingCities = useMemo(() => {
-    if (!hasLoadedShowtimeWindow) {
-      return [];
-    }
-
-    const cachedCities = [
-      ...getMovieShowtimeCities(movie.tmdbId, queryClient, publicationRevision),
-    ];
-    const currentCityHasShowtimes = selectMovieShowtimeDays(
-      showtimeCityData,
-      movie.tmdbId,
-    ).some((day) => day.theaters.length > 0);
-
-    if (currentCityHasShowtimes && !cachedCities.includes(location)) {
-      cachedCities.push(location);
-    }
-
-    return cachedCities;
-  }, [
-    hasLoadedShowtimeWindow,
-    location,
-    movie.tmdbId,
-    publicationRevision,
-    queryClient,
-    showtimeCityData,
-  ]);
-  const nearbyCityChoices = useMemo<NearbyCityChoice[]>(() => {
-    if (!hasLoadedShowtimeWindow || playingCities.length === 0) {
-      return [];
-    }
-
-    return getOrderedNearbyCityNames(
-      location,
-      cityByName,
-      playingCities,
-    ).flatMap((cityName) => {
-      const cityShowtimeDays = getMovieShowtimeDays(
-        movie.tmdbId,
-        cityName,
-        queryClient,
-        publicationRevision,
-      );
-      const selectedDayShowtimeDate =
-        effectiveVisibleShowtimeDate &&
-        cityShowtimeDays.some(
-          (day) =>
-            day.date === effectiveVisibleShowtimeDate &&
-            day.theaters.length > 0,
+  const date = effectiveSelectedShowtimeDay?.date ?? cinemaDate;
+  const needsNearby =
+    hasLoadedShowtimeWindow &&
+    !showtimeDateLoading &&
+    !showtimeDateError &&
+    (shouldShowCityUnavailableState ||
+      effectiveSelectedShowtimeDay?.theaters.length === 0);
+  const options = JSON.stringify({
+    id: movie.tmdbId,
+    date,
+    exclude: [...excludedCinemaIds],
+    ...Object.fromEntries(
+      Object.entries(showtimeFilterSelections).map(([key, values]) => [
+        key,
+        [...values],
+      ]),
+    ),
+  });
+  const nearby = useQuery({
+    queryKey: ["nearby", publicationRevision, location, cinemaDate, options],
+    enabled: needsNearby,
+    queryFn: async ({ signal }) =>
+      (
+        await getPublicationResponse(
+          "/api/v1/showtimes/nearby?options=" + encodeURIComponent(options),
+          z.object({
+            data: z.record(z.string(), z.string().date()),
+            error: z.null(),
+          }),
+          signal,
+          publicationRevision,
         )
-          ? effectiveVisibleShowtimeDate
-          : null;
-      const firstShowtimeDate = getFirstShowtimeDate(cityShowtimeDays);
-      const targetDate = selectedDayShowtimeDate ?? firstShowtimeDate;
-
-      return targetDate ? [{ name: cityName, targetDate }] : [];
-    });
-  }, [
-    cityByName,
-    effectiveVisibleShowtimeDate,
-    hasLoadedShowtimeWindow,
-    location,
-    movie.tmdbId,
-    publicationRevision,
-    playingCities,
-    queryClient,
-  ]);
+      ).response.data,
+    staleTime: 30000,
+    refetchInterval: 60000,
+  });
+  const nearbyCityChoices: NearbyCityChoice[] =
+    needsNearby && nearby.data
+      ? getOrderedNearbyCityNames(
+          location,
+          cityByName,
+          ALL_LOCATIONS.filter((city) => Boolean(nearby.data[city])),
+        ).map((name) => ({ name, targetDate: nearby.data[name]! }))
+      : [];
   const isTrailerModalOpen =
     Boolean(trailerEmbedUrl) && openTrailerModalId === trailerModalId;
   const hasTrailerLaunch = variant === "nowPlaying" && Boolean(trailerEmbedUrl);
@@ -1145,49 +1127,66 @@ export function MovieDetailsContent({
             />
           </Link>
 
-          <div
-            className="details-empty-nearby"
-            aria-busy={pendingNearbyCity ? "true" : undefined}
-          >
-            <p className="details-empty-link-heading">
-              {t("See where")} {localizedMovieTitle} {t("is playing near you")}
-            </p>
-
-            {nearbyCityChoices.length > 0 ? (
-              <div
-                className="details-empty-city-list"
-                aria-label={`${t("Cities where")} ${localizedMovieTitle} ${t("is playing")}`}
-              >
-                {nearbyCityChoices.map((city) => (
-                  <button
-                    key={city.name}
-                    type="button"
-                    className="details-empty-city-button"
-                    disabled={pendingNearbyCity !== null}
-                    onClick={() => {
-                      void handleNearbyCityClick(city.name, city.targetDate);
-                    }}
-                  >
-                    <MapPin
-                      size={14}
-                      strokeWidth={2.2}
-                      className="details-empty-city-icon"
-                      aria-hidden="true"
-                    />
-                    <span>
-                      {pendingNearbyCity === city.name
-                        ? `${t("Switching to")} ${cityName(city.name)}...`
-                        : cityName(city.name)}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <p className="details-empty-note">
-                {t("No scheduled showtimes in the current window.")}
+          {needsNearby && (
+            <div
+              className="details-empty-nearby"
+              aria-busy={pendingNearbyCity ? "true" : undefined}
+            >
+              <p className="details-empty-link-heading">
+                {t("See where")} {localizedMovieTitle}{" "}
+                {t("is playing near you")}
               </p>
-            )}
-          </div>
+
+              {nearby.isPending ? (
+                <span>{t("Loading showtimes…")}</span>
+              ) : nearby.isError ? (
+                <button type="button" onClick={() => void nearby.refetch()}>
+                  {language === "he" ? "נסו שוב" : "Retry"}
+                </button>
+              ) : nearbyCityChoices.length > 0 ? (
+                <div
+                  className="details-empty-city-list"
+                  aria-label={`${t("Cities where")} ${localizedMovieTitle} ${t("is playing")}`}
+                >
+                  {nearbyCityChoices.map((city) => (
+                    <button
+                      key={city.name}
+                      type="button"
+                      className="details-empty-city-button"
+                      disabled={pendingNearbyCity !== null}
+                      onClick={() => {
+                        void handleNearbyCityClick(city.name, city.targetDate);
+                      }}
+                    >
+                      <MapPin
+                        size={14}
+                        strokeWidth={2.2}
+                        className="details-empty-city-icon"
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {pendingNearbyCity === city.name
+                          ? `${t("Switching to")} ${cityName(city.name)}...`
+                          : cityName(city.name) +
+                            (city.targetDate === date
+                              ? ""
+                              : " · " +
+                                getShowtimeDateLabel(
+                                  city.targetDate,
+                                  cinemaDate,
+                                  language,
+                                ))}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="details-empty-note">
+                  {t("No scheduled showtimes in the current window.")}
+                </p>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -1,9 +1,10 @@
+import { createShowtimeInclusionPredicate, getCinemaDayDate, SHOWTIME_TIME_ZONE } from "@kartiseret/contracts/showtime-day";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { getCinemaDayDate, SHOWTIME_TIME_ZONE } from "@kartiseret/contracts/showtime-day";
 import { setAppRenderInstant } from "../data/movieCatalog";
 
 export type PublicRenderClock = {
   cinemaDate: string;
+  include: ReturnType<typeof createShowtimeInclusionPredicate>;
 };
 
 const PublicRenderClockContext = createContext<PublicRenderClock | null>(null);
@@ -21,7 +22,7 @@ export function PublicRenderClockProvider({
   initialInstant?: string | Date;
   children: ReactNode;
 }) {
-  const [instant] = useState(() => parseInstant(initialInstant));
+  const [instant, setInstant] = useState(() => parseInstant(initialInstant));
   const [cinemaDate, setCinemaDate] = useState(() =>
     getCinemaDayDate(instant, SHOWTIME_TIME_ZONE));
 
@@ -29,6 +30,7 @@ export function PublicRenderClockProvider({
     const refresh = () => {
       const currentInstant = new Date();
       setAppRenderInstant(currentInstant);
+      setInstant(currentInstant);
       const currentCinemaDate = getCinemaDayDate(
         currentInstant,
         SHOWTIME_TIME_ZONE,
@@ -38,10 +40,17 @@ export function PublicRenderClockProvider({
     };
     refresh();
     const interval = window.setInterval(refresh, 60_000);
-    return () => window.clearInterval(interval);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+    };
   }, []);
 
-  const value = useMemo(() => ({ cinemaDate }), [cinemaDate]);
+  const value = useMemo(
+    () => ({ cinemaDate, include: createShowtimeInclusionPredicate(instant) }),
+    [cinemaDate, instant],
+  );
 
   return (
     <PublicRenderClockContext.Provider value={value}>
@@ -57,6 +66,7 @@ export function usePublicRenderClock(): PublicRenderClock {
   // oxlint-disable-next-line react/purity -- Consumers outside the provider fall back to the current cinema day.
   const instant = new Date();
   return {
+    include: createShowtimeInclusionPredicate(instant),
     cinemaDate: getCinemaDayDate(instant, SHOWTIME_TIME_ZONE),
   };
 }

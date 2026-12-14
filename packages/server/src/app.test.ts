@@ -1,3 +1,8 @@
+import { getShowtimeFilterOptions } from "@kartiseret/contracts/showtime-filters";
+import {
+  getCinemaDayDate,
+  addShowtimeCalendarDays,
+} from "@kartiseret/contracts/showtime-day";
 import { describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import { createApp } from "./app.js";
@@ -153,31 +158,34 @@ describe("opaque public routes", () => {
 describe("catalog artwork delivery", () => {
   const hash = "a".repeat(64);
 
-  it("serves only supported immutable variant keys from the configured store", async () => {
-    const getObject = vi.fn(
-      async () =>
-        new Response(new Uint8Array([1, 2, 3]), {
-          headers: { "content-type": "image/webp" },
-        }),
-    );
-    const app = createApp({
-      catalogRepository: createRepository(),
-      artworkStore: { getObject },
-    });
+  it.each([240, 300, 342])(
+    "serves the supported %i px immutable poster from the configured store",
+    async (width) => {
+      const getObject = vi.fn(
+        async () =>
+          new Response(new Uint8Array([1, 2, 3]), {
+            headers: { "content-type": "image/webp" },
+          }),
+      );
+      const app = createApp({
+        catalogRepository: createRepository(),
+        artworkStore: { getObject },
+      });
 
-    const response = await request(app).get(
-      `/api/images/v1/poster/${hash}/342.webp`,
-    );
+      const response = await request(app).get(
+        `/api/images/v1/poster/${hash}/${width}.webp`,
+      );
 
-    expect(response.status).toBe(200);
-    expect(response.headers["content-type"]).toContain("image/webp");
-    expect(response.headers["cache-control"]).toContain("max-age=86400");
-    expect(response.headers["vercel-cdn-cache-control"]).toContain("86400");
-    expect(response.body).toEqual(Buffer.from([1, 2, 3]));
-    expect(getObject).toHaveBeenCalledWith(
-      `artwork/v1/poster/${hash}/342.webp`,
-    );
-  });
+      expect(response.status).toBe(200);
+      expect(response.headers["content-type"]).toContain("image/webp");
+      expect(response.headers["cache-control"]).toContain("max-age=86400");
+      expect(response.headers["vercel-cdn-cache-control"]).toContain("86400");
+      expect(response.body).toEqual(Buffer.from([1, 2, 3]));
+      expect(getObject).toHaveBeenCalledWith(
+        `artwork/v1/poster/${hash}/${width}.webp`,
+      );
+    },
+  );
 
   it("rejects arbitrary paths and unavailable buckets without caching errors", async () => {
     const getObject = vi.fn();
@@ -661,6 +669,47 @@ describe("Express API composition", () => {
       releaseDate: "2027-04-12",
       genres: [],
     });
+  });
+
+  it("returns nearby city dates, preferring the selected date over an earlier fallback", async () => {
+    const today = getCinemaDayDate(new Date());
+    const first = addShowtimeCalendarDays(today, 1)!;
+    const date = addShowtimeCalendarDays(today, 2)!;
+    const row = {
+      city: "Jerusalem",
+      cinema: "Lev",
+      date: first,
+      time: "20:00",
+      tech: null,
+      kind: null,
+      dub: null,
+    };
+    const repository = Object.assign(createPublicDataRepository(), {
+      nearbyRows: async () => [
+        row,
+        { ...row, city: "Haifa" },
+        { ...row, date },
+      ],
+    });
+    const app = createApp({
+      catalogRepository: repository,
+      publicDataRepository: repository,
+    });
+    const options = {
+      id: "9100001",
+      date,
+      exclude: [],
+      ...getShowtimeFilterOptions([]),
+    };
+    const res = await request(app)
+      .get("/api/v1/showtimes/nearby")
+      .query({ options: JSON.stringify(options) });
+    expect(res.body.data).toEqual({ Jerusalem: date, Haifa: first });
+    const filtered = await request(app)
+      .get("/api/v1/showtimes/nearby")
+      .query({ options: JSON.stringify({ ...options, showType: [] }) });
+    expect(filtered.body.data).toEqual({});
+    await request(app).get("/api/v1/showtimes/nearby").expect(400);
   });
 
   it("normalizes bounded showtime responses without timezone-shifting local time", async () => {

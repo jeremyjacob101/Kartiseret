@@ -136,7 +136,7 @@ function currentPreviewFingerprint(
   }
 }
 
-function parseAlternatives(value: unknown) {
+export function parseAlternatives(value: unknown) {
   if (!Array.isArray(value)) {
     throw new CatalogDataIntegrityError(
       "A movie alternative list is not a JSON array.",
@@ -216,8 +216,8 @@ function artworkDelivery(
 
 function mapSourceMovie(
   row: SourceMovie,
-  movieCode?: string,
-  deliveryOrigin?: string,
+  movieCode: string | undefined,
+  deliveryOrigin: string | undefined,
 ): Movie {
   const title = stripEdgeDoubleQuotes(normalizeText(row.englishTitle)).trim();
   const imageSrc =
@@ -316,7 +316,7 @@ const sourceComingSoonMovieSchema = z.object({
   soloUpdate: z.boolean(),
 });
 
-function parseComingSoonAlternatives(value: unknown) {
+export function parseComingSoonAlternatives(value: unknown) {
   if (!Array.isArray(value)) {
     throw new CatalogDataIntegrityError(
       "A coming-soon movie alternative list is not a JSON array.",
@@ -361,8 +361,8 @@ function parseComingSoonAlternatives(value: unknown) {
 
 function mapSourceComingSoonMovie(
   row: z.infer<typeof sourceComingSoonMovieSchema>,
-  movieCode?: string,
-  deliveryOrigin?: string,
+  movieCode: string | undefined,
+  deliveryOrigin: string | undefined,
 ): Movie {
   const title = normalizeText(row.englishTitle)
     .replace(/^"+|"+$/g, "")

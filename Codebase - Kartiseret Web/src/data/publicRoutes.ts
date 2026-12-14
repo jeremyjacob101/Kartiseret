@@ -25,8 +25,9 @@ export async function createPublicShowtimeSharePath(
   return response.data.path;
 }
 
-/** Keep common shares self-contained and store selections the codec cannot represent. */
-export async function getShowtimeSharePath(
+// A view-showtimes link is a selection for the current page. Explicit Share
+// actions use the server so the generated link can be pinned to a movie ID.
+export async function getShowtimeSelectionPath(
   state: PublicShowtimeShare,
 ): Promise<string> {
   const code = state.excludedCinemaIds?.length

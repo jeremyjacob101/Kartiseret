@@ -271,6 +271,14 @@ describe("showtime range loading guards", () => {
       getMovieShowtimeDays("202", "Jerusalem", queryClient, "0")[0]?.theaters[0]
         ?.showtimes[0]?.href,
     ).toBe("https://tickets.example/second");
+    setAppRenderInstant(new Date("2026-11-26T22:00:00Z"));
+    expect(
+      getMovieShowtimeDays("202", "Jerusalem", queryClient, "0")[0]?.theaters,
+    ).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(cityData.movieShowtimesByTmdbId["202"]?.[0]?.theaters).toHaveLength(
+      1,
+    );
   });
 
   it("requests a normalized same-origin range and passes cancellation", async () => {

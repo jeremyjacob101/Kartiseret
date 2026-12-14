@@ -1,3 +1,4 @@
+from backend.utils.log.supabase_transfer import measure_run
 from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED, as_completed
 from backend.utils.log.job_lease import create_client
 from types import SimpleNamespace
@@ -719,6 +720,7 @@ def runGroup(kind: str, key: str, run_id: int, *, classes_override: list[type] |
         return ({cls: next((r.ok for r in results if r.name == cls.__name__), False) for cls in classes} if return_results else (all(r.ok for r in results) if results else True))
 
 
+@measure_run
 def runPlan(run_id: int, plan: list[tuple], header_renderable: RenderableType | None = None, *, explicit_selection: bool = False) -> bool:
     console = Console(theme=Theme({"progress.elapsed": "bold #9c27f5"}))
     header_renderable = header_renderable or Panel(Text("Running…", style="bold"), title="Run Plan", border_style="grey37")
@@ -772,7 +774,7 @@ def runPlan(run_id: int, plan: list[tuple], header_renderable: RenderableType | 
         if getattr(cls, "MAIN_TABLE_NAME", None)
     )
     failed_categories: set[str] = set()
-    catalog_publication_committed = False
+    committed_catalog_categories: set[str] = set()
     homepage_catalog_committed = False
     try:
         if scrape_items:
@@ -839,7 +841,7 @@ def runPlan(run_id: int, plan: list[tuple], header_renderable: RenderableType | 
                             "comingSoonsData",
                             "cinemathequeData",
                         }:
-                            catalog_publication_committed = True
+                            committed_catalog_categories.add(key)
                         if key in {"nowPlayingData", "comingSoonsData"}:
                             homepage_catalog_committed = True
                         console.print(
@@ -863,7 +865,14 @@ def runPlan(run_id: int, plan: list[tuple], header_renderable: RenderableType | 
                         overall_ok = False
             console.print()
 
-        if "social_previews" in maintenance_options or (not explicit_selection and catalog_publication_committed):
+        if overall_ok and committed_catalog_categories == {
+            "nowPlayingData", "comingSoonsData", "cinemathequeData",
+        }:
+            from backend.dataflow.utils.MovieCodes import refresh_movie_url_retention
+
+            refresh_movie_url_retention()
+
+        if "social_previews" in maintenance_options or (not explicit_selection and committed_catalog_categories):
             from backend.dataflow.social_previews import refresh_configured_social_previews
 
             preview_stats = run_timed_stage(

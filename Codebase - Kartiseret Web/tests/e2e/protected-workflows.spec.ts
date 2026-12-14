@@ -179,6 +179,7 @@ test("admin correction uses the authenticated transaction while non-admins are d
     await page.keyboard.press("Tab");
     const fixtureRadio = fixtureDialog.getByRole("radio", { checked: true });
     await expect(fixtureRadio).toBeFocused();
+    await expect(fixtureDialog.getByRole("radio")).toHaveCount(2);
     const initialPosterId = await fixtureRadio.getAttribute("value");
     await page.keyboard.press("ArrowRight");
     await expect(fixtureRadio).not.toHaveAttribute("value", initialPosterId!);

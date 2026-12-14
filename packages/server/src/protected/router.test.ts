@@ -159,6 +159,10 @@ function setup(
         "Administrator access is required.",
       );
     }),
+    movieAlternatives: vi.fn(async () => {
+      requireAdmin();
+      return [];
+    }),
     homepageAdminData: vi.fn(async () => {
       requireAdmin();
       return {
@@ -832,6 +836,17 @@ describe("protected HTTP contracts", () => {
           })
       ).status,
     ).toBe(403);
+  });
+  it("restricts single-movie alternatives to admins", async () => {
+    const path = "/api/v1/admin/movie-alternatives?id=101&mode=nowPlaying";
+    await request(setup().app).get(path).set("Cookie", "valid").expect(403);
+    const { app, workflows } = setup(undefined, true);
+    await request(app).get(path).set("Cookie", "valid").expect(200);
+    expect(workflows.movieAlternatives).toHaveBeenCalledWith(
+      expect.anything(),
+      101,
+      false,
+    );
   });
   it("protects and validates homepage carousel management routes", async () => {
     const nonAdmin = setup();

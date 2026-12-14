@@ -1,4 +1,11 @@
 import { androidAppLinkStatements } from "./android-app-links.js";
+import {
+  getCinemaDayDate,
+  createShowtimeInclusionPredicate,
+  addShowtimeCalendarDays,
+} from "@kartiseret/contracts/showtime-day";
+import { filterTheatersBySelections } from "@kartiseret/contracts/showtime-filters";
+import { homepageCachePolicy } from "@kartiseret/contracts/homepage-featured";
 import { timeCatalogStageSync } from "./catalog-timing.js";
 import { withPublicationSnapshot } from "./public-data/snapshot.js";
 import { PUBLICATION_REVISION_HEADER } from "@kartiseret/contracts/public-data";
@@ -15,12 +22,14 @@ import express, {
 import type { Logger } from "pino";
 import { z } from "zod";
 import { createHash } from "node:crypto";
-import { attachMoviePublicRouteCodes } from "./page-routes.js";
 import { getPublicRouteRenderPath } from "@kartiseret/contracts/public-routes";
-import { ipKeyGenerator, rateLimit } from "express-rate-limit";
+import { ipKeyGenerator, rateLimit, type Store } from "express-rate-limit";
 import { isIP } from "node:net";
 import { movieShowtimeShareStateSchema } from "@kartiseret/contracts/showtime-links";
-import { CINEMA_IDENTITIES } from "@kartiseret/contracts/cinema-identities";
+import {
+  getCinemaIdentityById,
+  getCinemaPath,
+} from "@kartiseret/contracts/cinema-identities";
 import {
   CatalogDataIntegrityError,
   CatalogDatabaseError,
@@ -90,6 +99,7 @@ export interface AppDependencies {
   socialProviderIds?: readonly SocialProviderId[];
   tmdbSearch?: TmdbSearchProvider;
   protectedRateLimit?: ProtectedRateLimitOptions;
+  publicRouteShareRateLimitStore?: Store;
   artworkStore?: R2ImageStore | null;
   homepageFeatures?: HomepageFeaturedService;
   publicRoutes?: PublicRouteRegistry;
@@ -170,6 +180,7 @@ export function createApp({
   socialProviderIds = [],
   tmdbSearch,
   protectedRateLimit,
+  publicRouteShareRateLimitStore,
   artworkStore,
   homepageFeatures,
   publicRoutes,
@@ -222,7 +233,9 @@ export function createApp({
     const publicRouteShareLimiter = rateLimit({
       windowMs: 60_000,
       limit: 30,
-      ...(protectedRateLimit?.store ? { store: protectedRateLimit.store } : {}),
+      ...(publicRouteShareRateLimitStore
+        ? { store: publicRouteShareRateLimitStore }
+        : {}),
       standardHeaders: "draft-6",
       legacyHeaders: false,
       passOnStoreError: true,
@@ -243,20 +256,15 @@ export function createApp({
       },
     });
 
-    const resolveCinema = async (cinemaId: string) => {
-      if (!CINEMA_IDENTITIES.some((cinema) => cinema.id === cinemaId))
-        return null;
-      return publicRoutes.getOrCreate({
-        destinationKey: `cinema:${cinemaId}`,
-        kind: "cinema",
-        destinationId: cinemaId,
-      });
+    const resolveCinema = (cinemaId: string) => {
+      const cinema = getCinemaIdentityById(cinemaId);
+      return cinema ? getCinemaPath(cinema) : null;
     };
     app.get(
       "/api/v1/public-routes/cinema/:cinemaId",
       async (request, response, next) => {
         try {
-          const route = await resolveCinema(request.params.cinemaId ?? "");
+          const route = resolveCinema(request.params.cinemaId ?? "");
           if (!route) {
             response.status(404).json({
               data: null,
@@ -266,7 +274,7 @@ export function createApp({
           }
           response
             .setHeader("Cache-Control", "public, max-age=60, s-maxage=300")
-            .json({ data: { path: `/${route.code}` }, error: null });
+            .json({ data: { path: route }, error: null });
         } catch (error) {
           next(error);
         }
@@ -276,7 +284,7 @@ export function createApp({
       "/api/v1/public-routes/cinema/:cinemaId/open",
       async (request, response, next) => {
         try {
-          const route = await resolveCinema(request.params.cinemaId ?? "");
+          const route = resolveCinema(request.params.cinemaId ?? "");
           if (!route) {
             response
               .status(404)
@@ -284,7 +292,7 @@ export function createApp({
               .send("Cinema not found.");
             return;
           }
-          response.redirect(302, `/${route.code}`);
+          response.redirect(302, route);
         } catch (error) {
           next(error);
         }
@@ -301,7 +309,13 @@ export function createApp({
         input.destinationId,
       );
       if (!movie) return null;
-      return publicRoutes.getOrCreate(input);
+      if (input.kind === "movie") return input.destinationId;
+      const stored = await publicRoutes.getOrCreate({
+        ...input,
+        destinationKey: `${input.destinationKey}:tmdb:${movie.movie.tmdbId}`,
+        payload: { ...input.payload, tmdbId: movie.movie.tmdbId },
+      });
+      return stored.code;
     };
 
     app.get("/api/v1/public-routes/legacy", async (request, response, next) => {
@@ -327,7 +341,7 @@ export function createApp({
         }
         response
           .setHeader("Cache-Control", "no-store")
-          .json({ data: { path: `/${route.code}` }, error: null });
+          .json({ data: { path: `/${route}` }, error: null });
       } catch (error) {
         next(error);
       }
@@ -348,7 +362,7 @@ export function createApp({
           }
           response
             .setHeader("Cache-Control", "no-store")
-            .redirect(302, `/${route.code}`);
+            .redirect(302, `/${route}`);
         } catch (error) {
           next(error);
         }
@@ -359,7 +373,21 @@ export function createApp({
       try {
         const route = await publicRoutes.getByCode(request.params.code ?? "");
         const renderPath = route ? getPublicRouteRenderPath(route) : null;
-        if (!route || !renderPath) {
+        const pinnedTmdbId =
+          route?.kind === "share" ? route.payload.tmdbId : undefined;
+        const currentTmdbId =
+          typeof pinnedTmdbId === "string" && route
+            ? await publicDataRepository?.findMovieCodeByCode(
+                route.destinationId,
+              )
+            : undefined;
+        if (
+          !route ||
+          !renderPath ||
+          route.kind === "movie" ||
+          route.kind === "cinema" ||
+          (typeof pinnedTmdbId === "string" && pinnedTmdbId !== currentTmdbId)
+        ) {
           response
             .status(404)
             .setHeader("Cache-Control", "no-store")
@@ -412,7 +440,10 @@ export function createApp({
             publicDataRepository,
             parsed.data.movieCode,
           );
-          if (!movie) {
+          if (
+            !movie ||
+            (parsed.data.tmdbId && parsed.data.tmdbId !== movie.movie.tmdbId)
+          ) {
             response.status(404).json({
               data: null,
               error: { code: "not_found", message: "Movie not found." },
@@ -421,6 +452,7 @@ export function createApp({
           }
           const state = {
             ...parsed.data,
+            tmdbId: movie.movie.tmdbId,
             excludedCinemaIds: [
               ...new Set(parsed.data.excludedCinemaIds ?? []),
             ].sort(),
@@ -446,10 +478,15 @@ export function createApp({
     app.get("/api/v1/homepage/featured", async (_request, response, next) => {
       try {
         const result = await homepageFeatures.readPublic();
-        response.setHeader(
-          "Cache-Control",
-          "public, max-age=30, stale-while-revalidate=30",
+        const ranking = result.data.ranking;
+        const policy = homepageCachePolicy(
+          (await homepageFeatures.canCache(ranking?.revision))
+            ? ranking?.refreshAt
+            : undefined,
         );
+        response.setHeader("Cache-Control", policy.cacheControl);
+        if (policy.cacheTag)
+          response.setHeader("Vercel-Cache-Tag", policy.cacheTag);
         response.json(result);
       } catch (error) {
         next(error);
@@ -607,7 +644,7 @@ export function createApp({
       }
 
       try {
-        let data = publicDataRepository
+        const data = publicDataRepository
           ? await getMovieCatalog(publicDataRepository, "nowPlaying", (error) =>
               logger.error(
                 "Movie-code lookup failed; catalog remains available without code hydration.",
@@ -619,16 +656,6 @@ export function createApp({
               movies: await getNowPlayingMovies(catalogRepository),
               movieCodesStatus: "ready" as const,
             };
-        if (publicRoutes) {
-          try {
-            data = await attachMoviePublicRouteCodes(data, publicRoutes);
-          } catch (error) {
-            logger.error(
-              "Could not assign opaque movie links; legacy links will redirect when opened.",
-              safeErrorSummary(error),
-            );
-          }
-        }
         response.setHeader("Cache-Control", "private, no-store");
         timeCatalogStageSync("response_json", () =>
           response.json({ data, error: null }),
@@ -660,7 +687,7 @@ export function createApp({
         return;
       }
       try {
-        let data = await getMovieCatalog(
+        const data = await getMovieCatalog(
           publicDataRepository,
           "comingSoon",
           (error) =>
@@ -669,16 +696,6 @@ export function createApp({
               safeErrorSummary(error),
             ),
         );
-        if (publicRoutes) {
-          try {
-            data = await attachMoviePublicRouteCodes(data, publicRoutes);
-          } catch (error) {
-            logger.error(
-              "Could not assign opaque movie links; legacy links will redirect when opened.",
-              safeErrorSummary(error),
-            );
-          }
-        }
         response.setHeader("Cache-Control", "private, no-store");
         timeCatalogStageSync("response_json", () =>
           response.json({ data, error: null }),
@@ -689,6 +706,89 @@ export function createApp({
     }),
   );
 
+  app.get(
+    "/api/v1/showtimes/nearby",
+    publicationRead(async (request, response) => {
+      response.setHeader("Cache-Control", "private, no-store");
+      const list = z.array(z.string().max(120)).max(100);
+      const selection = list.transform((items) => new Set(items));
+      let input: unknown;
+      try {
+        input = JSON.parse(String(request.query.options));
+      } catch {
+        input = null;
+      }
+      const parsed = z
+        .object({
+          id: z.string().regex(/^[1-9][0-9]{0,8}$/),
+          date: z.string().date(),
+          exclude: list,
+          showType: selection,
+          screenFormat: selection,
+          screeningTech: selection,
+          dubLanguage: selection,
+        })
+        .strict()
+        .safeParse(input);
+      if (!parsed.success)
+        throw new HttpError(
+          400,
+          "invalid_request",
+          "Invalid availability request.",
+        );
+      if (!publicDataRepository?.nearbyRows)
+        throw new CatalogDatabaseError(
+          new Error("Missing availability reader"),
+        );
+      const instant = new Date(),
+        start = getCinemaDayDate(instant),
+        include = createShowtimeInclusionPredicate(instant);
+      const options = parsed.data;
+      if (
+        options.date < start ||
+        options.date > (addShowtimeCalendarDays(start, 179) ?? start)
+      )
+        throw new HttpError(
+          400,
+          "invalid_request",
+          "Date outside availability window.",
+        );
+      const choices = new Map<string, string>();
+      for (const row of await publicDataRepository.nearbyRows(
+        Number(options.id),
+        start,
+      )) {
+        if (
+          choices.get(row.city) === options.date ||
+          !include(row.date, row.time)
+        )
+          continue;
+        const allowed = filterTheatersBySelections(
+          [
+            {
+              theater: row.cinema,
+              showtimes: [
+                {
+                  time: row.time,
+                  screeningTech: row.tech ?? "",
+                  screeningType: row.kind ?? "",
+                  dubLanguage: row.dub,
+                },
+              ],
+            },
+          ],
+          options,
+          { screeningCity: row.city, excludedCinemaIds: options.exclude },
+        );
+        if (
+          allowed.length &&
+          (!choices.has(row.city) || row.date === options.date)
+        )
+          choices.set(row.city, row.date);
+      }
+      response.json({ data: Object.fromEntries(choices), error: null });
+    }),
+  );
   app.get(
     "/api/v1/showtimes",
     publicationRead(async (request, response, next) => {
@@ -748,7 +848,7 @@ export function createApp({
         return;
       }
       try {
-        let data = await getCinemathequeData(
+        const data = await getCinemathequeData(
           publicDataRepository,
           query.data,
           (error) =>
@@ -757,16 +857,6 @@ export function createApp({
               safeErrorSummary(error),
             ),
         );
-        if (publicRoutes) {
-          try {
-            data = await attachMoviePublicRouteCodes(data, publicRoutes);
-          } catch (error) {
-            logger.error(
-              "Could not assign opaque movie links; legacy links will redirect when opened.",
-              safeErrorSummary(error),
-            );
-          }
-        }
         response.setHeader(
           "Cache-Control",
           request.get(PUBLICATION_REVISION_HEADER)
@@ -799,35 +889,14 @@ export function createApp({
         return;
       }
       try {
-        let data = await getCinemaPageData(publicDataRepository, cinemaId.data);
+        const data = await getCinemaPageData(
+          publicDataRepository,
+          cinemaId.data,
+        );
         if (!data) {
           response.setHeader("Cache-Control", "no-store");
           next(new HttpError(404, "cinema_not_found", "Cinema not found."));
           return;
-        }
-        if (publicRoutes) {
-          try {
-            const routedMovies = await attachMoviePublicRouteCodes(
-              { movies: data.screenings.map(({ movie }) => movie) },
-              publicRoutes,
-            );
-            const moviesById = new Map(
-              routedMovies.movies.map((movie) => [movie.tmdbId, movie]),
-            );
-            data = {
-              ...data,
-              screenings: data.screenings.map((screening) => ({
-                ...screening,
-                movie:
-                  moviesById.get(screening.movie.tmdbId) ?? screening.movie,
-              })),
-            };
-          } catch (error) {
-            logger.error(
-              "Could not assign opaque movie links to cinema screenings; cinema data remains available.",
-              safeErrorSummary(error),
-            );
-          }
         }
         response.setHeader(
           "Cache-Control",

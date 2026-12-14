@@ -503,8 +503,8 @@ function getDocuments(
         "מה צפוי לכם בגלישה בסרטרט, בפתיחת קישור להזמנה או בהגדרת התראה על סרט.",
       ),
       updated: {
-        date: "2026-11-23",
-        label: copy("23 November 2026", "23 בנובמבר 2026"),
+        date: "2026-12-06",
+        label: copy("6 December 2026", "6 בדצמבר 2026"),
       },
       sections: [
         {
@@ -513,8 +513,8 @@ function getDocuments(
           content: (
             <p>
               {copy(
-                "Kartiseret, operated by Jeremy Jacob, brings together movie listings and showtimes from cinemas and other sources. Listings may be incomplete, delayed, inaccurate, or changed by the venue. Check the cinema’s listing for the time, venue, language, format, accessibility, and availability before making plans.",
-                "סרטרט, בהפעלת ג׳רמי ג׳ייקוב, מרכז מידע על סרטים והקרנות מבתי קולנוע וממקורות נוספים. המידע עשוי להיות חלקי, להתעדכן באיחור, לכלול שגיאות או להשתנות בידי בית הקולנוע. לפני שתתכננו ביקור, בדקו בפרסום של בית הקולנוע את השעה, המקום, השפה, הפורמט, הנגישות והזמינות.",
+                "Kartiseret, operated by Jeremy Jacob, brings together movie listings and showtimes from cinemas and other sources to help you plan your visit. Listings may be incomplete, delayed, inaccurate, or changed by the venue. Check the cinema’s listing for the time, venue, language, format, accessibility, and availability before making plans.",
+                "סרטרט, בהפעלת ג׳רמי ג׳ייקוב, מרכז מידע על סרטים והקרנות מבתי קולנוע וממקורות נוספים כדי לעזור לכם לתכנן ביקור בקולנוע. המידע עשוי להיות חלקי, להתעדכן באיחור, לכלול שגיאות או להשתנות בידי בית הקולנוע. לפני שתתכננו ביקור, בדקו בפרסום של בית הקולנוע את השעה, המקום, השפה, הפורמט, הנגישות והזמינות.",
               )}{" "}
               <Link to="/support#showtime-corrections">
                 {copy("Report a correction", "דיווח על תיקון")}
@@ -646,6 +646,12 @@ function getDocuments(
                 )}
               </p>
               <h3>{copy("Cinema chains", "רשתות בתי קולנוע")}</h3>
+              <p>
+                {copy(
+                  "Kartiseret operates independently and has no partnership, sponsorship, or affiliation with the cinema chains listed here.",
+                  "סרטרט פועל באופן עצמאי, ללא שותפות, חסות או זיקה לרשתות בתי הקולנוע המופיעות כאן.",
+                )}
+              </p>
               <SourceLinks sources={theaterChainSources} />
               <h3>
                 {copy(
@@ -697,8 +703,14 @@ function getDocuments(
               </p>
               <p>
                 {copy(
-                  "Film artwork, trailers, ratings, cinema logos, and other third-party materials remain subject to their respective rights and licenses. To flag a rights or attribution issue, email",
-                  "כרזות ותמונות מסרטים, קדימונים, דירוגים, סמלילי בתי קולנוע וחומרים אחרים של צדדים שלישיים כפופים לזכויות ולרישיונות שלהם. לדיווח על בעיית זכויות או ייחוס פנו לכתובת",
+                  "Rights in screening listings, cinema logos, film artwork, trailers, ratings, and other third-party materials remain with the respective cinemas, film distributors, or other rights holders. Kartiseret claims no ownership of these materials.",
+                  "הזכויות בלוחות הקרנה, בסמלילי בתי קולנוע, בכרזות ובתמונות מסרטים, בקדימונים, בדירוגים ובחומרים אחרים של צדדים שלישיים נשארות בידי בתי הקולנוע, מפיצי הסרטים או בעלי הזכויות האחרים, לפי העניין. סרטרט אינו טוען לבעלות על חומרים אלה.",
+                )}
+              </p>
+              <p>
+                {copy(
+                  "Rights holders can report suspected infringement or attribution issues by emailing",
+                  "בעלי זכויות יכולים לדווח על חשד להפרת זכויות או על בעיית ייחוס בדוא״ל לכתובת",
                 )}{" "}
                 <EmailLink topic="Rights or attribution">
                   {supportEmail}

@@ -35,6 +35,7 @@ import {
 } from "./schema.js";
 import type { AuthMailer } from "./mail.js";
 import { getOpaqueEmailActionUrl } from "./email-links.js";
+import { isDisposableEmail } from "./disposable-email.js";
 import {
   createAppleClientSecret,
   exchangeNativeAppleCode,
@@ -42,6 +43,11 @@ import {
 } from "./apple.js";
 import type { SocialProviderEnvironment } from "./env.js";
 import { bearer } from "better-auth/plugins";
+
+const disposableEmailError = {
+  code: "disposable_email_domain",
+  message: "Use a permanent email address to sign up.",
+};
 
 export interface ApplicationAuthOptions {
   baseURL: string;
@@ -300,6 +306,13 @@ function createApplicationAuthOptions(
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        if (
+          ctx.path === "/sign-up/email" &&
+          typeof ctx.body?.email === "string" &&
+          isDisposableEmail(ctx.body.email)
+        ) {
+          throw APIError.from("FORBIDDEN", disposableEmailError);
+        }
         if (ctx.path === "/sign-in/social" && ctx.body?.provider === "apple") {
           const callbackURL = z.string().url().safeParse(ctx.body.callbackURL);
           if (callbackURL.success) {
@@ -480,7 +493,17 @@ function createApplicationAuthOptions(
       },
     },
     user: {
-      validateUserInfo: async ({ user: linkingUser, source }) => {
+      validateUserInfo: async ({ user: identity, source }) => {
+        if (
+          source.action === "create-user" &&
+          identity.email !== undefined &&
+          isDisposableEmail(identity.email)
+        ) {
+          return {
+            error: disposableEmailError.code,
+            errorDescription: disposableEmailError.message,
+          };
+        }
         if (source.action !== "link-account" || source.method !== "oauth")
           return;
         const state = await getOAuthState();
@@ -509,7 +532,7 @@ function createApplicationAuthOptions(
           .limit(1);
         if (
           !linkingSession ||
-          linkingSession.userId !== linkingUser.id ||
+          linkingSession.userId !== identity.id ||
           linkingSession.expiresAt <= new Date()
         ) {
           return {

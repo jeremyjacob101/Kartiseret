@@ -158,6 +158,8 @@ def create_client(*args, **kwargs):
     def check(request):
         if request.method not in {'GET', 'HEAD', 'OPTIONS'}:
             before_mutation()
+    from backend.utils.log.supabase_transfer import record_response
+    client.postgrest.session.event_hooks.setdefault('response', []).append(record_response)
     client.postgrest.session.event_hooks.setdefault('request', []).append(check)
     return client
 

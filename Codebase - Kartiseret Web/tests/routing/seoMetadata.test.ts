@@ -10,13 +10,13 @@ describe("client SEO metadata", () => {
   it("keeps canonical, social, and structured page URLs on the opaque code", () => {
     window.history.replaceState({}, "", "/abcd1234");
     setSeoMetadata({
-      title: "Movie | Kartiseret",
-      description: "Movie showtimes.",
-      canonicalPath: "/D01",
-      openGraphPath: "/D01?date=2026-11-26",
+      title: "Cinema | Kartiseret",
+      description: "Cinema showtimes.",
+      canonicalPath: "/cinemas/cinema-city-jerusalem",
+      openGraphPath: "/cinemas/cinema-city-jerusalem",
       jsonLd: {
-        "@type": "Movie",
-        url: "https://seret.site/D01",
+        "@type": "MovieTheater",
+        url: "https://seret.site/cinemas/cinema-city-jerusalem",
         relatedLink: { url: "/showtimes/jerusalem" },
         source: { url: "https://example.com/movie" },
       },
@@ -36,12 +36,35 @@ describe("client SEO metadata", () => {
           ?.textContent ?? "null",
       ),
     ).toEqual({
-      "@type": "Movie",
+      "@type": "MovieTheater",
       url: "https://seret.site/abcd1234",
       relatedLink: { url: "https://seret.site/abcd1234" },
       source: { url: "https://example.com/movie" },
     });
   });
+
+  it.each(["/abcd1234", "/D01ABcd123", "/he/abcd1234"])(
+    "keeps the permanent movie canonical at %s",
+    (path) => {
+      window.history.replaceState({}, "", path);
+      setSeoMetadata({
+        title: "Movie | Kartiseret",
+        description: "Movie showtimes.",
+        canonicalPath: "/D01",
+        openGraphPath: path,
+      });
+
+      const prefix = path.startsWith("/he/") ? "/he" : "";
+      expect(document.querySelector('link[rel="canonical"]')).toHaveAttribute(
+        "href",
+        `https://seret.site${prefix}/D01`,
+      );
+      expect(document.querySelector('meta[property="og:url"]')).toHaveAttribute(
+        "content",
+        `https://seret.site${path}`,
+      );
+    },
+  );
 
   it("preserves the logical canonical on non-code pages before redirect", () => {
     window.history.replaceState({}, "", "/privacy");

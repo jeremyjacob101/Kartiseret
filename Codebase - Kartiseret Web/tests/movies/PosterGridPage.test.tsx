@@ -36,6 +36,36 @@ function createMovie(): Movie {
 }
 
 describe("PosterGridPage", () => {
+  it.each([true, false])(
+    "prioritizes only the first poster (public shortlink: %s)",
+    (hasShortlink) => {
+      const first = {
+        ...createMovie(),
+        movieCode: hasShortlink ? "Ab1" : undefined,
+      };
+      const next = {
+        ...createMovie(),
+        tmdbId: "202",
+        publicRouteCode: "movie456",
+        title: "Next Movie",
+      };
+      render(
+        <PosterGridPage
+          title="Now Playing"
+          movies={[first, next]}
+          onPosterSelect={vi.fn()}
+        />,
+      );
+
+      const firstPoster = screen.getByRole("img", { name: first.title });
+      const nextPoster = screen.getByRole("img", { name: next.title });
+      expect(firstPoster).toHaveAttribute("loading", "eager");
+      expect(firstPoster).toHaveAttribute("fetchpriority", "high");
+      expect(nextPoster).toHaveAttribute("loading", "lazy");
+      expect(nextPoster).not.toHaveAttribute("fetchpriority");
+    },
+  );
+
   it("defaults a new homepage feature rating to five and saves the selected rating", async () => {
     const user = userEvent.setup();
     const save = vi.fn().mockResolvedValue(undefined);
@@ -82,7 +112,7 @@ describe("PosterGridPage", () => {
     const tile = screen.getByRole("link", {
       name: "Open Original Movie movie page",
     });
-    expect(tile).toHaveAttribute("href", "/movie123");
+    expect(tile).toHaveAttribute("href", "/Ab1");
     expect(tile).toHaveAttribute("title", "Original Movie");
     await user.click(tile);
     expect(onPosterSelect).toHaveBeenCalledWith(movie);

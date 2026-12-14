@@ -126,46 +126,6 @@ export interface PublicRouteRegistry {
   getOrCreateMany?(inputs: readonly PublicRouteInput[]): Promise<PublicRoute[]>;
 }
 
-export function moviePublicRouteInput(movieCode: string): PublicRouteInput {
-  return {
-    destinationKey: `movie-code:${movieCode}`,
-    kind: "movie",
-    destinationId: movieCode,
-  };
-}
-
-/** Attach stable opaque paths to movie records without making links mandatory for catalog reads. */
-export async function attachMoviePublicRouteCodes<
-  Data extends {
-    movies: Array<{ movieCode?: string; publicRouteCode?: string }>;
-  },
->(data: Data, registry: PublicRouteRegistry): Promise<Data> {
-  const inputs = [
-    ...new Set(
-      data.movies.flatMap((movie) =>
-        movie.movieCode ? [movie.movieCode] : [],
-      ),
-    ),
-  ].map(moviePublicRouteInput);
-  if (inputs.length === 0) return data;
-
-  const routes = registry.getOrCreateMany
-    ? await registry.getOrCreateMany(inputs)
-    : await Promise.all(inputs.map((input) => registry.getOrCreate(input)));
-  const byMovieCode = new Map(
-    routes.map((route) => [route.destinationId, route.code]),
-  );
-  return {
-    ...data,
-    movies: data.movies.map((movie) => ({
-      ...movie,
-      ...(movie.movieCode && byMovieCode.has(movie.movieCode)
-        ? { publicRouteCode: byMovieCode.get(movie.movieCode) }
-        : {}),
-    })),
-  };
-}
-
 type RouteRow = {
   code: string;
   destination_key: string;

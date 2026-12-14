@@ -167,6 +167,8 @@ class RunArtifactStore(MatchingSummaryStorage):
         if column not in {"last_successful_cleanup_day", "last_dry_run_day"}:
             raise CloudflareStorageError("Invalid cleanup state column.")
         self.d1.execute(f"UPDATE cleanup_state SET {column} = ? WHERE id = 1", (day,))
+        if self.cleanup_state().get(column) != day:
+            raise CloudflareStorageError("Could not confirm cleanup marker.")
 
     def attach_run_id_to_lease(self, token: str, run_id: int) -> None:
         result = self.d1.execute(

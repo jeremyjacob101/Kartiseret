@@ -18,8 +18,20 @@ from urllib.parse import quote, urlsplit
 MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024
 MAX_PIXELS = 20_000_000
 PROCESSING_VERSION = "v1"
-VARIANTS = {"poster": (185, 342, 780), "backdrop": (780, 1280)}
+LEGACY_POSTER_WIDTHS = (185, 342, 780)
+EXTRA_POSTER_WIDTHS = (240, 300)
+VARIANTS = {"poster": tuple(sorted(LEGACY_POSTER_WIDTHS + EXTRA_POSTER_WIDTHS)), "backdrop": (780, 1280)}
 _PATH = re.compile(r"^/[A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp)$", re.IGNORECASE)
+
+
+def _encode_variant(image, width):
+    from PIL import Image
+
+    variant = image.copy()
+    variant.thumbnail((width, MAX_PIXELS), Image.Resampling.LANCZOS)
+    output = BytesIO()
+    variant.save(output, format="WEBP", quality=82, method=4)
+    return output.getvalue()
 
 
 @dataclass(frozen=True)
@@ -106,6 +118,15 @@ class ArtworkStorage:
             raise ValueError("Invalid cinema artwork source")
         return self._store_image("poster", url, url, require_portrait=True)
 
+    def _head_object(self, key):
+        try:
+            return self.client.head_object(Bucket=self.bucket, Key=key)
+        except Exception as error:
+            response = getattr(error, "response", {})
+            if str(response.get("Error", {}).get("Code", "")) not in {"404", "NoSuchKey", "NotFound"}:
+                raise
+            return None
+
     def _store_image(self, kind, source_path, download_url, *, require_portrait=False):
         digest = sha256(source_path.encode("utf-8")).hexdigest()
         prefix = f"artwork/{PROCESSING_VERSION}/{kind}/{digest}"
@@ -113,15 +134,18 @@ class ArtworkStorage:
         urls = tuple((width, self.image_url(kind, source_path, width)) for width in widths)
         # A manifest is uploaded last; its existence proves the full set was uploaded.
         manifest = f"{prefix}/complete"
-        try:
-            self.client.head_object(Bucket=self.bucket, Key=manifest)
-            primary_width = 342 if kind == "poster" else 1280
+        existing = self._head_object(manifest)
+        primary_width = 342 if kind == "poster" else 1280
+        if existing is not None:
+            if kind == "poster" and existing.get("Metadata", {}).get("expanded-poster-widths") != "1":
+                missing = [
+                    width for width in EXTRA_POSTER_WIDTHS
+                    if self._head_object(f"{prefix}/{width}.webp") is None
+                ]
+                if missing:
+                    self.backfill_poster_variants(digest, missing)
+                self._write_manifest(manifest, kind, source_path)
             return ArtworkResult(source_path, dict(urls)[primary_width], urls)
-        except Exception as error:
-            response = getattr(error, "response", {})
-            code = str(response.get("Error", {}).get("Code", ""))
-            if code not in {"404", "NoSuchKey", "NotFound"}:
-                raise
 
         response = self.session.get(
             download_url,
@@ -152,20 +176,47 @@ class ArtworkStorage:
                 raise ValueError("Expected portrait cinema artwork")
             image = oriented.convert("RGBA" if "A" in oriented.getbands() else "RGB")
             for width in widths:
-                variant = image.copy()
-                variant.thumbnail((width, MAX_PIXELS), Image.Resampling.LANCZOS)
-                output = BytesIO()
-                variant.save(output, format="WEBP", quality=82, method=4)
-                self.client.put_object(Bucket=self.bucket, Key=f"{prefix}/{width}.webp", Body=output.getvalue(), ContentType="image/webp", CacheControl="public, max-age=31536000, immutable")
+                self._put_variant(prefix, width, image)
+        self._write_manifest(manifest, kind, source_path)
+        return ArtworkResult(source_path, dict(urls)[primary_width], urls)
+
+    def _write_manifest(self, key, kind, source_path):
         self.client.put_object(
             Bucket=self.bucket,
-            Key=manifest,
-            Body=json.dumps({"source_path": source_path, "widths": widths}).encode(),
+            Key=key,
+            Body=json.dumps({"source_path": source_path, "widths": VARIANTS[kind]}).encode(),
             ContentType="application/json",
             CacheControl="no-store",
+            Metadata={"expanded-poster-widths": "1"} if kind == "poster" else {},
         )
-        primary_width = 342 if kind == "poster" else 1280
-        return ArtworkResult(source_path, dict(urls)[primary_width], urls)
+
+    def _put_variant(self, prefix, width, image):
+        self.client.put_object(
+            Bucket=self.bucket,
+            Key=f"{prefix}/{width}.webp",
+            Body=_encode_variant(image, width),
+            ContentType="image/webp",
+            CacheControl="public, max-age=31536000, immutable",
+        )
+
+    def backfill_poster_variants(self, digest, widths, *, lease_guard=None):
+        """Fill missing widths from the largest stored poster under the maintenance lease."""
+        from PIL import Image
+
+        prefix = f"artwork/{PROCESSING_VERSION}/poster/{digest}"
+        response = self.client.get_object(Bucket=self.bucket, Key=f"{prefix}/780.webp")
+        with response["Body"] as body:
+            payload = body.read(MAX_DOWNLOAD_BYTES + 1)
+        if len(payload) > MAX_DOWNLOAD_BYTES:
+            raise ValueError("Stored poster exceeds download limit")
+        with Image.open(BytesIO(payload), formats=["WEBP"]) as image:
+            if image.width * image.height > MAX_PIXELS:
+                raise ValueError("Stored poster exceeds pixel limit")
+            image.load()
+            for width in widths:
+                if lease_guard:
+                    lease_guard()
+                self._put_variant(prefix, width, image)
 
     @staticmethod
     def record_metadata(row, kind: str, result: ArtworkResult):

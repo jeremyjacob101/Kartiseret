@@ -1,4 +1,6 @@
 from typing import Any, Iterable
+import logging
+import os
 import secrets
 from threading import RLock
 
@@ -116,3 +118,25 @@ class MovieCodes:
     def ensureMovieCodesForTable(self, table_name: str) -> dict[int, str]:
         rows = self.selectAll(table_name, select="tmdb_id")
         return self.ensureMovieCodes(row.get("tmdb_id") for row in rows)
+
+
+def refresh_movie_url_retention() -> None:
+    """Reconcile public URLs after all catalog categories have committed."""
+    from backend.utils.log.job_lease import create_client
+    from backend.utils.log.shared_cleanup import current_run_lease_guard
+
+    logger = logging.getLogger(__name__)
+    url = os.environ.get("SUPABASE_URL", "").strip()
+    key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    if not url or not key:
+        logger.warning("Movie URL retention skipped because Supabase is not configured")
+        return
+
+    try:
+        guard = current_run_lease_guard()
+        if guard:
+            guard()
+        result = create_client(url, key).rpc("refresh_movie_url_retention", {}).execute()
+        logger.info("Movie URL retention released %s codes", result.data)
+    except Exception as error:
+        logger.warning("Movie URL retention could not be refreshed (%s)", type(error).__name__)

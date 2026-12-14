@@ -336,20 +336,24 @@ class CacheAdapterTests(TestCase):
             self.values = set(values)
             return self
 
-        def upsert(self, row, on_conflict):
-            self.calls.append(("upsert", self.table_name, row, on_conflict))
+        def upsert(self, row, on_conflict, returning):
+            self.calls.append(("upsert", self.table_name, row, on_conflict, returning))
             self.upsert_row = row
             return self
 
         def execute(self):
             if hasattr(self, "upsert_row"):
-                return Mock(data=[self.upsert_row])
+                return Mock(data=[])
             return Mock(data=[row for row in self.rows if row["tmdb_id"] in self.values])
 
     class Client:
         def __init__(self, rows):
             self.rows = rows
             self.calls = []
+
+        def rpc(self, name, params):
+            self.calls.append((name, params))
+            return CacheAdapterTests.Query(name, self.rows, self.calls).in_("tmdb_id", params["p_ids"])
 
         def table(self, table_name):
             return CacheAdapterTests.Query(table_name, self.rows, self.calls)
@@ -373,9 +377,13 @@ class CacheAdapterTests(TestCase):
             "response_profile": TMDB_DETAILS_RESPONSE_PROFILE,
             "cache_format_version": TMDB_DETAILS_CACHE_FORMAT_VERSION,
         }})
+        self.assertEqual(client.calls[0], ("tmdb_archive_details", {
+            "p_ids": [12, 2468], "p_before": f"{archive_cutoff_year()+1}-01-01",
+        }))
+        payload["credits"]["cast"] = [{"name":"Preserved"}]
         saved = cache.write(2468, payload, fetched_at="2026-01-02T03:04:05+00:00")
         self.assertEqual(saved["tmdb_id"], 2468)
-        self.assertIn(("upsert", "tmdb_movie_details_cache", saved, "tmdb_id"), client.calls)
+        self.assertIn(("upsert", "tmdb_movie_details_cache", saved, "tmdb_id", "minimal"), client.calls)
 
 
 class CacheRefreshCommandTests(TestCase):

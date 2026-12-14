@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import os
+import sys
 import re
 from threading import RLock
 from types import SimpleNamespace
@@ -73,14 +74,20 @@ def workspace_for(flow):
             if not hasattr(context, "reserved_movie_codes"):
                 context.reserved_movie_codes = set()
             if category not in context.publications:
-                context.publications[category] = PublicationWorkspace(category, flow.run_id, reserved_movie_codes=context.reserved_movie_codes)
+                raw = CATEGORY_TABLES[category][0]
+                context.publications[category] = PublicationWorkspace(
+                    category, flow.run_id, reserved_movie_codes=context.reserved_movie_codes,
+                    scoped_mapping=raw in getattr(context, "selected_mapping_tables", ()),
+                )
             return context.publications[category], False
     return PublicationWorkspace(category, flow.run_id), True
 
 
 class PublicationWorkspace:
-    def __init__(self, category, run_id=0, client=None, reserved_movie_codes=None):
+    def __init__(self, category, run_id=0, client=None, reserved_movie_codes=None, *, scoped_mapping=False):
         self.category, self.run_id = category, int(run_id)
+        self.scoped_mapping = scoped_mapping
+        self.screening_cutoffs = {}
         self.client = client or live_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
         self.reserved_movie_codes = reserved_movie_codes if reserved_movie_codes is not None else set()
         self.publication_id = str(uuid.uuid4())
@@ -110,8 +117,23 @@ class PublicationWorkspace:
                 # Checkpoints are already category-filtered, so their remaining
                 # unique key is snapshot_id. Other inputs have one primary key.
                 cursor_column = "snapshot_id" if table == "pipeline_publication_checkpoints" else KEYS.get(table, ("id",))[0]
-                while True:
+                from backend.dataflow.utils.ScreeningScope import plan, verify
+                from backend.utils.log.r2_storage_guard import pin_catalog_rows
+                required = None
+                if self.scoped_mapping and table in ("allShowtimes", "allTheques"):
+                    required = plan(self, table)
+                batches = [None]
+                if required is not None:
+                    ids = [sid for sid in required if sid is not None]
+                    batches = [ids[i:i+25] for i in range(0, len(ids), 25)]
+                    if None in required:
+                        batches.append([])  # legacy rows have a NULL snapshot_id
+                while batches:
                     query = self.client.table(table).select("*")
+                    if batches[-1] == []:
+                        query = query.is_("snapshot_id", "null")
+                    elif batches[-1]:
+                        query = query.in_("snapshot_id", batches[-1])
                     # Scope the scan itself, not just its serialized output.
                     # Unrelated-category writes must not shift OFFSET pages
                     # while leaving this category's revision unchanged.
@@ -125,11 +147,12 @@ class PublicationWorkspace:
                     page = query.limit(500).execute().data
                     if not isinstance(page, list) or any(not isinstance(row, dict) for row in page):
                         raise RuntimeError(f"Incomplete or malformed publication scan for {table}; publication refused")
-                    from backend.utils.log.r2_storage_guard import pin_catalog_rows
                     pin_catalog_rows(page)
                     rows.extend(page)
                     if len(page) < 500:
-                        break
+                        batches.pop()
+                        cursor = None
+                        continue
                     next_cursor = page[-1].get(cursor_column)
                     if next_cursor is None or next_cursor == cursor:
                         raise RuntimeError(f"Incomplete or malformed publication cursor for {table}; publication refused")
@@ -138,6 +161,9 @@ class PublicationWorkspace:
                     if self._input_revision(table) != revision:
                         raise RuntimeError(f"Publication input changed while reading {table}; preparation must restart")
                     self.input_revisions[table] = revision
+                if required is not None:
+                    verify(rows, required)
+                print(f"Publication {table}: fetched {len(rows)}, scoped={required is not None}", file=sys.stderr)
                 self.baseline[table] = deepcopy(rows)
                 self.tables[table] = deepcopy(rows)
             return self.tables[table]

@@ -14,7 +14,7 @@ import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import "./MovieScroller.css";
 import { backdropPreloader, setResponsiveImageSource } from "./backdropPreloader";
-import { getShowtimeSharePath } from "../../data/publicRoutes";
+import { createPublicShowtimeSharePath } from "../../data/publicRoutes";
 import { localizePathname } from "../../i18n/localeRouting";
 import { useLocale } from "../../i18n/locale";
 
@@ -828,8 +828,9 @@ function MovieScrollerContent({
           return;
         }
         const path = localizePathname(
-          await getShowtimeSharePath({
+          await createPublicShowtimeSharePath({
             movieCode,
+            tmdbId: movie.tmdbId,
             city: selection.location,
             date: selection.date,
             excludedCinemaIds: [...selection.excludedCinemaIds],

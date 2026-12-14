@@ -2,7 +2,8 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 import argparse
 import json
 import time
@@ -30,6 +31,9 @@ def delete_entries_on_or_before(sb, table_name, date_column, cutoff, *, apply=Tr
 
     if table_name in SNAPSHOT_TABLES:
         if workspace is not None and sb is workspace:
+            planned = getattr(workspace, "screening_cutoffs", {}).get(table_name)
+            if planned and str(cutoff) > planned:
+                raise RuntimeError("Retention date changed during publication; restart preparation")
             manifests = {
                 str(row.get("snapshot_id")): row
                 for row in workspace.table("pipeline_scrape_snapshots")
@@ -161,11 +165,14 @@ def _clear_old_entries(category=None, showtimes_days_ago=ALL_SHOWTIMES_CUTOFF_DA
 _CLEANUP_SIGNATURE = signature(_clear_old_entries)
 
 
-def _retire_table(sb, table, cutoff, *, apply, lease_guard):
+def _retire_table(sb, table, cutoff, *, apply, lease_guard, batch_size=DELETE_CHUNK_SIZE):
     from backend.utils.log.shared_cleanup import verify_lease
     from backend.utils.log.cloudflare_storage import redact_secrets
     total = 0
     batch = 0
+    lock_waits = (5, 10, 20, 30, 60)
+    lock_attempt = 0
+    timeout_sizes = iter([size for size in (25, 10) if size < batch_size])
     while True:
         verify_lease(lease_guard)
         batch += 1
@@ -174,21 +181,43 @@ def _retire_table(sb, table, cutoff, *, apply, lease_guard):
               "cutoff": cutoff, "apply": apply, "batch": batch}), flush=True)
         try:
             result = sb.rpc("retire_expired_rows", {"p_table": table, "p_cutoff": cutoff,
-                            "p_apply": apply, "p_batch_size": DELETE_CHUNK_SIZE}).execute().data
+                            "p_apply": apply, "p_batch_size": batch_size}).execute().data
             if (not isinstance(result, dict) or result.get("table") != table
                     or type(result.get("eligible")) is not int or result["eligible"] < 0
                     or type(result.get("deleted")) is not int
-                    or not 0 <= result["deleted"] <= DELETE_CHUNK_SIZE
+                    or not 0 <= result["deleted"] <= batch_size
                     or type(result.get("has_more")) is not bool
                     or (not apply and (result["deleted"] or result["has_more"]))
-                    or (apply and result["has_more"] != (result["deleted"] == DELETE_CHUNK_SIZE))):
+                    or (apply and result["has_more"] != (result["deleted"] == batch_size))):
                 raise RuntimeError("Retention RPC returned an invalid result; outcome must be reconciled")
         except Exception as error:
+            # A server statement timeout rolls back this RPC. Network failures
+            # and manual cancellations cannot be treated as safe retries.
+            from postgrest.exceptions import APIError
+            lock_timeout = (isinstance(error, APIError) and error.code == "55P03"
+                            and error.message == "canceling statement due to lock timeout")
+            if lock_timeout and lock_attempt < len(lock_waits):
+                delay = lock_waits[lock_attempt]
+                lock_attempt += 1
+                print("cleanup_metric=" + json.dumps({"event": "retention_lock_retry", "table": table,
+                      "batch": batch, "retry": lock_attempt, "wait_seconds": delay}), flush=True)
+                time.sleep(delay)
+                # Loop entry verifies the lease before retrying the rolled-back RPC.
+                continue
+            statement_timeout = (isinstance(error, APIError) and error.code == "57014"
+                           and error.message == "canceling statement due to statement timeout")
+            smaller = next(timeout_sizes, None) if statement_timeout and apply else None
+            if smaller is not None:
+                print("cleanup_metric=" + json.dumps({"event": "retention_timeout_retry", "table": table,
+                      "batch": batch, "batch_size": batch_size, "next_size": smaller}), flush=True)
+                batch_size = smaller
+                continue
             print("cleanup_metric=" + json.dumps({"event": "retention_batch_failed", "table": table,
                   "batch": batch, "seconds": round(time.monotonic()-started, 3),
                   "error_type": type(error).__name__, "error": redact_secrets(str(error))[:1000],
-                  "outcome": "unknown" if apply else "read_failed"}), flush=True)
+                  "outcome": "rolled_back" if lock_timeout or statement_timeout else ("unknown" if apply else "read_failed")}), flush=True)
             raise
+        lock_attempt = 0
         total += result["deleted"] if apply else result["eligible"]
         print("cleanup_metric=" + json.dumps({"event": "retention_batch_complete", "table": table,
               "batch": batch, "seconds": round(time.monotonic()-started, 3),
@@ -222,7 +251,8 @@ def clear_old_entries(*args, apply=True, lease_guard=None, **kwargs):
         "soons": (("allSoons", "soons_days_ago"), ("finalSoons", "final_soons_days_ago")),
         "cinematheques": (("allTheques", "theques_days_ago"), ("finalTheques", "final_theques_days_ago")),
     }
-    today = date.today()
+    # Match the shared Israel daily marker on both the Mac and GitHub runner.
+    today = datetime.now(ZoneInfo("Asia/Jerusalem")).date()
     for name, tables in scopes.items():
         if selected is not None and selected != name:
             continue
@@ -231,7 +261,9 @@ def clear_old_entries(*args, apply=True, lease_guard=None, **kwargs):
             if type(age) is not int or age < 0:
                 raise ValueError("Retention ages must be non-negative integer days")
             cutoff = (today-timedelta(days=age)).isoformat()
-            counts[table] = _retire_table(sb, table, cutoff, apply=apply, lease_guard=lease_guard)
+            counts[table] = _retire_table(
+                sb, table, cutoff, apply=apply, lease_guard=lease_guard
+            )
     return counts
 
 

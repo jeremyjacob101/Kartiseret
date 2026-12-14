@@ -7,6 +7,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import type { Pool } from "pg";
 import { z } from "zod";
 import { user } from "./schema.js";
+import { movieCodes } from "../db/schema.js";
 import type { PublicRouteInput, PublicRouteRegistry } from "../page-routes.js";
 import { movieShowtimeShareStateSchema } from "@kartiseret/contracts/showtime-links";
 import { movieCodeSchema } from "@kartiseret/contracts/runtime";
@@ -51,24 +52,22 @@ function stableShareState(
 
 function publicRouteInputs(
   input: z.infer<typeof publicRouteLinksRequestSchema>,
+  tmdbIdsByCode: ReadonlyMap<string, string>,
 ): {
   inputs: PublicRouteInput[];
-  movieKeys: string[];
   pageKeys: string[];
   shareKeys: string[];
 } {
-  const movieInputs = input.movieCodes.map((movieCode) => ({
-    destinationKey: `movie-code:${movieCode}`,
-    kind: "movie" as const,
-    destinationId: movieCode,
-  }));
   const pageInputs = input.pagePaths.map((path) => ({
     destinationKey: `page:${path}`,
     kind: "page" as const,
     destinationId: path,
   }));
   const shareInputs = input.shares.map((share) => {
-    const payload = stableShareState(share);
+    const tmdbId = tmdbIdsByCode.get(share.movieCode);
+    if (!tmdbId || (share.tmdbId && share.tmdbId !== tmdbId))
+      throw new Error("Showtime share movie is no longer assigned.");
+    const payload = { ...stableShareState(share), tmdbId };
     return {
       destinationKey: `movie-share:${createHash("sha256").update(JSON.stringify(payload)).digest("hex")}`,
       kind: "share" as const,
@@ -77,8 +76,7 @@ function publicRouteInputs(
     };
   });
   return {
-    inputs: [...movieInputs, ...pageInputs, ...shareInputs],
-    movieKeys: movieInputs.map((route) => route.destinationKey),
+    inputs: [...pageInputs, ...shareInputs],
     pageKeys: pageInputs.map((route) => route.destinationKey),
     shareKeys: shareInputs.map((route) => route.destinationKey),
   };
@@ -161,8 +159,20 @@ export function createRecipientRouter(
       return;
     }
     try {
-      const { inputs, movieKeys, pageKeys, shareKeys } = publicRouteInputs(
+      const shareMovieCodes = [
+        ...new Set(parsed.data.shares.map(({ movieCode }) => movieCode)),
+      ];
+      const assignments = shareMovieCodes.length
+        ? await database
+            .select({ code: movieCodes.movieCode, tmdbId: movieCodes.tmdbId })
+            .from(movieCodes)
+            .where(inArray(movieCodes.movieCode, shareMovieCodes))
+        : [];
+      const { inputs, pageKeys, shareKeys } = publicRouteInputs(
         parsed.data,
+        new Map(
+          assignments.map(({ code, tmdbId }) => [code, tmdbId.toString()]),
+        ),
       );
       const routes = options.publicRoutes.getOrCreateMany
         ? await options.publicRoutes.getOrCreateMany(inputs)
@@ -181,7 +191,7 @@ export function createRecipientRouter(
         });
       response.json({
         data: {
-          moviePaths: pathsFor(movieKeys),
+          moviePaths: parsed.data.movieCodes.map((code) => `/${code}`),
           pagePaths: pathsFor(pageKeys),
           sharePaths: pathsFor(shareKeys),
         },

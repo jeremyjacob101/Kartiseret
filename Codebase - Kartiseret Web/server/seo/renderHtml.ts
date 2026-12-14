@@ -207,7 +207,8 @@ export function buildSitemapXml(paths: readonly string[]): string {
       !(
         isIndexableNamedPagePath(path) ||
         getCinemaIdentityFromPath(path) !== null ||
-        (/^\/[a-z0-9]{8}$/.test(path) && !isReservedRouteSegment(path.slice(1)))
+        (/^\/[0-9A-Za-z]{3}$/.test(path) &&
+          !isReservedRouteSegment(path.slice(1)))
       )
     ) {
       throw new Error("Sitemap paths must be canonical same-site paths.");

@@ -780,6 +780,26 @@ export function createProtectedRouter(
       error: null,
     });
   });
+  router.get("/admin/movie-alternatives", async (request, response) => {
+    const q = parse(
+      z
+        .object({
+          id: z.string().regex(/^[1-9][0-9]{0,8}$/),
+          mode: z.enum(["nowPlaying", "comingSoon"]),
+        })
+        .strict(),
+      request.query,
+    );
+    response.setHeader("Cache-Control", "private, no-store");
+    response.json({
+      data: await workflows.movieAlternatives(
+        identity(response.locals.identity),
+        Number(q.id),
+        q.mode === "comingSoon",
+      ),
+      error: null,
+    });
+  });
   router.post("/admin/movie-corrections", async (request, response) => {
     parse(empty, request.query);
     const command = parse(correctionSchema, request.body);

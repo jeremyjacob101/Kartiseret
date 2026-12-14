@@ -1,7 +1,24 @@
 import { buildSitemapXml, injectRenderedApplication, injectSeoPage, safeHttpUrl, xmlEscape } from "../../server/seo/renderHtml.js";
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 
 describe("SEO HTML rendering", () => {
+  it("keeps only the DNS hint for the TMDB image origin in the page shell", () => {
+    const template = readFileSync(
+      new URL("../../index.html", import.meta.url),
+      "utf8",
+    );
+    const html = injectRenderedApplication(template, "<main>Home</main>", {
+      pathname: "/",
+    });
+    const tmdbHints = html.match(
+      /<link\b[^>]*href="https:\/\/image\.tmdb\.org"[^>]*>/g,
+    );
+    expect(tmdbHints).toEqual([
+      '<link rel="dns-prefetch" href="https://image.tmdb.org" />',
+    ]);
+  });
+
   it("writes one fixed-origin canonical and safely serializes metadata and JSON-LD", () => {
     const html = injectSeoPage(
       "<html><head><!-- SEO_META_START --><!-- SEO_META_END --></head><body><!-- SEO_CONTENT_START --><!-- SEO_CONTENT_END --></body></html>",
@@ -96,17 +113,13 @@ describe("SEO HTML rendering", () => {
   });
 
   it("builds a deduplicated XML sitemap and rejects noncanonical URL variants", () => {
-    const xml = buildSitemapXml([
-      "/",
-      "/showtimes/jerusalem",
-      "/ab3xy678",
-      "/ab3xy678",
-    ]);
+    const xml = buildSitemapXml(["/", "/showtimes/jerusalem", "/Ab3", "/Ab3"]);
     expect(xml).toContain('<?xml version="1.0" encoding="UTF-8"?>');
     expect(xml.match(/<loc>/g)).toHaveLength(3);
-    expect(xml).toContain("https://seret.site/ab3xy678");
+    expect(xml).toContain("https://seret.site/Ab3");
     expect(() => buildSitemapXml(["/Ab3?date=today"])).toThrow(/canonical/);
     expect(xml).toContain("https://seret.site/showtimes/jerusalem");
+    expect(() => buildSitemapXml(["/movie000"])).toThrow(/canonical/);
     expect(() => buildSitemapXml(["/user"])).toThrow(/canonical/);
     expect(() => buildSitemapXml(["/showtimes/unknown"])).toThrow(/canonical/);
     expect(() => xmlEscape("A & B")).not.toContain("A & B");

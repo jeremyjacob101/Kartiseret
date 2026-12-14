@@ -49,6 +49,11 @@ export function seedPublicPageQueries(
     bootstrap.catalogs.comingSoon &&
     asMovieCollectionData(bootstrap.catalogs.comingSoon);
 
+  const expiry = bootstrap.homepageFeatured?.data.ranking?.refreshAt;
+  if (expiry) {
+    if (nowPlaying) nowPlaying.homepageRefreshAt = expiry;
+    if (comingSoon) comingSoon.homepageRefreshAt = expiry;
+  }
   if (nowPlaying)
     queryClient.setQueryData(
       movieCatalogQueryKeys.collection("nowPlaying"),

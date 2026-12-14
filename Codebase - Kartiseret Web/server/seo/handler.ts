@@ -1,11 +1,11 @@
 import { getMovieCatalog, getCinemathequeData, getCinemaPageData, getMovieByPermanentCode, getMovieShowtimes, getPublicTheaterData, getShowtimeRange, withPublicationSnapshot, type PublicCinemaPageContext } from "@kartiseret/server/public-data";
+import { getZonedDateTimeParts, SHOWTIME_GRACE_PERIOD_MINUTES, createShowtimeInclusionPredicate, getCinemaDayDate, shouldIncludeShowtime, SHOWTIME_TIME_ZONE } from "@kartiseret/contracts/showtime-day";
 import { getPublicRouteRenderPath, isSecureEmailActionPath, isNamedPagePath, isIndexableNamedPagePath, isReservedRouteSegment } from "@kartiseret/contracts/public-routes";
 import { privatePageDisplaySchema, publicPageBootstrapSchema, type PrivatePageDisplay, type PublicPageBootstrap } from "@kartiseret/contracts/public-render";
-import { PostgresPublicRouteRegistry, attachMoviePublicRouteCodes, moviePublicRouteInput, resolveLegacyPublicRoute } from "@kartiseret/server/page-routes";
-import { createShowtimeInclusionPredicate, getCinemaDayDate, shouldIncludeShowtime, SHOWTIME_TIME_ZONE } from "@kartiseret/contracts/showtime-day";
 import { injectRenderedApplication, injectSeoPage, SITE_ORIGIN, buildSitemapXml, safeHttpUrl, getRequestOrigin } from "./renderHtml.js";
 import { CINEMA_IDENTITIES, getCinemaIdentityFromPath, getCinemaPath } from "@kartiseret/contracts/cinema-identities";
 import { cinemaIdForLocation, findCinemaIdentityForScreening, getCinemaIdentityById } from "./identities.js";
+import { PostgresPublicRouteRegistry, resolveLegacyPublicRoute } from "@kartiseret/server/page-routes";
 import { getShowtimesCityFromPath, getShowtimesCityPath } from "@kartiseret/contracts/showtime-routes";
 import { parseExcludedCinemaIds, parseMovieRouteCode } from "@kartiseret/contracts/showtime-links";
 import { timeCatalogStage, timeCatalogStageSync } from "@kartiseret/server/catalog-timing";
@@ -15,6 +15,7 @@ import { filterShowtimeRows, resolvePreviewRouteSelection } from "../og/previewD
 import { DEFAULT_LOCATION, type AppLocation } from "@kartiseret/contracts/preferences";
 import { getProductionDataRuntime } from "@kartiseret/server/public-production";
 import { HomepageFeaturedService } from "@kartiseret/server/homepage-featured";
+import { homepageCachePolicy } from "@kartiseret/contracts/homepage-featured";
 import { socialPreviewImageUrl } from "@kartiseret/contracts/social-preview";
 import type { VercelRequest, VercelResponse } from "../og/vercelTypes.js";
 import { giveawayMetadata } from "../../src/routing/giveawayMetadata.js";
@@ -415,6 +416,7 @@ async function getMoviePage(
   requestedDate?: string,
   preferredCity: AppLocation = DEFAULT_LOCATION,
   storedShareSearch?: string,
+  expectedTmdbId?: string,
 ) {
   const selection = resolvePreviewRouteSelection(
     routeCode,
@@ -430,38 +432,31 @@ async function getMoviePage(
     const result = await getMovieByPermanentCode(
       repository,
       selection.movieCode,
+      instant,
     );
-    if (!result) return null;
-    let movie = result.movie;
+    if (!result || (expectedTmdbId && result.movie.tmdbId !== expectedTmdbId))
+      return null;
+    const movie = result.movie;
     const isComingSoon = result.isComingSoon;
     const parsedRoute = parseMovieRouteCode(routeCode);
-    const usesDirectMoviePath =
-      parsedRoute?.kind === "plain" || parsedRoute?.kind === "structured-share";
-    if (movie.movieCode && !usesDirectMoviePath) {
-      try {
-        const route = await new PostgresPublicRouteRegistry(
-          getProductionDataRuntime().publicRoutePool,
-        ).getOrCreate(moviePublicRouteInput(movie.movieCode));
-        movie = { ...movie, publicRouteCode: route.code };
-      } catch (error) {
-        logErrorSafely(
-          "movie_public_route_unavailable",
-          error,
-          "Could not assign an opaque movie link during page rendering.",
-        );
-      }
-    }
     let rows: PublicShowtime[] = [];
     let allMovieShowtimes: PublicShowtime[] = [];
     const hasExactShareSelection =
       parsedRoute?.kind === "encoded" ||
       parsedRoute?.kind === "structured-share";
-    if (!isComingSoon || hasExactShareSelection) {
+    if (
+      !movie.noCurrentShowtimes &&
+      (!isComingSoon || hasExactShareSelection)
+    ) {
       const fromDate = getCinemaDayDate(instant);
       allMovieShowtimes = await getMovieShowtimes(
         repository,
         movie.tmdbId,
         fromDate,
+        {
+          city: selection.city,
+          date: hasExactShareSelection ? selection.date : fromDate,
+        },
       );
       rows = [...allMovieShowtimes];
       if (hasExactShareSelection) {
@@ -541,7 +536,9 @@ async function getMoviePage(
       isComingSoon,
       bootstrap,
       page: {
-        title: `${movie.title}${isComingSoon ? " — Coming soon" : " showtimes in Israel"} | Kartiseret`,
+        title: movie.noCurrentShowtimes
+          ? `${movie.title} | Kartiseret`
+          : `${movie.title}${isComingSoon ? " — Coming soon" : " showtimes in Israel"} | Kartiseret`,
         description,
         canonicalPath: `/${selection.movieCode}`,
         openGraphPath: `/${routeCode}`,
@@ -572,47 +569,7 @@ async function getCinemaPage(cinemaId: string, instant = new Date()) {
       contextPromise,
     ]);
     if (!cinema) return null;
-    let { nowPlaying, comingSoon } = context;
-    let cinemaWithMovieRoutes = cinema;
-    try {
-      const registry = new PostgresPublicRouteRegistry(
-        getProductionDataRuntime().publicRoutePool,
-      );
-      const routedMovies = await attachMoviePublicRouteCodes(
-        {
-          movies: [
-            ...nowPlaying.movies,
-            ...comingSoon.movies,
-            ...cinema.screenings.map(({ movie }) => movie),
-          ],
-        },
-        registry,
-      );
-      const moviesById = new Map(
-        routedMovies.movies.map((movie) => [movie.tmdbId, movie]),
-      );
-      const withRoutes = (catalog: typeof nowPlaying) => ({
-        ...catalog,
-        movies: catalog.movies.map(
-          (movie) => moviesById.get(movie.tmdbId) ?? movie,
-        ),
-      });
-      nowPlaying = withRoutes(nowPlaying);
-      comingSoon = withRoutes(comingSoon);
-      cinemaWithMovieRoutes = {
-        ...cinema,
-        screenings: cinema.screenings.map((screening) => ({
-          ...screening,
-          movie: moviesById.get(screening.movie.tmdbId) ?? screening.movie,
-        })),
-      };
-    } catch (error) {
-      logErrorSafely(
-        "cinema_movie_routes_unavailable",
-        error,
-        "Could not attach opaque movie links to the cinema page.",
-      );
-    }
+    const { nowPlaying, comingSoon } = context;
     const address = cinema.address.trim();
     const jsonLd = {
       "@context": "https://schema.org",
@@ -642,7 +599,7 @@ async function getCinemaPage(cinemaId: string, instant = new Date()) {
       publicationRevision,
       instant,
       { nowPlaying, comingSoon },
-      { cinema: cinemaWithMovieRoutes },
+      { cinema: cinema },
     );
     return {
       bootstrap,
@@ -651,7 +608,7 @@ async function getCinemaPage(cinemaId: string, instant = new Date()) {
         description: `Browse upcoming movie showtimes at ${cinema.displayName}${identity.cinemaNameKeys.find((name) => /^Yes Planet\s/i.test(name)) ? `, also known as ${identity.cinemaNameKeys.find((name) => /^Yes Planet\s/i.test(name))}` : ""}, in ${cinema.city}.`,
         canonicalPath: getCinemaPath(identity),
         jsonLd,
-        noindex: cinemaWithMovieRoutes.screenings.length === 0,
+        noindex: cinema.screenings.length === 0,
       },
     };
   });
@@ -682,6 +639,45 @@ async function getShowtimeEligibility(
         ]),
       ]
     : [...supportedCities];
+  if (repository.compactEligibility) {
+    const clock = getZonedDateTimeParts(SHOWTIME_TIME_ZONE, instant);
+    const rows = await repository.compactEligibility(
+      screeningCities,
+      startDate,
+      cityEndDate,
+      dayOffset(startDate, 29),
+      catalog.movies.filter((m) => m.movieCode).map((m) => m.tmdbId),
+      cinemaCatalog
+        ? [...catalog.movies, ...cinemaCatalog.movies].map((m) => m.tmdbId)
+        : null,
+      clock.date,
+      clock.hour * 60 + clock.minute - SHOWTIME_GRACE_PERIOD_MINUTES,
+    );
+    const activeCities = new Set<string>(),
+      activeCinemaIds = new Set<string>();
+    for (const row of rows) {
+      if (row.active && supportedCities.has(row.city))
+        activeCities.add(row.city);
+      const identity =
+        row.venue && findCinemaIdentityForScreening(row.city, row.cinema);
+      if (
+        identity &&
+        (identity.screeningCityKeys.length
+          ? identity.screeningCityKeys
+          : [identity.city]
+        ).some((name) => name.toLowerCase() === row.city.toLowerCase())
+      )
+        activeCinemaIds.add(identity.id);
+    }
+    return {
+      activeCities,
+      activeCinemaIds,
+      hasNationalShowtimes: rows.some(
+        (row) =>
+          row.national && (!cinemaCatalog || supportedCities.has(row.city)),
+      ),
+    };
+  }
   const candidates = await repository.findShowtimeEligibilityCandidates(
     screeningCities,
     startDate,
@@ -825,14 +821,10 @@ async function buildListingPage(
         })),
     };
   } else if (path === "/cinematheques") {
-    const [data, nowPlaying, comingSoon] = await Promise.all([
-      getCinemathequeData(repository, {
-        city: DEFAULT_LOCATION,
-        startDate: getCinemaDayDate(instant),
-      }),
-      catalogs?.nowPlaying ?? getMovieCatalog(repository, "nowPlaying"),
-      catalogs?.comingSoon ?? getMovieCatalog(repository, "comingSoon"),
-    ]);
+    const data = await getCinemathequeData(repository, {
+      city: DEFAULT_LOCATION,
+      startDate: getCinemaDayDate(instant),
+    });
     cinemathequeData =
       preferredCity === DEFAULT_LOCATION
         ? data
@@ -840,18 +832,9 @@ async function buildListingPage(
             city: preferredCity,
             startDate: getCinemaDayDate(instant),
           });
-    const publicMovies = new Map(
-      [...nowPlaying.movies, ...comingSoon.movies]
-        .filter((movie) => movie.movieCode)
-        .map((movie) => [movie.tmdbId, movie]),
-    );
-    const movies = data.movies.flatMap((movie) => {
-      const publicMovie = publicMovies.get(movie.tmdbId);
-      return publicMovie ? [publicMovie] : [];
-    });
     title = "Cinematheque movie showtimes | Kartiseret";
     description = "Browse upcoming cinematheque movie screenings in Israel.";
-    indexable = movies.length > 0;
+    indexable = data.movies.some(({ movieCode }) => Boolean(movieCode));
   } else if (path === "/showtimes") {
     const startDate = getCinemaDayDate(instant);
     const catalog =
@@ -928,7 +911,7 @@ async function getListingPage(
       : undefined;
   return withPublicationSnapshot(repository, async (publicationRevision) => {
     const city = getShowtimesCityFromPath(path) ?? preferredCity;
-    const [initialNowPlaying, initialComingSoon, theaters] = await Promise.all([
+    const [nowPlaying, comingSoon, theaters] = await Promise.all([
       path === "/soons" ? undefined : getMovieCatalog(repository, "nowPlaying"),
       path === "/movies"
         ? undefined
@@ -937,28 +920,6 @@ async function getListingPage(
         ? undefined
         : getPublicTheaterData(repository),
     ]);
-    let nowPlaying = initialNowPlaying;
-    let comingSoon = initialComingSoon;
-    let publicRouteRegistry: PostgresPublicRouteRegistry | null = null;
-    try {
-      publicRouteRegistry = new PostgresPublicRouteRegistry(
-        getProductionDataRuntime().publicRoutePool,
-      );
-      [nowPlaying, comingSoon] = await Promise.all([
-        nowPlaying
-          ? attachMoviePublicRouteCodes(nowPlaying, publicRouteRegistry)
-          : undefined,
-        comingSoon
-          ? attachMoviePublicRouteCodes(comingSoon, publicRouteRegistry)
-          : undefined,
-      ]);
-    } catch (error) {
-      logErrorSafely(
-        "catalog_public_routes_unavailable",
-        error,
-        "Could not assign opaque movie links during listing rendering.",
-      );
-    }
     const page = await buildListingPage(
       repository,
       path,
@@ -966,23 +927,6 @@ async function getListingPage(
       instant,
       preferredCity,
     );
-    if (page.cinemathequeData) {
-      try {
-        publicRouteRegistry ??= new PostgresPublicRouteRegistry(
-          getProductionDataRuntime().publicRoutePool,
-        );
-        page.cinemathequeData = await attachMoviePublicRouteCodes(
-          page.cinemathequeData,
-          publicRouteRegistry,
-        );
-      } catch (error) {
-        logErrorSafely(
-          "cinematheque_movie_routes_unavailable",
-          error,
-          "Could not attach opaque movie links to the cinematheque page.",
-        );
-      }
-    }
     const currentDate = getCinemaDayDate(instant);
     const extra: Partial<PublicPageBootstrap> = { theaters };
     if (featuredData) extra.homepageFeatured = featuredData;
@@ -1019,10 +963,18 @@ async function renderSitemap(response: VercelResponse): Promise<void> {
   try {
     const repository = getProductionPublicDataRepository();
     const paths = await withPublicationSnapshot(repository, async () => {
-      const [nowPlaying, comingSoon, theaterData] = await Promise.all([
+      const [
+        nowPlaying,
+        comingSoon,
+        theaterData,
+        retainedCodes,
+        cinemathequeCodes,
+      ] = await Promise.all([
         getMovieCatalog(repository, "nowPlaying"),
         getMovieCatalog(repository, "comingSoon"),
         getPublicTheaterData(repository),
+        repository.listRetainedMovieCodes?.() ?? [],
+        repository.listActiveCinemathequeMovieCodes?.(renderInstant) ?? [],
       ]);
       if (
         nowPlaying.movieCodesStatus !== "ready" ||
@@ -1030,16 +982,9 @@ async function renderSitemap(response: VercelResponse): Promise<void> {
       ) {
         throw new Error("Movie code data is unavailable.");
       }
-      const registry = new PostgresPublicRouteRegistry(
-        getProductionDataRuntime().publicRoutePool,
-      );
-      const movieRoutes = [...nowPlaying.movies, ...comingSoon.movies]
-        .filter((movie) => movie.movieCode)
-        .map((movie) => ({
-          destinationKey: `movie-code:${movie.movieCode}`,
-          kind: "movie" as const,
-          destinationId: movie.movieCode!,
-        }));
+      const moviePaths = [...nowPlaying.movies, ...comingSoon.movies].flatMap(({
+        movieCode,
+      }) => (movieCode ? [`/${movieCode}`] : []));
       const [eligibility, cinemathequesListing] = await Promise.all([
         getShowtimeEligibility(
           repository,
@@ -1076,13 +1021,14 @@ async function renderSitemap(response: VercelResponse): Promise<void> {
         ...(eligibility.hasNationalShowtimes ? ["/showtimes"] : []),
         ...(cinemathequesListing.indexable ? ["/cinematheques"] : []),
       ];
-      const routes = await registry.getOrCreateMany(movieRoutes);
       return [
         "/",
         ...listingPaths,
         ...eligibleCityPaths,
         ...cinemaPaths,
-        ...routes.map((route) => `/${route.code}`),
+        ...moviePaths,
+        ...retainedCodes.map((code) => `/${code}`),
+        ...cinemathequeCodes.map((code) => `/${code}`),
       ];
     });
     const xml = buildSitemapXml(paths);
@@ -1275,7 +1221,11 @@ export default async function handler(
         const runtime = getProductionDataRuntime();
         const routeRecord = await new PostgresPublicRouteRegistry(
           runtime.publicRoutePool,
-        ).getOrCreate(input);
+        ).getOrCreate({
+          ...input,
+          destinationKey: `${input.destinationKey}:tmdb:${movie.movie.tmdbId}`,
+          payload: { ...input.payload, tmdbId: movie.movie.tmdbId },
+        });
         response
           .status(308)
           .setHeader("Cache-Control", "public, max-age=300")
@@ -1302,7 +1252,12 @@ export default async function handler(
       const renderPath = storedRoute
         ? getPublicRouteRenderPath(storedRoute)
         : null;
-      if (!storedRoute || !renderPath) {
+      if (
+        !storedRoute ||
+        !renderPath ||
+        storedRoute.kind === "movie" ||
+        storedRoute.kind === "cinema"
+      ) {
         response
           .status(404)
           .setHeader("Content-Type", "text/plain; charset=utf-8")
@@ -1315,9 +1270,6 @@ export default async function handler(
       if (storedRoute.kind === "page" || storedRoute.kind === "city") {
         route = "page";
         request.query.path = renderPath;
-      } else if (storedRoute.kind === "cinema") {
-        route = "cinema";
-        request.query.cinemaId = storedRoute.destinationId;
       } else {
         route = "movie";
         const shareUrl = new URL(renderPath, SITE_ORIGIN);
@@ -1482,6 +1434,10 @@ export default async function handler(
             resolvedRoute?.route.kind === "share"
               ? new URL(resolvedRoute.renderPath, SITE_ORIGIN).search
               : undefined,
+            resolvedRoute?.route.kind === "share" &&
+              typeof resolvedRoute.route.payload.tmdbId === "string"
+              ? resolvedRoute.route.payload.tmdbId
+              : undefined,
           );
           pageResult = movie
             ? { page: movie.page, bootstrap: movie.bootstrap }
@@ -1553,7 +1509,7 @@ export default async function handler(
             ),
             language: pageLanguage,
           };
-      if (resolvedRoute) {
+      if (resolvedRoute && resolvedRoute.route.kind !== "share") {
         const canonicalPath = localizePathname(
           `/${resolvedRoute.route.code}`,
           localizedRoute ? "he" : "en",
@@ -1567,7 +1523,10 @@ export default async function handler(
           };
         }
       }
-      if (localizedRoute && !resolvedRoute) {
+      if (
+        localizedRoute &&
+        (!resolvedRoute || resolvedRoute.route.kind === "share")
+      ) {
         result.page.canonicalPath = localizePathname(
           result.page.canonicalPath,
           "he",
@@ -1607,11 +1566,22 @@ export default async function handler(
       return;
     }
     const { result, output } = rendered;
+    const ranking = result.bootstrap.homepageFeatured?.data.ranking;
     const cachePolicy = privateRoute
       ? { cacheControl: PRIVATE_PAGE_CACHE }
       : resolvedRoute?.route.kind === "share"
         ? { cacheControl: "no-store" }
-        : publicCatalogCachePolicy(renderInstant, new Date());
+        : normalizedPagePath === "/"
+          ? homepageCachePolicy(
+              ranking &&
+                ranking.revision === result.bootstrap.publicationRevision &&
+                (await new HomepageFeaturedService(
+                  getProductionDataRuntime().database.db,
+                ).canCache(ranking.revision))
+                ? ranking.refreshAt
+                : undefined,
+            )
+          : publicCatalogCachePolicy(renderInstant, new Date());
     response
       .status(200)
       .setHeader("Content-Type", "text/html; charset=utf-8")

@@ -23,7 +23,7 @@ import "./CinemathequesPage.css";
 
 export function CinemathequesPage() {
   const { cityName, language, movieTitle, t } = useLocale();
-  const { cinemaDate } = usePublicRenderClock();
+  const { cinemaDate, include } = usePublicRenderClock();
   const publicationRevision = usePublicationRevision();
   const queryClient = useQueryClient();
   const displayPreferences = useMovieDisplayPreferences();
@@ -57,10 +57,11 @@ export function CinemathequesPage() {
       cinemathequeQuery.data
         ? buildCinemathequeSchedule(
             nowPlayingMovies,
-            cinemathequeQuery.data.showtimes,
+            cinemathequeQuery.data.showtimes.filter((row) =>
+              include(row.dateOfShowing, row.showtime)),
           )
         : [],
-    [cinemathequeQuery.data, nowPlayingMovies],
+    [cinemathequeQuery.data, include, nowPlayingMovies],
   );
   const openTrailerMovie = useMemo(
     () =>
@@ -86,12 +87,8 @@ export function CinemathequesPage() {
 
   useLayoutEffect(() => {
     if (isLoading || !cinemathequeQuery.data) return;
-    const hasPublicMovieLinks = cinemathequeQuery.data.movies.some(
-      (movie) =>
-        movie.movieCode &&
-        findMovieByCode(movie.movieCode, queryClient)?.movie.tmdbId ===
-          movie.tmdbId,
-    );
+    const hasPublicMovieLinks = cinemathequeQuery.data.movies.some((movie) =>
+      Boolean(movie.movieCode));
     setSeoMetadata({
       title: `${t("Cinematheque showtimes in")} ${cityName(location)} | Kartiseret`,
       description: `${t("Browse upcoming cinematheque movie screenings in")} ${cityName(location)}.`,
@@ -102,7 +99,7 @@ export function CinemathequesPage() {
           ? "index, follow"
           : "noindex, nofollow",
     });
-  }, [cinemathequeQuery.data, cityName, isLoading, location, queryClient, t]);
+  }, [cinemathequeQuery.data, cityName, isLoading, location, t]);
 
   return (
     <section
@@ -160,13 +157,14 @@ export function CinemathequesPage() {
                         className="cinematheques-poster-tile"
                         key={movie.tmdbId}
                       >
-                        {movie.publicRouteCode &&
-                        movie.movieCode &&
-                        findMovieByCode(movie.movieCode, queryClient)?.movie
-                          .tmdbId === movie.tmdbId ? (
+                        {movie.movieCode ? (
                           <Link
                             className="cinematheques-poster-button"
-                            to={`/${movie.publicRouteCode}`}
+                            to={`/${movie.movieCode}`}
+                            reloadDocument={
+                              findMovieByCode(movie.movieCode, queryClient)
+                                ?.movie.tmdbId !== movie.tmdbId
+                            }
                             aria-label={`${t("View details for")} ${movieTitle(movie)}`}
                           >
                             <MoviePosterArtwork

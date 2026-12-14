@@ -220,26 +220,26 @@ def run_cycle(
         current_revision = read_revision()
     except Exception as error:
         LOGGER.warning("Could not read catalog revision (%s).", type(error).__name__)
-        if last_revision is None:
-            return None, False
-        current_revision = last_revision
+        return last_revision, False
 
-    if current_revision != last_revision:
-        try:
-            delete_tag()
-        except Exception as error:
-            LOGGER.error(
-                "Could not delete public catalog cache for revision %s (%s).",
-                current_revision,
-                type(error).__name__,
-            )
-            return last_revision, False
-        LOGGER.info("Deleted public catalog cache for revision %s.", current_revision)
-        last_revision = current_revision
-        try:
-            persist_revision(current_revision)
-        except OSError as error:
-            LOGGER.error("Could not save warmer revision state (%s).", type(error).__name__)
+    if current_revision == last_revision:
+        return last_revision, True
+
+    try:
+        delete_tag()
+    except Exception as error:
+        LOGGER.error(
+            "Could not delete public catalog cache for revision %s (%s).",
+            current_revision,
+            type(error).__name__,
+        )
+        return last_revision, False
+    LOGGER.info("Deleted public catalog cache for revision %s.", current_revision)
+    last_revision = current_revision
+    try:
+        persist_revision(current_revision)
+    except OSError as error:
+        LOGGER.error("Could not save warmer revision state (%s).", type(error).__name__)
 
     try:
         result = warm_homepage()
@@ -285,7 +285,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--once",
         action="store_true",
-        help="Run one production poll and homepage ping.",
+        help="Poll once and refill only after a revision change.",
     )
     args = parser.parse_args(argv)
 

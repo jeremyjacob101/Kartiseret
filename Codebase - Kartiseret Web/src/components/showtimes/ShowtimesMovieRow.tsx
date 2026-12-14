@@ -13,8 +13,10 @@ export function ShowtimesMovieRow({
   screeningDate,
   sources,
   onOpenTrailer,
+  prioritizePoster = false,
 }: {
   movie: Movie;
+  prioritizePoster?: boolean;
   theaters: readonly TheaterShowtimes[];
   city?: string;
   screeningDate: string;
@@ -44,6 +46,7 @@ export function ShowtimesMovieRow({
             imageSrcSet={movie.imageSrcSet}
             imageSizes="(max-width: 640px) 97px, 124px"
             alt={title}
+            fetchPriority={prioritizePoster ? "high" : undefined}
             className="all-showtimes-poster"
             fallbackClassName="all-showtimes-poster"
             draggable={false}
@@ -52,9 +55,9 @@ export function ShowtimesMovieRow({
 
         <div className="details-copy all-showtimes-copy">
           <h3 className="details-title all-showtimes-title">
-            {movie.publicRouteCode ? (
+            {movie.movieCode ? (
               <Link
-                to={`/${movie.publicRouteCode}`}
+                to={`/${movie.movieCode}`}
                 title={`${t("Open")} ${title} ${t("movie page")}`}
                 className="all-showtimes-title-link"
               >

@@ -1,8 +1,8 @@
 import { CURRENT_CITY_CODE, decodeDateCode, encodeStructuredShowtimeShareCode, filterMaskFromUnchecked, getExplicitCityCode, parseExcludedCinemaIds, parseMovieRouteCode, resolveCityCode, uncheckedFromFilterMask, type MovieRouteMode } from "@kartiseret/contracts/showtime-links";
 import { findMovieByCode, isMovieShowtimeDateCovered, isValidMovieCode, loadShowtimesAroundDate, mergeMovieShowtimeRangeResult, showtimeCityQueryOptions, showtimeRangeQueryOptions, type ShowtimeRange } from "../data/movieCatalog";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMovieDisplayPreferences } from "../contexts/MovieDisplayPreferencesContext";
 import { movieShowtimeShareStateSchema } from "@kartiseret/contracts/showtime-links";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { applyMovieDisplayPreference } from "../data/movieDisplayPreferences";
 import { socialPreviewImageUrl } from "@kartiseret/contracts/social-preview";
 import { getRouteLanguage, localizePathname } from "../i18n/localeRouting";
@@ -13,12 +13,12 @@ import { type ShowtimeFilterState } from "./showtimes/showtimeFilters";
 import type { PublicRoute } from "@kartiseret/contracts/public-routes";
 import { usePublicRenderClock } from "../contexts/PublicRenderClock";
 import { MovieDetailsContent } from "./scroller/MovieDetailsContent";
+import { createPublicShowtimeSharePath } from "../data/publicRoutes";
 import { isoDateStringSchema } from "@kartiseret/contracts/runtime";
 import { safeSeoUrl, setSeoMetadata } from "../routing/seoMetadata";
 import { DEFAULT_LOCATION } from "../prefs/definitions/locations";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router";
-import { getShowtimeSharePath } from "../data/publicRoutes";
 import { useShallow } from "zustand/react/shallow";
 import { shareLink } from "../routing/shareLink";
 import { useLocale } from "../i18n/locale";
@@ -295,19 +295,21 @@ export function MoviePage({
     queryState?.movieCode === candidateMovieCode
       ? queryState
       : null;
-  const activeShowtimeRange = useMemo(
-    () =>
-      activeQueryState && routeMovie
-        ? ({
-            city: activeQueryState.location,
-            startDate: activeQueryState.date,
-            endDate: activeQueryState.date,
-            tmdbId: routeMovie.tmdbId,
-            publicationRevision,
-          } satisfies ShowtimeRange & { tmdbId: string })
-        : null,
-    [activeQueryState, publicationRevision, routeMovie],
-  );
+  const showtimeMovieId = routeMovie?.noCurrentShowtimes
+    ? undefined
+    : routeMovie?.tmdbId;
+  const showtimeCity = activeQueryState?.location;
+  const showtimeDay = activeQueryState?.date;
+  const activeShowtimeRange =
+    showtimeCity && showtimeDay && showtimeMovieId
+      ? {
+          city: showtimeCity,
+          startDate: showtimeDay,
+          endDate: showtimeDay,
+          tmdbId: showtimeMovieId,
+          publicationRevision,
+        }
+      : null;
   const { data: activeShowtimeCityData } = useQuery({
     ...showtimeCityQueryOptions(
       activeShowtimeRange?.city ?? preferenceLocation ?? DEFAULT_LOCATION,
@@ -390,7 +392,12 @@ export function MoviePage({
       return;
     }
 
-    if (!hasValidMovieCode || !routeMovie || !routeCatalogMode) {
+    if (
+      !hasValidMovieCode ||
+      !routeMovie ||
+      routeMovie.noCurrentShowtimes ||
+      !routeCatalogMode
+    ) {
       return;
     }
 
@@ -419,7 +426,7 @@ export function MoviePage({
         mode: "edit",
       };
 
-      commitQueryState(nextState, false);
+      commitQueryState(nextState, nextState.location !== DEFAULT_LOCATION);
       return;
     }
 
@@ -558,14 +565,15 @@ export function MoviePage({
       const isEncodedSelection =
         parseMovieRouteCode(routeCode)?.kind === "encoded";
       const localizedTitle = movieTitle(routeMovie);
-      const title =
-        routeCatalogMode === "comingSoon"
+      const title = routeMovie.noCurrentShowtimes
+        ? `${localizedTitle} | Kartiseret`
+        : routeCatalogMode === "comingSoon"
           ? `${localizedTitle} — ${t("Coming soon")} | Kartiseret`
           : location
             ? `${localizedTitle} ${t("showtimes in")} ${cityName(location)} | Kartiseret`
             : `${localizedTitle} ${t("showtimes in Israel")} | Kartiseret`;
       const canonicalPath = localizePathname(
-        `/${publicRoute?.code ?? routeMovie.publicRouteCode ?? candidateMovieCode}`,
+        `/${candidateMovieCode}`,
         getRouteLanguage(window.location.pathname),
       );
       const safeMovieImageUrl = safeSeoUrl(routeMovie.imageSrc);
@@ -622,12 +630,30 @@ export function MoviePage({
   ]);
 
   useEffect(() => {
-    if (!activeShowtimeRange || !exactShowtimeQuery.data) {
+    if (
+      !showtimeCity ||
+      !showtimeDay ||
+      !showtimeMovieId ||
+      !exactShowtimeQuery.data
+    )
       return;
-    }
-
-    mergeMovieShowtimeRangeResult(activeShowtimeRange, exactShowtimeQuery.data);
-  }, [activeShowtimeRange, exactShowtimeQuery.data]);
+    mergeMovieShowtimeRangeResult(
+      {
+        city: showtimeCity,
+        startDate: showtimeDay,
+        endDate: showtimeDay,
+        tmdbId: showtimeMovieId,
+        publicationRevision,
+      },
+      exactShowtimeQuery.data,
+    );
+  }, [
+    exactShowtimeQuery.data,
+    publicationRevision,
+    showtimeCity,
+    showtimeDay,
+    showtimeMovieId,
+  ]);
 
   useEffect(
     () => () => {
@@ -775,8 +801,9 @@ export function MoviePage({
 
     let url: string;
     try {
-      const path = await getShowtimeSharePath({
+      const path = await createPublicShowtimeSharePath({
         movieCode: currentState.movieCode,
+        tmdbId: routeMovie.tmdbId,
         city: currentState.location,
         date: currentState.date,
         filterMask: currentState.filterMask,
@@ -841,6 +868,23 @@ export function MoviePage({
     activeShowtimeRange && !isActiveShowtimeDateLoaded
       ? exactShowtimeQuery.error
       : null;
+
+  if (movie.noCurrentShowtimes) {
+    return (
+      <section className="movie-page" aria-labelledby={titleId}>
+        <article className="movie-page-card movie-scroller-detail-card">
+          <div className="movie-page-content movie-scroller-detail-content">
+            <h1 id={titleId}>{movieTitle(movie)}</h1>
+            {movie.imageSrc ? (
+              <img src={movie.imageSrc} alt="" width={180} />
+            ) : null}
+            {movie.year ? <p>{movie.year}</p> : null}
+            <p>{t("No current showtimes")}</p>
+          </div>
+        </article>
+      </section>
+    );
+  }
 
   return (
     <section className="movie-page" aria-labelledby={titleId}>

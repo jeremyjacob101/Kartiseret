@@ -27,11 +27,16 @@ export async function requestApiResponse<Schema extends z.ZodType>(
   options: RequestInit,
   inspectResponse?: (response: Response) => void,
 ): Promise<z.output<Schema>> {
-  const response = await fetch(path, {
-    ...options,
-    headers: { Accept: "application/json", ...options.headers },
-    credentials: "same-origin",
-  });
+  const local = import.meta.env.DEV_TEST_ACCOUNT
+    ? (await import("../lib/localAccount")).accountResponse(path, options)
+    : undefined;
+  const response =
+    local ??
+    (await fetch(path, {
+      ...options,
+      headers: { Accept: "application/json", ...options.headers },
+      credentials: "same-origin",
+    }));
 
   let body: unknown;
   try {

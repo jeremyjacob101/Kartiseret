@@ -35,7 +35,7 @@ it("stores concurrent entries once, keeps them private, and enforces the campaig
   );
   expect(schedule).toEqual({
     starts_at: new Date("2026-12-13T22:00:00.000Z"),
-    ends_at: new Date("2026-12-20T22:00:00.000Z"),
+    ends_at: new Date("2026-12-21T21:59:00.000Z"),
     announcement_enabled: true,
   });
   try {

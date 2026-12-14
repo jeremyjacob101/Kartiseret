@@ -265,6 +265,7 @@ extension KartiseretAPI {
 
 struct PublicRouteShareRequest: Codable, Hashable, Sendable {
     let movieCode: String
+    let tmdbId: String
     let city: String
     let date: String
     let filterMask: Int

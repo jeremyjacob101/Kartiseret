@@ -1,4 +1,4 @@
-import { homepageAdminDataResponseSchema, homepageFeaturedResponseSchema, homepageMovieHighlightResponseSchema, homepageMovieIdSchema, homepagePromotionResponseSchema, homepagePromotionUpsertSchema, homepageRemovedResponseSchema, type HomepageMovieHighlight, type HomepagePromotion, type HomepagePromotionUpsert } from "@kartiseret/contracts/homepage-featured";
+import { HOMEPAGE_TTL_MS, homepageAdminDataResponseSchema, homepageFeaturedResponseSchema, homepageMovieHighlightResponseSchema, homepageMovieIdSchema, homepagePromotionResponseSchema, homepagePromotionUpsertSchema, homepageRemovedResponseSchema, type HomepageMovieHighlight, type HomepagePromotion, type HomepagePromotionUpsert } from "@kartiseret/contracts/homepage-featured";
 import { mutationOptions, queryOptions, skipToken, type QueryClient } from "@tanstack/react-query";
 import { privateApiResponse } from "./privateApi";
 import { getApiResponse } from "./apiClient";
@@ -18,7 +18,20 @@ export function homepageFeaturedQueryOptions() {
         homepageFeaturedResponseSchema,
         signal,
       ),
-    staleTime,
+    staleTime: (query) =>
+      Math.max(
+        0,
+        Math.min(
+          HOMEPAGE_TTL_MS,
+          (query.state.data?.data.ranking?.refreshAt ?? 0) -
+            query.state.dataUpdatedAt,
+        ),
+      ),
+    refetchInterval: (query) => {
+      const expiry = query.state.data?.data.ranking?.refreshAt;
+      return expiry ? Math.max(30_000, expiry - Date.now()) : false;
+    },
+    refetchOnWindowFocus: "always",
   });
 }
 

@@ -3,6 +3,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from backend.scraping.utils.HebrewPoster import browser_poster
 from backend.scraping.utils.CinemaCityListing import SHOWTIME_CARD_SELECTOR, load_movie_listing
+from backend.scraping.utils.CinemaCityRequests import parse_screening_title
 
 from datetime import datetime
 from urllib.parse import urlsplit
@@ -46,29 +47,10 @@ class CinemaCity(BaseCinema):
             self.runtime = self.tryExceptNone(lambda: int(re.sub(r"\D", "", self.waitForElement("#comp-mkbdaczu").get_attribute("textContent"))))
             self.rating = self.waitForElement("#comp-mkbdcdtv").get_attribute("textContent").split(":", 1)[-1].strip()
 
-            self.dub_language = None
-            if "מדובב לרוסית" in self.hebrew_title or "בתרגום לצרפתית" in self.hebrew_title or "בתרגום לרוסית" in self.hebrew_title or "מתורגם לצרפתית" in self.hebrew_title or "מתורגם לרוסית" in self.hebrew_title:
+            normalized = parse_screening_title(self.hebrew_title)
+            if normalized is None:
                 continue
-            elif "מדובב לצרפתית" in self.hebrew_title:
-                self.dub_language = "French"
-                self.hebrew_title = re.sub(r"\s*[-–—־]?\s*מדובב לצרפתית\s*[-–—־]?\s*", "", self.hebrew_title).strip()
-            elif "מדובב" in self.hebrew_title:
-                self.dub_language = "Hebrew"
-                self.hebrew_title = re.sub(r"\s*[-–—־]?\s*מדובב\s*[-–—־]?\s*", "", self.hebrew_title).strip()
-            elif "אנגלית" in self.hebrew_title:
-                self.hebrew_title = re.sub(r"\s*[-–—־]?\s*אנגלית\s*[-–—־]?\s*", "", self.hebrew_title).strip()
-
-            if "HFR תלת מימד" in self.hebrew_title:
-                tech_prefix = "3D HFR"
-                self.hebrew_title = re.sub(r"\s*[-–—־]?\s*HFR תלת מימד\s*[-–—־]?\s*", "", self.hebrew_title).strip()
-            elif "HFR" in self.hebrew_title:
-                tech_prefix = "2D HFR"
-                self.hebrew_title = re.sub(r"\s*[-–—־]?\s*HFR\s*[-–—־]?\s*", "", self.hebrew_title).strip()
-            elif "תלת מימד" in self.hebrew_title:
-                tech_prefix = "3D"
-                self.hebrew_title = re.sub(r"\s*[-–—־]?\s*תלת מימד\s*[-–—־]?\s*", "", self.hebrew_title).strip()
-            else:
-                tech_prefix = "2D"
+            self.hebrew_title, self.dub_language, tech_prefix = normalized
 
             self.click(cinema_selector)
             # These films came from the bookable homepage listing. A disabled
