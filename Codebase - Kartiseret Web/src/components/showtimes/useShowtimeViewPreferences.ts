@@ -1,34 +1,15 @@
 import { copyShowtimePreferences, DEFAULT_SHOWTIME_PREFERENCES, normalizeShowtimePreferences, type ShowtimePreferences } from "@kartiseret/contracts/showtime-preferences";
-import { normalizeLocation, type AppLocation } from "../../prefs/definitions/locations";
 import { useUserPreferencesStore } from "../../stores/userPreferencesStore";
 import type { ShowtimeFilterState } from "./showtimeFilters";
 import { useCallback, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 
-type ShowtimeViewSnapshot = {
-  screeningFilters: ShowtimeFilterState;
-  excludedCinemaIds: string[];
-  location: AppLocation;
-};
-
 type ShowtimeViewSession = {
   identity: string;
   viewKey: string;
   ready: boolean;
-  value: ShowtimeViewSnapshot;
+  value: ShowtimePreferences;
 };
-
-function snapshotFromPreferences(
-  preferences: ShowtimePreferences,
-  location: AppLocation,
-): ShowtimeViewSnapshot {
-  const copied = copyShowtimePreferences(preferences);
-  return {
-    screeningFilters: copied.screeningFilters,
-    excludedCinemaIds: copied.excludedCinemaIds,
-    location,
-  };
-}
 
 export function useShowtimeViewPreferences(viewKey: string) {
   const {
@@ -38,7 +19,8 @@ export function useShowtimeViewPreferences(viewKey: string) {
     error,
     retryPreferenceLoad,
     preferences,
-    savedLocation,
+    location,
+    setLocation,
   } = useUserPreferencesStore(
     useShallow((state) => ({
       userId: state.user?.id ?? null,
@@ -47,13 +29,14 @@ export function useShowtimeViewPreferences(viewKey: string) {
       error: state.error,
       retryPreferenceLoad: state.retryPreferenceLoad,
       preferences: state.preferences.showtimePreferences,
-      savedLocation: state.preferences.location,
+      location: state.preferences.location,
+      setLocation: state.setLocationPreference,
     })),
   );
   const identity = userId ?? "guest";
   const savedSnapshot = useMemo(
-    () => snapshotFromPreferences(preferences, savedLocation),
-    [preferences, savedLocation],
+    () => copyShowtimePreferences(preferences),
+    [preferences],
   );
   const [session, setSession] = useState<ShowtimeViewSession>(() => ({
     identity,
@@ -80,7 +63,7 @@ export function useShowtimeViewPreferences(viewKey: string) {
   const value = sessionMatches ? session.value : savedSnapshot;
 
   const update = useCallback(
-    (next: Partial<ShowtimeViewSnapshot>) => {
+    (next: Partial<ShowtimePreferences>) => {
       setSession((current) => {
         const currentMatches =
           current.identity === identity &&
@@ -95,11 +78,7 @@ export function useShowtimeViewPreferences(viewKey: string) {
           identity,
           viewKey,
           ready: !loading && !loadError,
-          value: {
-            screeningFilters: normalized.screeningFilters,
-            excludedCinemaIds: normalized.excludedCinemaIds,
-            location: normalizeLocation(next.location ?? base.location),
-          },
+          value: normalized,
         };
       });
     },
@@ -115,18 +94,9 @@ export function useShowtimeViewPreferences(viewKey: string) {
       update({ excludedCinemaIds: [...excludedCinemaIds] }),
     [update],
   );
-  const setLocation = useCallback(
-    (location: AppLocation) => update({ location }),
-    [update],
-  );
   const restoreDefaults = useCallback(
-    () =>
-      update({
-        screeningFilters: preferences.screeningFilters,
-        excludedCinemaIds: preferences.excludedCinemaIds,
-        location: savedLocation,
-      }),
-    [preferences, savedLocation, update],
+    () => update(preferences),
+    [preferences, update],
   );
   const showEverything = useCallback(
     () =>
@@ -143,6 +113,7 @@ export function useShowtimeViewPreferences(viewKey: string) {
 
   return {
     ...value,
+    location,
     ready: !loading && !loadError && sessionMatches,
     loadError: loadError ? error : null,
     retry,

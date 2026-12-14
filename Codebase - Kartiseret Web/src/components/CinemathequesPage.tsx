@@ -10,6 +10,7 @@ import { usePublicationRevision } from "../hooks/usePublicationRevision";
 import { useUserPreferencesStore } from "../stores/userPreferencesStore";
 import { cinemathequeQueryOptions } from "../data/cinemathequeCatalog";
 import { getShowtimeBookingLink } from "../data/showtimeBookingLink";
+import { useNavbarCitySelection } from "./maps/navbarCitySelection";
 import { findMovieByCode, type Movie } from "../data/movieCatalog";
 import { recordTicketLinkClick } from "../data/ticketLinkClicks";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -31,23 +32,27 @@ export function CinemathequesPage() {
   const publicationRevision = usePublicationRevision();
   const queryClient = useQueryClient();
   const displayPreferences = useMovieDisplayPreferences();
-  const { preferenceLocation, sources } = useUserPreferencesStore(
-    useShallow((state) => ({
-      preferenceLocation: state.preferences.location,
-      sources: state.preferences.ratingSources,
-    })),
-  );
+  const { preferenceLocation, setLocationPreference, sources } =
+    useUserPreferencesStore(
+      useShallow((state) => ({
+        preferenceLocation: state.preferences.location,
+        setLocationPreference: state.setLocationPreference,
+        sources: state.preferences.ratingSources,
+      })),
+    );
   const { key: navigationKey, state } = useLocation();
-  const [chosenLocation, setLocation] = useState<string>();
-  const selectedLocation = chosenLocation ?? preferenceLocation;
   const [handledJump, setHandledJump] = useState<{
     navigationKey: string;
     posterKey?: string;
+    city?: string;
   }>();
-  const jump =
-    handledJump?.navigationKey === navigationKey
-      ? undefined
-      : (state?.cinemathequeJump as CinemathequeSearchJump | undefined);
+  // A search hit can temporarily show another city without changing the default.
+  const currentJump =
+    handledJump?.navigationKey === navigationKey ? handledJump : undefined;
+  const selectedLocation = currentJump?.city ?? preferenceLocation;
+  const jump = currentJump
+    ? undefined
+    : (state?.cinemathequeJump as CinemathequeSearchJump | undefined);
   const needsNeighbors = Boolean(
     jump && jump.cities.length > 1 && !jump.cities.includes(selectedLocation),
   );
@@ -119,13 +124,17 @@ export function CinemathequesPage() {
   );
   const openTrailerEmbedUrl = getTrailerEmbedUrl(openTrailerMovie?.trailerKey);
 
+  const clearSearchJump = useCallback(() => {
+    setHandledJump({ navigationKey });
+  }, [navigationKey]);
+  useNavbarCitySelection(clearSearchJump);
   const handleLocationChange = useCallback(
-    async (nextLocation: typeof location) => {
-      setHandledJump({ navigationKey });
-      setLocation(nextLocation);
+    async (nextLocation: string) => {
+      if (!(await setLocationPreference(nextLocation))) return false;
+      clearSearchJump();
       return true;
     },
-    [navigationKey],
+    [clearSearchJump, setLocationPreference],
   );
 
   useEffect(() => {
@@ -148,9 +157,9 @@ export function CinemathequesPage() {
       document.removeEventListener("scrollend", finish);
       window.clearTimeout(timeout);
       link?.focus({ preventScroll: true });
-      setLocation(destination);
       setHandledJump({
         navigationKey,
+        city: destination,
         posterKey: poster.dataset.cinemathequePoster,
       });
     };
@@ -260,8 +269,7 @@ export function CinemathequesPage() {
                         data-cinematheque-movie={movie.tmdbId}
                         data-cinematheque-poster={posterKey}
                       >
-                        {handledJump?.navigationKey === navigationKey &&
-                        handledJump.posterKey === posterKey ? (
+                        {currentJump?.posterKey === posterKey ? (
                           <svg
                             className="cinematheques-search-trace"
                             aria-hidden="true"

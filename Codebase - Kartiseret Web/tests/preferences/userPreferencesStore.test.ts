@@ -304,6 +304,31 @@ describe("preference synchronization protocol", () => {
     ).toBe("#123456");
   });
 
+  it("saves only the latest city and rolls back failed changes without touching other defaults", async () => {
+    await initialize();
+    pauseSaves = true;
+    const store = storeModule.useUserPreferencesStore;
+    const { preferences, setLocationPreference } = store.getState();
+    await setLocationPreference("Tel Aviv");
+    await setLocationPreference("Haifa");
+    await setLocationPreference("Ashdod");
+    await vi.waitFor(() => expect(writes).toHaveLength(1));
+    writes[0].finish(true);
+    await vi.waitFor(() => expect(writes).toHaveLength(2));
+    expect(writes.map(({ body }) => body)).toEqual([
+      { location: "Tel Aviv" },
+      { location: "Ashdod" },
+    ]);
+    expect(store.getState().preferences).toEqual({
+      ...preferences,
+      location: "Ashdod",
+    });
+    writes[1].finish(true);
+    await vi.waitFor(() =>
+      expect(store.getState().preferences).toEqual(preferences));
+    expect(row?.location).toBe("Jerusalem");
+  });
+
   it("rolls back a failed optimistic save to the confirmed value", async () => {
     await initialize();
     pauseSaves = true;

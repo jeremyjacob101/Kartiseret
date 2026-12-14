@@ -27,8 +27,19 @@ afterAll(() => {
 });
 
 vi.mock("../../src/components/maps/TheaterMapDialog", () => ({
-  TheaterMapDialog: ({ triggerLabel }: { triggerLabel?: string }) => (
-    <button type="button">{triggerLabel ?? "Choose city"}</button>
+  TheaterMapDialog: ({
+    triggerLabel,
+    onLocationOverrideChange,
+  }: {
+    triggerLabel?: string;
+    onLocationOverrideChange?: (city: string) => Promise<boolean>;
+  }) => (
+    <button
+      type="button"
+      onClick={() => void onLocationOverrideChange?.("Haifa")}
+    >
+      {triggerLabel ?? "Choose city"}
+    </button>
   ),
 }));
 
@@ -91,6 +102,30 @@ beforeEach(() => {
 });
 
 describe("MovieDetailsContent", () => {
+  it("saves a city selected in an open movie without a route override", async () => {
+    const save = vi.fn(async () => true);
+    useUserPreferencesStore.setState({ setLocationPreference: save });
+    renderDetails({ preferredShowtimeDate: "2026-09-17" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Jerusalem" }));
+    expect(save).toHaveBeenCalledExactlyOnceWith("Haifa");
+  });
+
+  it("leaves the default alone if a movie route rejects a city change", async () => {
+    const save = vi.fn(async () => true);
+    const changeRoute = vi.fn(async () => false);
+    useUserPreferencesStore.setState({ setLocationPreference: save });
+    renderDetails({
+      preferredShowtimeDate: "2026-09-17",
+      locationOverride: "Jerusalem",
+      onLocationOverrideChange: changeRoute,
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: "Jerusalem" }));
+    expect(changeRoute).toHaveBeenCalledExactlyOnceWith("Haifa");
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it("uses the smaller rotten critic badge in movie details", () => {
     const { container } = renderDetails({
       movie: { ...sampleMovie, rtCriticRating: 40 },

@@ -1,6 +1,6 @@
 import { getCinemaIdentityById, getCinemaIdentityFromPath } from "@kartiseret/contracts/cinema-identities";
 import { publicCinemaPageResponseSchema } from "@kartiseret/contracts/public-data";
-import { getShowtimesCityPath } from "@kartiseret/contracts/showtime-routes";
+import { ShowtimesCityLink } from "../routing/ShowtimesCityLink";
 import { setSeoMetadata } from "../routing/seoMetadata";
 import { AllShowtimesPage } from "./AllShowtimesPage";
 import { getApiResponse } from "../data/apiClient";
@@ -111,9 +111,9 @@ export function CinemaPage() {
         <div className="cinema-page-state" role="alert">
           <h1>{localizedCinemaName}</h1>
           <p>{t("Cinema information is temporarily unavailable.")}</p>
-          <Link to={getShowtimesCityPath(identity.city)}>
+          <ShowtimesCityLink city={identity.city}>
             {t("Browse more showtimes in")} {localizedCity}
-          </Link>
+          </ShowtimesCityLink>
         </div>
       </section>
     );

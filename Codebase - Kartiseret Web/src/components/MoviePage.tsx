@@ -349,8 +349,8 @@ export function MoviePage({
   }, [today]);
 
   const replaceRouteForState = useCallback(
-    (state: MoviePageQueryState, fromNavbar = false) => {
-      if (!fromNavbar && (publicRoute || state.excludedCinemaIds.length > 0))
+    (state: MoviePageQueryState, cityChanged = false) => {
+      if (!cityChanged && (publicRoute || state.excludedCinemaIds.length > 0))
         return;
 
       const selection = {
@@ -706,7 +706,7 @@ export function MoviePage({
   );
 
   const handleLocationOverrideChange = useCallback(
-    async (location: string, fromNavbar = false) => {
+    async (location: string) => {
       const currentState = queryStateRef.current;
       const cityCode = getExplicitCityCode(location);
 
@@ -719,17 +719,15 @@ export function MoviePage({
         cityCode,
         location,
       };
-      commitQueryState(nextState, !fromNavbar);
-      if (fromNavbar) {
-        replaceRouteForState(nextState, true);
-      }
+      commitQueryState(nextState, false);
+      replaceRouteForState(nextState, true);
       return true;
     },
     [commitQueryState, replaceRouteForState],
   );
   useNavbarCitySelection((location) => {
     if (activeQueryState && location !== queryStateRef.current?.location) {
-      void handleLocationOverrideChange(location, true);
+      void handleLocationOverrideChange(location);
     }
   });
 

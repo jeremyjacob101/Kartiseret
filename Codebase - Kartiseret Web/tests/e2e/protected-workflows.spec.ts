@@ -532,6 +532,55 @@ test("account deletion confirmation opens from a legacy email link", async ({
   ).toBeVisible();
 });
 
+test("an inline city change saves only location and survives signed-in reload", async ({
+  page,
+}) => {
+  await page.route("https://basemaps.cartocdn.com/**/style.json", (route) =>
+    route.fulfill({ json: { version: 8, sources: {}, layers: [] } }));
+  await login(page);
+  await page.getByRole("button", { name: "Showtimes", exact: true }).click();
+  const defaultCity = page.locator(".prefs-location-title");
+  await expect(defaultCity).toBeVisible();
+  const initialCity = (await defaultCity.innerText()).trim();
+  const nextCity = initialCity === "Tel Aviv" ? "Jerusalem" : "Tel Aviv";
+  const writes: unknown[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "PATCH" &&
+      request.url().endsWith("/api/v1/preferences")
+    ) {
+      writes.push(request.postDataJSON());
+    }
+  });
+  const chooseCity = async (city: string) => {
+    const saved = page.waitForResponse(
+      (response) =>
+        response.request().method() === "PATCH" &&
+        response.url().endsWith("/api/v1/preferences"),
+    );
+    await page.locator(".all-showtimes-page-city").click();
+    const map = page.getByRole("dialog", { name: "Select a city" });
+    await map.getByRole("button", { name: "Open city list" }).click();
+    await map.getByRole("option", { name: city, exact: true }).click();
+    expect((await saved).status()).toBe(200);
+    await expect(map).toHaveCount(0);
+  };
+
+  await page.goto("/cinematheques");
+  await expect(page.locator(".all-showtimes-page-city")).toHaveText(
+    initialCity,
+  );
+  await chooseCity(nextCity);
+  await page.goto("/user?tab=showtimes");
+  await expect(defaultCity).toHaveText(nextCity);
+  await page.reload();
+  await expect(defaultCity).toHaveText(nextCity);
+  await page.goto("/showtimes");
+  await expect(page.locator(".all-showtimes-page-city")).toHaveText(nextCity);
+  await chooseCity(initialCity);
+  expect(writes).toEqual([{ location: nextCity }, { location: initialCity }]);
+});
+
 test("saved showtime defaults survive reload while temporary filters reset on leaving", async ({
   page,
 }) => {

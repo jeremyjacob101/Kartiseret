@@ -388,7 +388,7 @@ describe("release category surfaces", () => {
     queryClient.clear();
   });
 
-  it("updates the city URL without changing the saved city preference", async () => {
+  it("updates the city URL and saves the city preference", async () => {
     const user = userEvent.setup();
     const currentRelease = makeMovie(
       "current",
@@ -405,7 +405,7 @@ describe("release category surfaces", () => {
         "/showtimes/tel-aviv",
       ));
     expect(useUserPreferencesStore.getState().preferences.location).toBe(
-      "Jerusalem",
+      "Tel Aviv",
     );
   });
 

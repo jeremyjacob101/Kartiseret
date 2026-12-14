@@ -128,16 +128,144 @@ test.beforeEach(async ({ page }) => {
   await blockExternalServices(page);
 });
 
-async function pickNavbarCity(page: Page, city: string) {
-  await page
-    .getByRole("button", { name: /Open city selector/ })
-    .first()
-    .click();
+async function pickCity(page: Page, city: string, selector: string) {
+  await page.locator(selector).click();
   const map = page.getByRole("dialog", { name: "Select a city" });
   await map.getByRole("button", { name: "Open city list" }).click();
   await map.getByRole("option", { name: city, exact: true }).click();
   await expect(map).toHaveCount(0);
 }
+
+function pickNavbarCity(page: Page, city: string) {
+  return pickCity(page, city, ".navbar-actions .location-menu-trigger");
+}
+
+async function expectGuestCity(page: Page, city: string) {
+  await expect(
+    page.locator(".navbar-actions .location-menu-trigger"),
+  ).toHaveAccessibleName(`Open city selector. Current city: ${city}`);
+  expect(
+    await page.evaluate(() => localStorage.getItem("guest_location_v1")),
+  ).toBe(city);
+}
+
+test("inline city choices follow guests across movie, showtimes and cinematheques pages", async ({
+  page,
+}) => {
+  const date = await getFixtureShowtimeDate(page, "Tel Aviv");
+  const selection = { movieCode: "D01", date, filterMask: 45120 };
+  const original = encodeStructuredShowtimeShareCode({
+    ...selection,
+    city: "Jerusalem",
+  });
+  const updated = encodeStructuredShowtimeShareCode({
+    ...selection,
+    city: "Tel Aviv",
+  });
+
+  await page.goto(`/${original}`);
+  await pickCity(page, "Tel Aviv", ".details-day-picker-city");
+  await expect(page).toHaveURL(`/${updated}`);
+  await expect(
+    page.getByLabel("Dev Catalog Film showtimes in Tel Aviv"),
+  ).toBeVisible();
+  await expectGuestCity(page, "Tel Aviv");
+
+  await page.goto(`/${original}`);
+  await expect(
+    page.getByLabel("Dev Catalog Film showtimes in Jerusalem"),
+  ).toBeVisible();
+  await expectGuestCity(page, "Tel Aviv");
+
+  await page.goto("/showtimes");
+  await expect(page.getByLabel("All showtimes in Tel Aviv")).toBeVisible();
+  await pickCity(page, "Jerusalem", ".all-showtimes-page-city");
+  await expect(page).toHaveURL("/showtimes/jerusalem");
+  await expectGuestCity(page, "Jerusalem");
+
+  await page.goto("/cinematheques");
+  await expect(
+    page.getByLabel("Cinematheque showtimes in Jerusalem"),
+  ).toBeVisible();
+  await pickCity(page, "Tel Aviv", ".all-showtimes-page-city");
+  await expect(
+    page.getByLabel("Cinematheque showtimes in Tel Aviv"),
+  ).toBeVisible();
+  await expectGuestCity(page, "Tel Aviv");
+  await page.reload();
+  await expect(
+    page.getByLabel("Cinematheque showtimes in Tel Aviv"),
+  ).toBeVisible();
+  await pickNavbarCity(page, "Jerusalem");
+  await expect(
+    page.getByLabel("Cinematheque showtimes in Jerusalem"),
+  ).toBeVisible();
+  await expectGuestCity(page, "Jerusalem");
+});
+
+test("changing city in a movie keeps newly edited cinema filters out of the saved defaults", async ({
+  page,
+}) => {
+  const date = await getFixtureShowtimeDate(page, "Tel Aviv");
+  const selection = { movieCode: "D01", date, filterMask: 0 };
+  const original = encodeStructuredShowtimeShareCode({
+    ...selection,
+    city: "Jerusalem",
+  });
+  await page.goto(`/${original}`);
+  await page.getByRole("button", { name: "Filter showtimes" }).click();
+  const cinemas = page.getByRole("group", { name: "Cinema filters" });
+  await cinemas.locator("summary").click();
+  await cinemas.getByRole("button", { name: /Lev Cinema/ }).click();
+  await page.keyboard.press("Escape");
+
+  await pickCity(page, "Tel Aviv", ".details-day-picker-city");
+  const updated = buildMovieShowtimeSharePath({
+    ...selection,
+    city: "Tel Aviv",
+    excludedCinemaIds: ["JtkKielHHLJ5"],
+  })!;
+  await expect(page).toHaveURL(updated);
+  await expectGuestCity(page, "Tel Aviv");
+  await page.reload();
+  await expect(page).toHaveURL(updated);
+  await expect(
+    page.getByLabel("Dev Catalog Film showtimes in Tel Aviv"),
+  ).toBeVisible();
+
+  await page.goto("/D01");
+  await expect(
+    page.getByLabel("Dev Catalog Film showtimes in Tel Aviv"),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Filter showtimes", exact: true }),
+  ).toBeVisible();
+});
+
+test("city links save explicit choices while shared routes and history keep the default", async ({
+  page,
+}) => {
+  await page.goto("/showtimes/tel-aviv");
+  await expect(page.getByLabel("All showtimes in Tel Aviv")).toBeVisible();
+  expect(
+    await page.evaluate(() => localStorage.getItem("guest_location_v1")),
+  ).toBeNull();
+  await pickCity(page, "Tel Aviv", ".all-showtimes-page-city");
+  await expectGuestCity(page, "Tel Aviv");
+
+  await page.goto("/showtimes/jerusalem");
+  await expect(page.getByLabel("All showtimes in Jerusalem")).toBeVisible();
+  await expectGuestCity(page, "Tel Aviv");
+  await page.getByText("Browse showtimes by city in Israel").click();
+  await page
+    .getByRole("link", { name: "Movie showtimes in Haifa", exact: true })
+    .click();
+  await expect(page).toHaveURL("/showtimes/haifa");
+  await expectGuestCity(page, "Haifa");
+  await page.goBack();
+  await expect(page).toHaveURL("/showtimes/jerusalem");
+  await expectGuestCity(page, "Haifa");
+});
 
 test("navbar city changes the open movie share with its date and filters intact", async ({
   page,
@@ -184,38 +312,42 @@ test("navbar city changes the open movie share with its date and filters intact"
   await expect(page).toHaveURL(`/${updatedCode}`);
 });
 
-test("navbar city keeps cinema exclusions in the open movie URL", async ({
-  page,
-}) => {
-  const selection = {
-    movieCode: "D01",
-    date: await getFixtureShowtimeDate(page, "Tel Aviv"),
-    filterMask: 0,
-    excludedCinemaIds: ["GlBNYtNRhpA6"],
-  };
-  const updatedPath = buildMovieShowtimeSharePath({
-    ...selection,
-    city: "Tel Aviv",
-  })!;
-  expect(updatedPath).toBeTruthy();
-  const shared = await page.request.post("/api/v1/public-routes/shares", {
-    data: { ...selection, city: "Jerusalem" },
-  });
-  expect(shared.ok()).toBe(true);
-  const { data } = (await shared.json()) as { data: { path: string } };
+for (const source of ["navbar", "movie"] as const) {
+  test(`${source} city keeps cinema exclusions in the open movie URL`, async ({
+    page,
+  }) => {
+    const selection = {
+      movieCode: "D01",
+      date: await getFixtureShowtimeDate(page, "Tel Aviv"),
+      filterMask: 0,
+      excludedCinemaIds: ["GlBNYtNRhpA6"],
+    };
+    const updatedPath = buildMovieShowtimeSharePath({
+      ...selection,
+      city: "Tel Aviv",
+    })!;
+    expect(updatedPath).toBeTruthy();
+    const shared = await page.request.post("/api/v1/public-routes/shares", {
+      data: { ...selection, city: "Jerusalem" },
+    });
+    expect(shared.ok()).toBe(true);
+    const { data } = (await shared.json()) as { data: { path: string } };
 
-  await page.goto(data.path);
-  await expect(
-    page.getByLabel("Dev Catalog Film showtimes in Jerusalem"),
-  ).toBeVisible();
-  await pickNavbarCity(page, "Tel Aviv");
-  await expect(page).toHaveURL(updatedPath);
-  await page.reload();
-  await expect(
-    page.getByLabel("Dev Catalog Film showtimes in Tel Aviv"),
-  ).toBeVisible();
-  await expect(page).toHaveURL(updatedPath);
-});
+    await page.goto(data.path);
+    await expect(
+      page.getByLabel("Dev Catalog Film showtimes in Jerusalem"),
+    ).toBeVisible();
+    if (source === "navbar") await pickNavbarCity(page, "Tel Aviv");
+    else await pickCity(page, "Tel Aviv", ".details-day-picker-city");
+    await expectGuestCity(page, "Tel Aviv");
+    await expect(page).toHaveURL(updatedPath);
+    await page.reload();
+    await expect(
+      page.getByLabel("Dev Catalog Film showtimes in Tel Aviv"),
+    ).toBeVisible();
+    await expect(page).toHaveURL(updatedPath);
+  });
+}
 
 test("navbar city changes All Showtimes and keeps the selected date", async ({
   page,
@@ -392,6 +524,10 @@ test("nationwide cinematheque search switches cities and highlights the first sc
       (element) => getComputedStyle(element, "::before").maskImage,
     ),
   ).toMatch(/^url\(/);
+  await pickNavbarCity(page, "Tel Aviv");
+  await expect(
+    page.getByLabel("Cinematheque showtimes in Tel Aviv"),
+  ).toBeVisible();
 });
 
 test("cinematheque showings appear after commercial cinemas in movie showtimes", async ({

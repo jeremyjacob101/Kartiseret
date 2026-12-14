@@ -28,9 +28,10 @@ import { type PublicCinemaPageData } from "@kartiseret/contracts/public-data";
 import { usePublicRouteLocation } from "../routing/PublicRouteLocation";
 import { addCalendarDays } from "@kartiseret/contracts/showtime-links";
 import { normalizeLocation } from "../prefs/definitions/locations";
+import { ShowtimesCityLink } from "../routing/ShowtimesCityLink";
 import { CinemaRouteLink } from "../routing/CinemaRouteLink";
-import { CinemaMapDialog } from "./maps/CinemaMapDialog";
 import { ArrowRight, Landmark, MapPin } from "lucide-react";
+import { CinemaMapDialog } from "./maps/CinemaMapDialog";
 import { Link, useNavigate } from "react-router";
 import { useLocale } from "../i18n/locale";
 
@@ -452,18 +453,16 @@ export function AllShowtimesPage({
     setExcludedCinemaIds,
   ]);
   const handleLocationOverrideChange = useCallback(
-    async (nextLocation: AppLocation, updateRoute = true) => {
-      setLocation(nextLocation);
-      if (updateRoute) {
-        navigate(getShowtimesCityPath(nextLocation));
-      }
+    async (nextLocation: AppLocation) => {
+      if (!(await setLocation(nextLocation))) return false;
+      navigate(getShowtimesCityPath(nextLocation));
       return true;
     },
     [navigate, setLocation],
   );
   useNavbarCitySelection((nextLocation) => {
-    if (!cinema && nextLocation !== requestedLocation) {
-      void handleLocationOverrideChange(nextLocation, routeCity !== null);
+    if (!cinema && routeCity && nextLocation !== routeCity) {
+      navigate(getShowtimesCityPath(nextLocation));
     }
   });
   const handleRestoreDefaults = useCallback(() => {
@@ -642,15 +641,12 @@ export function AllShowtimesPage({
     getCinemaIdentitiesForCity(location).some((venue) =>
       venue.cinemaNameKeys.some(isCinemathequeTheaterName));
   const cinemaCityLink = cinema ? (
-    <Link
-      className="cinema-showtimes-city-link"
-      to={getShowtimesCityPath(location)}
-    >
+    <ShowtimesCityLink className="cinema-showtimes-city-link" city={location}>
       <span>
         {t("All {city} showtimes", { city: cityName(location) })}&nbsp;
         <ArrowRight size={17} aria-hidden="true" />
       </span>
-    </Link>
+    </ShowtimesCityLink>
   ) : null;
   const cinemathequeLink = hasCinematheque ? (
     <Link
@@ -943,9 +939,9 @@ export function AllShowtimesPage({
             <ul className="all-showtimes-city-links">
               {ALL_LOCATIONS.map((city) => (
                 <li key={city}>
-                  <Link to={getShowtimesCityPath(city)}>
+                  <ShowtimesCityLink city={city}>
                     {t("Movie showtimes in")} {cityName(city)}
-                  </Link>
+                  </ShowtimesCityLink>
                 </li>
               ))}
             </ul>

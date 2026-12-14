@@ -81,9 +81,9 @@ export function TheaterMapDialog({
   const reduceMotion = useReducedMotion();
   const {
     location: preferenceLocation,
-    syncing: preferenceSyncing,
+    syncing,
     setLocationPreference,
-    error: preferenceError,
+    error,
   } = useUserPreferencesStore(
     useShallow((state) => ({
       location: state.preferences.location,
@@ -93,8 +93,6 @@ export function TheaterMapDialog({
     })),
   );
   const location = locationOverride ?? preferenceLocation;
-  const syncing = locationOverride === undefined ? preferenceSyncing : false;
-  const error = locationOverride === undefined ? preferenceError : null;
   const [isOpen, setIsOpen] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -326,7 +324,8 @@ export function TheaterMapDialog({
           <Suspense fallback={<CityLocationPickerLoading />}>
             <CityLocationPicker
               canReselectCurrentLocation={
-                onPreferenceLocationChange !== undefined
+                onPreferenceLocationChange !== undefined ||
+                location !== preferenceLocation
               }
               currentLocation={location}
               feedbackMessage={error ? t(error) : statusMessage}

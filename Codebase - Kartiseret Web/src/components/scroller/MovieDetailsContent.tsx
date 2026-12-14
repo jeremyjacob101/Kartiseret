@@ -17,6 +17,7 @@ import { addCalendarDays } from "@kartiseret/contracts/showtime-links";
 import { recordWalletShowtimeClick } from "../../data/walletTickets";
 import { ShowtimeFilterMenu } from "../showtimes/ShowtimeFilterMenu";
 import { recordTicketLinkClick } from "../../data/ticketLinkClicks";
+import { ShowtimesCityLink } from "../../routing/ShowtimesCityLink";
 import { ShowtimeDayPicker } from "../showtimes/ShowtimeDayPicker";
 import { CinemaRouteLink } from "../../routing/CinemaRouteLink";
 import { MovieTrailerModal } from "../showtimes/ShowtimeShared";
@@ -559,13 +560,13 @@ export function MovieDetailsContent({
   const { cinemaDate, include } = usePublicRenderClock();
   const publicationRevision = usePublicationRevision();
   const {
-    location: viewLocation,
+    location: savedLocation,
     screeningFilters: viewScreeningFilters,
     excludedCinemaIds: viewExcludedCinemaIds,
     ready: showtimePreferencesReady,
     loadError: showtimePreferencesLoadError,
     retry: retryShowtimePreferences,
-    setLocation: setViewLocation,
+    setLocation: setLocationPreference,
     setScreeningFilters: setViewScreeningFilters,
     setExcludedCinemaIds: setViewExcludedCinemaIds,
     restoreDefaults: restoreViewShowtimeDefaults,
@@ -576,19 +577,20 @@ export function MovieDetailsContent({
       userId: state.user?.id ?? null,
     })),
   );
-  const location = locationOverride ?? viewLocation;
+  const location = locationOverride ?? savedLocation;
   const updateLocation = useCallback(
     async (nextLocation: AppLocation) => {
-      if (locationOverride !== undefined) {
-        return onLocationOverrideChange
-          ? onLocationOverrideChange(nextLocation)
-          : false;
+      // Apply the route's date and filters before a preference change can
+      // cause the original shared URL to be read again.
+      if (
+        locationOverride !== undefined &&
+        !(await onLocationOverrideChange?.(nextLocation))
+      ) {
+        return false;
       }
-
-      setViewLocation(nextLocation);
-      return true;
+      return setLocationPreference(nextLocation);
     },
-    [locationOverride, onLocationOverrideChange, setViewLocation],
+    [locationOverride, onLocationOverrideChange, setLocationPreference],
   );
   const { data: showtimeCityData } = useQuery({
     ...showtimeCityQueryOptions(location, publicationRevision),
@@ -1107,7 +1109,7 @@ export function MovieDetailsContent({
               </Link>
             </>
           ) : null}
-          <Link to="/showtimes" className="details-empty-link">
+          <ShowtimesCityLink city={location} className="details-empty-link">
             <span className="details-empty-link-copy">
               <Clock8
                 size={16}
@@ -1125,7 +1127,7 @@ export function MovieDetailsContent({
               className="details-empty-link-arrow"
               aria-hidden="true"
             />
-          </Link>
+          </ShowtimesCityLink>
 
           {needsNearby && (
             <div
