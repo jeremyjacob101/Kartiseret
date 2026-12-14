@@ -46,7 +46,6 @@ import kotlinx.serialization.Serializable
 @Serializable data class DisplayRule(val tmdbId: String, val title: String, val releaseYear: Int? = null, val treatment: String = "standard", val hideBackdrop: Boolean = false)
 @Serializable data class DisplayRulePage(val preferences: List<DisplayRule> = emptyList(), val nextCursor: String? = null)
 @Serializable data class TicketAlert(val tmdbId: String, val createdAt: String = "", val notifiedAt: String? = null, val deliveryTitle: String? = null, val deliveryDate: String? = null, val completedCities: List<String> = emptyList(), val criteriaOverrides: AlertCriteriaOverride = AlertCriteriaOverride())
-@Serializable data class AlertCriteriaOverride(val cities: List<String>? = null, val notificationMode: String? = null, val filters: AlertFilters? = null)
 @Serializable data class AlertCriteria(val cities: List<String>? = null, val notificationMode: String = "first_any_city", val filters: AlertFilters = AlertFilters())
 @Serializable data class AlertFilters(val showType: List<String> = emptyList(), val screenFormat: List<String> = emptyList(), val screeningTech: List<String> = emptyList(), val dubLanguage: List<String> = emptyList())
 @Serializable data class TicketAlertPage(val subscriptions: List<TicketAlert> = emptyList(), val nextOffset: Int? = null)

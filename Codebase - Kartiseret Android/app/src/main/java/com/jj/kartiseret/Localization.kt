@@ -4,6 +4,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalConfiguration
 
 private val englishToHebrew = mapOf(
+    "Saved on this device" to "נשמר במכשיר הזה",
+    "Some account data could not be loaded. Try refreshing." to "חלק מנתוני החשבון לא נטענו. נסו לרענן.",
+    "Tickets are already available." to "כבר יש כרטיסים זמינים.",
+    "Ticket alert saved." to "התראת הכרטיסים נשמרה.",
+    "Watch for tickets" to "מעקב אחר כרטיסים",
+    "Watch release date" to "מעקב אחר תאריך היציאה",
+    "Search for a film" to "חיפוש סרט",
+    "Use Kartiseret poster" to "שימוש בכרזה של קרטיסרט",
+    "Push" to "התראות במכשיר",
+    "Email and push" to "אימייל והתראות במכשיר",
+    "Neither" to "ללא התראות",
+    "Add alert" to "הוספת התראה",
+    "Already added" to "כבר נוסף",
+
     "Next showing" to "ההקרנה הבאה",
     "Could not share this selection" to "לא ניתן לשתף את הבחירה",
     "Try again or share just the film without filters." to "נסו שוב או שתפו את הסרט ללא מסננים.",

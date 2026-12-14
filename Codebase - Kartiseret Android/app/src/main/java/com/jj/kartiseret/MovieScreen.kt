@@ -32,7 +32,7 @@ internal fun MovieScreen(
         Column {
             ScreenHeader(stringResource(R.string.copy_film), back = onBack)
             if (state.catalogLoading) LoadingLine("Loading film details…")
-            else EmptyCard("No films found", "Try another title or year.", onBack)
+            else EmptyCard("No films found", "Try another title or year.")
         }
         return
     }
@@ -135,7 +135,7 @@ internal fun MovieScreen(
                 else if (isSoon || unlisted) OutlinedButton(onClick = { if (state.isSignedIn) vm.createWatch(movie) else openAccount() }) {
                     Text(localizedCopy(if (state.isSignedIn) "Watch release date" else "Sign in to watch release date"))
                 }
-                state.accountError?.let { InlineMessage(it, true) }
+                AccountFeedback(state, vm)
                 HorizontalDivider()
                 Text(stringResource(R.string.copy_showtimes), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 if (shared != null) {

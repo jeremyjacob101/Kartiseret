@@ -50,6 +50,9 @@ data class KartiseretState(
     val accountError: String? = null,
     val accountLoading: Boolean = true,
     val user: User? = null,
+    val isAdmin: Boolean = false,
+    val accountBusy: Boolean = false,
+    val accountNotice: String? = null,
     val preferences: Preferences = Preferences(),
     val providers: Set<String> = emptySet(),
     val displayRules: List<DisplayRule> = emptyList(),
@@ -88,6 +91,9 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
     private var accountGeneration = 0
     private var searchJob: Job? = null
     private val alertPreferencesMutex = Mutex()
+    private val preferenceMutex = Mutex()
+    private var preferenceVersion = 0
+    private var featureVersion = 0
 
     init {
         viewModelScope.launch {
@@ -239,7 +245,7 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
             val prefs = api.initializePreferences(token, mutableState.value.selectedCity, account.user.id)
             account to prefs
         }.onSuccess { (account, prefs) ->
-            if (generation == accountGeneration) mutableState.update { it.copy(user = account.user, preferences = prefs, selectedCity = prefs.location, accountLoading = false) }
+            if (generation == accountGeneration) mutableState.update { it.copy(user = account.user, isAdmin = account.isAdmin, preferences = prefs, selectedCity = prefs.location, accountLoading = false) }
             if (generation == accountGeneration) {
                 loadAccountFeatures(token, account.user.id)
                 val context = getApplication<Application>()
@@ -260,7 +266,7 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
                 sessions.clear(); offlineTickets.clear(); TicketReminderScheduler.clear(getApplication<Application>()); MoviePush.clear(getApplication<Application>())
                 accountGeneration++
                 mutableState.update {
-                    it.copy(user = null, displayRules = emptyList(), ticketAlerts = emptyList(),
+                    it.copy(user = null, isAdmin = false, accountBusy = false, accountNotice = null, displayRules = emptyList(), ticketAlerts = emptyList(),
                         ticketAlertPreferences = AlertCriteria(), watches = emptyList(), letterboxdSources = emptyList(),
                         preferences = guestPreferences(), accountLoading = false, accountError = "Sign in again to continue.")
                 }
@@ -304,19 +310,54 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         ++accountGeneration
         val account = api.account(token)
         val prefs = api.initializePreferences(token, mutableState.value.selectedCity, account.user.id)
-        mutableState.update { it.copy(user = account.user, preferences = prefs, selectedCity = prefs.location, accountError = null, accountLoading = false) }
+        mutableState.update { it.copy(user = account.user, isAdmin = account.isAdmin, preferences = prefs, selectedCity = prefs.location, accountError = null, accountLoading = false) }
         loadProviders(); loadAccountFeatures(token, account.user.id)
     }
     private suspend fun loadProviders() {
         if (BuildConfig.FLAVOR == "fixture") return
         runCatching { api.providers() }.onSuccess { providers -> mutableState.update { it.copy(providers = providers.toSet()) } }
     }
-    private suspend fun loadAccountFeatures(token: String, userId: String) {
-        runCatching { api.privateData("/api/v1/preferences/movie-display", token, userId, DisplayRulePage.serializer()) }.onSuccess { page -> mutableState.update { it.copy(displayRules = page.preferences) } }
-        runCatching { api.privateData("/api/v1/ticket-alerts?offset=0", token, userId, TicketAlertPage.serializer()) }.onSuccess { page -> mutableState.update { it.copy(ticketAlerts = page.subscriptions) } }
-        runCatching { api.privateData("/api/v1/ticket-alerts/preferences", token, userId, TicketAlertPreferencesData.serializer()) }.onSuccess { data -> mutableState.update { it.copy(ticketAlertPreferences = data.preferences) } }
-        runCatching { api.privateData("/api/v1/coming-soon-watches", token, userId, ComingSoonWatchPage.serializer()) }.onSuccess { page -> mutableState.update { it.copy(watches = page.watches) } }
-        runCatching { api.privateData("/api/v1/letterboxd-sources", token, userId, LetterboxdSourcePage.serializer()) }.onSuccess { page -> mutableState.update { it.copy(letterboxdSources = page.sources) } }
+    private suspend fun loadAccountFeatures(token: String, userId: String) = kotlinx.coroutines.coroutineScope {
+        val generation = accountGeneration
+        val version = ++featureVersion
+        fun current() = generation == accountGeneration && version == featureVersion && mutableState.value.user?.id == userId
+        suspend fun <T> attempt(block: suspend () -> T): T? = try {
+            block()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            if (current()) mutableState.update { it.copy(accountError = "Some account data could not be loaded. Try refreshing.") }
+            null
+        }
+        val old = mutableState.value
+        val rules = async { attempt { allDisplayRules { after ->
+            val suffix = after?.let { "?after=$it" }.orEmpty()
+            api.privateData("/api/v1/preferences/movie-display$suffix", token, userId, DisplayRulePage.serializer())
+        } } }
+        val alerts = async { attempt { allAlerts { offset ->
+            api.privateData("/api/v1/ticket-alerts?offset=$offset", token, userId, TicketAlertPage.serializer())
+        } } }
+        val defaults = async { attempt { api.privateData("/api/v1/ticket-alerts/preferences", token, userId, TicketAlertPreferencesData.serializer()) } }
+        val watches = async { attempt { api.privateData("/api/v1/coming-soon-watches", token, userId, ComingSoonWatchPage.serializer()) } }
+        val sources = async { attempt { api.privateData("/api/v1/letterboxd-sources", token, userId, LetterboxdSourcePage.serializer()) } }
+        val display = rules.await()
+        val subscriptions = alerts.await()
+        val settings = defaults.await()?.preferences
+        val watchList = watches.await()?.watches
+        val lists = sources.await()?.sources
+        if (current()) mutableState.update { state -> state.copy(
+            displayRules = display ?: state.displayRules, ticketAlerts = subscriptions ?: state.ticketAlerts,
+            ticketAlertPreferences = settings?.takeIf { state.ticketAlertPreferences == old.ticketAlertPreferences }
+                ?: state.ticketAlertPreferences,
+            watches = watchList ?: state.watches, letterboxdSources = lists ?: state.letterboxdSources
+        ) }
+    }
+
+    fun refreshAccount() = viewModelScope.launch {
+        val token = sessions.read() ?: return@launch
+        val id = mutableState.value.user?.id ?: return@launch
+        mutableState.update { it.copy(accountError = null, accountNotice = null) }
+        loadAccountFeatures(token, id)
     }
 
     fun savePreference(key: String, value: String) = viewModelScope.launch {
@@ -332,16 +373,33 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
             "showtimePreferences" -> old.preferences.copy(showtimePreferences = api.json.decodeFromJsonElement(ShowtimePreferences.serializer(), parsed))
             else -> old.preferences
         }; old.copy(preferences = prefs) }
-        saveGuestPreferences(mutableState.value.preferences)
-        if (token == null || user == null) return@launch
+        if (token == null || user == null) {
+            saveGuestPreferences(mutableState.value.preferences)
+            return@launch
+        }
+        val generation = accountGeneration
+        val version = ++preferenceVersion
         val patch = JsonObject(mapOf(key to parsed)).toString()
-        runCatching { api.savePreferences(token, user.id, patch) }.onSuccess { confirmed -> mutableState.update { it.copy(preferences = confirmed) } }
-            .onFailure { error -> mutableState.update { it.copy(accountError = "Could not save that preference. ${error.message}") }; restoreAccount() }
+        preferenceMutex.withLock {
+            if (generation != accountGeneration) return@withLock
+            try {
+                val confirmed = api.savePreferences(token, user.id, patch)
+                if (generation == accountGeneration && version == preferenceVersion)
+                    mutableState.update { it.copy(preferences = confirmed, accountError = null) }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (generation == accountGeneration) {
+                    mutableState.update { it.copy(accountError = "Could not save that preference. ${error.message}") }
+                    if (version == preferenceVersion) restoreAccount()
+                }
+            }
+        }
     }
 
     fun saveShowtimeFilters(filters: FilterGroups) {
         val saved = mutableState.value.preferences.showtimePreferences.copy(screeningFilters = FilterState(3, filters))
-        val json = api.json.encodeToString(saved)
+        val json = accountJson.encodeToString(saved)
         savePreference("showtimePreferences", json)
     }
 
@@ -349,7 +407,7 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         if (CinemaIdentities.byId(cinemaId) == null) return
         val current = mutableState.value.preferences.showtimePreferences
         val ids = current.excludedCinemaIds.toMutableSet().also { if (excluded) it.add(cinemaId) else it.remove(cinemaId) }.sorted()
-        savePreference("showtimePreferences", api.json.encodeToString(current.copy(excludedCinemaIds = ids)))
+        savePreference("showtimePreferences", accountJson.encodeToString(current.copy(excludedCinemaIds = ids)))
     }
 
     fun saveAlertPreferences(criteria: AlertCriteria) = viewModelScope.launch {
@@ -357,29 +415,68 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         val userId = mutableState.value.user?.id ?: return@launch
         val previous = mutableState.value.ticketAlertPreferences
         mutableState.update { it.copy(ticketAlertPreferences = criteria, accountError = null) }
+        val generation = accountGeneration
         alertPreferencesMutex.withLock {
+            if (generation != accountGeneration) return@withLock
             val latest = mutableState.value.ticketAlertPreferences
-            runCatching { api.privateData("/api/v1/ticket-alerts/preferences", token, userId, TicketAlertPreferencesData.serializer(), "PATCH", "{\"cities\":${latest.cities?.let { api.json.encodeToString(it) } ?: "null"},\"notificationMode\":${api.json.encodeToString(latest.notificationMode)},\"filters\":${api.json.encodeToString(latest.filters)}}") }
-                .onSuccess { updated -> mutableState.update { current -> if (current.ticketAlertPreferences == latest) current.copy(ticketAlertPreferences = updated.preferences) else current } }
-                .onFailure { error -> mutableState.update { current -> current.copy(ticketAlertPreferences = if (current.ticketAlertPreferences == latest) previous else current.ticketAlertPreferences, accountError = error.message) } }
+            try {
+                val updated = api.privateData("/api/v1/ticket-alerts/preferences", token, userId,
+                    TicketAlertPreferencesData.serializer(), "PATCH", accountJson.encodeToString(latest))
+                if (generation == accountGeneration) mutableState.update { current ->
+                    if (current.ticketAlertPreferences == latest) current.copy(ticketAlertPreferences = updated.preferences) else current
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (generation == accountGeneration) mutableState.update { current ->
+                    current.copy(ticketAlertPreferences = if (current.ticketAlertPreferences == latest) previous else current.ticketAlertPreferences,
+                        accountError = error.message)
+                }
+            }
         }
     }
 
-    fun createTicketAlert(movie: Movie) = privateMutation { token, user -> api.privateData("/api/v1/ticket-alerts", token, user, kotlinx.serialization.json.JsonElement.serializer(), "POST", "{\"tmdbId\":${api.json.encodeToString(movie.tmdbId)}}"); Unit }
+    fun createTicketAlert(movie: Movie) = privateMutation { token, user ->
+        val change = api.privateData("/api/v1/ticket-alerts", token, user, TicketAlertChange.serializer(), "POST",
+            buildJsonObject { put("tmdbId", movie.tmdbId) }.toString())
+        if (mutableState.value.user?.id == user) mutableState.update {
+            it.copy(accountNotice = if (change.kind == "available") "Tickets are already available." else "Ticket alert saved.")
+        }
+    }
+
     fun removeTicketAlert(movieId: String) = privateMutation { token, user -> api.privateData("/api/v1/ticket-alerts/$movieId", token, user, Removed.serializer(), "DELETE"); Unit }
     fun saveTicketAlertCriteria(movieId: String, overrides: AlertCriteriaOverride) = privateMutation { token, user -> api.privateData("/api/v1/ticket-alerts/$movieId/criteria", token, user, kotlinx.serialization.json.JsonElement.serializer(), "PATCH", "{\"criteriaOverrides\":${api.json.encodeToString(overrides)}}"); Unit }
-    fun createWatch(movie: Movie) = privateMutation { token, user -> api.privateData("/api/v1/coming-soon-watches", token, user, kotlinx.serialization.json.JsonElement.serializer(), "POST", "{\"tmdbId\":${api.json.encodeToString(movie.tmdbId)},\"title\":${api.json.encodeToString(movie.title)},\"releaseYear\":${if (movie.year >= 1870) movie.year else "null"},\"posterPath\":null}"); Unit }
+    fun createWatch(movie: Movie, posterPath: String? = null) = privateMutation { token, user ->
+        val request = WatchRequest(movie.tmdbId, movie.title.take(200), movie.year.takeIf { it in 1870..2200 }, posterPath)
+        val result = api.privateData("/api/v1/coming-soon-watches", token, user, WatchResponse.serializer(), "POST",
+            accountJson.encodeToString(request))
+        if (mutableState.value.user?.id == user) mutableState.update {
+            it.copy(accountNotice = result.comingSoonDate?.let { date -> "Release date · $date" } ?: "Watching release date")
+        }
+    }
     fun deleteWatch(id: String) = privateMutation { token, user -> api.privateData("/api/v1/coming-soon-watches/$id", token, user, Removed.serializer(), "DELETE"); Unit }
     fun createLetterboxdSource(url: String) = privateMutation { token, user -> api.privateData("/api/v1/letterboxd-sources", token, user, SourceChange.serializer(), "POST", "{\"sourceUrl\":${api.json.encodeToString(url)}}"); Unit }
     fun deleteLetterboxdSource(id: String) = privateMutation { token, user -> api.privateData("/api/v1/letterboxd-sources/$id", token, user, Removed.serializer(), "DELETE"); Unit }
-    fun updateDisplayRule(rule: DisplayRule) = privateMutation { token, user -> api.privateData("/api/v1/preferences/movie-display", token, user, DisplayRuleChange.serializer(), "POST", api.json.encodeToString(rule)); Unit }
+    fun updateDisplayRule(rule: DisplayRule) = privateMutation { token, user -> api.privateData("/api/v1/preferences/movie-display", token, user, DisplayRuleChange.serializer(), "POST", accountJson.encodeToString(rule)); Unit }
     fun setDisplayRuleBackdrop(movieId: String, hidden: Boolean) = privateMutation { token, user -> api.privateData("/api/v1/preferences/movie-display/$movieId", token, user, DisplayRuleChange.serializer(), "PATCH", "{\"hideBackdrop\":$hidden}"); Unit }
     fun removeDisplayRule(movieId: String) = privateMutation { token, user -> api.privateData("/api/v1/preferences/movie-display/$movieId", token, user, Removed.serializer(), "DELETE"); Unit }
 
     private fun privateMutation(action: suspend (String, String) -> Unit) = viewModelScope.launch {
         val token = sessions.read(); val userId = mutableState.value.user?.id
         if (token == null || userId == null) { mutableState.update { it.copy(accountError = "Sign in to make this change.") }; return@launch }
-        runCatching { action(token, userId) }.onSuccess { loadAccountFeatures(token, userId) }.onFailure { e -> mutableState.update { it.copy(accountError = e.message) } }
+        if (mutableState.value.accountBusy) return@launch
+        val generation = accountGeneration
+        mutableState.update { it.copy(accountBusy = true, accountError = null, accountNotice = null) }
+        try {
+            action(token, userId)
+            if (generation == accountGeneration) loadAccountFeatures(token, userId)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            if (generation == accountGeneration) mutableState.update { it.copy(accountError = error.message) }
+        } finally {
+            if (generation == accountGeneration) mutableState.update { it.copy(accountBusy = false) }
+        }
     }
 
     fun requestAccountDeletion() = viewModelScope.launch {
@@ -393,7 +490,7 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         if (session == null || confirmation == null) { mutableState.update { it.copy(accountError = "Sign in again before confirming deletion.") }; return@launch }
         runCatching { api.confirmDeletion(session, confirmation) }.onSuccess {
             sessions.clear(); offlineTickets.clear(); TicketReminderScheduler.clear(getApplication<Application>()); MoviePush.clear(getApplication<Application>()); accountGeneration++
-            mutableState.update { it.copy(user = null, pendingDeletionToken = null, preferences = Preferences(location = it.selectedCity), ticketAlerts = emptyList(), watches = emptyList(), letterboxdSources = emptyList(), displayRules = emptyList(), accountError = "Account deleted.") }
+            mutableState.update { it.copy(user = null, isAdmin = false, accountBusy = false, accountNotice = null, pendingDeletionToken = null, preferences = guestPreferences(), selectedCity = guestPreferences().location, ticketAlertPreferences = AlertCriteria(), ticketAlerts = emptyList(), watches = emptyList(), letterboxdSources = emptyList(), displayRules = emptyList(), accountError = "Account deleted.") }
         }.onFailure { e -> mutableState.update { it.copy(accountError = e.message) } }
     }
     fun signOut() = viewModelScope.launch {
@@ -410,15 +507,14 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         runCatching { token?.let { api.signOut(it) } }
         sessions.clear(); offlineTickets.clear(); TicketReminderScheduler.clear(getApplication<Application>()); MoviePush.clear(getApplication<Application>())
         val prefs = guestPreferences()
-        mutableState.update { it.copy(user = null, preferences = prefs, selectedCity = prefs.location, displayRules = emptyList(), ticketAlerts = emptyList(), watches = emptyList(), letterboxdSources = emptyList(), accountError = null) }
+        mutableState.update { it.copy(user = null, isAdmin = false, accountBusy = false, accountNotice = null, preferences = prefs, selectedCity = prefs.location, ticketAlertPreferences = AlertCriteria(), displayRules = emptyList(), ticketAlerts = emptyList(), watches = emptyList(), letterboxdSources = emptyList(), accountError = null) }
     }
 
     fun visibleMovies(soon: Boolean): List<Movie> {
         val current = mutableState.value
         val collection = if (soon) current.comingSoon else current.nowPlaying
-        val rules = current.displayRules.associateBy(DisplayRule::tmdbId)
         val now = java.time.Year.now().value
-        return collection.filter { movie -> rules[movie.tmdbId]?.treatment != "remove" && !(current.preferences.hideReReleases && !soon && movie.year in 1..(now - 3)) }
+        return collection.mapNotNull { it.displayed(current.displayRules) }.filter { movie -> !(current.preferences.hideReReleases && !soon && movie.year in 1..(now - 3)) }
     }
 
     fun isMovieVisible(movie: Movie): Boolean = mutableState.value.displayRules.firstOrNull { it.tmdbId == movie.tmdbId }?.treatment != "remove"
