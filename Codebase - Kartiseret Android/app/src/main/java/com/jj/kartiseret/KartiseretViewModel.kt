@@ -26,7 +26,7 @@ data class KartiseretState(
     val cities: List<City> = emptyList(),
     val theaters: List<Theater> = emptyList(),
     val featured: HomepageFeatured? = null,
-    val movieId: String? = null,
+    val incomingMovie: IncomingRoute.Movie? = null,
     val pendingMovieCode: String? = null,
     val pendingMovieLinkError: String? = null,
     val catalogLoaded: Boolean = false,
@@ -42,6 +42,10 @@ data class KartiseretState(
     val scheduleMovies: List<Movie> = emptyList(),
     val catalogLoading: Boolean = false,
     val scheduleLoading: Boolean = false,
+    val programmeLoading: Boolean = false,
+    val programmeError: String? = null,
+    val cinemaError: String? = null,
+    val scheduleError: String? = null,
     val error: String? = null,
     val accountError: String? = null,
     val accountLoading: Boolean = true,
@@ -59,7 +63,8 @@ data class KartiseretState(
 ) {
     val isSignedIn get() = user != null
     val allMovies get() = (nowPlaying + comingSoon + scheduleMovies + searchResults.map(TmdbSearchResult::asMovie)).distinctBy(Movie::tmdbId)
-    val selectedMovie get() = movieId?.let { id -> allMovies.firstOrNull { it.tmdbId == id } ?: scheduleMovies.firstOrNull { it.tmdbId == id } }
+    fun movie(id: String?) = allMovies.firstOrNull { it.tmdbId == id }
+        ?: cinemaPage?.screenings?.firstOrNull { it.movie.tmdbId == id }?.movie
 }
 
 enum class AppTab { DISCOVER, SHOWTIMES, CINEMATHEQUES, YOU }
@@ -92,16 +97,15 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         refreshPublic()
     }
 
-    fun selectTab(tab: AppTab) { mutableState.update { it.copy(selectedTab = tab) }; if (tab == AppTab.SHOWTIMES) loadShowtimes() else if (tab == AppTab.CINEMATHEQUES) loadCinematheques() }
-    fun selectMovie(id: String?) { mutableState.update { it.copy(movieId = id, cinemaPage = null) }; if (id != null) loadMovieShowtimes(id) }
+    fun selectTab(tab: AppTab) { mutableState.update { it.copy(selectedTab = tab) } }
+
     fun selectCity(city: String) {
         if (city !in ALL_CITIES) return
         mutableState.update { it.copy(selectedCity = city, preferences = it.preferences.copy(location = city)) }
-        saveGuestPreferences(mutableState.value.preferences)
+        if (!mutableState.value.isSignedIn) saveGuestPreferences(mutableState.value.preferences)
         if (mutableState.value.isSignedIn) savePreference("location", api.json.encodeToString(city))
-        loadShowtimes(); loadCinematheques()
     }
-    fun setDate(date: LocalDate) { val today = KartiseretApi.cinemaDay(); if (date < today || date > today.plusDays(179)) return; mutableState.update { it.copy(selectedDate = date.toString()) }; loadShowtimes() }
+    fun setDate(date: LocalDate) { val today = KartiseretApi.cinemaDay(); if (date < today || date > today.plusDays(179)) return; mutableState.update { it.copy(selectedDate = date.toString()) } }
     fun setQuery(value: String) {
         mutableState.update { it.copy(query = value, searchError = null) }
         searchJob?.cancel()
@@ -109,13 +113,13 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
             mutableState.update { it.copy(searchResults = emptyList(), searchLoading = false) }
             return
         }
-        val query = value.trim()
+        val query = value.trim().take(100)
         searchJob = viewModelScope.launch {
             mutableState.update { it.copy(searchLoading = true) }
             delay(350)
             runCatching { api.search(query) }
-                .onSuccess { results -> mutableState.update { current -> if (current.query.trim() == query) current.copy(searchResults = results, searchLoading = false) else current } }
-                .onFailure { error -> mutableState.update { current -> if (current.query.trim() == query) current.copy(searchLoading = false, searchError = error.message) else current } }
+                .onSuccess { results -> mutableState.update { current -> if (current.query.trim().take(100) == query) current.copy(searchResults = results, searchLoading = false) else current } }
+                .onFailure { error -> mutableState.update { current -> if (current.query.trim().take(100) == query) current.copy(searchLoading = false, searchError = error.message) else current } }
         }
     }
     fun clearError() { mutableState.update { it.copy(error = null, accountError = null) } }
@@ -125,8 +129,6 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         mutableState.update { it.copy(catalogLoading = true, catalogLoaded = false, error = null) }
         if (BuildConfig.FLAVOR == "fixture") {
             mutableState.update { it.copy(nowPlaying = FixtureData.movies.filter { movie -> movie.tmdbId != "9100003" }, comingSoon = FixtureData.movies.filter { movie -> movie.tmdbId == "9100003" }, cities = FixtureData.cities, theaters = emptyList(), featured = FixtureData.featured(), catalogLoading = false, catalogLoaded = true) }
-            loadShowtimes()
-            loadCinematheques()
             return@launch
         }
         val now = async { runCatching { api.catalog(false) } }
@@ -145,71 +147,85 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
             error = listOfNotNull(nowResult.exceptionOrNull(), soonResult.exceptionOrNull(), cities.exceptionOrNull()).firstOrNull()?.message,
             catalogLoaded = true
         ) }
-        loadShowtimes()
     }
 
-    private fun loadShowtimes(movieId: String? = null) = viewModelScope.launch {
-        val snapshot = mutableState.value
-        if (BuildConfig.FLAVOR == "fixture") {
-            val rows = FixtureData.showtimes(snapshot.selectedCity, snapshot.selectedDate).showtimes
-            mutableState.update { it.copy(showtimes = if (movieId == null) rows else it.showtimes.filterNot { row -> row.tmdbId == movieId } + rows.filter { it.tmdbId == movieId }, scheduleLoading = false) }
-            return@launch
+    private var scheduleJob: Job? = null
+    private var programmeJob: Job? = null
+    private var cinemaJob: Job? = null
+
+    private suspend fun <T> withPublication(fetch: suspend (String?) -> T): T {
+        val revision = nowRevision
+        return try {
+            fetch(revision)
+        } catch (error: ApiException) {
+            if (error.code != "publication_changed") throw error
+            val fresh = api.catalog(false)
+            nowRevision = fresh.publicationRevision
+            mutableState.update { it.copy(nowPlaying = fresh.data.movies) }
+            fetch(nowRevision)
         }
-        mutableState.update { it.copy(scheduleLoading = true) }
-        suspend fun fetch(revision: String?) = api.showtimes(snapshot.selectedCity, snapshot.selectedDate, snapshot.selectedDate, movieId, revision)
-        val primaryRevision = nowRevision
-        val result = runCatching { fetch(primaryRevision) }.recoverCatching { error ->
-            if ((error as? ApiException)?.code == "publication_changed") {
-                refreshCatalogForRevision()
-                fetch(nowRevision)
-            } else throw error
-        }
-        mutableState.update { current -> if (current.selectedCity != snapshot.selectedCity || current.selectedDate != snapshot.selectedDate) current else current.copy(
-            showtimes = result.getOrNull()?.first?.showtimes ?: current.showtimes,
-            scheduleLoading = false,
-            error = result.exceptionOrNull()?.message
-        ) }
     }
 
-    private suspend fun refreshCatalogForRevision() {
-        val state = mutableState.value
-        nowRevision = api.catalog(false).publicationRevision
-        if (state.comingSoon.isNotEmpty()) soonRevision = api.catalog(true).publicationRevision
+    internal suspend fun screenings(city: String, date: String, id: String? = null): List<Screening> {
+        if (BuildConfig.FLAVOR == "fixture") return FixtureData.showtimes(city, date).showtimes
+            .filter { id == null || it.tmdbId == id }
+        return withPublication { api.showtimes(city, date, date, id, it).first.showtimes }
     }
 
-    fun loadMovieShowtimes(id: String) = viewModelScope.launch {
-        val snapshot = mutableState.value
-        if (BuildConfig.FLAVOR == "fixture") {
-            val rows = FixtureData.showtimes(snapshot.selectedCity, snapshot.selectedDate).showtimes.filter { it.tmdbId == id }
-            mutableState.update { it.copy(showtimes = it.showtimes.filterNot { row -> row.tmdbId == id } + rows) }
-            return@launch
-        }
-        val result = runCatching { api.showtimes(snapshot.selectedCity, snapshot.selectedDate, snapshot.selectedDate, id, nowRevision).first.showtimes }
-        result.onSuccess { rows -> mutableState.update { it.copy(showtimes = (it.showtimes.filterNot { row -> row.tmdbId == id } + rows)) } }
-            .onFailure { failure -> mutableState.update { it.copy(error = failure.message) } }
+    internal suspend fun availability(id: String, today: LocalDate): List<Screening> {
+        if (BuildConfig.FLAVOR != "fixture") return api.ticketAvailability(id, today.toString())
+        return ALL_CITIES.flatMap { FixtureData.cinematheques(it, today, 179).showtimes }
+            .filter { it.tmdbId == id }
     }
 
-    fun loadCinematheques() = viewModelScope.launch {
-        val today = KartiseretApi.cinemaDay()
-        val snapshot = mutableState.value
-        if (BuildConfig.FLAVOR == "fixture") {
-            val data = FixtureData.cinematheques(snapshot.selectedCity, today, 13)
-            mutableState.update { it.copy(cinematheques = data.showtimes, scheduleMovies = data.movies) }
-            return@launch
+    fun loadShowtimes() {
+        scheduleJob?.cancel()
+        scheduleJob = viewModelScope.launch {
+            val snapshot = mutableState.value
+            mutableState.update { it.copy(scheduleLoading = true, scheduleError = null) }
+            try {
+                val rows = screenings(snapshot.selectedCity, snapshot.selectedDate)
+                mutableState.update { it.copy(showtimes = rows, scheduleLoading = false) }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                mutableState.update { it.copy(scheduleLoading = false, scheduleError = error.message ?: "Could not load screenings.") }
+            }
         }
-        val result = runCatching { api.cinematheques(snapshot.selectedCity, today.toString(), today.plusDays(13).toString(), nowRevision) }
-        result.onSuccess { data -> mutableState.update { it.copy(cinematheques = data.showtimes, scheduleMovies = data.movies) } }
-            .onFailure { failure -> mutableState.update { it.copy(error = failure.message) } }
     }
 
-    fun loadCinema(id: String) = viewModelScope.launch {
-        mutableState.update { it.copy(cinemaPage = null) }
-        if (BuildConfig.FLAVOR == "fixture") {
-            mutableState.update { it.copy(cinemaPage = FixtureData.cinema(id), selectedTab = AppTab.CINEMATHEQUES) }
-            return@launch
+    fun loadCinematheques() {
+        programmeJob?.cancel()
+        programmeJob = viewModelScope.launch {
+            val today = KartiseretApi.cinemaDay()
+            val city = mutableState.value.selectedCity
+            mutableState.update { it.copy(programmeLoading = true, programmeError = null) }
+            try {
+                val data = if (BuildConfig.FLAVOR == "fixture") FixtureData.cinematheques(city, today, 13)
+                    else withPublication { api.cinematheques(city, today.toString(), today.plusDays(13).toString(), it) }
+                mutableState.update { it.copy(cinematheques = data.showtimes, scheduleMovies = data.movies, programmeLoading = false) }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                mutableState.update { it.copy(programmeLoading = false, programmeError = error.message ?: "Could not load screenings.") }
+            }
         }
-        runCatching { api.cinema(id, nowRevision) }.onSuccess { page -> mutableState.update { it.copy(cinemaPage = page, selectedTab = AppTab.CINEMATHEQUES) } }
-            .onFailure { failure -> mutableState.update { it.copy(error = failure.message) } }
+    }
+
+    fun loadCinema(id: String) {
+        cinemaJob?.cancel()
+        cinemaJob = viewModelScope.launch {
+            mutableState.update { it.copy(cinemaPage = null, cinemaError = null) }
+            try {
+                val page = if (BuildConfig.FLAVOR == "fixture") requireNotNull(FixtureData.cinema(id))
+                    else withPublication { api.cinema(id, it) }
+                mutableState.update { it.copy(cinemaPage = page) }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                mutableState.update { it.copy(cinemaError = error.message ?: "Could not load screenings.") }
+            }
+        }
     }
 
     private suspend fun restoreAccount() {
@@ -442,14 +458,9 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
 
     internal suspend fun matchingAlertScreenings(movieId: String, criteria: AlertCriteria): List<Screening> {
         val today = KartiseretApi.cinemaDay()
-        val cities = criteria.cities ?: listOf(mutableState.value.selectedCity)
+        val cities = criteria.cities ?: listOf(mutableState.value.preferences.location)
         if (cities.isEmpty()) return emptyList()
-        val screenings = if (BuildConfig.FLAVOR == "fixture") {
-            cities.flatMap { FixtureData.showtimes(it, today.toString()).showtimes }
-        } else {
-            api.ticketAvailability(movieId, today.toString())
-        }
-        return screenings.filter { it.tmdbId == movieId && it.screeningCity in cities }
+        return availability(movieId, today).filter { criteria.matches(it, mutableState.value.preferences.location) }
     }
 
     internal fun rememberTicketScreening(movie: Movie?, row: Screening) {
@@ -605,26 +616,15 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
             is IncomingRoute.Tab -> selectTab(route.tab)
             is IncomingRoute.Catalog -> selectTab(AppTab.DISCOVER)
             is IncomingRoute.Movie -> {
-                val current = mutableState.value
-                val nextCity = route.city?.takeIf { it in ALL_CITIES } ?: current.selectedCity
-                val nextDate = route.date?.takeIf { it >= KartiseretApi.cinemaDay() && it <= KartiseretApi.cinemaDay().plusDays(179) } ?: current.selectedDate.let(LocalDate::parse)
-                val nextFilters = route.filterMask?.let(MovieShareCodec::uncheckedFromFilterMask) ?: current.preferences.showtimePreferences.screeningFilters.unchecked
-                val nextPrefs = current.preferences.showtimePreferences.copy(
-                    screeningFilters = FilterState(3, nextFilters),
-                    excludedCinemaIds = route.excludedCinemaIds.filter { CinemaIdentities.byId(it) != null }
-                )
-                guest.edit().putString("city", nextCity).apply()
-                mutableState.update { it.copy(selectedCity = nextCity, selectedDate = nextDate.toString(), pendingMovieCode = route.movieCode, pendingMovieLinkError = null, preferences = it.preferences.copy(location = nextCity, showtimePreferences = nextPrefs)) }
-                saveGuestPreferences(mutableState.value.preferences)
-                loadShowtimes()
-                loadCinematheques()
+                // Opening a friend's selection must never change saved city or filters.
+                mutableState.update { it.copy(incomingMovie = route, pendingMovieCode = route.movieCode, pendingMovieLinkError = null) }
             }
             is IncomingRoute.PublicCode, is IncomingRoute.Giveaway, IncomingRoute.Tickets -> Unit
             is IncomingRoute.CityShowtimes -> {
-                selectCity(route.city)
+                mutableState.update { it.copy(selectedCity = route.city) }
                 selectTab(AppTab.SHOWTIMES)
             }
-            is IncomingRoute.Cinema -> loadCinema(route.id)
+            is IncomingRoute.Cinema -> Unit
             is IncomingRoute.EmailAction -> mutableState.update { it.copy(pendingEmailAction = route) }
             is IncomingRoute.Delete -> acceptDeletionLink(route.token)
         }

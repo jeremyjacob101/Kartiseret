@@ -4,6 +4,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalConfiguration
 
 private val englishToHebrew = mapOf(
+    "Next showing" to "ההקרנה הבאה",
+    "Could not share this selection" to "לא ניתן לשתף את הבחירה",
+    "Try again or share just the film without filters." to "נסו שוב או שתפו את הסרט ללא מסננים.",
+    "Use my showtime preferences" to "שימוש בהעדפות ההקרנה שלי",
+    "Use shared showtime selection" to "שימוש בבחירת ההקרנה ששותפה",
+    "Cancel ticket alert" to "ביטול התראת כרטיסים",
+    "View showtimes" to "לצפייה בהקרנות",
+    "Stop watching release date" to "הפסקת מעקב אחר תאריך היציאה",
+    "Retry loading ticket alert" to "טעינה חוזרת של התראת הכרטיסים",
+
     "Win 2 movie tickets! Enter our launch giveaway" to "זכו בזוג כרטיסים לקולנוע! השתתפו בהגרלת ההשקה",
     "Sci-Fi" to "מדע בדיוני",
     "Kids" to "ילדים",

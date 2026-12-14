@@ -225,7 +225,7 @@ private fun KartiseretNavigation(incoming: IncomingLinkIntent?, vm: KartiseretVi
         val code = state.pendingMovieCode ?: return@LaunchedEffect
         val item = state.allMovies.firstOrNull { it.movieCode == code } ?: return@LaunchedEffect
         vm.consumePendingMovieLink()
-        nav.navigate("movie/${item.tmdbId}") { launchSingleTop = true }
+        nav.navigate("movie/${item.tmdbId}?shared=true") { launchSingleTop = true }
     }
 
     LaunchedEffect(state.pendingMovieCode, state.allMovies, state.catalogLoaded) {
@@ -275,12 +275,16 @@ private fun KartiseretNavigation(incoming: IncomingLinkIntent?, vm: KartiseretVi
                 composable("cinema/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
                     val id = Uri.decode(entry.arguments?.getString("id").orEmpty())
                     LaunchedEffect(id) { vm.loadCinema(id) }
-                    CinemaDetailScreen(vm, state.cinemaPage, state.theaters, hiddenMovieIds = state.displayRules.filter { it.treatment == "remove" }.mapTo(mutableSetOf(), DisplayRule::tmdbId), onBack = { nav.popBackStack() }, openMovie = { nav.navigate("movie/${it.tmdbId}") })
+                    CinemaDetailScreen(vm, state, id, hiddenMovieIds = state.displayRules.filter { it.treatment == "remove" }.mapTo(mutableSetOf(), DisplayRule::tmdbId), onBack = { nav.popBackStack() }, openMovie = { nav.navigate("movie/${it.tmdbId}") })
                 }
-                composable("movie/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+                composable("movie/{id}?shared={shared}", arguments = listOf(navArgument("id") { type = NavType.StringType },
+                    navArgument("shared") { type = NavType.BoolType; defaultValue = false })) { entry ->
                     val id = entry.arguments?.getString("id")
-                    LaunchedEffect(id) { vm.selectMovie(id) }
-                    MovieScreen(state, vm, onBack = { nav.popBackStack() }, openShowtimes = { vm.selectTab(AppTab.SHOWTIMES); nav.navigate("showtimes") { popUpTo("discover") } }, openAccount = { nav.navigate("you") { popUpTo("discover") } })
+                    val movie = state.movie(id)
+                    val link = state.incomingMovie?.takeIf { entry.arguments?.getBoolean("shared") == true && it.movieCode == movie?.movieCode }
+                    MovieScreen(state, vm, movie, link, onBack = { nav.popBackStack() },
+                        openCinema = { nav.navigate("cinema/${Uri.encode(it)}") },
+                        openAccount = { nav.navigate("you") { popUpTo("discover") } })
                 }
                 composable("you") { AccountScreen(state, vm, navigate = { nav.navigate("account/$it") }, openWeb = { openExternal(context, it) }) }
                 composable("account/email-action") {
@@ -333,7 +337,7 @@ private val AppTab.labelId get() = when (this) {
     }
 }
 
-private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
+internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     block()
 } catch (cancelled: kotlinx.coroutines.CancellationException) {
     throw cancelled
@@ -648,52 +652,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     }
 }
 
-@Composable private fun MovieScreen(state: KartiseretState, vm: KartiseretViewModel, onBack: () -> Unit, openShowtimes: () -> Unit, openAccount: () -> Unit) {
-    val context = LocalContext.current
-    val movie = state.selectedMovie
-    if (movie == null) { Column { ScreenHeader(stringResource(R.string.copy_film), back = onBack); LoadingLine("Loading film details…") }; return }
-    val isNowPlaying = state.nowPlaying.any { it.tmdbId == movie.tmdbId }
-    val isSoon = !isNowPlaying && (state.comingSoon.any { it.tmdbId == movie.tmdbId } || movie.releaseDate != null)
-    val rows = state.showtimes.filter { it.tmdbId == movie.tmdbId && it.screeningCity == state.selectedCity && it.dateOfShowing == state.selectedDate && matchesRowPreferences(it, state.preferences.showtimePreferences) && isUpcoming(it) }
-    val hasAlert = state.ticketAlerts.any { it.tmdbId == movie.tmdbId }
-    val hasWatch = state.watches.any { it.tmdbId == movie.tmdbId }
-    val sharePath = movie.movieCode?.let { MovieShareCodec.encode(it, state.selectedCity, runCatching { LocalDate.parse(state.selectedDate) }.getOrNull() ?: KartiseretApi.cinemaDay(), KartiseretApi.cinemaDay(), state.preferences.showtimePreferences.screeningFilters.unchecked, state.preferences.showtimePreferences.excludedCinemaIds) }
-        ?: movie.publicRouteCode?.takeIf { it.matches(Regex("[a-z0-9]{8}")) }?.let { "/$it" }
-    var editingAlert by rememberSaveable(movie.tmdbId) { mutableStateOf(false) }
-    val hideBackdrop = state.displayRules.firstOrNull { it.tmdbId == movie.tmdbId }?.hideBackdrop == true
-    Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, localizedCopy("Back")) }; Text(movie.localizedTitle(), Modifier.weight(1f), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); IconButton(enabled = sharePath != null, onClick = { sharePath?.let { share(context, "https://${BuildConfig.APP_LINK_HOST}$it") } }) { Icon(Icons.Default.Share, localizedCopy("Share film")) } }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            if (!hideBackdrop) MovieArtwork(movie.backdropSrc ?: movie.localizedPoster(), movie.localizedTitle(), Modifier.fillMaxWidth().height(250.dp).background(surface))
-            else Spacer(Modifier.fillMaxWidth().height(12.dp))
-            Column(Modifier.padding(18.dp)) {
-                Text(movie.localizedTitle(), color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Bold)
-                Text(listOfNotNull(movie.year.takeIf { it > 0 }?.toString(), movie.runtime.takeIf { it > 0 }?.let { "$it min" }, movie.genres.takeIf { it.isNotEmpty() }?.joinToString(" · ")).joinToString("  ·  "), color = secondaryText, modifier = Modifier.padding(top = 5.dp))
-                Ratings(movie, state.preferences.ratingSources, linksEnabled = true)
-                movie.releaseDate?.let { Text(stringResource(R.string.copy_film_release_date, it), color = secondaryText, modifier = Modifier.padding(top = 12.dp)) }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 16.dp)) {
-                    if (!isSoon) Button(onClick = openShowtimes) { Text(stringResource(R.string.copy_showtimes)) }
-                    movie.trailerKey?.let { OutlinedButton(onClick = { openExternal(context, "https://www.youtube.com/watch?v=$it") }) { Icon(Icons.Default.PlayArrow, null); Text(stringResource(R.string.copy_trailer)) } }
-                }
-                if (!isSoon && !hasAlert) OutlinedButton(onClick = { if (state.isSignedIn) vm.createTicketAlert(movie) else openAccount() }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Icon(Icons.Default.NotificationsActive, null); Spacer(Modifier.width(6.dp)); Text(localizedCopy(if (state.isSignedIn) "Alert me when tickets are available" else "Sign in to create a ticket alert")) }
-                if (isSoon && !hasWatch) OutlinedButton(onClick = { if (state.isSignedIn) vm.createWatch(movie) else openAccount() }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Icon(Icons.Default.Event, null); Spacer(Modifier.width(6.dp)); Text(localizedCopy(if (state.isSignedIn) "Watch release date" else "Sign in to watch release date")) }
-                if (hasAlert) TextButton(onClick = { editingAlert = true }) { Icon(Icons.Default.NotificationsActive, null); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.copy_ticket_alert_active_edit_settings)) }
-                if (hasWatch) Text(stringResource(R.string.copy_release_date_watch_is_active), modifier = Modifier.padding(top = 12.dp), color = violet)
-                if (!isSoon) {
-                    Text(stringResource(R.string.copy_showtimes_in_city, state.selectedCity), Modifier.padding(top = 24.dp), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    if (rows.isEmpty()) Text(stringResource(R.string.copy_no_screenings_date, state.selectedDate), color = secondaryText, modifier = Modifier.padding(vertical = 12.dp))
-                    rows.sortedBy { KartiseretApi.sortShowtime(it.showtime) }.forEach { row -> ScreeningCard(row, state.theaters, movie.localizedTitle()) { url -> openExternal(context, url); vm.rememberTicketScreening(movie, row) } }
-                }
-            }
-        }
-    }
-    if (editingAlert) {
-        val alert = state.ticketAlerts.firstOrNull { it.tmdbId == movie.tmdbId }
-        TicketAlertOverrideDialog(alert?.criteriaOverrides ?: AlertCriteriaOverride(), state.ticketAlertPreferences, state.selectedCity, onDismiss = { editingAlert = false }, onSave = { vm.saveTicketAlertCriteria(movie.tmdbId, it); editingAlert = false })
-    }
-}
-
-@Composable private fun Ratings(movie: Movie, sources: List<String>, linksEnabled: Boolean = false) {
+@Composable internal fun Ratings(movie: Movie, sources: List<String>, linksEnabled: Boolean = false) {
     val context = LocalContext.current
     val badges = remember(movie, sources) { movieRatingBadges(movie, sources) }
     if (badges.isNotEmpty()) {
@@ -735,6 +694,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     var choosingCity by rememberSaveable { mutableStateOf(false) }
     var showingFilters by rememberSaveable { mutableStateOf(false) }
     var choosingDate by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(state.selectedCity, state.selectedDate) { vm.loadShowtimes() }
     var selectedReleaseCategory by rememberSaveable { mutableStateOf(ReleaseCategory.NEW_RELEASES) }
     val largeText = androidx.compose.ui.platform.LocalConfiguration.current.fontScale >= 1.3f
     val selectedDay = runCatching { LocalDate.parse(state.selectedDate) }.getOrElse { KartiseretApi.cinemaDay() }
@@ -775,7 +735,8 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
                 (movie?.let(vm::isMovieVisible) ?: true) && categoryMatches
         }
             .groupBy(Screening::tmdbId).toList().sortedBy { (_, rows) -> rows.minOfOrNull { KartiseretApi.sortShowtime(it.showtime) } ?: Int.MAX_VALUE }
-        if (filtered.isEmpty() && !state.scheduleLoading) EmptyCard("No showtimes listed", "Try another day or city.") { vm.refreshPublic() }
+        if (state.scheduleError != null) ErrorCard(state.scheduleError) { vm.loadShowtimes() }
+        else if (filtered.isEmpty() && !state.scheduleLoading) EmptyCard("No showtimes listed", "Try another day or city.") { vm.loadShowtimes() }
         else LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
             items(filtered, key = { it.first }) { (movieId, rows) ->
                 val movie = moviesById[movieId]
@@ -801,16 +762,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
             }
         }
     }
-    if (choosingDate) {
-        val day = LocalDate.parse(state.selectedDate)
-        val zone = ZoneId.of("Asia/Jerusalem")
-        val picker = remember(context, day) { android.app.DatePickerDialog(context, { _, year, month, date -> vm.setDate(LocalDate.of(year, month + 1, date)); choosingDate = false }, day.year, day.monthValue - 1, day.dayOfMonth).apply {
-            datePicker.minDate = KartiseretApi.cinemaDay().atStartOfDay(zone).toInstant().toEpochMilli()
-            datePicker.maxDate = KartiseretApi.cinemaDay().plusDays(179).atStartOfDay(zone).toInstant().toEpochMilli()
-            setOnDismissListener { choosingDate = false }
-        } }
-        LaunchedEffect(choosingDate) { if (choosingDate && !picker.isShowing) picker.show() }
-    }
+    if (choosingDate) FilmDatePicker(selectedDay, KartiseretApi.cinemaDay(), { choosingDate = false }, vm::setDate)
     if (choosingCity) CityPickerDialog(
         state = state,
         title = stringResource(R.string.copy_choose_a_city),
@@ -822,7 +774,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
 }
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable private fun FlowRowChips(
+@Composable internal fun FlowRowChips(
     rows: List<Screening>, context: android.content.Context, cinemaName: String, movieTitle: String?, onBooking: (Screening) -> Unit
 ) {
     androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -838,7 +790,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     }
 }
 
-@Composable private fun ShowtimeFilterDialog(state: KartiseretState, vm: KartiseretViewModel, onDismiss: () -> Unit) {
+@Composable internal fun ShowtimeFilterDialog(state: KartiseretState, vm: KartiseretViewModel, onDismiss: () -> Unit) {
     val selected = state.preferences.showtimePreferences.screeningFilters.unchecked
     var unchecked by remember(state.preferences.showtimePreferences) { mutableStateOf(selected) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.copy_showtime_filters)) }, text = {
@@ -857,6 +809,11 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
 @Composable private fun CinemathequesScreen(state: KartiseretState, vm: KartiseretViewModel, openMovie: (Movie) -> Unit, openCinema: (String) -> Unit) {
     val context = LocalContext.current
     Column(Modifier.fillMaxSize()) {
+        LaunchedEffect(state.selectedCity) {
+            val today = KartiseretApi.cinemaDay()
+            if (LocalDate.parse(state.selectedDate) !in today..today.plusDays(13)) vm.setDate(today)
+            vm.loadCinematheques()
+        }
         ScreenHeader(stringResource(R.string.copy_cinematheques), "Two-week cinema schedule")
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             val today = KartiseretApi.cinemaDay()
@@ -868,8 +825,10 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
             .filter { movie -> vm.isMovieVisible(movie) && (!state.preferences.hideReReleases || releaseCategory(movie, currentYear) == ReleaseCategory.NEW_RELEASES) }
             .mapTo(mutableSetOf(), Movie::tmdbId)
         val selected = state.cinematheques.filter { it.dateOfShowing == state.selectedDate && it.screeningCity == state.selectedCity && it.tmdbId in visibleMovieIds && matchesRowPreferences(it, state.preferences.showtimePreferences) && isUpcoming(it) }.sortedWith(compareBy({ it.cinema.lowercase() }, { KartiseretApi.sortShowtime(it.showtime) }))
-        if (selected.isEmpty()) EmptyCard("No screenings listed", "Choose another date or city.") { vm.loadCinematheques() }
-        else LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) { items(selected, key = { "${it.tmdbId}|${it.cinema}|${it.showtime}" }) { screening ->
+        if (state.programmeLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        else if (state.programmeError != null) ErrorCard(state.programmeError) { vm.loadCinematheques() }
+        else if (selected.isEmpty()) EmptyCard("No screenings listed", "Choose another date or city.") { vm.loadCinematheques() }
+        else LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) { items(selected) { screening ->
             val movie = state.allMovies.firstOrNull { it.tmdbId == screening.tmdbId } ?: state.scheduleMovies.firstOrNull { it.tmdbId == screening.tmdbId }
             Row(Modifier.fillMaxWidth().clickable { movie?.let(openMovie) }.padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                 MovieArtwork(movie?.localizedPoster(), movie?.localizedTitle() ?: "Film", Modifier.size(52.dp, 76.dp).clip(RoundedCornerShape(7.dp)).background(surface))
@@ -891,11 +850,18 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
         } } }
 }
 
-@Composable private fun CinemaDetailScreen(vm: KartiseretViewModel, page: CinemaPage?, theaters: List<Theater>, hiddenMovieIds: Set<String>, onBack: () -> Unit, openMovie: (Movie) -> Unit) {
+@Composable private fun CinemaDetailScreen(vm: KartiseretViewModel, state: KartiseretState, id: String, hiddenMovieIds: Set<String>, onBack: () -> Unit, openMovie: (Movie) -> Unit) {
     val context = LocalContext.current
+    val page = state.cinemaPage?.takeIf { it.id == id }
+    val theaters = state.theaters
+    var filtering by rememberSaveable { mutableStateOf(false) }
+    if (filtering) ShowtimeFilterDialog(state, vm) { filtering = false }
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(page?.let { localizedCinemaName(it.displayName, it.city, theaters) } ?: localizedCopy("Cinema"), page?.let { localizedCityName(it.city, emptyList()) }, onBack)
-        if (page == null) LoadingLine("Loading cinema details…") else {
+        ScreenHeader(page?.let { localizedCinemaName(it.displayName, it.city, theaters) } ?: localizedCopy("Cinema"), page?.let { localizedCityName(it.city, state.cities) }, onBack) {
+            IconButton(onClick = { filtering = true }) { Icon(Icons.Default.FilterList, localizedCopy("Filter screenings")) }
+        }
+        if (state.cinemaError != null) ErrorCard(state.cinemaError) { vm.loadCinema(id) }
+        else if (page == null) LoadingLine("Loading cinema details…") else {
             val theater = findTheaterForCinema(page.city, page.displayName, theaters)
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
                 val address = if (prefersHebrew()) theater?.hebrewAddress?.takeIf(String::isNotBlank) ?: page.address else page.address
@@ -905,7 +871,11 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
                     Text(localizedCopy("${page.latitude}, ${page.longitude}"), color = secondaryText, modifier = Modifier.align(Alignment.CenterVertically), fontSize = 12.sp)
                 }
             }
-            LazyColumn { items(page.screenings.filterNot { it.movie.tmdbId in hiddenMovieIds }, key = { "${it.movie.tmdbId}|${it.screening.showtime}|${it.screening.dateOfShowing}" }) { item ->
+            val visible = page.screenings.filter { it.movie.tmdbId !in hiddenMovieIds && isUpcoming(it.screening) &&
+                matchesFilters(it.screening, state.preferences.showtimePreferences.screeningFilters) }
+                .sortedWith(compareBy({ it.screening.dateOfShowing }, { KartiseretApi.sortShowtime(it.screening.showtime) }))
+            if (visible.isEmpty()) EmptyCard("No screenings listed", "Try another day or city.")
+            LazyColumn { items(visible) { item ->
                 Row(Modifier.fillMaxWidth().clickable { openMovie(item.movie) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     MovieArtwork(item.movie.localizedPoster(), item.movie.localizedTitle(), Modifier.size(56.dp, 82.dp).clip(RoundedCornerShape(8.dp)).background(surface))
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text(item.movie.localizedTitle(), color = Color.White, fontWeight = FontWeight.Bold); Text(localizedCopy("${item.screening.dateOfShowing} · ${item.screening.showtime}"), color = secondaryText); Text(localizedShowtimeMetadata(item.screening.screeningTech), color = violet, fontSize = 12.sp) }
@@ -1105,7 +1075,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     }
 }
 
-@Composable private fun TicketAlertOverrideDialog(override: AlertCriteriaOverride, defaults: AlertCriteria, preferredCity: String, onDismiss: () -> Unit, onSave: (AlertCriteriaOverride) -> Unit) {
+@Composable internal fun TicketAlertOverrideDialog(override: AlertCriteriaOverride, defaults: AlertCriteria, preferredCity: String, onDismiss: () -> Unit, onSave: (AlertCriteriaOverride) -> Unit) {
     var followDefaults by remember(override) { mutableStateOf(override.cities == null && override.notificationMode == null && override.filters == null) }
     var cities by remember(override, defaults, preferredCity) { mutableStateOf(override.cities ?: defaults.cities ?: listOf(preferredCity)) }
     var mode by remember(override, defaults) { mutableStateOf(override.notificationMode ?: defaults.notificationMode) }
@@ -1224,7 +1194,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     LaunchedEffect(movieId, criteria, retry) {
         loading = true
         screenings = screenRequestOrNull { vm.matchingAlertScreenings(movieId, criteria) }
-            ?.filter { isUpcoming(it) && matchesFilters(it, FilterState(unchecked = criteria.filters.toFilterGroups())) }
+            ?.filter(::isUpcoming)
             ?.sortedWith(compareBy(Screening::dateOfShowing, { KartiseretApi.sortShowtime(it.showtime) }))
         loading = false
     }
@@ -1365,11 +1335,11 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     }
 }
 
-@Composable private fun InlineMessage(message: String, isError: Boolean) {
+@Composable internal fun InlineMessage(message: String, isError: Boolean) {
     Text(if (isError) localizedError(message) else localizedCopy(message), Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(10.dp)).background(if (isError) Color(0xff51231f) else Color(0xff383044)).padding(12.dp), color = if (isError) Color(0xffffb4ab) else Color.White, fontSize = 13.sp)
 }
 
-@Composable private fun EmptyCard(title: String, subtitle: String, action: (() -> Unit)? = null) {
+@Composable internal fun EmptyCard(title: String, subtitle: String, action: (() -> Unit)? = null) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 22.dp).clip(RoundedCornerShape(16.dp)).background(surface).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(Icons.Default.LocalMovies, null, tint = violet, modifier = Modifier.size(30.dp))
         Text(localizedCopy(title), color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
@@ -1378,7 +1348,7 @@ private suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     }
 }
 
-@Composable private fun LoadingLine(message: String) {
+@Composable internal fun LoadingLine(message: String) {
     Row(Modifier.fillMaxWidth().padding(22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = violet); Text(localizedCopy(message), Modifier.padding(start = 10.dp), color = secondaryText) }
 }
 
@@ -1409,7 +1379,7 @@ internal fun findTheaterForCinema(city: String, name: String, theaters: List<The
         ?: translateHebrewCopy(name)
 }
 
-@Composable private fun localizedCinemaName(name: String, city: String, theaters: List<Theater>): String {
+@Composable internal fun localizedCinemaName(name: String, city: String, theaters: List<Theater>): String {
     if (!prefersHebrew()) return name
     return findTheaterForCinema(city, name, theaters)?.hebrewName?.trim()?.takeIf(String::isNotEmpty)
         ?: localizedCopy(name)
@@ -1418,13 +1388,13 @@ internal fun findTheaterForCinema(city: String, name: String, theaters: List<The
 @Composable private fun localizedShowtimeMetadata(value: String): String =
     if (!prefersHebrew()) value else value.split(" · ").joinToString(" · ") { translateHebrewCopy(it) }
 
-@Composable private fun Movie.localizedTitle(): String =
+@Composable internal fun Movie.localizedTitle(): String =
     if (prefersHebrew()) hebrewTitle?.takeIf(String::isNotBlank) ?: title else title
 
-@Composable private fun Movie.localizedPoster(): String =
+@Composable internal fun Movie.localizedPoster(): String =
     if (prefersHebrew()) hebrewPosterSrc?.takeIf(String::isNotBlank) ?: imageSrc else imageSrc
 
-private fun openExternal(context: android.content.Context, url: String) {
+internal fun openExternal(context: android.content.Context, url: String) {
     val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return
     if (uri.scheme !in setOf("https", "http") || uri.host.isNullOrBlank() || uri.userInfo != null) return
     if (BuildConfig.FLAVOR == "fixture") {
@@ -1438,7 +1408,7 @@ private fun openExternal(context: android.content.Context, url: String) {
     }
 }
 
-private fun share(context: android.content.Context, url: String) {
+internal fun share(context: android.content.Context, url: String) {
     val chooser = Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), localizedCopy(context, "Share Kartiseret film"))
     runCatching { context.startActivity(chooser) }
 }
@@ -1479,7 +1449,7 @@ private fun toggleFilter(filters: FilterGroups, group: String, value: String): F
 
 private fun String.displayFilterName() = when (this) { "showType" -> "Show type"; "screenFormat" -> "Format"; "screeningTech" -> "Technology"; else -> "Audio language" }
 
-private fun matchesFilters(row: Screening, state: FilterState): Boolean {
+internal fun matchesFilters(row: Screening, state: FilterState, alert: Boolean = false): Boolean {
     val filters = state.unchecked
     val selections = mapOf(
         "showType" to FILTER_OPTIONS.getValue("showType").filterNot { it in filters.showType }.toSet(),
@@ -1496,29 +1466,29 @@ private fun matchesFilters(row: Screening, state: FilterState): Boolean {
             buildSet { if ("REGULAR" in words) add("Regular"); if ("UPGRADE" in words) add("Upgrade"); if ("PRIME" in words) add("Prime"); if ("LOUNGE" in words) add("Lounge"); if ("VIP" in words || "BUSINESS" in words) add("VIP"); if ("LIGHT" in words) { add("VIP Light"); add("VIP") } }
         }
     }
-    if (typeTokens.none(selections.getValue("showType")::contains)) return false
+    if ((!alert || filters.showType.isNotEmpty()) && typeTokens.none(selections.getValue("showType")::contains)) return false
     val rawTech = row.screeningTech.trim().ifBlank { "2D" }
     val format = if (Regex("\\b3D\\b", RegexOption.IGNORE_CASE).containsMatchIn(rawTech)) "3D" else "2D"
     if (format !in selections.getValue("screenFormat")) return false
     val techs = buildSet {
-        listOf("IMAX", "HFR", "ScreenX", "4DX", "ONYX", "Atmos").forEach { token -> if (rawTech.contains(token, true)) add(token) }
-        if (rawTech.contains("Infinity Vision", true)) add("Infinity Vision")
+        listOf("IMAX", "HFR", "ScreenX", "4DX", "ONYX", "Atmos").forEach { token -> if (rawTech.split(Regex("[+\\s/,-]+")).any { it.equals(token, true) }) add(token) }
+        if (Regex("\\bInfinity\\s+Vision\\b", RegexOption.IGNORE_CASE).containsMatchIn(rawTech)) add("Infinity Vision")
         if (isEmpty()) add("Standard")
     }
     if (techs.none(selections.getValue("screeningTech")::contains)) return false
-    val language = when (row.dubLanguage?.trim()?.lowercase()) { "hebrew" -> "Hebrew"; "french" -> "French"; else -> "Original" }
-    return language in selections.getValue("dubLanguage")
+    val language = when (row.dubLanguage?.trim()?.lowercase()) { "hebrew" -> "Hebrew"; "french" -> "French"; null, "", "original" -> "Original"; else -> row.dubLanguage }
+    return (alert && filters.dubLanguage.isEmpty()) || language in selections.getValue("dubLanguage")
 }
 
-private fun matchesRowPreferences(row: Screening, preferences: ShowtimePreferences): Boolean {
+internal fun matchesRowPreferences(row: Screening, preferences: ShowtimePreferences): Boolean {
     if (!matchesFilters(row, preferences.screeningFilters)) return false
     val identity = CinemaIdentities.forScreening(row.screeningCity, row.cinema) ?: return true
     return identity.id !in preferences.excludedCinemaIds
 }
 
-private fun isUpcoming(row: Screening) = runCatching { KartiseretApi.shouldIncludeShowtime(LocalDate.parse(row.dateOfShowing), row.showtime) }.getOrDefault(false)
+internal fun isUpcoming(row: Screening) = runCatching { KartiseretApi.shouldIncludeShowtime(LocalDate.parse(row.dateOfShowing), row.showtime) }.getOrDefault(false)
 
-private fun AlertFilters.toFilterGroups() = FilterGroups(showType, screenFormat, screeningTech, dubLanguage)
+internal fun AlertFilters.toFilterGroups() = FilterGroups(showType, screenFormat, screeningTech, dubLanguage)
 
 private fun toggleAlertFilter(filters: AlertFilters, group: String, value: String): AlertFilters {
     fun List<String>.toggle() = toMutableList().also { if (value in it) it.remove(value) else it.add(value) }
@@ -1532,7 +1502,7 @@ private fun toggleAlertFilter(filters: AlertFilters, group: String, value: Strin
 
 private fun posterImageUrl(path: String?): String? = path?.takeIf(String::isNotBlank)?.let { value -> if (value.startsWith("https://")) value else if (value.startsWith("/")) "https://image.tmdb.org/t/p/w500$value" else null }
 
-@Composable private fun MovieArtwork(source: String?, title: String, modifier: Modifier = Modifier) {
+@Composable internal fun MovieArtwork(source: String?, title: String, modifier: Modifier = Modifier) {
     if (source.isNullOrBlank()) {
         val seed = title.hashCode()
         val first = Color(0xff303030 + (seed and 0x001f1f1f))

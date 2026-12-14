@@ -50,11 +50,7 @@ object MovieShareCodec {
         if (excludedCinemaIds.any { CinemaIdentities.byId(it) == null }) return null
         val cityCode = cityCodes[city] ?: return null
         val dayIndex = Math.floorMod(date.toEpochDay(), 62L).toInt()
-        var mask = 0
-        bitAssignments.forEach { bit ->
-            val values = when(bit.group){"showType"->filters.showType;"screenFormat"->filters.screenFormat;"screeningTech"->filters.screeningTech;else->filters.dubLanguage}
-            if (bit.value in values) mask = mask or (1 shl bit.bit)
-        }
+        val mask = filterMask(filters)
         val dateCode = dateAlphabet[dayIndex]
         val filterCode = if (mask == 0) "j" else encodeBase62(mask, 4) ?: return null
         val path = "/$movieCode$cityCode$dateCode$filterCode"
@@ -63,6 +59,15 @@ object MovieShareCodec {
             if (excludedCinemaIds.isNotEmpty()) add("excludeCinemas=${URLEncoder.encode(excludedCinemaIds.distinct().sorted().joinToString(","), Charsets.UTF_8.name()).replace("+", "%20")}")
         }.joinToString("&")
         return "$path?$params"
+    }
+
+    fun filterMask(filters: FilterGroups): Int {
+        var mask = 0
+        bitAssignments.forEach { bit ->
+            val values = when(bit.group){"showType"->filters.showType;"screenFormat"->filters.screenFormat;"screeningTech"->filters.screeningTech;else->filters.dubLanguage}
+            if (bit.value in values) mask = mask or (1 shl bit.bit)
+        }
+        return mask
     }
 
     fun uncheckedFromFilterMask(mask: Int): FilterGroups? {
@@ -121,12 +126,12 @@ fun parseIncomingLink(uri: URI, fallbackCity: String): IncomingRoute? {
     val segments = path.trim('/').split('/')
     if (segments.size == 2 && segments[0] in setOf("c", "__cinema") && CinemaIdentities.byId(segments[1]) != null) return IncomingRoute.Cinema(segments[1])
     if (segments.size == 2 && segments[0] == "showtimes") {
-        val city = ALL_CITIES.firstOrNull { citySlug(it) == segments[1] } ?: return null
+        val city = ALL_CITIES.firstOrNull { citySlug(it).equals(segments[1], ignoreCase = true) } ?: return null
         return IncomingRoute.CityShowtimes(city)
     }
     if (segments.size != 1) return null
     if (segments[0].matches(Regex("[a-z0-9]{8}"))) return IncomingRoute.PublicCode(segments[0])
-    val explicitDate = query["date"]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    val explicitDate = query["date"]?.let { runCatching { LocalDate.parse(it) }.getOrNull() ?: return null }
     val parsed = MovieShareCodec.decode(segments[0], fallbackCity, explicitDate ?: KartiseretApi.cinemaDay()) ?: return null
     if (explicitDate != null && parsed.date != null && parsed.date != explicitDate) return null
     val excluded = query["excludeCinemas"]?.takeIf { it.length <= 2000 }?.split(',')?.filter { CinemaIdentities.byId(it) != null }?.distinct().orEmpty()

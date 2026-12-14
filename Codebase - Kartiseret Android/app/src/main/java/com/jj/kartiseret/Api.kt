@@ -90,6 +90,12 @@ class KartiseretApi(private val base: String = BuildConfig.API_BASE_URL) {
         }
     }
 
+    internal suspend fun shareShowtimes(selection: ShareRequest, hebrew: Boolean): String {
+        val result = data<ShareResponse>("/api/v1/public-routes/shares", method = "POST",
+            body = json.encodeToString(selection)).first
+        return publicShareUrl(result.path, hebrew)
+    }
+
     suspend fun featured() = data<HomepageFeatured>("/api/v1/homepage/featured").first
     suspend fun theaters() = data<Theaters>("/api/v1/theaters").first
     suspend fun showtimes(city: String, start: String, end: String, movieId: String? = null, revision: String? = null): Pair<Showtimes, String?> {
@@ -99,7 +105,7 @@ class KartiseretApi(private val base: String = BuildConfig.API_BASE_URL) {
     }
     suspend fun cinematheques(city: String, start: String, end: String, revision: String? = null) = data<CinemathequeData>("/api/v1/cinematheques?city=${enc(city)}&startDate=${enc(start)}&endDate=${enc(end)}", revision = revision).first
     suspend fun cinema(id: String, revision: String? = null) = data<CinemaPage>("/api/v1/cinemas/${encPath(id)}", revision = revision).first
-    suspend fun ticketAvailability(movieId: String, from: String) = data<Showtimes>("/api/v1/ticket-availability?tmdbId=${enc(movieId)}&fromDate=${enc(from)}").first.showtimes
+    suspend fun ticketAvailability(movieId: String, from: String) = data<Availability>("/api/v1/ticket-availability?tmdbId=${enc(movieId)}&fromDate=${enc(from)}").first.forMovie(movieId)
     suspend fun search(query: String) = data<TmdbSearchData>("/api/v1/tmdb/search?query=${enc(query)}").first.titles
     suspend fun providers() = data<ProviderData>("/api/v1/auth/providers").first.providers
 
