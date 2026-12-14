@@ -87,7 +87,6 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
     ))
     val state = mutableState.asStateFlow()
     private var nowRevision: String? = null
-    private var soonRevision: String? = null
     private var accountGeneration = 0
     private var searchJob: Job? = null
     private val alertPreferencesMutex = Mutex()
@@ -132,24 +131,29 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
     private fun saveGuestPreferences(preferences: Preferences) { guest.edit().putString("preferences", api.json.encodeToString(preferences)).putString("city", preferences.location).apply() }
 
     fun refreshPublic() = viewModelScope.launch {
+        if (mutableState.value.catalogLoading) return@launch
         mutableState.update { it.copy(catalogLoading = true, catalogLoaded = false, error = null) }
         if (BuildConfig.FLAVOR == "fixture") {
             mutableState.update { it.copy(nowPlaying = FixtureData.movies.filter { movie -> movie.tmdbId != "9100003" }, comingSoon = FixtureData.movies.filter { movie -> movie.tmdbId == "9100003" }, cities = FixtureData.cities, theaters = emptyList(), featured = FixtureData.featured(), catalogLoading = false, catalogLoaded = true) }
             return@launch
         }
-        val now = async { runCatching { api.catalog(false) } }
-        val soon = async { runCatching { api.catalog(true) } }
+        val now = async { runCatching { api.catalog(false) }.onSuccess { result ->
+            nowRevision = result.publicationRevision
+            mutableState.update { it.copy(nowPlaying = result.data.movies) }
+        } }
+        val soon = async { runCatching { api.catalog(true) }.onSuccess { result ->
+            mutableState.update { it.copy(comingSoon = result.data.movies) }
+        } }
         val theaters = async { runCatching { api.theaters() } }
         val featured = async { runCatching { api.featured() } }
         val nowResult = now.await(); val soonResult = soon.await(); val cities = theaters.await(); val hero = featured.await()
         nowResult.getOrNull()?.let { nowRevision = it.publicationRevision }
-        soonResult.getOrNull()?.let { soonRevision = it.publicationRevision }
         mutableState.update { current -> current.copy(
             nowPlaying = nowResult.getOrNull()?.data?.movies ?: current.nowPlaying,
             comingSoon = soonResult.getOrNull()?.data?.movies ?: current.comingSoon,
             cities = cities.getOrNull()?.cities ?: current.cities,
             theaters = cities.getOrNull()?.theaters ?: current.theaters,
-            featured = hero.getOrNull(), catalogLoading = false,
+            featured = hero.getOrNull() ?: current.featured, catalogLoading = false,
             error = listOfNotNull(nowResult.exceptionOrNull(), soonResult.exceptionOrNull(), cities.exceptionOrNull()).firstOrNull()?.message,
             catalogLoaded = true
         ) }
@@ -200,15 +204,21 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    fun loadCinematheques() {
+    private var programmeDay: LocalDate? = null
+    private var programmeLoadedAt = 0L
+    fun loadCinematheques(force: Boolean = false) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!force && (programmeJob?.isActive == true ||
+            (programmeDay == KartiseretApi.cinemaDay() && now - programmeLoadedAt < 300_000L))) return
         programmeJob?.cancel()
         programmeJob = viewModelScope.launch {
             val today = KartiseretApi.cinemaDay()
-            val city = mutableState.value.selectedCity
             mutableState.update { it.copy(programmeLoading = true, programmeError = null) }
             try {
-                val data = if (BuildConfig.FLAVOR == "fixture") FixtureData.cinematheques(city, today, 13)
-                    else withPublication { api.cinematheques(city, today.toString(), today.plusDays(13).toString(), it) }
+                val data = if (BuildConfig.FLAVOR == "fixture") FixtureData.nationalProgramme(today)
+                    else withPublication { api.cinematheques(today.toString(), today.plusDays(13).toString(), it) }
+                programmeDay = today
+                programmeLoadedAt = android.os.SystemClock.elapsedRealtime()
                 mutableState.update { it.copy(cinematheques = data.showtimes, scheduleMovies = data.movies, programmeLoading = false) }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
@@ -397,8 +407,9 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    fun saveShowtimeFilters(filters: FilterGroups) {
-        val saved = mutableState.value.preferences.showtimePreferences.copy(screeningFilters = FilterState(3, filters))
+    fun saveShowtimeFilters(filters: FilterGroups, excluded: List<String>? = null) {
+        val current = mutableState.value.preferences.showtimePreferences
+        val saved = current.copy(screeningFilters = FilterState(3, filters), excludedCinemaIds = excluded ?: current.excludedCinemaIds)
         val json = accountJson.encodeToString(saved)
         savePreference("showtimePreferences", json)
     }
@@ -727,6 +738,7 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun retryPendingMovieLink() {
+        loadCinematheques(true)
         mutableState.update { it.copy(pendingMovieLinkError = null) }
         refreshPublic()
     }

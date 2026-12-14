@@ -22,6 +22,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
 
 @Composable
 internal fun MovieScreen(
@@ -41,7 +42,13 @@ internal fun MovieScreen(
     val today = KartiseretApi.cinemaDay()
     val shared = link?.selection()
     var usingShared by rememberSaveable(id, link) { mutableStateOf(shared != null) }
-    val active = shared?.takeIf { usingShared }
+    var ticketCity by rememberSaveable(id) { mutableStateOf<String?>(null) }
+    var ticketDay by rememberSaveable(id) { mutableStateOf<String?>(null) }
+    val fromAlert = ticketCity?.let { selected ->
+        FilmSelection(selected, LocalDate.parse(ticketDay ?: return@let null),
+            ShowtimePreferences(FilterState(unchecked = state.ticketAlertPreferences.filters.toFilterGroups())))
+    }
+    val active = fromAlert ?: shared?.takeIf { usingShared }
     var city by rememberSaveable(id, active) { mutableStateOf(active?.city ?: state.selectedCity) }
     var date by rememberSaveable(id, active) { mutableStateOf(active?.date?.toString() ?: state.selectedDate) }
     val selection = FilmSelection(city, LocalDate.parse(date), active?.preferences ?: state.preferences.showtimePreferences)
@@ -122,7 +129,7 @@ internal fun MovieScreen(
                         val first = available.orEmpty().filter { criteria.matches(it, preferred) }
                             .minWithOrNull(compareBy({ it.dateOfShowing }, { KartiseretApi.sortShowtime(it.showtime) }))
                         if (first != null && visible.isEmpty()) {
-                            Button(onClick = { city = first.screeningCity; date = first.dateOfShowing }) {
+                            Button(onClick = { ticketCity = first.screeningCity; ticketDay = first.dateOfShowing }) {
                                 Text(localizedCopy("View showtimes") + " · " + localizedCityName(first.screeningCity, state.cities))
                             }
                         }
@@ -136,11 +143,31 @@ internal fun MovieScreen(
                     Text(localizedCopy(if (state.isSignedIn) "Watch release date" else "Sign in to watch release date"))
                 }
                 AccountFeedback(state, vm)
+                val programme = state.cinematheques.filter { it.tmdbId == id && isUpcoming(it) &&
+                    matchesRowPreferences(it, selection.preferences) }
+                if (programme.isNotEmpty()) {
+                    Text(stringResource(R.string.copy_cinematheques), style = MaterialTheme.typography.titleLarge)
+                    programme.sortedWith(compareBy({ it.dateOfShowing }, { KartiseretApi.sortShowtime(it.showtime) }))
+                        .groupBy { it.dateOfShowing to it.screeningCity }.forEach { (group, times) ->
+                            Text(group.first + " · " + localizedCityName(group.second, state.cities), color = accent)
+                            times.forEach { row ->
+                                ScreeningCard(row, state.theaters, movie.localizedTitle()) { url ->
+                                    openExternal(context, url)
+                                    vm.rememberTicketScreening(movie, row)
+                                }
+                            }
+                        }
+                }
                 HorizontalDivider()
                 Text(stringResource(R.string.copy_showtimes), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                if (shared != null) {
-                    TextButton(onClick = { usingShared = !usingShared }) {
-                        Text(localizedCopy(if (usingShared) "Use my showtime preferences" else "Use shared showtime selection"))
+                if (shared != null || fromAlert != null) {
+                    if (active != null) Text(localizedCopy(if (fromAlert != null) "Ticket alert showtimes" else "Shared showtime link"), color = accent)
+                    TextButton(onClick = {
+                        usingShared = active == null
+                        ticketCity = null
+                        ticketDay = null
+                    }) {
+                        Text(localizedCopy(if (active != null) "Use my showtime preferences" else "Use shared showtime selection"))
                     }
                 }
                 val formatter = DateTimeFormatter.ofPattern("EEE, d MMM", LocalConfiguration.current.locales[0])
@@ -184,7 +211,7 @@ internal fun MovieScreen(
     if (pickingCity) CityPickerDialog(state.copy(selectedCity = city), stringResource(R.string.copy_choose_a_city),
         stringResource(R.string.copy_done), onDismiss = { pickingCity = false }, onSelectCity = { city = it; pickingCity = false })
     if (pickingDate) FilmDatePicker(selection.date, today, { pickingDate = false }) { date = it.toString() }
-    if (filtering) ShowtimeFilterDialog(state, vm) { filtering = false }
+    if (filtering) ShowtimeFilterDialog(state.copy(selectedCity = city), vm) { filtering = false }
     if (editingAlert && alert != null) TicketAlertOverrideDialog(alert.criteriaOverrides, state.ticketAlertPreferences,
         state.preferences.location, { editingAlert = false }) { vm.saveTicketAlertCriteria(id, it); editingAlert = false }
 }
@@ -236,5 +263,32 @@ internal fun FilmDatePicker(day: LocalDate, today: LocalDate, dismiss: () -> Uni
         picker.setOnDismissListener { dismiss() }
         picker.show()
         onDispose { picker.setOnDismissListener(null); picker.dismiss() }
+    }
+}
+
+@Composable
+internal fun NearbySchedules(vm: KartiseretViewModel, state: KartiseretState, category: ReleaseCategory) {
+    val city = state.selectedCity
+    val date = state.selectedDate
+    val neighbors = state.cities.firstOrNull { it.name == city }?.neighboringCities.orEmpty()
+        .filter { it != city && it in ALL_CITIES }.distinct().take(5)
+    val ids = moviesInReleaseCategory(state.nowPlaying, category, KartiseretApi.cinemaDay().year).map { it.tmdbId }.toSet()
+    val preferences = state.preferences.showtimePreferences
+    var matches by remember(city, date, neighbors, ids, preferences) { mutableStateOf(emptyList<String>()) }
+    LaunchedEffect(city, date, neighbors, ids, preferences) {
+        if (ids.isEmpty()) return@LaunchedEffect
+        val checks = neighbors.map { other ->
+            async {
+                val rows = screenRequestOrNull { vm.screenings(other, date) }.orEmpty()
+                other.takeIf { rows.any { it.tmdbId in ids && isUpcoming(it) && matchesRowPreferences(it, preferences) } }
+            }
+        }
+        matches = checks.mapNotNull { it.await() }
+    }
+    if (matches.isNotEmpty()) Column(Modifier.padding(horizontal = 18.dp)) {
+        Text(localizedCopy("Try a nearby city"), style = MaterialTheme.typography.titleMedium)
+        matches.forEach { other ->
+            OutlinedButton(onClick = { vm.selectCity(other) }) { Text(localizedCityName(other, state.cities)) }
+        }
     }
 }

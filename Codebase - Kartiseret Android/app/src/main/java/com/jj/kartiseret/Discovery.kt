@@ -46,8 +46,8 @@ internal fun HomepageFeatured.slides(
     }.sortedWith(compareByDescending<Candidate> { it.score }.thenBy { it.film.movie.tmdbId.toLongOrNull() })
     val chosen = candidates.sortedByDescending { it.scheduled }.take(6).toSet()
     val slides = candidates.filter { it in chosen }.mapTo(mutableListOf<FeaturedSlide>()) { it.film }
-    promotions.filter { it.enabled && asOf in it.startsOn..it.endsOn }.sortedBy { it.priority }
-        .forEach { slides.add(minOf(1, slides.size), FeaturedSlide.Promotion(it)) }
+    promotions.filter { it.enabled && asOf in it.startsOn..it.endsOn }.maxByOrNull { it.priority }
+        ?.let { slides.add(minOf(1, slides.size), FeaturedSlide.Promotion(it)) }
     return slides
 }
 

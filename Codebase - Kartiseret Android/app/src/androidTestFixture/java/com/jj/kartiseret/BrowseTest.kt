@@ -48,6 +48,21 @@ class BrowseTest {
         text("Small Hours").assertIsDisplayed()
     }
 
+    @Test fun searchesAcrossCitiesAndOpensProgrammeOnlyFilm() {
+        ui.onNode(hasSetTextAction()).performScrollTo().performTextInput("Archive Film")
+        val result = hasText("Archive Film") and hasClickAction() and !hasSetTextAction()
+        ui.waitUntil(8_000) { ui.onAllNodes(result).fetchSemanticsNodes().isNotEmpty() }
+        ui.onNode(result).performScrollTo().performClick()
+        text("Haifa Cinematheque").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun guestCanSubmitFixtureGiveaway() {
+        text("Win 2 movie tickets! Enter our launch giveaway").performScrollTo().performClick()
+        ui.onNode(hasSetTextAction()).performScrollTo().performTextInput("fixture@example.org")
+        text("Enter giveaway").performScrollTo().performClick()
+        text("You’re entered. Good luck!").performScrollTo().assertIsDisplayed()
+    }
+
     @Test fun guestLanguageChangesNavigation() {
         tap("You")
         text("Preferences").performScrollTo().performClick()

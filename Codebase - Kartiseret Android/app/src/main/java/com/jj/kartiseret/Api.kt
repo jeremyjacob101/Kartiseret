@@ -103,7 +103,8 @@ class KartiseretApi(private val base: String = BuildConfig.API_BASE_URL) {
         val (payload, response) = data<Showtimes>("/api/v1/showtimes?$query", revision = revision)
         return payload to response.headers.entries.firstOrNull { it.key.equals("X-Kartiseret-Publication", true) }?.value
     }
-    suspend fun cinematheques(city: String, start: String, end: String, revision: String? = null) = data<CinemathequeData>("/api/v1/cinematheques?city=${enc(city)}&startDate=${enc(start)}&endDate=${enc(end)}", revision = revision).first
+    suspend fun cinematheques(start: String, end: String, revision: String? = null) =
+        data<CinemathequeData>("/api/v1/cinematheques?startDate=${enc(start)}&endDate=${enc(end)}", revision = revision).first
     suspend fun cinema(id: String, revision: String? = null) = data<CinemaPage>("/api/v1/cinemas/${encPath(id)}", revision = revision).first
     suspend fun ticketAvailability(movieId: String, from: String) = data<Availability>("/api/v1/ticket-availability?tmdbId=${enc(movieId)}&fromDate=${enc(from)}").first.forMovie(movieId)
     suspend fun search(query: String) = data<TmdbSearchData>("/api/v1/tmdb/search?query=${enc(query)}").first.titles

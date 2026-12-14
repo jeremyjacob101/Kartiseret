@@ -4,6 +4,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalConfiguration
 
 private val englishToHebrew = mapOf(
+    "Reset filters" to "איפוס מסננים",
+    "Try a nearby city" to "נסו עיר קרובה",
+    "Cinematheque search is temporarily unavailable." to "החיפוש בסינמטקים אינו זמין כעת.",
+    "Ticket alert showtimes" to "הקרנות לפי התראת הכרטיסים",
+    "Shared showtime link" to "קישור משותף להקרנה",
+
     "Poster grid" to "תצוגת כרזות",
     "List view" to "תצוגת רשימה",
     "Share cinema" to "שיתוף בית הקולנוע",

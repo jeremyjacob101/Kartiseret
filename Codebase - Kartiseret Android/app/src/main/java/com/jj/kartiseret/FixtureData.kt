@@ -31,6 +31,13 @@ object FixtureData {
         return CinemathequeData(movies = movies.filter { it.tmdbId in ids }, showtimes = rows)
     }
 
+    fun nationalProgramme(day: LocalDate): CinemathequeData {
+        val archive = Movie("9100201", "Archive Film", 1957, movieCode = "Ar1", hebrewTitle = "סרט ארכיון")
+        val special = Screening(archive.tmdbId, "Haifa", day.plusDays(1).toString(),
+            "Haifa Cinematheque", "20:15", "https://example.org/archive")
+        return CinemathequeData(movies + archive, showtimes = screenings + special)
+    }
+
     fun cinema(id: String): CinemaPage? {
         val identity = CinemaIdentities.byId(id) ?: return null
         val rows = screenings.filter { row -> row.screeningCity == identity.city && CinemaIdentities.forScreening(row.screeningCity, row.cinema)?.id == id }

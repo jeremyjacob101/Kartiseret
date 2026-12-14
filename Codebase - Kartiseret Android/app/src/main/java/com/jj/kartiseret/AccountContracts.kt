@@ -2,8 +2,6 @@ package com.jj.kartiseret
 
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.*
 
 // Settings endpoints require every filter group, including empty arrays and version 3.

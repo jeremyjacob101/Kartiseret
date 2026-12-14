@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -205,6 +206,7 @@ private fun KartiseretNavigation(incoming: IncomingLinkIntent?, vm: KartiseretVi
                 android.widget.Toast.makeText(context, localizedCopy(context, "Your Apple account could not be connected."), android.widget.Toast.LENGTH_LONG).show()
                 return@LaunchedEffect
             }
+            vm.state.first { !it.accountLoading }
             val route = vm.resolveLink(link)
             route?.let(vm::applyLink)
             when (route) {
@@ -233,16 +235,20 @@ private fun KartiseretNavigation(incoming: IncomingLinkIntent?, vm: KartiseretVi
         }
     }
 
-    LaunchedEffect(state.pendingMovieCode, state.allMovies, state.catalogLoaded) {
+    LaunchedEffect(state.pendingMovieCode, state.allMovies, state.catalogLoaded, state.programmeLoading) {
         val code = state.pendingMovieCode ?: return@LaunchedEffect
         val item = state.allMovies.firstOrNull { it.movieCode == code } ?: return@LaunchedEffect
         vm.consumePendingMovieLink()
         nav.navigate("movie/${item.tmdbId}?shared=true") { launchSingleTop = true }
     }
 
-    LaunchedEffect(state.pendingMovieCode, state.allMovies, state.catalogLoaded) {
+    LaunchedEffect(state.pendingMovieCode, state.allMovies, state.catalogLoaded, state.programmeLoading) {
         val code = state.pendingMovieCode ?: return@LaunchedEffect
-        if (state.catalogLoaded && state.allMovies.none { it.movieCode == code }) vm.markPendingMovieLinkUnavailable()
+        if (state.catalogLoaded && state.allMovies.none { it.movieCode == code }) {
+            if (state.programmeError == null) vm.loadCinematheques()
+            if (!vm.state.value.programmeLoading && vm.state.value.allMovies.none { it.movieCode == code })
+                vm.markPendingMovieLinkUnavailable()
+        }
     }
 
     val appAccent = remember(state.preferences.siteColor) {
@@ -479,7 +485,7 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
         rankedSearch((filteredNow + filteredSoon + state.scheduleMovies + state.searchResults.map { it.asMovie() })
             .filter(vm::isMovieVisible), query)
     }
-    LaunchedEffect(query.isNotEmpty(), state.selectedCity) {
+    LaunchedEffect(query.isNotEmpty()) {
         if (query.isNotEmpty()) vm.loadCinematheques()
     }
     PullToRefreshBox(isRefreshing = state.catalogLoading && state.nowPlaying.isNotEmpty(), onRefresh = { vm.refreshPublic() }) {
@@ -519,9 +525,10 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
         } }
         if (query.isNotBlank()) {
             item { Text(stringResource(R.string.copy_search_results), Modifier.padding(horizontal = 18.dp, vertical = 6.dp), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
-            if (state.searchLoading) item { LoadingLine("Searching films…") }
+            if (state.programmeError != null) item { ErrorCard("Cinematheque search is temporarily unavailable.") { vm.loadCinematheques(true) } }
+            if (state.searchLoading || state.programmeLoading) item { LoadingLine("Searching films…") }
             state.searchError?.let { message -> item { InlineMessage("Online title search is unavailable. $message", true) } }
-            if (searchMatches.isEmpty() && !state.searchLoading) item { EmptyCard("No films found", "Try a different title. Online search starts after two characters.") }
+            if (searchMatches.isEmpty() && !state.searchLoading && !state.programmeLoading) item { EmptyCard("No films found", "Try a different title. Online search starts after two characters.") }
             items(searchMatches, key = Movie::tmdbId) { MovieListRow(it, openMovie, state.preferences.ratingSources) }
         } else {
         item { MovieShelf("New Releases", "Now Playing", moviesInReleaseCategory(filteredNow, ReleaseCategory.NEW_RELEASES, year), openMovie, { openCatalog("now") }) }
@@ -612,7 +619,7 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
         ScreenHeader(if (soon) "Coming Soon" else "Now Playing",
             if (soon) "Upcoming cinema releases" else "Films currently in cinemas", onBack) {
             if (!largeText) IconButton(onClick = { useGrid = !useGrid }) {
-                if (useGrid) Icon(Icons.Default.ViewList, localizedCopy("List view"))
+                if (useGrid) Icon(Icons.AutoMirrored.Filled.ViewList, localizedCopy("List view"))
                 else Icon(Icons.Default.GridView, localizedCopy("Poster grid"))
             }
         }
@@ -771,7 +778,12 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
         }
             .groupBy(Screening::tmdbId).toList().sortedBy { (_, rows) -> rows.minOfOrNull { KartiseretApi.sortShowtime(it.showtime) } ?: Int.MAX_VALUE }
         if (state.scheduleError != null) ErrorCard(state.scheduleError) { vm.loadShowtimes() }
-        else if (filtered.isEmpty() && !state.scheduleLoading) EmptyCard("No showtimes listed", "Try another day or city.") { vm.loadShowtimes() }
+        else if (filtered.isEmpty() && !state.scheduleLoading) {
+            LazyColumn {
+                item { EmptyCard("No showtimes listed", "Try another day or city.") { vm.loadShowtimes() } }
+                item { NearbySchedules(vm, state, if (state.preferences.hideReReleases) ReleaseCategory.NEW_RELEASES else selectedReleaseCategory) }
+            }
+        }
         else LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
             items(filtered, key = { it.first }) { (movieId, rows) ->
                 val movie = moviesById[movieId]
@@ -827,9 +839,29 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
 
 @Composable internal fun ShowtimeFilterDialog(state: KartiseretState, vm: KartiseretViewModel, onDismiss: () -> Unit) {
     val selected = state.preferences.showtimePreferences.screeningFilters.unchecked
+    val venues = CinemaIdentities.all.filter { it.city == state.selectedCity }
+    var excluded by remember(state.preferences.showtimePreferences) {
+        mutableStateOf(state.preferences.showtimePreferences.excludedCinemaIds.toSet())
+    }
     var unchecked by remember(state.preferences.showtimePreferences) { mutableStateOf(selected) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.copy_showtime_filters)) }, text = {
         LazyColumn(Modifier.heightIn(max = 520.dp)) {
+            item {
+                TextButton(onClick = { unchecked = FilterGroups(); excluded = emptySet() }) {
+                    Text(localizedCopy("Reset filters"))
+                }
+            }
+            if (venues.isNotEmpty()) {
+                item { Text(localizedCityName(state.selectedCity, state.cities), color = violet, fontWeight = FontWeight.Bold) }
+                items(venues, key = CinemaIdentity::id) { cinema ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(cinema.id !in excluded, { checked ->
+                            excluded = if (checked) excluded - cinema.id else excluded + cinema.id
+                        })
+                        Text(localizedCinemaName(cinema.displayName, cinema.city, state.theaters))
+                    }
+                }
+            }
             FILTER_OPTIONS.forEach { (group, options) ->
                 item { Text(localizedCopy(group.displayFilterName()), Modifier.padding(top = 12.dp), color = violet, fontWeight = FontWeight.Bold) }
                 items(options) { option ->
@@ -838,7 +870,7 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
                 }
             }
         }
-    }, confirmButton = { TextButton(onClick = { vm.saveShowtimeFilters(unchecked); onDismiss() }) { Text(stringResource(R.string.copy_save)) } }, dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.copy_cancel)) } })
+    }, confirmButton = { TextButton(onClick = { vm.saveShowtimeFilters(unchecked, excluded.sorted()); onDismiss() }) { Text(stringResource(R.string.copy_save)) } }, dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.copy_cancel)) } })
 }
 
 @Composable private fun CinemathequesScreen(state: KartiseretState, vm: KartiseretViewModel, openMovie: (Movie) -> Unit, openCinema: (String) -> Unit) {
@@ -861,8 +893,8 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
             .mapTo(mutableSetOf(), Movie::tmdbId)
         val selected = state.cinematheques.filter { it.dateOfShowing == state.selectedDate && it.screeningCity == state.selectedCity && it.tmdbId in visibleMovieIds && matchesRowPreferences(it, state.preferences.showtimePreferences) && isUpcoming(it) }.sortedWith(compareBy({ it.cinema.lowercase() }, { KartiseretApi.sortShowtime(it.showtime) }))
         if (state.programmeLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        else if (state.programmeError != null) ErrorCard(state.programmeError) { vm.loadCinematheques() }
-        else if (selected.isEmpty()) EmptyCard("No screenings listed", "Choose another date or city.") { vm.loadCinematheques() }
+        else if (state.programmeError != null) ErrorCard(state.programmeError) { vm.loadCinematheques(true) }
+        else if (selected.isEmpty()) EmptyCard("No screenings listed", "Choose another date or city.") { vm.loadCinematheques(true) }
         else LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) { items(selected) { screening ->
             val movie = state.allMovies.firstOrNull { it.tmdbId == screening.tmdbId } ?: state.scheduleMovies.firstOrNull { it.tmdbId == screening.tmdbId }
             Row(Modifier.fillMaxWidth().clickable { movie?.let(openMovie) }.padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -938,7 +970,7 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     }
 }
 
-@Composable private fun ScreeningCard(row: Screening, theaters: List<Theater>, movieTitle: String? = null, onTicket: (String) -> Unit) {
+@Composable internal fun ScreeningCard(row: Screening, theaters: List<Theater>, movieTitle: String? = null, onTicket: (String) -> Unit) {
     val url = row.bookingLink(prefersHebrew())
     val cinemaName = localizedCinemaName(row.cinema, row.screeningCity, theaters)
     val description = showtimeTicketAccessibilityLabel(row, cinemaName, movieTitle, url != null, prefersHebrew())
