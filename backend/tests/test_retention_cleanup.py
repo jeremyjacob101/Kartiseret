@@ -59,8 +59,9 @@ class RetentionCleanupTests(TestCase):
         self.assertEqual(calls[0].args[1]['p_cutoff'], '2026-06-15')
         self.assertEqual(calls[1].args[1]['p_cutoff'], '2026-07-05')
 
-    def test_standalone_showtime_retention_uses_smaller_production_raw_batches(self):
-        for target, batch_size in (("production", 50), ("development", 200)):
+    def test_standalone_showtime_retention_uses_200_row_batches_in_both_targets(self):
+        batch_size = 200
+        for target in ("production", "development"):
             with self.subTest(target=target):
                 client = self.client([
                     self.result(batch_size, True),

@@ -20,7 +20,6 @@ FINAL_SHOWTIMES_CUTOFF_DAYS_AGO = 1
 FINAL_SOONS_CUTOFF_DAYS_AGO = 0
 FINAL_THEQUES_CUTOFF_DAYS_AGO = 1
 DELETE_CHUNK_SIZE = 200
-PRODUCTION_SHOWTIMES_RETENTION_BATCH_SIZE = 50
 SNAPSHOT_TABLES = {"allShowtimes", "allSoons", "allTheques"}
 
 
@@ -262,11 +261,8 @@ def clear_old_entries(*args, apply=True, lease_guard=None, **kwargs):
             if type(age) is not int or age < 0:
                 raise ValueError("Retention ages must be non-negative integer days")
             cutoff = (today-timedelta(days=age)).isoformat()
-            batch_size = DELETE_CHUNK_SIZE
-            if table == "allShowtimes" and os.environ.get("KARTISERET_TARGET") == "production":
-                batch_size = PRODUCTION_SHOWTIMES_RETENTION_BATCH_SIZE
             counts[table] = _retire_table(
-                sb, table, cutoff, apply=apply, lease_guard=lease_guard, batch_size=batch_size
+                sb, table, cutoff, apply=apply, lease_guard=lease_guard
             )
     return counts
 
