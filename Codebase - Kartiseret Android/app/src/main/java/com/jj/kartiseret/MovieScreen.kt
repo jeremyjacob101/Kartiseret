@@ -54,6 +54,9 @@ internal fun MovieScreen(
     val selection = FilmSelection(city, LocalDate.parse(date), active?.preferences ?: state.preferences.showtimePreferences)
     val isSoon = state.comingSoon.any { it.tmdbId == id } && state.nowPlaying.none { it.tmdbId == id }
     val unlisted = state.allMovies.none { it.tmdbId == id && it.movieCode != null } && movie.movieCode == null
+    var editingCatalog by remember(id) { mutableStateOf(false) }
+    val inCatalog = isSoon || state.nowPlaying.any { it.tmdbId == id }
+    if (state.isAdmin && editingCatalog && inCatalog) CatalogEditor(vm, movie, isSoon) { editingCatalog = false }
     val hidden = state.displayRules.any { it.tmdbId == id && it.hideBackdrop }
     val alert = state.ticketAlerts.find { it.tmdbId == id }
     val watched = state.watches.any { it.tmdbId == id }
@@ -107,6 +110,9 @@ internal fun MovieScreen(
                     }
                 }
                 Ratings(movie, state.preferences.ratingSources, linksEnabled = true)
+                if (state.isAdmin && inCatalog) TextButton(onClick = { editingCatalog = true }) {
+                    Text(localizedCopy("Edit catalog listing"))
+                }
                 movie.trailerKey?.let { key ->
                     OutlinedButton(onClick = { openExternal(context, "https://www.youtube.com/watch?v=$key") }) {
                         Icon(Icons.Default.PlayArrow, null)

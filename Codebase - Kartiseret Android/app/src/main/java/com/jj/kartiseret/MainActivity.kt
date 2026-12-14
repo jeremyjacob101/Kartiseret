@@ -477,6 +477,8 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
             kotlinx.coroutines.delay(if (remaining > 0) minOf(remaining, 30_000L) else 30_000L)
         }
     }
+    var promotions by remember { mutableStateOf(false) }
+    if (state.isAdmin && promotions) CatalogEditor(vm) { promotions = false }
     val query = state.query.trim()
     val filteredNow = vm.visibleMovies(false)
     val filteredSoon = vm.visibleMovies(true)
@@ -499,6 +501,11 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
                     Button(onClick = { openCatalog("now") }) { Text(stringResource(R.string.copy_now_playing)) }
                     OutlinedButton(onClick = { openCatalog("soon") }) { Text(stringResource(R.string.copy_coming_soon)) }
                 }
+            }
+        }
+        if (state.isAdmin && query.isBlank()) item {
+            TextButton(onClick = { promotions = true }, modifier = Modifier.padding(horizontal = 16.dp)) {
+                Text(localizedCopy("Homepage promotions"))
             }
         }
         if (query.isBlank() && campaign?.status == "active" && campaign?.announcementEnabled == true) item {

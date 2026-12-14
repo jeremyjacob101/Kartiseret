@@ -690,6 +690,28 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         return result
     }
 
+    private suspend fun <T> adminRequest(path: String, serializer: kotlinx.serialization.KSerializer<T>,
+        method: String = "GET", body: String? = null) = accountSecurityRequest { token ->
+        val state = mutableState.value
+        check(state.isAdmin)
+        api.privateData("/api/v1/admin/$path", token, requireNotNull(state.user).id, serializer, method, body)
+    }
+
+    internal suspend fun adminFeatures() = adminRequest("homepage-featured", HomepageFeatured.serializer())
+
+    internal suspend fun alternatives(movie: Movie, soon: Boolean): List<Alternative> {
+        require(movie.tmdbId.matches(Regex("[1-9][0-9]{0,8}")))
+        val mode = if (soon) "comingSoon" else "nowPlaying"
+        return adminRequest("movie-alternatives?id=${movie.tmdbId}&mode=$mode",
+            kotlinx.serialization.builtins.ListSerializer(Alternative.serializer()))
+    }
+
+    internal suspend fun saveCatalogEdit(edit: CatalogEdit) {
+        val result = adminRequest(edit.path, JsonObject.serializer(), edit.method, edit.body)
+        if (edit.path == "movie-corrections") check(result["changed"].toString() == "true")
+        refreshPublic()
+    }
+
     internal suspend fun linkedMethods() = accountSecurityRequest(api::linkedMethods)
     internal suspend fun linkGoogle(credential: String) = accountSecurityRequest { api.linkGoogle(it, credential) }
     internal suspend fun appleLinkAuthorizationUrl() = accountSecurityRequest(api::appleLinkAuthorizationUrl)

@@ -4,6 +4,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalConfiguration
 
 private val englishToHebrew = mapOf(
+    "Use a permanent email address to sign up." to "להרשמה יש להשתמש בכתובת אימייל קבועה.",
+    "Edit catalog listing" to "עריכת הסרט בקטלוג",
+    "Homepage promotions" to "קידומים בדף הבית",
+    "Highlight" to "סרט מומלץ",
+    "Correct film" to "תיקון סרט",
+    "Manual TMDB ID" to "מזהה TMDB ידני",
+    "New promotion" to "קידום חדש",
+    "Title" to "כותרת",
+    "Message" to "הודעה",
+    "Button label" to "טקסט הכפתור",
+    "Destination" to "יעד",
+    "No label" to "ללא תווית",
+    "Start (YYYY-MM-DD)" to "התחלה (YYYY-MM-DD)",
+    "End (YYYY-MM-DD)" to "סיום (YYYY-MM-DD)",
+    "Priority (−100 to 100)" to "עדיפות (מינוס 100 עד 100)",
+    "Rating (0–10)" to "דירוג (0–10)",
+    "Enabled" to "פעיל",
+    "Remove highlight" to "הסרת המלצה",
+    "Apply public catalog change?" to "להחיל את השינוי בקטלוג הציבורי?",
+    "Could not save this catalog change." to "שמירת השינוי בקטלוג נכשלה.",
+
     "Reset filters" to "איפוס מסננים",
     "Try a nearby city" to "נסו עיר קרובה",
     "Cinematheque search is temporarily unavailable." to "החיפוש בסינמטקים אינו זמין כעת.",
