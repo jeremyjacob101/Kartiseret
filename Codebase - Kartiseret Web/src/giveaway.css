@@ -9,8 +9,7 @@
   padding-inline: 1.25rem;
 }
 
-.giveaway-page a,
-.giveaway-page summary {
+.giveaway-page a {
   color: color-mix(in srgb, var(--main-app-color) 42%, #fff);
   font-weight: 600;
   cursor: pointer;

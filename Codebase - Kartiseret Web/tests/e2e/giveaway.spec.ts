@@ -4,7 +4,7 @@ const campaign = {
   status: "active",
   announcementEnabled: true,
   serverNow: "2026-12-01T12:00:00.000Z",
-  endsAt: "2026-12-01T13:00:00.000Z",
+  endsAt: "2026-12-21T21:59:00.000Z",
 };
 
 test("shows localized announcements and collects an entry on the Hebrew page", async ({
@@ -54,6 +54,13 @@ test("shows localized announcements and collects an entry on the Hebrew page", a
     "color",
     lightText,
   );
+  await expect(form.locator("time")).toContainText("23:59");
+  await expect(
+    form.getByRole("link", { name: "תנאי ההגרלה ופרטיות" }),
+  ).toHaveAttribute(
+    "href",
+    "https://gist.github.com/jeremyjacob101/f2baa12df3f7ee1603417ec69448a23d",
+  );
   const email = form.getByRole("textbox", { name: "כתובת אימייל" });
   await email.fill("invalid");
   await form.getByRole("button", { name: "להרשמה להגרלה" }).click();
@@ -81,6 +88,15 @@ test("shows localized announcements and collects an entry on the Hebrew page", a
     page.getByRole("heading", { name: "Win two movie tickets" }),
   ).toBeVisible();
   await expect(page).toHaveTitle("Kartiseret launch giveaway");
+  await expect(page.locator(".giveaway-page time")).toContainText(
+    "21 December 2026 at 23:59",
+  );
+  await expect(
+    page.getByRole("link", { name: "Giveaway terms and privacy" }),
+  ).toHaveAttribute(
+    "href",
+    "https://gist.github.com/jeremyjacob101/2400a18faa794145f98b2984a01590d3",
+  );
   expect(publicLookups).toEqual([]);
   expect(errors).toEqual([]);
 });

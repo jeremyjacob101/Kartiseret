@@ -160,16 +160,17 @@ export function GiveawayPage() {
           ? "מוזמנים לשתף את קרטיסרט עם חברים."
           : "Feel free to share Kartiseret with friends."}
       </p>
-      <details>
-        <summary>
-          {he ? "תנאי ההגרלה ופרטיות" : "Giveaway terms and privacy"}
-        </summary>
-        <p>
-          {he
-            ? "הזוכה ייבחר באקראי לאחר סגירת ההרשמה ויקבל הודעה באימייל. כתובת האימייל תשמש לניהול ההגרלה בלבד."
-            : "The winner will be drawn at random after entries close and contacted by email. We use your email only to administer the giveaway."}
-        </p>
-      </details>
+      <a
+        href={
+          he
+            ? "https://gist.github.com/jeremyjacob101/f2baa12df3f7ee1603417ec69448a23d"
+            : "https://gist.github.com/jeremyjacob101/2400a18faa794145f98b2984a01590d3"
+        }
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {he ? "תנאי ההגרלה ופרטיות" : "Giveaway terms and privacy"}
+      </a>
     </section>
   );
 }
