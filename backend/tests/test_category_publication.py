@@ -19,6 +19,10 @@ from backend.utils.console.stage_progress import work_progress
 
 
 class CategoryPublicationTests(TestCase):
+    def test_app_redirect_codes_are_unavailable_for_movies(self):
+        for code in ("ios", "IOS", "and", "And"):
+            self.assertFalse(MovieCodes.isAvailableMovieCode(code, set()))
+
     def workspace(self, category="nowplayings", tables=None):
         db = DB(tables or {})
         return PublicationWorkspace(category, 10, db), db

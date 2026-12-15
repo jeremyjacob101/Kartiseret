@@ -118,6 +118,38 @@
       "dest": "/api/dispatch?__vercel_route=page&path=/"
     }
   ],
+  "redirects": [
+    {
+      "source": "/ios",
+      "destination": "https://apps.apple.com/il/app/kartiseret/id6830696212?l=en",
+      "permanent": false
+    },
+    {
+      "source": "/group",
+      "destination": "https://groups.google.com/g/kartiseret",
+      "permanent": false
+    },
+    {
+      "source": "/and",
+      "destination": "https://play.google.com/apps/testing/com.jj.kartiseret",
+      "permanent": false
+    },
+    {
+      "source": "/he/ios",
+      "destination": "https://apps.apple.com/il/app/kartiseret/id6830696212?l=he",
+      "permanent": false
+    },
+    {
+      "source": "/he/group",
+      "destination": "https://groups.google.com/g/kartiseret",
+      "permanent": false
+    },
+    {
+      "source": "/he/and",
+      "destination": "https://play.google.com/apps/testing/com.jj.kartiseret",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     {
       "source": "/.well-known/assetlinks.json",

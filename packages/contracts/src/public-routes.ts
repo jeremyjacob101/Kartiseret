@@ -56,6 +56,9 @@ export function isNamedPagePath(pathname: string): boolean {
 }
 
 const reservedRouteSegments = new Set([
+  "ios",
+  "and",
+  "group",
   "api",
   "he",
   "assets",

@@ -11,6 +11,24 @@ const appleAssociation = JSON.parse(
 };
 
 describe("deployment performance boundaries", () => {
+  it.each([
+    ["", "en"],
+    ["/he", "he"],
+  ])("redirects app and group links under %s", (prefix, language) => {
+    const targets = {
+      ios: `https://apps.apple.com/il/app/kartiseret/id6830696212?l=${language}`,
+      group: "https://groups.google.com/g/kartiseret",
+      and: "https://play.google.com/apps/testing/com.jj.kartiseret",
+    };
+    for (const [code, destination] of Object.entries(targets)) {
+      expect(config.redirects).toContainEqual({
+        source: `${prefix}/${code}`,
+        destination,
+        permanent: false,
+      });
+    }
+  });
+
   it("redirects trailing slashes to the existing slashless routes", () => {
     expect(config.trailingSlash).toBe(false);
     for (const source of ["/he", "/movies", "/giveaway"]) {

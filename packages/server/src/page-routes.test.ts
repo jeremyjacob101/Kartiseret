@@ -45,6 +45,11 @@ describe("public page route registry", () => {
     expect(resolveLegacyPublicRoute(path)).toBeNull();
   });
 
+  it.each(["ios", "and", "group"])("reserves /%s for redirects", (code) => {
+    expect(isReservedRouteSegment(code.toUpperCase())).toBe(true);
+    expect(resolveLegacyPublicRoute(`/${code}`)).toBeNull();
+  });
+
   it("reserves named segments before trying legacy movie codes", () => {
     expect(isReservedRouteSegment("showtimes")).toBe(true);
     expect(isReservedRouteSegment("API")).toBe(true);
