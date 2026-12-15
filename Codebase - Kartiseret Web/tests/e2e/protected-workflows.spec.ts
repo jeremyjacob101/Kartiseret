@@ -715,8 +715,7 @@ test("saved showtime defaults survive reload while temporary filters reset on le
   await login(page);
   await page.getByRole("button", { name: "Showtimes", exact: true }).click();
   await page.getByText("My screening filters", { exact: true }).click();
-  await page.getByText("Dubbing", { exact: true }).click();
-  const hebrewDefault = page.getByRole("checkbox", {
+  const hebrewDefault = page.getByRole("button", {
     name: "Hebrew",
     exact: true,
   });
@@ -725,12 +724,11 @@ test("saved showtime defaults survive reload while temporary filters reset on le
       response.request().method() === "PATCH" &&
       response.url().endsWith("/api/v1/preferences"),
   );
-  await hebrewDefault.uncheck();
+  await hebrewDefault.click();
   expect((await saved).status()).toBe(200);
   await page.reload();
   await page.getByText("My screening filters", { exact: true }).click();
-  await page.getByText("Dubbing", { exact: true }).click();
-  await expect(hebrewDefault).not.toBeChecked();
+  await expect(hebrewDefault).toHaveAttribute("aria-pressed", "false");
   let preferenceWrites = 0;
   page.on("request", (request) => {
     if (
@@ -834,6 +832,7 @@ test("Hebrew account settings translate each tab and its expanded controls", asy
   page,
 }) => {
   await login(page);
+  await page.getByRole("button", { name: "Got it", exact: true }).click();
   await page.getByRole("button", { name: "Appearance", exact: true }).click();
   await page
     .getByRole("combobox", { name: "Site language" })
@@ -858,9 +857,8 @@ test("Hebrew account settings translate each tab and its expanded controls", asy
     page.getByRole("checkbox", { name: "סינמה סיטי ירושלים" }),
   ).toBeVisible();
   await page.getByText("מסנני ההקרנה שלי", { exact: true }).click();
-  await page.getByText("דיבוב", { exact: true }).click();
   await expect(
-    page.getByRole("checkbox", { name: "צרפתית", exact: true }),
+    page.getByRole("button", { name: "צרפתית", exact: true }),
   ).toBeVisible();
 
   await page.getByRole("button", { name: "גילוי סרטים", exact: true }).click();
@@ -941,6 +939,7 @@ test("compact preferences fit narrow screens and keep alert choices separate", a
   page,
 }) => {
   await login(page);
+  await page.getByRole("button", { name: "Got it", exact: true }).click();
   await page.setViewportSize({ width: 320, height: 700 });
   const nav = page.locator(".prefs-category-nav");
   await nav.getByText("Appearance", { exact: true }).click();

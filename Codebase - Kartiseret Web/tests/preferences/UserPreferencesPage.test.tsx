@@ -110,9 +110,11 @@ describe("UserPreferencesPage", () => {
 
     const filters = screen.getByLabelText("Default screening filters");
     await user.click(screen.getByText("My screening filters"));
-    await user.click(within(filters).getByText("Screening type"));
     expect(
-      within(filters).getByRole("checkbox", { name: "Regular" }),
+      within(filters).getAllByRole("button", { name: "All" }),
+    ).toHaveLength(4);
+    expect(
+      within(filters).getByRole("button", { name: "Regular" }),
     ).toBeVisible();
 
     const categoryNav = screen.getByRole("navigation", {
@@ -245,9 +247,8 @@ describe("UserPreferencesPage", () => {
     );
 
     await user.click(screen.getByText("My screening filters"));
-    await user.click(screen.getByText("Dubbing"));
-    const hebrew = screen.getByRole("checkbox", { name: "Hebrew" });
-    expect(hebrew).toBeChecked();
+    const hebrew = screen.getByRole("button", { name: "Hebrew" });
+    expect(hebrew).toHaveAttribute("aria-pressed", "true");
     await user.click(hebrew);
 
     expect(saveShowtimePreferences).toHaveBeenCalledWith(
@@ -257,7 +258,7 @@ describe("UserPreferencesPage", () => {
         }),
       }),
     );
-    expect(hebrew).not.toBeChecked();
+    expect(hebrew).toHaveAttribute("aria-pressed", "false");
 
     await user.click(screen.getByText("My cinemas"));
     const jerusalemCinema = screen.getByRole("checkbox", {

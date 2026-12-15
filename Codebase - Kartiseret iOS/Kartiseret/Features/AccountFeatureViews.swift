@@ -526,12 +526,6 @@ private struct ShowtimePreferencesInline: View {
     @Environment(AppStore.self) private var app
     @State private var expandedCities = Set<String>()
 
-    private let filterGroups: [(String, String, [String])] = [
-        ("Show type", "showType", ShowtimeLogic.filterOptions["showType"] ?? []),
-        ("Screen format", "screenFormat", ShowtimeLogic.filterOptions["screenFormat"] ?? []),
-        ("Technology", "screeningTech", ShowtimeLogic.filterOptions["screeningTech"] ?? []),
-        ("Dubbing", "dubLanguage", ShowtimeLogic.filterOptions["dubLanguage"] ?? []),
-    ]
 
     private var cinemaGroups: [(String, [CinemaIdentity])] {
         let grouped = Dictionary(grouping: CinemaIdentity.all, by: \.city)
@@ -626,31 +620,17 @@ private struct ShowtimePreferencesInline: View {
                             Task { await account.saveShowtimePreferences(value) }
                         }
                         .font(.subheadline.weight(.semibold))
-                        .disabled(account.isSaving || filterGroups.allSatisfy { selectedOptions(for: $0.1).count == $0.2.count })
+                        .disabled(account.isSaving || TicketAlertFilterGroup.allCases.allSatisfy {
+                            uncheckedFilters(in: account.preferences.showtimePreferences, group: $0.rawValue).isEmpty
+                        })
                     }
 
-                    ForEach(filterGroups, id: \.1) { title, key, options in
-                        DisclosureGroup {
-                            VStack(spacing: 2) {
-                                ForEach(options, id: \.self) { option in
-                                    Toggle(key == "screeningTech" ? ShowtimeLogic.formatScreeningTechLabel(option) : option, isOn: filterSelection(group: key, option: option))
-                                        .font(.subheadline)
-                                        .disabled(account.isSaving)
-                                }
-                            }
-                            .padding(.top, 8)
-                        } label: {
-                            HStack {
-                                Text(title).font(.subheadline.weight(.semibold))
-                                Spacer()
-                                Text("\(selectedOptions(for: key).count) of \(options.count)")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .tint(Color(hexString: account.preferences.siteColor) ?? BrandStyle.accent)
-                        .accessibilityIdentifier("preferences.screeningFilter.\(key)")
+                    ScreeningGrid(exclusions: { uncheckedFilters(in: account.preferences.showtimePreferences, group: $0.rawValue) }) { group, values in
+                        var value = account.preferences.showtimePreferences
+                        setUncheckedFilters(values, group: group.rawValue, in: &value)
+                        Task { await account.saveShowtimePreferences(value) }
                     }
+                    .disabled(account.isSaving)
                 }
             }
         }
@@ -691,25 +671,6 @@ private struct ShowtimePreferencesInline: View {
             value.excludedCinemaIds.removeAll { ids.contains($0) }
         }
         Task { await account.saveShowtimePreferences(value) }
-    }
-
-    private func selectedOptions(for group: String) -> [String] {
-        let unchecked = uncheckedFilters(in: account.preferences.showtimePreferences, group: group)
-        return (ShowtimeLogic.filterOptions[group] ?? []).filter { !unchecked.contains($0) }
-    }
-
-    private func filterSelection(group: String, option: String) -> Binding<Bool> {
-        Binding(
-            get: { !uncheckedFilters(in: account.preferences.showtimePreferences, group: group).contains(option) },
-            set: { selected in
-                var value = account.preferences.showtimePreferences
-                var unchecked = uncheckedFilters(in: value, group: group)
-                if selected { unchecked.removeAll { $0 == option } }
-                else if !unchecked.contains(option) { unchecked.append(option) }
-                setUncheckedFilters(unchecked.sorted(), group: group, in: &value)
-                Task { await account.saveShowtimePreferences(value) }
-            }
-        )
     }
 
     private func uncheckedFilters(in preferences: AccountPreferences.Showtime, group: String) -> [String] {

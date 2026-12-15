@@ -307,67 +307,44 @@ export function UserShowtimePreferences() {
                 {t("Reset defaults")}
               </button>
             </div>
-            <div className="prefs-showtime-filter-groups">
+            <div className="ticket-alert-filters">
               {filterGroups.map((group) => {
                 const options = SHOWTIME_FILTER_OPTIONS[group];
                 const selected = selectedValues(group);
                 const allSelected = options.every((option) =>
                   selected.has(option));
                 return (
-                  <details className="prefs-showtime-filter-group" key={group}>
-                    <summary>
-                      <span className="prefs-showtime-filter-name">
-                        {t(FILTER_GROUP_LABELS[group])}
-                      </span>
-                      <span className="prefs-showtime-filter-count">
-                        {allSelected
-                          ? t("All shown")
-                          : t("{count} of {total} shown", {
-                              count: selected.size,
-                              total: options.length,
-                            })}
-                      </span>
-                      <ChevronDown
-                        className="prefs-disclosure-chevron"
-                        size={17}
-                        aria-hidden="true"
-                      />
-                    </summary>
-                    <div className="prefs-showtime-filter-content">
+                  <fieldset
+                    className="ticket-alert-filter-column"
+                    key={group}
+                    disabled={saveDisabled}
+                  >
+                    <legend>{t(FILTER_GROUP_LABELS[group])}</legend>
+                    <div className="ticket-alert-filter-options">
                       <button
                         type="button"
-                        disabled={saveDisabled}
+                        className="ticket-alert-filter-all"
+                        aria-pressed={allSelected}
                         onClick={() => toggleFilterGroup(group)}
                       >
-                        {t(allSelected ? "Hide all" : "Show all")}
+                        {t("All")}
                       </button>
-                      <div className="prefs-setting-options">
-                        {options.map((option) => {
-                          const checked = selected.has(option);
-                          return (
-                            <label
-                              key={option}
-                              className={`prefs-setting-option${checked ? " is-selected" : ""}`}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                disabled={saveDisabled}
-                                onChange={() => toggleFilter(group, option)}
-                              />
-                              <span>
-                                {t(
-                                  group === "screeningTech"
-                                    ? formatScreeningTechLabel(option)
-                                    : option,
-                                )}
-                              </span>
-                            </label>
-                          );
-                        })}
-                      </div>
+                      {options.map((option) => (
+                        <button
+                          key={option}
+                          type="button"
+                          aria-pressed={selected.has(option)}
+                          onClick={() => toggleFilter(group, option)}
+                        >
+                          {t(
+                            group === "screeningTech"
+                              ? formatScreeningTechLabel(option)
+                              : option,
+                          )}
+                        </button>
+                      ))}
                     </div>
-                  </details>
+                  </fieldset>
                 );
               })}
             </div>

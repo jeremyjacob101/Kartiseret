@@ -1,9 +1,21 @@
+import UIKit
 import CoreGraphics
 import Foundation
 import XCTest
 @testable import Kartiseret
 
 final class CoreAndAPITests: XCTestCase {
+    @MainActor
+    func testScreeningGridAndGiveawayResources() {
+        XCTAssertEqual(TicketAlertFilterGroup.allCases.map(\.rawValue), ["showType", "screeningTech", "screenFormat", "dubLanguage"])
+        XCTAssertEqual(ScreeningGrid.toggling("VIP", in: ["Regular"]), ["Regular", "VIP"])
+        XCTAssertEqual(ScreeningGrid.toggling("VIP", in: ["VIP", "Prime"]), ["Prime"])
+        XCTAssertEqual(GiveawayPage.termsURL(hebrew: true).lastPathComponent, "f2baa12df3f7ee1603417ec69448a23d")
+        XCTAssertEqual(GiveawayPage.termsURL(hebrew: false).lastPathComponent, "2400a18faa794145f98b2984a01590d3")
+        XCTAssertNotNil(UIImage(named: "Giveaway-en"))
+        XCTAssertNotNil(UIImage(named: "Giveaway-he"))
+    }
+
     func testInlineTrailersUseOnlyValidatedYouTubeIDs() throws {
         let sources = [
             "M7lc1UVf-VE",

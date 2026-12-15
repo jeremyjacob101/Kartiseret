@@ -1,9 +1,9 @@
 import SwiftUI
 
-private enum TicketAlertFilterGroup: String, CaseIterable, Identifiable {
+enum TicketAlertFilterGroup: String, CaseIterable, Identifiable {
     case showType
-    case screenFormat
     case screeningTech
+    case screenFormat
     case dubLanguage
 
     var id: Self { self }
@@ -27,7 +27,6 @@ struct TicketAlertPreferencesView: View {
     @State private var isSaving = false
     @State private var error: String?
     @State private var baseline = TicketAlertPreferences()
-    @State private var expandedGroups = Set<String>()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -79,25 +78,11 @@ struct TicketAlertPreferencesView: View {
                 }
             }
 
-            ForEach(TicketAlertFilterGroup.allCases) { group in
-                PreferenceSurface {
-                    DisclosureGroup(isExpanded: groupExpansion(group.id.rawValue)) {
-                        VStack(spacing: 2) {
-                            ForEach(group.options, id: \.self) { option in
-                                Toggle(group == .screeningTech ? ShowtimeLogic.formatScreeningTechLabel(option) : option, isOn: filterSelection(group, option: option))
-                                    .disabled(isLoading || isSaving)
-                            }
-                        }
-                        .padding(.top, 8)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(group.title).font(.headline)
-                            Text("\(group.options.count - unchecked(in: preferences.filters, group: group).count) of \(group.options.count) included")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
+            PreferenceSurface {
+                ScreeningGrid(exclusions: { unchecked(in: preferences.filters, group: $0) }) { group, values in
+                    setUnchecked(values, in: &preferences.filters, group: group)
                 }
+                .disabled(isLoading || isSaving)
             }
 
             VStack(alignment: .leading, spacing: 10) {
@@ -154,28 +139,6 @@ struct TicketAlertPreferencesView: View {
         )
     }
 
-    private func filterSelection(_ group: TicketAlertFilterGroup, option: String) -> Binding<Bool> {
-        Binding(
-            get: { !unchecked(in: preferences.filters, group: group).contains(option) },
-            set: { selected in
-                var values = unchecked(in: preferences.filters, group: group)
-                if selected { values.removeAll { $0 == option } }
-                else if !values.contains(option) { values.append(option) }
-                setUnchecked(values.sorted(), in: &preferences.filters, group: group)
-            }
-        )
-    }
-
-    private func groupExpansion(_ key: String) -> Binding<Bool> {
-        Binding(
-            get: { expandedGroups.contains(key) },
-            set: { expanded in
-                if expanded { expandedGroups.insert(key) }
-                else { expandedGroups.remove(key) }
-            }
-        )
-    }
-
     private func unchecked(in value: AccountPreferences.FilterExclusions, group: TicketAlertFilterGroup) -> [String] {
         switch group {
         case .showType: value.showType
@@ -228,7 +191,6 @@ struct TicketAlertCriteriaView: View {
     @State private var isLoading = true
     @State private var isSaving = false
     @State private var error: String?
-    @State private var expandedGroups = Set<String>()
 
     private var effectiveCities: [String] {
         draft.cities ?? (draft.followsPreferredCity ? nil : defaults.cities) ?? [app.selectedCity]
@@ -274,21 +236,14 @@ struct TicketAlertCriteriaView: View {
                 }
             }
 
-            ForEach(TicketAlertFilterGroup.allCases) { group in
-                PreferenceSurface {
-                    DisclosureGroup(isExpanded: groupExpansion(group.id.rawValue)) {
-                        VStack(spacing: 2) {
-                            Toggle("Use account filter", isOn: filterInheritanceBinding(group))
-                            ForEach(group.options, id: \.self) { option in
-                                Toggle(group == .screeningTech ? ShowtimeLogic.formatScreeningTechLabel(option) : option, isOn: filterOverrideSelection(group, option: option))
-                                    .disabled(uncheckedOverride(in: draft.filters, group: group) == nil || isLoading)
-                            }
-                        }
-                        .padding(.top, 8)
-                    } label: {
-                        Text(group.title).font(.subheadline.weight(.semibold))
-                    }
+            PreferenceSurface {
+                ScreeningGrid(
+                    exclusions: { uncheckedOverride(in: draft.filters, group: $0) ?? defaultUnchecked($0) },
+                    inheritance: { filterInheritanceBinding($0) }
+                ) { group, values in
+                    setUncheckedOverride(values, in: &draft.filters, group: group)
                 }
+                .disabled(isLoading || isSaving)
             }
 
             HStack(spacing: 8) {
@@ -334,31 +289,6 @@ struct TicketAlertCriteriaView: View {
             set: { inherited in
                 if inherited { setUncheckedOverride(nil, in: &draft.filters, group: group) }
                 else { setUncheckedOverride(defaultUnchecked(group), in: &draft.filters, group: group) }
-            }
-        )
-    }
-
-    private func filterOverrideSelection(_ group: TicketAlertFilterGroup, option: String) -> Binding<Bool> {
-        Binding(
-            get: {
-                let unchecked = uncheckedOverride(in: draft.filters, group: group) ?? defaultUnchecked(group)
-                return !unchecked.contains(option)
-            },
-            set: { selected in
-                var values = uncheckedOverride(in: draft.filters, group: group) ?? defaultUnchecked(group)
-                if selected { values.removeAll { $0 == option } }
-                else if !values.contains(option) { values.append(option) }
-                setUncheckedOverride(values.sorted(), in: &draft.filters, group: group)
-            }
-        )
-    }
-
-    private func groupExpansion(_ key: String) -> Binding<Bool> {
-        Binding(
-            get: { expandedGroups.contains(key) },
-            set: { expanded in
-                if expanded { expandedGroups.insert(key) }
-                else { expandedGroups.remove(key) }
             }
         )
     }
@@ -430,4 +360,66 @@ private func preferencesBody(_ preferences: TicketAlertPreferences) throws -> Da
         "notificationMode": preferences.notificationMode,
         "filters": filters,
     ])
+}
+
+struct ScreeningGrid: View {
+    @Environment(AccountStore.self) private var account
+    @ScaledMetric private var minimumWidth: CGFloat = 126
+    let exclusions: (TicketAlertFilterGroup) -> [String]
+    var inheritance: ((TicketAlertFilterGroup) -> Binding<Bool>)? = nil
+    let update: (TicketAlertFilterGroup, [String]) -> Void
+
+    private var accent: Color { Color(hexString: account.preferences.siteColor) ?? BrandStyle.accent }
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: minimumWidth), spacing: 10, alignment: .top)], spacing: 18) {
+            ForEach(TicketAlertFilterGroup.allCases) { group in
+                let hidden = exclusions(group)
+                VStack(spacing: 7) {
+                    Text(LocalizedStringKey(group.title))
+                        .font(.subheadline.bold())
+                        .multilineTextAlignment(.center)
+                        .frame(minHeight: minimumWidth * 0.34)
+                        .accessibilityAddTraits(.isHeader)
+                    if let useDefault = inheritance?(group) {
+                        Toggle("Use account filter", isOn: useDefault)
+                            .toggleStyle(.button)
+                            .font(.caption)
+                            .tint(accent)
+                    }
+                    choice("All", selected: hidden.isEmpty, prominent: true) {
+                        update(group, hidden.isEmpty ? group.options : [])
+                    }
+                    ForEach(group.options, id: \.self) { option in
+                        let label = group == .screeningTech ? ShowtimeLogic.formatScreeningTechLabel(option) : option
+                        choice(label, selected: !hidden.contains(option)) {
+                            update(group, Self.toggling(option, in: hidden))
+                        }
+                    }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(Text(LocalizedStringKey(group.title)))
+                .accessibilityIdentifier("preferences.screeningFilter.\(group.rawValue)")
+            }
+        }
+    }
+
+    static func toggling(_ option: String, in hidden: [String]) -> [String] {
+        hidden.contains(option) ? hidden.filter { $0 != option } : (hidden + [option]).sorted()
+    }
+
+    private func choice(_ title: String, selected: Bool, prominent: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(LocalizedStringKey(title))
+                .font(.subheadline.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .foregroundStyle(selected && prominent ? Color.black : Color.primary)
+                .background(selected ? accent.opacity(prominent ? 1 : 0.16) : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(selected ? accent.opacity(0.65) : Color.secondary.opacity(0.35)))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
 }

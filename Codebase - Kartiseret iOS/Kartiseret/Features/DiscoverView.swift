@@ -429,6 +429,11 @@ struct GiveawayPage: View {
     @State private var email = ""
     @FocusState private var emailFocused: Bool
 
+    static func termsURL(hebrew: Bool) -> URL {
+        let id = hebrew ? "f2baa12df3f7ee1603417ec69448a23d" : "2400a18faa794145f98b2984a01590d3"
+        return URL(string: "https://gist.github.com/jeremyjacob101/" + id)!
+    }
+
     init(route: GiveawayRoute) {
         _isHebrew = State(initialValue: route.isHebrew)
     }
@@ -438,6 +443,11 @@ struct GiveawayPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                Image(isHebrew ? "Giveaway-he" : "Giveaway-en")
+                    .resizable()
+                    .scaledToFit()
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .accessibilityHidden(true)
                 Label("Win two movie tickets", systemImage: "gift")
                     .font(.title.bold())
                 Text("To celebrate Kartiseret’s launch, one winner will receive two movie tickets.")
@@ -455,11 +465,14 @@ struct GiveawayPage: View {
                 if giveaway.entryResult == .accepted {
                     Button("Explore Kartiseret") { dismiss() }
                 }
-                DisclosureGroup("Giveaway terms and privacy") {
-                    Text("The winner will be drawn at random after entries close and contacted by email. We use your email only to administer the giveaway.")
-                        .foregroundStyle(.secondary)
-                        .padding(.top, 8)
+                Link(destination: Self.termsURL(hebrew: isHebrew)) {
+                    Label("Giveaway terms and privacy", systemImage: "arrow.up.right.square")
+                        .frame(minHeight: 44)
                 }
+                .accessibilityIdentifier("giveaway.terms")
+                Text("The winner will be drawn at random after entries close and contacted by email. We use your email only to administer the giveaway.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
             .frame(maxWidth: 560, alignment: .leading)
             .padding(20)
