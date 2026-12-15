@@ -22,10 +22,28 @@ final class KartiseretUITests: XCTestCase {
         XCTAssertFalse(email.exists)
     }
 
+    func testDiscoverSearchAlignmentAndDismissal() {
+        let app = launchFixture()
+        let title = app.navigationBars["Kartiseret"].staticTexts.firstMatch
+        let button = app.buttons["discover.search"]
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 6))
+        XCTAssertEqual(title.frame.midY, button.frame.midY, accuracy: 2)
+        for query in ["", "Archive"] {
+            button.tap()
+            XCTAssertTrue(field.waitForExistence(timeout: 3))
+            if !query.isEmpty { field.typeText(query) }
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            XCTAssertTrue(title.waitForExistence(timeout: 3))
+            XCTAssertFalse(field.exists)
+            XCTAssertFalse(app.keyboards.firstMatch.exists)
+        }
+    }
+
     func testSearchCanOpenANationwideCinemathequeOnlyFilm() {
         let app = launchFixture()
         app.buttons["discover.search"].tap()
-        let search = app.textFields["discover.searchField"]
+        let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.tap()
         search.typeText("Archive Film")

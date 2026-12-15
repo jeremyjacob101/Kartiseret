@@ -13,9 +13,8 @@ struct DiscoverView: View {
     @Environment(\.layoutDirection) private var layoutDirection
     @ScaledMetric(relativeTo: .largeTitle) private var introductionTitleSize: CGFloat = 32
     @ScaledMetric(relativeTo: .body) private var featuredCardHeight: CGFloat = 212
-    @State private var showingSearch = false
-    @State private var searchQuery = ""
-    @FocusState private var searchFocused: Bool
+    @State private var searching = false
+    @State private var query = ""
     @State private var featuredIndex = 0
     @State private var autoplayOverride: Bool?
     @State private var giveaway = GiveawayPageState()
@@ -30,28 +29,41 @@ struct DiscoverView: View {
     private var reReleases: [Movie] { ShowtimeLogic.movies(nowPlaying, category: .reReleases) }
 
     var body: some View {
-        VStack(spacing: 0) {
-            searchPill
-                .padding(.horizontal, 18)
-                .padding(.vertical, 6)
-            if showingSearch {
-                CatalogSearchView(query: searchQuery)
+        Group {
+            if searching {
+                CatalogSearchView(query: query)
+                    .searchable(text: $query, isPresented: $searching,
+                                placement: .navigationBarDrawer(displayMode: .always),
+                                prompt: "Search movies")
             } else {
                 discoverContent
             }
         }
+        .onChange(of: searching) { _, active in
+            if !active { query = "" }
+        }
         .background(highContrast ? Color.black : BrandStyle.background)
         .navigationTitle("Kartiseret")
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(for: CinemathequeSearchRoute.self) { CinemathequesView(isActive: true, search: $0) }
         .toolbar {
-            if account.state == .guest {
+            if !searching, account.state == .guest {
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink { GuestSettingsView() } label: {
                         Image(systemName: "gearshape")
                     }
                     .accessibilityLabel("Settings")
                     .accessibilityIdentifier("discover.settings")
+                }
+            }
+            if !searching {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        searching = true
+                    } label: {
+                        Label("Search movies", systemImage: "magnifyingglass")
+                    }
+                    .accessibilityIdentifier("discover.search")
                 }
             }
         }
@@ -66,40 +78,6 @@ struct DiscoverView: View {
             await store.loadCatalog(.comingSoon)
             await featured
         }
-    }
-
-    private var searchPill: some View {
-        HStack(spacing: 4) {
-            Button {
-                if showingSearch {
-                    searchFocused = false
-                    searchQuery = ""
-                }
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.21)) {
-                    showingSearch.toggle()
-                }
-            } label: {
-                Image(systemName: "magnifyingglass")
-                    .font(.headline)
-                    .frame(width: 44, height: 44)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text(showingSearch ? "Close search" : "Search movies"))
-            .accessibilityIdentifier("discover.search")
-            if showingSearch {
-                TextField("Search movies", text: $searchQuery, prompt: Text(verbatim: ""))
-                    .accessibilityIdentifier("discover.searchField")
-                    .focused($searchFocused)
-                    .autocorrectionDisabled()
-                    .padding(.trailing, 14)
-                    .task { searchFocused = true }
-            }
-        }
-        .frame(maxWidth: showingSearch ? .infinity : nil)
-        .background(.white, in: Capsule())
-        .environment(\.colorScheme, .light)
-        .foregroundStyle(.black)
-        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     private var discoverContent: some View {
