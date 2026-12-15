@@ -91,8 +91,8 @@ describe("Navbar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open search" }));
 
     expect(
-      screen.queryByRole("button", { name: /settings/i }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("button", { name: /settings/i }),
+    ).toBeInTheDocument();
     expect(callbacks.onMoviesNavClick).toHaveBeenCalledOnce();
     expect(callbacks.onSoonsNavClick).toHaveBeenCalledOnce();
     expect(callbacks.onSearchOpen).toHaveBeenCalledOnce();

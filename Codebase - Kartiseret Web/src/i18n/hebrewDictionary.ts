@@ -357,6 +357,14 @@ const HEBREW_TEXT: Readonly<Record<string, string>> = {
   "Language and accessibility settings": "הגדרות שפה ונגישות",
   "Larger text": "טקסט מוגדל",
   "Reduce motion": "הפחתת תנועה",
+  "Highlight links": "הדגשת קישורים",
+  "Reset accessibility settings": "איפוס הגדרות נגישות",
+  "Accessibility statement": "הצהרת נגישות",
+  "Report an accessibility issue": "דיווח על בעיית נגישות",
+  "Cookie notice": "הודעה על שימוש בעוגיות",
+  "This site uses cookies to improve your browsing experience.":
+    "האתר משתמש בעוגיות (Cookies) לשיפור חוויית הגלישה.",
+  "Got it": "הבנתי",
   "High contrast": "ניגודיות גבוהה",
   "Movie posters are shown in English for now.":
     "כרזות הסרטים מוצגות באנגלית בשלב זה.",

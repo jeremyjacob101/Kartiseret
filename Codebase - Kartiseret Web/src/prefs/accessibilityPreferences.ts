@@ -4,6 +4,7 @@ const preferenceKeys = [
   "larger-text",
   "reduce-motion",
   "high-contrast",
+  "highlight-links",
 ] as const;
 type AccessibilityPreference = (typeof preferenceKeys)[number];
 

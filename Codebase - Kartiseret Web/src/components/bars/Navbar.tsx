@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MouseEventHandler } from "react";
-import { Clock8, Film, Settings } from "lucide-react";
+import { Clock8, Film, Accessibility } from "lucide-react";
 import { Link } from "react-router";
 import "./Navbar.css";
 import { MovieSearchMenu, type MovieSearchCollection, type MovieSearchResult } from "../MovieSearchMenu";
@@ -8,6 +8,7 @@ import { usePublicRouteLocation } from "../../routing/PublicRouteLocation";
 import { useReducedMotion } from "../../prefs/accessibilityPreferences";
 import { notifyNavbarCitySelection } from "../maps/navbarCitySelection";
 import { AccessibilityPreferences } from "../AccessibilityPreferences";
+import { supportEmail } from "../../routing/siteInformation";
 import { TheaterMapDialog } from "../maps/TheaterMapDialog";
 import { useLocale } from "../../i18n/locale";
 import { UserMenu } from "../UserMenu";
@@ -50,7 +51,7 @@ function QuickPreferences() {
         aria-label={t("Language and accessibility settings")}
         title={t("Language and accessibility settings")}
       >
-        <Settings
+        <Accessibility
           size={20}
           strokeWidth={2.75}
           className="app-accent-icon"
@@ -78,6 +79,19 @@ function QuickPreferences() {
           </select>
         </label>
         <AccessibilityPreferences />
+        <Link
+          to="/accessibility"
+          onClick={() => {
+            if (detailsRef.current) detailsRef.current.open = false;
+          }}
+        >
+          {t("Accessibility statement")}
+        </Link>
+        <a
+          href={`mailto:${supportEmail}?subject=${encodeURIComponent("Kartiseret · Accessibility")}`}
+        >
+          {t("Report an accessibility issue")}
+        </a>
       </div>
     </details>
   );
@@ -113,7 +127,6 @@ function NavbarActions({
   onSearchOpen,
   onSelectResult,
 }: NavbarActionsProps) {
-  const isSignedIn = useUserPreferencesStore((state) => Boolean(state.user));
   return (
     <div className="navbar-actions">
       <div>
@@ -130,7 +143,7 @@ function NavbarActions({
           onPreferenceLocationChange={notifyNavbarCitySelection}
         />
       </div>
-      {isSignedIn ? null : <QuickPreferences />}
+      <QuickPreferences />
       <UserMenu />
     </div>
   );

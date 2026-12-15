@@ -30,11 +30,11 @@ import { usePublicationRevision } from "./hooks/usePublicationRevision";
 import { indexUpcomingCinemathequeCities } from "./data/cinematheques";
 import { usePublicRenderInstant } from "./contexts/PublicRenderClock";
 import { type MovieSearchResult } from "./components/MovieSearchMenu";
+import { BottomBar, CookieNotice } from "./components/bars/BottomBar";
 import { MoviePosterArtwork } from "./components/MoviePosterArtwork";
 import { siteInformationPages } from "./routing/siteInformation";
 import { movieCodeSchema } from "@kartiseret/contracts/runtime";
 import { adminStatusQueryOptions } from "./data/adminStatus";
-import { BottomBar } from "./components/bars/BottomBar";
 import { useDeviceStore } from "./device/useDeviceType";
 import { localizePathname } from "./i18n/localeRouting";
 import { PASSWORD_RESET_PATH } from "./lib/authRoutes";
@@ -1697,6 +1697,7 @@ function MainApplication() {
         </main>
 
         <BottomBar />
+        <CookieNotice />
       </div>
     </PublicRouteLocationProvider>
   );

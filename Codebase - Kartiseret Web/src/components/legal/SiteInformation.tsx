@@ -225,6 +225,12 @@ function getDocuments(
             <ul>
               <li>
                 {copy(
+                  "Open the wheelchair icon in the website navigation to change language, enlarge text, reduce motion, increase contrast or underline links. Accessibility settings stay in this browser and are also available in User Preferences. Reset clears only those four options.",
+                  "דרך סמל כיסא הגלגלים בתפריט הניווט באתר אפשר לשנות שפה, להגדיל טקסט, להפחית תנועה, להגביר ניגודיות ולהוסיף קו תחתון לקישורים. הגדרות הנגישות נשמרות בדפדפן זה וזמינות גם בהעדפות המשתמש. האיפוס חל רק על ארבע אפשרויות הנגישות.",
+                )}
+              </li>
+              <li>
+                {copy(
                   "On the website, you can tab through the main navigation and use the arrow keys to change films or Escape to close an open film in the movie carousel.",
                   "באתר אפשר לעבור בין פריטי הניווט הראשיים באמצעות Tab, לעבור בין סרטים באמצעות מקשי החצים ולסגור סרט פתוח בקרוסלה באמצעות Escape.",
                 )}
@@ -335,6 +341,12 @@ function getDocuments(
           ),
           content: (
             <>
+              <p>
+                {copy(
+                  "This browser stores accessibility choices and cookie notice dismissal, even when signed in. Dismissing the notice does not grant consent to tracking. We count ticket link clicks by film, cinema and screening without attaching your account ID. Opening a cinema map may send request information to Google Maps.",
+                  "הדפדפן שומר את הגדרות הנגישות ואת סגירת הודעת העוגיות גם בזמן חיבור לחשבון. סגירת ההודעה אינה הסכמה למעקב. אנו סופרים לחיצות על קישורי כרטיסים לפי סרט, קולנוע והקרנה ללא צירוף מזהה החשבון. פתיחת מפת קולנוע עשויה להעביר פרטי בקשה למפות Google.",
+                )}
+              </p>
               <p>
                 {copy(
                   "The website uses sign-in cookies to keep your account signed in. Browser storage remembers the city and language you select as a guest and can cache your theme so it appears when the page loads. Clearing Kartiseret’s site data in your browser can sign you out and reset these local choices. Preferences saved to your account are managed in User Preferences. The iOS app keeps sign-in credentials in the iOS Keychain and stores preferences on the device.",

@@ -884,6 +884,9 @@ test("guest settings apply and retain accessibility choices and language", async
   const html = page.locator("html");
   const originalSize = await html.evaluate((element) =>
     parseFloat(getComputedStyle(element).fontSize));
+  const notice = page.locator(".cookie-notice");
+  await expect(notice.getByRole("link")).toHaveAttribute("href", "/privacy");
+  await notice.getByText("Got it").click();
   const gear = page.locator(".navbar-quick-preferences summary");
   const panel = page.locator(".navbar-quick-preferences-panel");
   await gear.click();
@@ -898,9 +901,17 @@ test("guest settings apply and retain accessibility choices and language", async
 
   await page.reload();
   await gear.click();
+  await expect(notice).toHaveCount(0);
   for (const name of ["Larger text", "Reduce motion", "High contrast"]) {
     await expect(panel.getByRole("checkbox", { name })).toBeChecked();
   }
+  await panel.getByText("Highlight links").click();
+  await expect(panel.getByRole("link").first()).toHaveCSS(
+    "text-decoration-line",
+    "underline",
+  );
+  await panel.getByText("Reset accessibility settings").click();
+  await expect(panel.locator("input:checked")).toHaveCount(0);
   await panel.getByRole("combobox", { name: "Language" }).selectOption("he");
   await expect(page).toHaveURL(/\/he\/movies$/);
   await expect(html).toHaveAttribute("dir", "rtl");

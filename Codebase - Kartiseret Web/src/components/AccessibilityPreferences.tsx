@@ -5,6 +5,7 @@ const controls = [
   { key: "larger-text", label: "Larger text" },
   { key: "reduce-motion", label: "Reduce motion" },
   { key: "high-contrast", label: "High contrast" },
+  { key: "highlight-links", label: "Highlight links" },
 ] as const;
 
 function AccessibilityToggle({
@@ -38,6 +39,15 @@ export function AccessibilityPreferences() {
       {controls.map((control) => (
         <AccessibilityToggle key={control.key} control={control} />
       ))}
+      <button
+        type="button"
+        className="accessibility-reset"
+        onClick={() =>
+          controls.forEach(({ key }) => setAccessibilityPreference(key, false))
+        }
+      >
+        {t("Reset accessibility settings")}
+      </button>
     </fieldset>
   );
 }

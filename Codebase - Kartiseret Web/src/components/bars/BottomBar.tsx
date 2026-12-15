@@ -3,6 +3,51 @@ import { siteInformationPages } from "../../routing/siteInformation";
 import { useLocale } from "../../i18n/locale";
 import { Link } from "react-router";
 import "./BottomBar.css";
+import { useSyncExternalStore, useState } from "react";
+
+const noticeKey = "kartiseret:cookie-notice";
+function subscribeNotice(refresh: () => void) {
+  window.addEventListener("storage", refresh);
+  return () => window.removeEventListener("storage", refresh);
+}
+function readNotice() {
+  try {
+    return localStorage.getItem(noticeKey) === "1";
+  } catch {
+    return false;
+  }
+}
+export function CookieNotice() {
+  const { t } = useLocale();
+  const [dismissed, setDismissed] = useState(false);
+  const acknowledged = useSyncExternalStore(
+    subscribeNotice,
+    readNotice,
+    () => true,
+  );
+  if (dismissed || acknowledged) return null;
+  return (
+    <section className="cookie-notice" aria-label={t("Cookie notice")}>
+      <span>
+        {t("This site uses cookies to improve your browsing experience.")}{" "}
+        <Link to="/privacy">{t("Privacy Policy")}</Link>
+      </span>
+      <button
+        type="button"
+        onClick={() => {
+          setDismissed(true);
+          try {
+            localStorage.setItem(noticeKey, "1");
+          } catch {
+            /* Dismiss for this session. */
+          }
+        }}
+      >
+        {t("Got it")}
+      </button>
+    </section>
+  );
+}
 
 export function BottomBar() {
   const { pathname } = usePublicRouteLocation();

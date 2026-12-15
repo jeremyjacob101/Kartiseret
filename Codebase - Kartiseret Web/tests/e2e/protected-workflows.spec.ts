@@ -37,8 +37,8 @@ async function login(page: Page, email = "browser@example.test") {
     page.getByRole("button", { name: "Open User Preferences" }),
   ).toBeVisible();
   const actions = page.locator(".navbar-actions");
-  await expect(actions.locator(":scope > *")).toHaveCount(3);
-  await expect(actions.locator(".navbar-quick-preferences")).toHaveCount(0);
+  await expect(actions.locator(":scope > *")).toHaveCount(4);
+  await expect(actions.locator(".navbar-quick-preferences")).toHaveCount(1);
   await page
     .getByRole("button", { name: "Open User Preferences", exact: true })
     .click();
@@ -121,6 +121,16 @@ test("signed-in appearance exposes the same device accessibility settings", asyn
   await accessibility.getByRole("checkbox", { name: "Larger text" }).uncheck();
   await accessibility.getByRole("checkbox", { name: "Reduce motion" }).check();
   await accessibility.getByRole("checkbox", { name: "High contrast" }).check();
+  await accessibility.getByText("Highlight links").click();
+  await actions.locator("summary").click();
+  await expect(
+    actions.getByRole("checkbox", { name: "Highlight links" }),
+  ).toBeChecked();
+  await actions.getByText("Highlight links").click();
+  await page.keyboard.press("Escape");
+  await expect(
+    accessibility.getByRole("checkbox", { name: "Highlight links" }),
+  ).not.toBeChecked();
   await page.reload();
   await expect(
     accessibility.getByRole("checkbox", { name: "Larger text" }),

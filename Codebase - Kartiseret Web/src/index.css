@@ -732,3 +732,68 @@ html[data-home-intro="pending"] .home-poster-row {
   overflow-wrap: anywhere;
   pointer-events: none;
 }
+
+html[data-highlight-links] a[href]:not(:has(img, picture, video)),
+html[data-highlight-links] a[href] :is(span, strong, bdi) {
+  text-decoration-line: underline !important;
+  text-underline-offset: 0.16em;
+}
+.accessibility-reset {
+  justify-self: start;
+  background: transparent;
+  border: none;
+  font: inherit;
+  color: inherit;
+  padding: 6px 0;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.navbar-quick-preferences-panel {
+  max-height: calc(100dvh - 110px);
+  overflow: auto;
+}
+.navbar-quick-preferences-panel a {
+  color: inherit;
+  text-decoration: underline;
+  padding-block: 4px;
+}
+.cookie-notice {
+  position: sticky;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: fit-content;
+  max-width: calc(100% - 16px);
+  margin: 12px auto 0;
+  padding: 8px 12px;
+  border: 1px solid #9884ac;
+  border-radius: 16px;
+  background: #29252e;
+  color: white;
+  font-size: .875rem;
+  line-height: 1.4;
+}
+.cookie-notice a {
+  color: inherit;
+  text-decoration: underline;
+}
+.cookie-notice button {
+  flex: none;
+  padding: 8px 12px;
+  color: #241532;
+  background: #eee1ff;
+  font: inherit;
+  font-weight: 700;
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.cookie-notice :focus-visible, .navbar-quick-preferences :focus-visible, .accessibility-reset:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 2px;
+}
+html:has(.cookie-notice) {
+  scroll-padding-bottom: 8rem;
+}
