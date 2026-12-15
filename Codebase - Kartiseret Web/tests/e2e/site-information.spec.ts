@@ -61,6 +61,11 @@ for (const viewport of [
   }) => {
     await page.setViewportSize(viewport);
     await page.goto("/attribution");
+    await expect(page.locator(".site-info-index a").last()).toHaveAttribute(
+      "href",
+      "#thanks",
+    );
+    await expect(page.locator("#thanks")).toContainText("Shaun");
     const logos = page.locator(".site-info-source-logo img");
     await expect(logos).toHaveCount(20);
     for (const logo of await logos.all()) {

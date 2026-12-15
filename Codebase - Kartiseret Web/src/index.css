@@ -758,7 +758,8 @@ html[data-highlight-links] a[href] :is(span, strong, bdi) {
   padding-block: 4px;
 }
 .cookie-notice {
-  position: sticky;
+  position: fixed;
+  right: max(8px, env(safe-area-inset-right));
   bottom: max(8px, env(safe-area-inset-bottom));
   z-index: 10;
   display: flex;
@@ -766,7 +767,7 @@ html[data-highlight-links] a[href] :is(span, strong, bdi) {
   gap: 12px;
   width: fit-content;
   max-width: calc(100% - 16px);
-  margin: 12px auto 0;
+  margin: 0;
   padding: 8px 12px;
   border: 1px solid #9884ac;
   border-radius: 16px;
@@ -796,4 +797,8 @@ html[data-highlight-links] a[href] :is(span, strong, bdi) {
 }
 html:has(.cookie-notice) {
   scroll-padding-bottom: 8rem;
+}
+
+.app-shell:has(> .cookie-notice) {
+  padding-bottom: calc(8rem + env(safe-area-inset-bottom));
 }

@@ -735,6 +735,18 @@ function getDocuments(
             </>
           ),
         },
+        {
+          id: "thanks",
+          title: copy("Thanks", "תודות"),
+          content: (
+            <p>
+              {copy(
+                "Thank you to Shaun, Yoni, Alison, Yoni, Michal, and everyone who tested Kartiseret, shared a tip, or helped me along the way. You made this app possible.",
+                "תודה לשון, ליוני, לאליסון, ליוני, למיכל ולכל מי שבדקו את סרטרט, נתנו עצות או עזרו לי לאורך הדרך. בזכותכם האפליקציה הזו קיימת.",
+              )}
+            </p>
+          ),
+        },
       ],
     },
   };

@@ -885,6 +885,8 @@ test("guest settings apply and retain accessibility choices and language", async
   const originalSize = await html.evaluate((element) =>
     parseFloat(getComputedStyle(element).fontSize));
   const notice = page.locator(".cookie-notice");
+  await expect(notice).toBeInViewport({ ratio: 1 });
+  await expect(notice).toHaveCSS("position", "fixed");
   await expect(notice.getByRole("link")).toHaveAttribute("href", "/privacy");
   await notice.getByText("Got it").click();
   const gear = page.locator(".navbar-quick-preferences summary");
