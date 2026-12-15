@@ -1,2843 +1,3443 @@
 {
-  "sourceLanguage": "en",
-  "strings": {
-    "Accessibility": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "נגישות"
+  "sourceLanguage" : "en",
+  "strings" : {
+    "" : {
+
+    },
+    "·" : {
+
+    },
+    "%@ · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "%@ cinemas" : {
+
+    },
+    "%@, %@ · %@ at %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$@ · %3$@ at %4$@"
+          }
+        }
+      }
+    },
+    "%lld films" : {
+
+    },
+    "%lld lists" : {
+
+    },
+    "%lld matched of %lld films" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld matched of %2$lld films"
+          }
+        }
+      }
+    },
+    "%lld of %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "%lld of %lld included" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld included"
+          }
+        }
+      }
+    },
+    "%lld scanned QR code%@ are waiting to be saved." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld scanned QR code%2$@ are waiting to be saved."
           }
         }
       }
     },
-    "Account": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "חשבון"
+    "%lld ticket QR code%@ ready" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld ticket QR code%2$@ ready"
           }
         }
       }
     },
-    "Account Security": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "אבטחת החשבון"
+    "%lld watching" : {
+
+    },
+    "Accessibility" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "נגישות"
+          }
+        }
+      }
+    },
+    "Account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חשבון"
+          }
+        }
+      }
+    },
+    "Account deleted" : {
+
+    },
+    "Account Security" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אבטחת החשבון"
+          }
+        }
+      }
+    },
+    "Add a film to get an alert when matching screenings appear." : {
+
+    },
+    "Add a password" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הוספת סיסמה"
           }
         }
       }
     },
-    "Add a password": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הוספת סיסמה"
+    "Add a verified email address before setting up a password." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "יש להוסיף כתובת אימייל מאומתת לפני הגדרת סיסמה."
           }
         }
       }
     },
-    "Add a verified email address before setting up a password.": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "יש להוסיף כתובת אימייל מאומתת לפני הגדרת סיסמה."
+    "Add all tickets to Apple Wallet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הוספת כל הכרטיסים ל־Apple Wallet"
           }
         }
       }
+    },
+    "Add Letterboxd list" : {
+
     },
-    "Add all tickets to Apple Wallet": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הוספת כל הכרטיסים ל־Apple Wallet"
+    "Add more screenshots from Files" : {
+
+    },
+    "Add more ticket screenshots from Photos" : {
+
+    },
+    "Add or Update in Apple Wallet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הוספה או עדכון ב־Apple Wallet"
           }
         }
       }
+    },
+    "Adding list…" : {
+
     },
-    "Add or Update in Apple Wallet": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הוספה או עדכון ב־Apple Wallet"
+    "Adventure" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הרפתקאות"
           }
         }
       }
     },
-    "Adventure": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הרפתקאות"
+    "Afula" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "עפולה"
           }
         }
       }
     },
-    "Afula": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "עפולה"
+    "Alert defaults" : {
+
+    },
+    "Alert sent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ההתראה נשלחה"
           }
         }
       }
     },
-    "Alert sent": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ההתראה נשלחה"
+    "All" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הכול"
           }
         }
       }
     },
-    "All Showtimes": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "כל ההקרנות"
+    "All cinemas included" : {
+
+    },
+    "All Showtimes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כל ההקרנות"
           }
         }
       }
+    },
+    "Allow notifications so movie alerts can appear on your Lock Screen." : {
+
     },
-    "Appearance": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "מראה האתר"
+    "Already have an account? Sign in" : {
+
+    },
+    "Appearance" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מראה האתר"
           }
         }
       }
     },
-    "Apple access could not be removed right now. Request a new confirmation email and try again.": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "לא ניתן להסיר כרגע את הגישה ל־Apple. יש לבקש הודעת אישור חדשה ולנסות שוב."
+    "Apple access could not be removed right now. Request a new confirmation email and try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לא ניתן להסיר כרגע את הגישה ל־Apple. יש לבקש הודעת אישור חדשה ולנסות שוב."
           }
         }
       }
     },
-    "Ashdod": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "אשדוד"
+    "Ashdod" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אשדוד"
           }
         }
       }
     },
-    "Ashkelon": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "אשקלון"
+    "Ashkelon" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אשקלון"
           }
         }
       }
     },
-    "Automatic": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "אוטומטי"
+    "Automatic" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אוטומטי"
           }
         }
       }
+    },
+    "Available %@" : {
+
     },
-    "Ayalon": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "איילון"
+    "Ayalon" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "איילון"
           }
         }
       }
     },
-    "Bat Yam": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "בת ים"
+    "Back in Theaters" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הקרנות חוזרות"
           }
         }
       }
     },
-    "Beer Sheva": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "באר שבע"
+    "Bat Yam" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "בת ים"
           }
         }
       }
     },
-    "Blue": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "כחול"
+    "Beer Sheva" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "באר שבע"
           }
         }
       }
     },
-    "Both": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "דוא״ל ו־iPhone"
+    "Blue" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כחול"
           }
         }
       }
     },
-    "Cancel": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ביטול"
+    "Booking link opened" : {
+
+    },
+    "Both" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "דוא״ל ו־iPhone"
           }
         }
       }
+    },
+    "Browsing showtimes and opening ticket links are available without an account." : {
+
     },
-    "Cancel ticket alert": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ביטול התראת כרטיסים"
+    "Cancel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ביטול"
           }
         }
       }
     },
-    "Carmiel": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "כרמיאל"
+    "Cancel editing" : {
+
+    },
+    "Cancel ticket alert" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ביטול התראת כרטיסים"
           }
         }
       }
     },
-    "Certified Fresh": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "טרי במיוחד"
+    "Carmiel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כרמיאל"
           }
         }
       }
     },
-    "Chadera": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "חדרה"
+    "Certified Fresh" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "טרי במיוחד"
           }
         }
       }
     },
-    "Change password": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "שינוי סיסמה"
+    "Chadera" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חדרה"
           }
         }
       }
     },
-    "Choose city": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "בחירת עיר"
+    "Change password" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שינוי סיסמה"
           }
         }
       }
+    },
+    "Check the date and time before saving. Kartiseret prefilled the latest showtime you opened when it could match one." : {
+
+    },
+    "Check your email" : {
+
     },
-    "Choose how ratings and titles appear while you browse.": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "בחירת אופן הצגת הדירוגים והכותרות בזמן הגלישה."
+    "Choose city" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "בחירת עיר"
           }
         }
       }
     },
-    "Choose on map": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "בחירה במפה"
+    "Choose custom artwork or hide a movie from your views." : {
+
+    },
+    "Choose day" : {
+
+    },
+    "Choose how ratings and titles appear while you browse." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "בחירת אופן הצגת הדירוגים והכותרות בזמן הגלישה."
           }
         }
       }
     },
-    "Cinema": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "בית קולנוע"
+    "Choose on map" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "בחירה במפה"
           }
         }
       }
+    },
+    "Choose screening date" : {
+
     },
-    "Cinema City": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "סינמה סיטי"
+    "Choose screenshot from Files" : {
+
+    },
+    "Choose ticket screenshots from Photos" : {
+
+    },
+    "Cinema" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "בית קולנוע"
           }
         }
       }
     },
-    "Cinema map": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "מפת בתי קולנוע"
+    "Cinema City" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סינמה סיטי"
           }
         }
       }
     },
-    "Cinematheque": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "סינמטק"
+    "Cinema map" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מפת בתי קולנוע"
           }
         }
       }
     },
-    "Cinematheque search is temporarily unavailable.": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "חיפוש בסינמטקים אינו זמין כרגע."
+    "Cinematheque" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סינמטק"
           }
         }
       }
+    },
+    "Cinematheque · %@" : {
+
     },
-    "Cinematheques": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "סינמטקים"
+    "Cinematheque search is temporarily unavailable." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חיפוש בסינמטקים אינו זמין כרגע."
           }
         }
       }
     },
-    "Cities": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ערים"
+    "Cinematheques" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סינמטקים"
           }
         }
       }
     },
-    "City": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "עיר"
+    "Cities" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ערים"
           }
         }
       }
     },
-    "Close": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "סגירה"
+    "City" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "עיר"
           }
         }
       }
     },
-    "Close search": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "סגירת החיפוש"
+    "Close" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סגירה"
           }
         }
       }
     },
-    "Close trailer": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "סגירת הטריילר"
+    "Close search" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סגירת החיפוש"
           }
         }
       }
     },
-    "Comedy": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "קומדיה"
+    "Close trailer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סגירת הטריילר"
           }
         }
       }
     },
-    "Coming Soon": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "בקרוב"
+    "Comedy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "קומדיה"
           }
         }
       }
     },
-    "Confirm and delete account": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "אישור ומחיקת החשבון"
+    "Coming Soon" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "בקרוב"
           }
         }
       }
     },
-    "Confirm new password": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "אימות הסיסמה החדשה"
+    "COMING SOON" : {
+
+    },
+    "Coming Soon watches" : {
+
+    },
+    "Confirm and delete account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אישור ומחיקת החשבון"
           }
         }
       }
+    },
+    "Confirm both the show date and time, or use a recent showtime suggestion, before saving." : {
+
+    },
+    "Confirm deletion" : {
+
     },
-    "Connect another sign-in method before disconnecting this one.": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "יש לחבר שיטת התחברות נוספת לפני ניתוק השיטה הזאת."
+    "Confirm new password" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אימות הסיסמה החדשה"
           }
         }
       }
     },
-    "Create a new password": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "יצירת סיסמה חדשה"
+    "Connect another sign-in method before disconnecting this one." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "יש לחבר שיטת התחברות נוספת לפני ניתוק השיטה הזאת."
           }
         }
       }
     },
-    "Create account": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "יצירת חשבון"
+    "Connected lists" : {
+
+    },
+    "Couldn’t load this right now" : {
+
+    },
+    "Couldn’t open this link" : {
+
+    },
+    "Create a new password" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "יצירת סיסמה חדשה"
           }
         }
       }
     },
-    "Create your account": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "יצירת החשבון שלך"
+    "Create account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "יצירת חשבון"
           }
         }
       }
     },
-    "Credits": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "קרדיטים"
+    "Create Account" : {
+
+    },
+    "Create your account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "יצירת החשבון שלך"
           }
         }
       }
     },
-    "Current password": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "סיסמה נוכחית"
+    "Credits" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "קרדיטים"
           }
         }
       }
     },
-    "Default city": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "עיר ברירת מחדל"
+    "Current password" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סיסמה נוכחית"
           }
         }
       }
+    },
+    "Date found" : {
+
+    },
+    "DEFAULT" : {
+
     },
-    "Delete account": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "מחיקת חשבון"
+    "Default city" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "עיר ברירת מחדל"
           }
         }
       }
     },
-    "Delete this ticket?": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "למחוק את הכרטיס הזה?"
+    "DELETE" : {
+
+    },
+    "Delete account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מחיקת חשבון"
           }
         }
       }
     },
-    "Delete ticket": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "מחיקת כרטיס"
+    "Delete this ticket?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "למחוק את הכרטיס הזה?"
           }
         }
       }
     },
-    "Deleting account…": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "מוחק את החשבון…"
+    "Delete ticket" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מחיקת כרטיס"
           }
         }
       }
     },
-    "Disconnect": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ניתוק"
+    "Deleting account…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מוחק את החשבון…"
           }
         }
       }
     },
-    "Disconnect this sign-in method?": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "לנתק את שיטת ההתחברות הזאת?"
+    "Discard" : {
+
+    },
+    "Disconnect" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ניתוק"
           }
         }
       }
     },
-    "Discover": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "גילוי"
+    "Disconnect this sign-in method?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לנתק את שיטת ההתחברות הזאת?"
           }
         }
       }
     },
-    "Discovery": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "גילוי סרטים"
+    "Discover" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "גילוי"
           }
         }
       }
     },
-    "Done": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "סיום"
+    "Discovery" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "גילוי סרטים"
           }
         }
       }
     },
-    "Drama": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "דרמה"
+    "Done" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סיום"
           }
         }
       }
     },
-    "Dubbing": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "דיבוב"
+    "Drama" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "דרמה"
           }
         }
       }
     },
-    "Edit notification criteria": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "עריכת תנאי ההתראה"
+    "Dubbing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "דיבוב"
           }
         }
       }
+    },
+    "Edit details" : {
+
     },
-    "Email": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "דוא״ל"
+    "Edit notification criteria" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "עריכת תנאי ההתראה"
           }
         }
       }
     },
-    "Email a reset link": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "שליחת קישור לאיפוס סיסמה"
+    "Email" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "דוא״ל"
           }
         }
       }
     },
-    "Email a setup link": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "שליחת קישור להגדרת סיסמה"
+    "Email a reset link" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שליחת קישור לאיפוס סיסמה"
           }
         }
       }
     },
-    "Email address": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "כתובת אימייל"
+    "Email a setup link" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שליחת קישור להגדרת סיסמה"
           }
         }
       }
     },
-    "Email and password": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "אימייל וסיסמה"
+    "Email address" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כתובת אימייל"
           }
         }
       }
     },
-    "Email me a confirmation link": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "שלחו לי קישור לאישור בדוא״ל"
+    "Email and password" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אימייל וסיסמה"
           }
         }
       }
     },
-    "English": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "אנגלית"
+    "Email me a confirmation link" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שלחו לי קישור לאישור בדוא״ל"
           }
         }
       }
     },
-    "Enter a city and date to look up a screening.": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הזינו עיר ותאריך כדי לחפש הקרנה."
+    "Enable iPhone notifications" : {
+
+    },
+    "English" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אנגלית"
           }
         }
       }
     },
-    "Enter a valid email address.": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "יש להזין כתובת אימייל תקינה."
+    "Enter a city and date to look up a screening." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הזינו עיר ותאריך כדי לחפש הקרנה."
           }
         }
       }
     },
-    "Enter at least two characters to search.": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הקלידו לפחות שני תווים כדי לחפש."
+    "Enter a valid email address." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "יש להזין כתובת אימייל תקינה."
           }
         }
       }
     },
-    "Enter the giveaway": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "להרשמה להגרלה"
+    "Enter at least two characters to search." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הקלידו לפחות שני תווים כדי לחפש."
           }
         }
       }
     },
-    "Entries are closed.": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ההרשמה להגרלה הסתיימה."
+    "Enter the giveaway" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "להרשמה להגרלה"
           }
         }
       }
     },
-    "Entries close %@ (Israel time)": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "מועד סיום ההרשמה %@ (שעון ישראל)"
+    "Entries are closed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ההרשמה להגרלה הסתיימה."
           }
         }
       }
     },
-    "Entries open soon.": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ההרשמה תיפתח בקרוב."
+    "Entries close %@ (Israel time)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מועד סיום ההרשמה %@ (שעון ישראל)"
           }
         }
       }
     },
-    "Even Yehuda": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "אבן יהודה"
+    "Entries open soon." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ההרשמה תיפתח בקרוב."
           }
         }
       }
     },
-    "Exclude all": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "החרגת כולם"
+    "Even Yehuda" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אבן יהודה"
           }
         }
       }
     },
-    "Explore Kartiseret": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "לקטלוג של קרטיסרט"
+    "Exclude all" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "החרגת כולם"
           }
         }
       }
     },
-    "Featured": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "מומלצים"
+    "Explore Kartiseret" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לקטלוג של קרטיסרט"
           }
         }
       }
     },
-    "Featured item %lld of %lld": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "פריט מומלץ %lld מתוך %lld"
+    "Featured" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מומלצים"
           }
         }
       }
     },
-    "Filters": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "מסננים"
+    "Featured item %lld of %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פריט מומלץ %lld מתוך %lld"
           }
         }
       }
     },
-    "Find listed screenings": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "חיפוש הקרנות זמינות"
+    "Filters" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מסננים"
           }
         }
       }
     },
-    "Find your next\nnight at the movies.": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "מצאו את הסרט הבא שלכם."
+    "Find listed screenings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חיפוש הקרנות זמינות"
           }
         }
       }
+    },
+    "Find what’s playing, save your settings, and keep track of films you’re waiting for." : {
+
     },
-    "Finding what’s playing…": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "מחפשים סרטים שמוצגים כעת…"
+    "Find your next\nnight at the movies." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מצאו את הסרט הבא שלכם."
           }
         }
       }
     },
-    "Forgot password?": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "שכחת את הסיסמה?"
+    "Finding what’s playing…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מחפשים סרטים שמוצגים כעת…"
           }
         }
       }
+    },
+    "First in any city" : {
+
+    },
+    "First in each city" : {
+
     },
-    "French": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "צרפתית"
+    "Follow films and get notified when a local release date appears." : {
+
+    },
+    "For help using Kartiseret or information about privacy, use these links." : {
+
+    },
+    "Forgot password?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שכחת את הסיסמה?"
           }
         }
       }
     },
-    "Fresh": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "טרי"
+    "French" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "צרפתית"
           }
         }
       }
     },
-    "Full Popcorn Bucket": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "דלי פופקורן מלא"
+    "Fresh" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "טרי"
           }
         }
       }
     },
-    "Get tickets": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "לכרטיסים"
+    "Full Popcorn Bucket" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "דלי פופקורן מלא"
           }
         }
       }
+    },
+    "Get one alert for this film in each selected city." : {
+
     },
-    "Givatayim": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "גבעתיים"
+    "Get one alert when the film first becomes available in any selected city." : {
+
+    },
+    "Get tickets" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לכרטיסים"
           }
         }
       }
     },
-    "Giveaway terms and privacy": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "תנאי ההגרלה ופרטיות"
+    "Givatayim" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "גבעתיים"
           }
         }
       }
     },
-    "Glilot": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "גלילות"
+    "Giveaway terms and privacy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תנאי ההגרלה ופרטיות"
           }
         }
       }
     },
-    "Green": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ירוק"
+    "Glilot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "גלילות"
           }
         }
       }
     },
-    "Haifa": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "חיפה"
+    "Green" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ירוק"
           }
         }
       }
     },
-    "Hebrew": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "עברית"
+    "Haifa" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חיפה"
           }
         }
       }
     },
-    "Help and privacy": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "עזרה ופרטיות"
+    "Hebrew" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "עברית"
           }
         }
       }
     },
-    "Herziliya": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הרצליה"
+    "Help" : {
+
+    },
+    "Help and privacy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "עזרה ופרטיות"
           }
         }
       }
     },
-    "Hide Re-Releases": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הסתרת סרטים שהופצו מחדש"
+    "Herziliya" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הרצליה"
           }
         }
       }
+    },
+    "Hidden from your views" : {
+
     },
-    "Hide movie": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הסתרת הסרט"
+    "Hide backdrop" : {
+
+    },
+    "Hide movie" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הסתרת הסרט"
           }
         }
       }
     },
-    "High contrast": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ניגודיות גבוהה"
+    "Hide Re-Releases" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הסתרת סרטים שהופצו מחדש"
           }
         }
       }
     },
-    "Holon": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "חולון"
+    "High contrast" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ניגודיות גבוהה"
           }
         }
       }
     },
-    "Hot Cinema": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הוט סינמה"
+    "Holon" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חולון"
           }
         }
       }
     },
-    "IMDb": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "IMDb"
+    "Hot Cinema" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הוט סינמה"
           }
         }
       }
     },
-    "ISRAELI CINEMA, ALL IN ONE PLACE": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הקולנוע בישראל, במקום אחד"
+    "https://letterboxd.com/…" : {
+
+    },
+    "If this account can receive email, a secure link is on its way." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אם החשבון יכול לקבל דואר, קישור מאובטח נשלח אליו."
           }
         }
       }
     },
-    "If this account can receive email, a secure link is on its way.": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "אם החשבון יכול לקבל דואר, קישור מאובטח נשלח אליו."
+    "IMDb" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IMDb"
           }
         }
       }
+    },
+    "Import ticket QR codes" : {
+
     },
-    "Include all": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הכללת כולם"
+    "Include all" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הכללת כולם"
           }
         }
       }
     },
-    "Indigo": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "אינדיגו"
+    "Include every screening" : {
+
+    },
+    "Indigo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אינדיגו"
           }
         }
       }
+    },
+    "iPhone" : {
+
     },
-    "Jaffa Cinema": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "קולנוע יפו"
+    "ISRAELI CINEMA, ALL IN ONE PLACE" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הקולנוע בישראל, במקום אחד"
           }
         }
       }
     },
-    "Jerusalem": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ירושלים"
+    "Jaffa Cinema" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "קולנוע יפו"
           }
         }
       }
     },
-    "Kartiseret": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "כרטיסרט"
+    "Jerusalem" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ירושלים"
           }
         }
       }
     },
-    "Kfar Saba": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "כפר סבא"
+    "Kartiseret" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כרטיסרט"
           }
         }
       }
+    },
+    "Kartiseret checks public watchlists and lists for films you follow." : {
+
+    },
+    "Kartiseret title poster" : {
+
     },
-    "Kiryat Bialik": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "קריית ביאליק"
+    "Kfar Saba" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כפר סבא"
           }
         }
       }
     },
-    "Kiryat Ono": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "קריית אונו"
+    "Kiryat Bialik" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "קריית ביאליק"
           }
         }
       }
     },
-    "Language": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "שפה"
+    "Kiryat Ono" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "קריית אונו"
           }
         }
       }
     },
-    "Larger text": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "טקסט מוגדל"
+    "Language" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שפה"
           }
         }
       }
     },
-    "Launch giveaway": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הגרלת ההשקה"
+    "Larger text" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "טקסט מוגדל"
           }
         }
       }
     },
-    "Letterboxd": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Letterboxd"
+    "Latest click" : {
+
+    },
+    "Launch giveaway" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הגרלת ההשקה"
           }
         }
       }
     },
-    "Lev Cinema": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "לב סינמה"
+    "Letterboxd" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letterboxd"
           }
         }
       }
     },
-    "Listings are unavailable. Enter the details manually or retry.": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "רשימת ההקרנות אינה זמינה. הזינו את הפרטים ידנית או נסו שוב."
+    "Letterboxd lists" : {
+
+    },
+    "Lev Cinema" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לב סינמה"
           }
         }
       }
+    },
+    "Listed screenings" : {
+
     },
-    "Loading showtimes…": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "טוען הקרנות…"
+    "Listings are unavailable. Enter the details manually or retry." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "רשימת ההקרנות אינה זמינה. הזינו את הפרטים ידנית או נסו שוב."
           }
         }
       }
+    },
+    "Load more alerts" : {
+
+    },
+    "Loading account defaults…" : {
+
+    },
+    "Loading alert settings…" : {
+
     },
-    "Loading sign-in methods…": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "טוענים שיטות התחברות…"
+    "Loading cinema…" : {
+
+    },
+    "Loading showtimes…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "טוען הקרנות…"
           }
         }
       }
     },
-    "Loading upcoming films…": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "טוענים סרטים שעולים בקרוב…"
+    "Loading sign-in methods…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "טוענים שיטות התחברות…"
           }
         }
       }
     },
-    "Loading your tickets…": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "טוען את הכרטיסים שלכם…"
+    "Loading ticket QR codes…" : {
+
+    },
+    "Loading upcoming films…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "טוענים סרטים שעולים בקרוב…"
           }
         }
       }
     },
-    "Location is unavailable. You can still choose a city.": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "המיקום אינו זמין. אפשר לבחור עיר."
+    "Loading your tickets…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "טוען את הכרטיסים שלכם…"
           }
         }
       }
+    },
+    "Loading…" : {
+
     },
-    "Lounge": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "לאונג׳"
+    "Location is unavailable. You can still choose a city." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "המיקום אינו זמין. אפשר לבחור עיר."
           }
         }
       }
     },
-    "Modiin": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "מודיעין"
+    "Lounge" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לאונג׳"
           }
         }
       }
     },
-    "Movie display": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "תצוגת סרטים"
+    "Modiin" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מודיעין"
           }
         }
       }
     },
-    "Movie or show": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "סרט או מופע"
+    "Movie" : {
+
+    },
+    "Movie alert delivery" : {
+
+    },
+    "Movie alerts" : {
+
+    },
+    "Movie display" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תצוגת סרטים"
           }
         }
       }
     },
-    "Movie unavailable": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הסרט אינו זמין"
+    "Movie or show" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סרט או מופע"
           }
         }
       }
+    },
+    "Movie ratings" : {
+
     },
-    "MovieLand": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "מובילנד"
+    "Movie unavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הסרט אינו זמין"
           }
         }
       }
     },
-    "My Tickets": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הכרטיסים שלי"
+    "MovieLand" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מובילנד"
           }
         }
       }
     },
-    "My cinemas": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "בתי הקולנוע שלי"
+    "My cinemas" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "בתי הקולנוע שלי"
           }
         }
       }
     },
-    "My screening filters": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "מסנני ההקרנה שלי"
+    "My screening filters" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מסנני ההקרנה שלי"
           }
         }
       }
     },
-    "Mystery": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "מסתורין"
+    "My Tickets" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הכרטיסים שלי"
           }
         }
       }
     },
-    "Nahariya": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "נהריה"
+    "Mystery" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מסתורין"
           }
         }
       }
     },
-    "Name": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "שם"
+    "Nahariya" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "נהריה"
           }
         }
       }
     },
-    "Neither": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ללא התראות"
+    "Name" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שם"
           }
         }
       }
     },
-    "Netanya": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "נתניה"
+    "Neither" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ללא התראות"
           }
         }
       }
     },
-    "New Releases": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "סרטים חדשים"
+    "Netanya" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "נתניה"
           }
         }
       }
     },
-    "New password": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "סיסמה חדשה"
+    "New password" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סיסמה חדשה"
           }
         }
       }
     },
-    "Next featured item": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הפריט המומלץ הבא"
+    "New Releases" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סרטים חדשים"
           }
         }
       }
     },
-    "Next showing: %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ההקרנה הבאה: %@"
+    "New to Kartiseret? Create an account" : {
+
+    },
+    "Next day" : {
+
+    },
+    "Next featured item" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הפריט המומלץ הבא"
           }
         }
       }
     },
-    "No screenings found. Enter the details manually.": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "לא נמצאו הקרנות. הזינו את הפרטים ידנית."
+    "Next showing: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ההקרנה הבאה: %@"
           }
         }
       }
+    },
+    "No cities selected means no alerts will be sent." : {
+
+    },
+    "No Letterboxd lists connected." : {
+
+    },
+    "No matching movies." : {
+
+    },
+    "No matching screenings" : {
+
     },
-    "No sources selected": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "לא נבחרו מקורות"
+    "No movie display choices yet. Search for a title to choose its artwork or hide it from your browsing." : {
+
+    },
+    "No movies being watched yet." : {
+
+    },
+    "No release dates being watched yet." : {
+
+    },
+    "No screenings found. Enter the details manually." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לא נמצאו הקרנות. הזינו את הפרטים ידנית."
           }
         }
       }
     },
-    "No tickets saved yet. Import a screenshot to get started.": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "אין עדיין כרטיסים שמורים. ייבאו צילום מסך כדי להתחיל."
+    "No sources selected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לא נבחרו מקורות"
           }
         }
       }
     },
-    "No upcoming cinematheque screenings.": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "אין הקרנות קרובות בסינמטקים."
+    "No tickets saved yet. Import a screenshot to get started." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אין עדיין כרטיסים שמורים. ייבאו צילום מסך כדי להתחיל."
           }
         }
       }
     },
-    "Not Just Cinema": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "לא רק קולנוע"
+    "No upcoming cinematheque screenings." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אין הקרנות קרובות בסינמטקים."
           }
         }
       }
     },
-    "Notifications": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "התראות"
+    "Not Just Cinema" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לא רק קולנוע"
           }
         }
       }
     },
-    "Now Playing": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "מוצגים כעת"
+    "Not now" : {
+
+    },
+    "Notification timing" : {
+
+    },
+    "Notifications" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "התראות"
           }
         }
       }
+    },
+    "Notifications are off" : {
+
     },
-    "Omer": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "עומר"
+    "Now Playing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מוצגים כעת"
           }
         }
       }
     },
-    "Open in YouTube": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "פתיחה ב-YouTube"
+    "NOW PLAYING" : {
+
+    },
+    "Offline access to tickets saved on this iPhone" : {
+
+    },
+    "OK" : {
+
+    },
+    "Omer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "עומר"
           }
         }
       }
     },
-    "Orange": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "כתום"
+    "On this device" : {
+
+    },
+    "One notification opens this booking and all its ticket QR codes. Apple Wallet may also show its passes when relevant." : {
+
+    },
+    "Open in YouTube" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פתיחה ב-YouTube"
           }
         }
       }
+    },
+    "Open iPhone Settings" : {
+
     },
-    "Original": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "שפת מקור"
+    "Open Settings" : {
+
+    },
+    "Open the confirmation link in your email. Sign in to the same account if prompted, then review and confirm deletion." : {
+
+    },
+    "Open Website" : {
+
+    },
+    "Orange" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כתום"
           }
         }
       }
     },
-    "Password": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "סיסמה"
+    "Original" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שפת מקור"
           }
         }
       }
     },
-    "Password must be at least 8 characters.": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הסיסמה צריכה להכיל לפחות 8 תווים."
+    "Password" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סיסמה"
           }
         }
       }
     },
-    "Password updated.": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הסיסמה עודכנה."
+    "Password must be at least 8 characters." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הסיסמה צריכה להכיל לפחות 8 תווים."
           }
         }
       }
     },
-    "Pause slideshow": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "השהיית המצגת"
+    "Password updated." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הסיסמה עודכנה."
           }
         }
       }
     },
-    "Permanently delete your account and account-linked data stored by Kartiseret. This cannot be undone. Backup copies may remain until those backups expire.": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "החשבון והנתונים שכרטיסרט שומר ומשייך אליו יימחקו לצמיתות. אי אפשר לבטל את הפעולה. עותקי גיבוי עשויים להישאר עד שתוקפם יפוג."
+    "Pause slideshow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "השהיית המצגת"
           }
         }
       }
     },
-    "Petach Tikvah": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "פתח תקווה"
+    "Permanently delete your account and account-linked data stored by Kartiseret. This cannot be undone. Backup copies may remain until those backups expire." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "החשבון והנתונים שכרטיסרט שומר ומשייך אליו יימחקו לצמיתות. אי אפשר לבטל את הפעולה. עותקי גיבוי עשויים להישאר עד שתוקפם יפוג."
           }
         }
       }
     },
-    "Pink": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ורוד"
+    "Petach Tikvah" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פתח תקווה"
           }
         }
       }
     },
-    "Planet Cinema": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "פלאנט סינמה"
+    "Pink" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ורוד"
           }
         }
       }
     },
-    "Play slideshow": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הפעלת המצגת"
+    "Planet Cinema" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פלאנט סינמה"
           }
         }
       }
     },
-    "Premium": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "פרימיום"
+    "Play slideshow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הפעלת המצגת"
           }
         }
       }
     },
-    "Previous featured item": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הפריט המומלץ הקודם"
+    "Preferences" : {
+
+    },
+    "Premium" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פרימיום"
           }
         }
       }
+    },
+    "Preparing QR code…" : {
+
+    },
+    "Preparing share link" : {
+
+    },
+    "Previous day" : {
+
     },
-    "Prime": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "פריים"
+    "Previous featured item" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הפריט המומלץ הקודם"
           }
         }
       }
     },
-    "Privacy Policy": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "מדיניות פרטיות"
+    "Prime" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פריים"
           }
         }
       }
     },
-    "Purple": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "סגול"
+    "Privacy Policy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מדיניות פרטיות"
           }
         }
       }
     },
-    "Raanana": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "רעננה"
+    "Purple" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סגול"
           }
         }
       }
     },
-    "Ramat Hasharon": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "רמת השרון"
+    "QR codes are read on this iPhone. Screenshots are never uploaded or saved. Check the screening details before saving." : {
+
+    },
+    "Raanana" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "רעננה"
           }
         }
       }
     },
-    "Rating sources": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "מקורות דירוג"
+    "Ramat Hasharon" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "רמת השרון"
           }
         }
       }
     },
-    "All": {
-      "localizations": {
-        "he": { "stringUnit": { "state": "translated", "value": "הכול" } }
+    "Rating sources" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מקורות דירוג"
+          }
+        }
       }
     },
-    "Restore my defaults": {
-      "localizations": {
-        "he": { "stringUnit": { "state": "translated", "value": "שחזור ברירות המחדל שלי" } }
+    "Reading ticket QR codes on this iPhone…" : {
+
+    },
+    "Reading ticket QR codes…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סורק קודי QR של כרטיסים…"
+          }
+        }
       }
     },
-    "Back in Theaters": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הקרנות חוזרות"
+    "Red" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אדום"
           }
         }
       }
     },
-    "Reading ticket QR codes…": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "סורק קודי QR של כרטיסים…"
+    "Reduce motion" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הפחתת תנועה"
           }
         }
       }
     },
-    "Red": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "אדום"
+    "Regular" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "רגילה"
           }
         }
       }
     },
-    "Reduce motion": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הפחתת תנועה"
+    "Rehovot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "רחובות"
           }
         }
       }
     },
-    "Regular": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "רגילה"
+    "Release category" : {
+
+    },
+    "Release date: %@" : {
+
+    },
+    "Releases %@" : {
+
+    },
+    "Remind me 15 minutes before" : {
+
+    },
+    "Reminder enabled" : {
+
+    },
+    "Remove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הסרה"
           }
         }
       }
+    },
+    "Remove alert for %@" : {
+
+    },
+    "Remove list" : {
+
     },
-    "Rehovot": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "רחובות"
+    "Reset" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "איפוס"
           }
         }
       }
     },
-    "Remove": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הסרה"
+    "Reset password" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "איפוס סיסמה"
           }
         }
       }
     },
-    "Reset": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "איפוס"
+    "Restore my defaults" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שחזור ברירות המחדל שלי"
           }
         }
       }
     },
-    "Reset password": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "איפוס סיסמה"
+    "Restore original artwork" : {
+
+    },
+    "Restoring your account…" : {
+
+    },
+    "Retry" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ניסיון נוסף"
           }
         }
       }
     },
-    "Retry": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ניסיון נוסף"
+    "Retry loading ticket alert" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ניסיון נוסף לטעינת התראת הכרטיסים"
           }
         }
       }
+    },
+    "Retry preparing showtime share link" : {
+
     },
-    "Retry loading ticket alert": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ניסיון נוסף לטעינת התראת הכרטיסים"
+    "Retry saving QR codes" : {
+
+    },
+    "Review the selected screening before saving." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "בדקו את ההקרנה שבחרתם לפני השמירה."
           }
         }
       }
     },
-    "Review the selected screening before saving.": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "בדקו את ההקרנה שבחרתם לפני השמירה."
+    "Rishon Letzion" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ראשון לציון"
           }
         }
       }
     },
-    "Rishon Letzion": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ראשון לציון"
+    "Rotten" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "רקוב"
           }
         }
       }
     },
-    "Rotten": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "רקוב"
+    "Rotten Tomatoes Audience" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rotten Tomatoes — קהל"
           }
         }
       }
     },
-    "Rotten Tomatoes Audience": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rotten Tomatoes — קהל"
+    "Rotten Tomatoes Critics" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rotten Tomatoes — מבקרים"
           }
         }
       }
     },
-    "Rotten Tomatoes Critics": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rotten Tomatoes — מבקרים"
+    "Sam Spiegel Cinema" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "קולנוע סם שפיגל"
           }
         }
       }
+    },
+    "Save alert defaults" : {
+
+    },
+    "Save this film’s settings" : {
+
     },
-    "Sam Spiegel Cinema": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "קולנוע סם שפיגל"
+    "Save ticket changes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שמירת השינויים בכרטיס"
           }
         }
       }
     },
-    "Save ticket changes": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "שמירת השינויים בכרטיס"
+    "Save to My Tickets" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שמירה ב״הכרטיסים שלי״"
           }
         }
       }
     },
-    "Save to My Tickets": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "שמירה ב״הכרטיסים שלי״"
+    "Saved tickets" : {
+
+    },
+    "Saving alert settings…" : {
+
+    },
+    "Saving this film’s alert settings…" : {
+
+    },
+    "Saving your alert…" : {
+
+    },
+    "Saving your changes…" : {
+
+    },
+    "Sci-Fi" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מדע בדיוני"
           }
         }
       }
     },
-    "Sci-Fi": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "מדע בדיוני"
+    "Screen format" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פורמט הקרנה"
           }
         }
       }
     },
-    "Screen format": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "פורמט הקרנה"
+    "Screening details" : {
+
+    },
+    "Screening technology" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "טכנולוגיית הקרנה"
           }
         }
       }
     },
-    "Screening technology": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "טכנולוגיית הקרנה"
+    "Search" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חיפוש"
           }
         }
       }
     },
-    "Search": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "חיפוש"
+    "Search cities" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חיפוש ערים"
           }
         }
       }
     },
-    "Search TMDb": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "חיפוש ב־TMDb"
+    "Search movies" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חיפוש סרטים"
           }
         }
       }
     },
-    "Search cities": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "חיפוש ערים"
+    "Search movies and cinematheque titles in English or Hebrew." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חיפוש סרטים ותוכניות סינמטקים בעברית או באנגלית."
           }
         }
       }
+    },
+    "Search movies or year" : {
+
     },
-    "Search movies": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "חיפוש סרטים"
+    "Search TMDb" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חיפוש ב־TMDb"
           }
         }
       }
     },
-    "Search movies and cinematheque titles in English or Hebrew.": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "חיפוש סרטים ותוכניות סינמטקים בעברית או באנגלית."
+    "Searching movies…" : {
+
+    },
+    "See all" : {
+
+    },
+    "Select %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "בחירת %@"
           }
         }
       }
+    },
+    "Selected" : {
+
     },
-    "Select %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "בחירת %@"
+    "Send movie alerts to" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "קבלת התראות על סרטים דרך"
           }
         }
       }
     },
-    "Send movie alerts to": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "קבלת התראות על סרטים דרך"
+    "Sending email…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שולח דוא״ל…"
           }
         }
       }
     },
-    "Sending email…": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "שולח דוא״ל…"
+    "Settings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הגדרות"
           }
         }
       }
+    },
+    "Share %@" : {
+
+    },
+    "Shared showtime link" : {
+
+    },
+    "Show date" : {
+
     },
-    "Settings": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הגדרות"
+    "Show everything" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הצגת הכול"
           }
         }
       }
     },
-    "Show everything": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הצגת הכול"
+    "Show the matching QR from Kartiseret for each person if Apple Wallet is unavailable. You can add screenshots to this booking at any time." : {
+
+    },
+    "Show type" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סוג הקרנה"
           }
         }
       }
+    },
+    "Showtime" : {
+
+    },
+    "Showtime day" : {
+
     },
-    "Show type": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "סוג הקרנה"
+    "Showtime filters" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מסנני הקרנות"
           }
         }
       }
     },
-    "Showtime filters": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "מסנני הקרנות"
+    "Showtimes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הקרנות"
           }
         }
       }
     },
-    "Showtimes": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הקרנות"
+    "Showtimes, films, and local cinemas" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הקרנות, סרטים ובתי קולנוע"
           }
         }
       }
     },
-    "Showtimes, films, and local cinemas": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הקרנות, סרטים ובתי קולנוע"
+    "Sign in" : {
+
+    },
+    "Sign In" : {
+
+    },
+    "Sign in for alerts" : {
+
+    },
+    "Sign in or create account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "התחברות או יצירת חשבון"
           }
         }
       }
+    },
+    "Sign in to import and sync tickets across Kartiseret on the web and iPhone." : {
+
     },
-    "Sign in or create account": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "התחברות או יצירת חשבון"
+    "Sign in to the account that requested deletion, then return to this screen to confirm." : {
+
+    },
+    "Sign Out" : {
+
+    },
+    "Sign-in methods" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שיטות התחברות"
           }
         }
       }
+    },
+    "Signed in" : {
+
     },
-    "Sign-in methods": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "שיטות התחברות"
+    "Signing in with Google…" : {
+
+    },
+    "Site color" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "צבע האתר"
           }
         }
       }
     },
-    "Site color": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "צבע האתר"
+    "Some cinemas hidden" : {
+
+    },
+    "Something went wrong. Please try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אירעה תקלה זמנית. אפשר לנסות שוב."
           }
         }
       }
     },
-    "Something went wrong. Please try again.": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "אירעה תקלה זמנית. אפשר לנסות שוב."
+    "Spilled Popcorn Bucket" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "דלי פופקורן שנשפך"
           }
         }
       }
     },
-    "Spilled Popcorn Bucket": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "דלי פופקורן שנשפך"
+    "Standard" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "רגילה"
           }
         }
       }
+    },
+    "Stop watching %@" : {
+
     },
-    "Standard": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "רגילה"
+    "Support" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תמיכה"
           }
         }
       }
     },
-    "Support": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "תמיכה"
+    "Teal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "טורקיז"
           }
         }
       }
     },
-    "Ticket alert showtimes": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הקרנות לפי התראת הכרטיסים"
+    "Technology" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "טכנולוגיית הקרנה"
           }
         }
       }
     },
-    "TMDB": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "TMDB"
+    "Tel Aviv" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תל אביב"
           }
         }
       }
     },
-    "Teal": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "טורקיז"
+    "Terms of Use" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תנאי שימוש"
           }
         }
       }
     },
-    "Technology": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "טכנולוגיית הקרנה"
+    "The launch giveaway has ended. Thanks for taking part!" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הגרלת ההשקה הסתיימה. תודה שהשתתפתם!"
           }
         }
       }
     },
-    "Tel Aviv": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "תל אביב"
+    "The QR contents will be saved privately with this booking so its Wallet passes can be recreated." : {
+
+    },
+    "The winner will be drawn at random after entries close and contacted by email. We use your email only to administer the giveaway." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הזוכה ייבחר באקראי לאחר סגירת ההרשמה ויקבל הודעה באימייל. כתובת האימייל תשמש לניהול ההגרלה בלבד."
           }
         }
       }
     },
-    "Terms of Use": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "תנאי שימוש"
+    "This booking has the maximum of 10 ticket QR codes." : {
+
+    },
+    "This image could not be opened." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לא הצלחנו לפתוח את התמונה."
           }
         }
       }
+    },
+    "This iPhone is ready for alerts" : {
+
     },
-    "The launch giveaway has ended. Thanks for taking part!": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הגרלת ההשקה הסתיימה. תודה שהשתתפתם!"
+    "This permanently deletes your Kartiseret account and account-linked data. This cannot be undone. Opening this link has not deleted anything." : {
+
+    },
+    "This QR could not be rendered. Use the original cinema ticket." : {
+
+    },
+    "This removes the ticket from Kartiseret and cancels its reminder on this device." : {
+
+    },
+    "This verification link is invalid or expired." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "קישור האימות אינו תקין או שפג תוקפו."
           }
         }
       }
     },
-    "The winner will be drawn at random after entries close and contacted by email. We use your email only to administer the giveaway.": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "הזוכה ייבחר באקראי לאחר סגירת ההרשמה ויקבל הודעה באימייל. כתובת האימייל תשמש לניהול ההגרלה בלבד."
+    "Those QR codes are already in this booking." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "קודי ה־QR האלה כבר קיימים בהזמנה."
           }
         }
       }
+    },
+    "Ticket %lld" : {
+
     },
-    "This image could not be opened.": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "לא הצלחנו לפתוח את התמונה."
+    "Ticket %lld of %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Ticket %1$lld of %2$lld"
           }
         }
       }
     },
-    "This verification link is invalid or expired.": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "קישור האימות אינו תקין או שפג תוקפו."
+    "Ticket alert" : {
+
+    },
+    "Ticket alert showtimes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הקרנות לפי התראת הכרטיסים"
           }
         }
       }
     },
-    "Those QR codes are already in this booking.": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "קודי ה־QR האלה כבר קיימים בהזמנה."
+    "Tickets on sale" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כרטיסים במכירה"
           }
         }
       }
     },
-    "Tickets on sale": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "כרטיסים במכירה"
+    "TMDB" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TMDB"
           }
         }
       }
     },
-    "To celebrate Kartiseret’s launch, one winner will receive two movie tickets.": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "לכבוד ההשקה של קרטיסרט, אחד המשתתפים יזכה בזוג כרטיסים לקולנוע."
+    "To celebrate Kartiseret’s launch, one winner will receive two movie tickets." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לכבוד ההשקה של קרטיסרט, אחד המשתתפים יזכה בזוג כרטיסים לקולנוע."
           }
         }
       }
     },
-    "Today": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "היום"
+    "To remove Kartiseret’s Apple access, open Settings → [your name] → Sign in with Apple, select Kartiseret, then tap Delete." : {
+
+    },
+    "Today" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "היום"
           }
         }
       }
     },
-    "Tomorrow": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "מחר"
+    "Tomorrow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מחר"
           }
         }
       }
     },
-    "Too many attempts. Try again in a minute.": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "יותר מדי ניסיונות. אפשר לנסות שוב בעוד דקה."
+    "Too many attempts. Try again in a minute." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "יותר מדי ניסיונות. אפשר לנסות שוב בעוד דקה."
           }
         }
       }
     },
-    "Trailer": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "קדימון"
+    "Trailer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "קדימון"
           }
         }
       }
     },
-    "Try a nearby city": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "נסו עיר קרובה"
+    "Try a nearby city" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "נסו עיר קרובה"
           }
         }
       }
     },
-    "Try again": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ניסיון חוזר"
+    "Try again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ניסיון חוזר"
           }
         }
       }
+    },
+    "Try showing more formats, languages, or release types." : {
+
     },
-    "Update password": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "עדכון סיסמה"
+    "Type DELETE to continue" : {
+
+    },
+    "Upcoming showtimes" : {
+
+    },
+    "Update password" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "עדכון סיסמה"
           }
         }
       }
     },
-    "Upgrade": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "משודרג"
+    "Upgrade" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "משודרג"
           }
         }
       }
+    },
+    "Use %@ accent" : {
+
     },
-    "Use Kartiseret poster": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "שימוש בכרזת כרטיסרט"
+    "Use account city settings" : {
+
+    },
+    "Use account filter" : {
+
+    },
+    "Use account notification mode" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שימוש במצב ההתראות של החשבון"
           }
         }
       }
+    },
+    "Use displayed date" : {
+
     },
-    "Use account notification mode": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "שימוש במצב ההתראות של החשבון"
+    "Use displayed time" : {
+
+    },
+    "Use Kartiseret poster" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שימוש בכרזת כרטיסרט"
           }
         }
       }
     },
-    "Use my location": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "שימוש במיקום שלי"
+    "Use my location" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שימוש במיקום שלי"
           }
         }
       }
+    },
+    "Use my preferred city" : {
+
+    },
+    "Use my saved city, date and filters" : {
+
+    },
+    "Use shared showtime selection" : {
+
     },
-    "Verified Hot": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "אהוב במיוחד"
+    "Used for new ticket alerts and connected Letterboxd lists." : {
+
+    },
+    "Verified Hot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אהוב במיוחד"
           }
         }
       }
     },
-    "Verify email": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "אימות כתובת אימייל"
+    "Verify email" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אימות כתובת אימייל"
           }
         }
       }
     },
-    "Verifying email…": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "מאמתים את כתובת האימייל…"
+    "Verifying email…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מאמתים את כתובת האימייל…"
           }
         }
       }
     },
-    "View movie": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "לפרטי הסרט"
+    "View movie" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לפרטי הסרט"
           }
         }
       }
     },
-    "View showtimes": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "להקרנות"
+    "View on map" : {
+
+    },
+    "View showtimes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "להקרנות"
           }
         }
       }
+    },
+    "Visit seret.site" : {
+
     },
-    "Watching": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "במעקב"
+    "Watch for tickets" : {
+
+    },
+    "Watch release" : {
+
+    },
+    "Watching" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "במעקב"
           }
         }
       }
+    },
+    "Watching date" : {
+
     },
-    "Watching tickets": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "התראת כרטיסים פעילה"
+    "Watching for a date" : {
+
+    },
+    "Watching for screenings" : {
+
+    },
+    "Watching tickets" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "התראת כרטיסים פעילה"
           }
         }
       }
     },
-    "When to notify": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "מתי לשלוח התראה"
+    "When to notify" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מתי לשלוח התראה"
           }
         }
       }
     },
-    "Win 2 movie tickets! Enter our launch giveaway": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "זכו בזוג כרטיסים לקולנוע! הצטרפו להגרלת ההשקה"
+    "Win 2 movie tickets! Enter our launch giveaway" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "זכו בזוג כרטיסים לקולנוע! הצטרפו להגרלת ההשקה"
           }
         }
       }
     },
-    "Win two movie tickets": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "זכו בזוג כרטיסים לקולנוע"
+    "Win two movie tickets" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "זכו בזוג כרטיסים לקולנוע"
           }
         }
       }
     },
-    "Yellow": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "צהוב"
+    "Yellow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "צהוב"
           }
         }
       }
     },
-    "Yes Planet": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "יס פלאנט"
+    "Yes Planet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "יס פלאנט"
           }
         }
       }
     },
-    "You": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "האזור האישי"
+    "You" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "האזור האישי"
           }
         }
       }
     },
-    "Your Kartiseret": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "כרטיסרט שלי"
+    "You’re entered. Good luck!" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ההרשמה התקבלה. בהצלחה!"
           }
         }
       }
+    },
+    "You’re offline. Tickets saved on this iPhone are available below; connect to import, edit, or sync tickets." : {
+
     },
-    "Your email is verified.": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "כתובת האימייל אומתה."
+    "Your account and account-linked data have been deleted." : {
+
+    },
+    "Your choices" : {
+
+    },
+    "Your email is verified." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כתובת האימייל אומתה."
           }
         }
       }
     },
-    "You’re entered. Good luck!": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ההרשמה התקבלה. בהצלחה!"
+    "Your Kartiseret" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כרטיסרט שלי"
           }
         }
       }
     },
-    "Zichron Yaakov": {
-      "extractionState": "manual",
-      "localizations": {
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "זכרון יעקב"
+    "Your password is sent only to Kartiseret’s secure sign-in service." : {
+
+    },
+    "Zichron Yaakov" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "זכרון יעקב"
           }
         }
       }
+    },
+    "עברית" : {
+
     }
   },
-  "version": "1.0"
+  "version" : "1.0"
 }
