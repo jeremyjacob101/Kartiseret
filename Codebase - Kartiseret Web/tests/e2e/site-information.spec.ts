@@ -52,6 +52,30 @@ test("Hebrew homepage, navigation, and callbacks keep readable URLs", async ({
   expect(conversions).toEqual([]);
 });
 
+test("Alison’s hat appears on desktop hover without moving the credits", async ({
+  page,
+}) => {
+  await page.goto("/attribution#thanks");
+  const name = page.getByText("Alison", { exact: true });
+  const hat = name.locator("svg");
+  await name.scrollIntoViewIfNeeded();
+  const before = await name.boundingBox();
+  await expect(hat).toBeHidden();
+  await name.hover();
+  await expect(hat).toBeVisible();
+  await expect(hat).toHaveCSS("animation-name", "alison-hat-tip");
+  await expect(hat).toHaveCSS("animation-iteration-count", "1");
+  expect(await name.boundingBox()).toEqual(before);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(hat).toHaveCSS("animation-name", "none");
+  await page.mouse.move(0, 0);
+  await expect(hat).toBeHidden();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await name.hover();
+  await expect(hat).toBeHidden();
+});
+
 for (const viewport of [
   { width: 390, height: 844 },
   { width: 1280, height: 900 },

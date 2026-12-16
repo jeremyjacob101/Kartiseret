@@ -57,23 +57,34 @@ describe("site information", () => {
   });
 
   it.each([
-    ["en", "Thanks", "Tom, Moshe"],
-    ["he", "תודות", "לתום, למשה"],
-  ] as const)("thanks Tom and Moshe in %s", (language, heading, names) => {
-    const credits = siteInformationPages.find(
-      ({ path }) => path === "/attribution",
-    )!;
-    render(
-      <MemoryRouter>
-        <LocaleProvider initialLanguage={language}>
-          <SiteInformation page={credits} />
-        </LocaleProvider>
-      </MemoryRouter>,
-    );
-    expect(screen.getByRole("region", { name: heading })).toHaveTextContent(
-      names,
-    );
-  });
+    [
+      "en",
+      "Thanks",
+      "Thank you to Alison, Shaun, Yoni, Alan, Josh, Yoni, Michal, Tom, Moshe",
+    ],
+    [
+      "he",
+      "תודות",
+      "תודה לאליסון, לשון, ליוני, לאלן, לג׳וש, ליוני, למיכל, לתום, למשה",
+    ],
+  ] as const)(
+    "credits Alison first and includes the other contributors in %s",
+    (language, heading, names) => {
+      const credits = siteInformationPages.find(
+        ({ path }) => path === "/attribution",
+      )!;
+      render(
+        <MemoryRouter>
+          <LocaleProvider initialLanguage={language}>
+            <SiteInformation page={credits} />
+          </LocaleProvider>
+        </MemoryRouter>,
+      );
+      expect(screen.getByRole("region", { name: heading })).toHaveTextContent(
+        names,
+      );
+    },
+  );
 
   it("explains why showtimes are compiled and where to verify them", () => {
     const terms = siteInformationPages.find(({ path }) => path === "/terms")!;

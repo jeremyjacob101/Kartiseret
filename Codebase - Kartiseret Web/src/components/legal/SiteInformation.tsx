@@ -740,9 +740,24 @@ function getDocuments(
           title: copy("Thanks", "תודות"),
           content: (
             <p>
+              {copy("Thank you to ", "תודה ל")}
+              <span className="site-info-alison">
+                {copy("Alison", "אליסון")}
+                <svg viewBox="0 0 24 18" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M5 3Q5 1 7 1h10q2 0 2 2l-1 11H6Z"
+                  />
+                  <path fill="#8546bd" d="M5.7 10h12.6l-.3 4H6Z" />
+                  <path
+                    fill="currentColor"
+                    d="M1 13q11 2 22 0v1q-1 3-11 3T1 14Z"
+                  />
+                </svg>
+              </span>
               {copy(
-                "Thank you to Shaun, Yoni, Alison, Yoni, Michal, Tom, Moshe, and everyone who tested Kartiseret, shared a tip, or helped me along the way. You made this app possible.",
-                "תודה לשון, ליוני, לאליסון, ליוני, למיכל, לתום, למשה ולכל מי שבדקו את סרטרט, נתנו עצות או עזרו לי לאורך הדרך. בזכותכם האפליקציה הזו קיימת.",
+                ", Shaun, Yoni, Alan, Josh, Yoni, Michal, Tom, Moshe, and everyone who tested Kartiseret, shared a tip, or helped me along the way. You made this app possible.",
+                ", לשון, ליוני, לאלן, לג׳וש, ליוני, למיכל, לתום, למשה ולכל מי שבדקו את סרטרט, נתנו עצות או עזרו לי לאורך הדרך. בזכותכם האפליקציה הזו קיימת.",
               )}
             </p>
           ),
