@@ -123,6 +123,7 @@ export function GiveawayPage() {
               </time>{" "}
               {he ? "(שעון ישראל)" : "(IST)"}
             </span>
+            <small>{he ? "ההשתתפות מגיל 18 ומעלה" : "18+ to enter"}</small>
           </p>
         )}
         {canEnter && (

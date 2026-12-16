@@ -49,6 +49,7 @@ test("shows localized announcements and confirms entries in both languages", asy
   const form = page.getByRole("region", { name: "הגרלת ההשקה!" });
   await expect(form).toHaveAttribute("dir", "rtl");
   await expect(form.getByRole("heading")).toHaveCSS("color", lightText);
+  await expect(form.getByText("ההשתתפות מגיל 18 ומעלה")).toBeVisible();
   await expect(form.locator("time")).toHaveCSS("color", lightText);
   await expect(form.locator("label[for=giveaway-email]")).toHaveCSS(
     "color",
@@ -109,6 +110,7 @@ test("shows localized announcements and confirms entries in both languages", asy
   await expect(page.locator(".giveaway-page time")).toContainText(
     "21 December 2026 at 23:59",
   );
+  await expect(english.getByText("18+ to enter")).toBeVisible();
   await expect(english.getByText(/Entries close/)).toContainText("(IST)");
   await expect(
     page.getByRole("link", { name: "Giveaway terms and privacy" }),
