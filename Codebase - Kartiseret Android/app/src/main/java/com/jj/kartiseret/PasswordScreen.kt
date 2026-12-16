@@ -113,7 +113,10 @@ internal fun LinkedMethods(vm: KartiseretViewModel, googleEnabled: Boolean, appl
     var error by remember { mutableStateOf<String?>(null) }
     var pendingUnlink by remember { mutableStateOf<LinkedSignInMethod?>(null) }
 
-    suspend fun refresh(operation: suspend () -> Unit = {}) {
+    suspend fun refresh(
+        errorMessage: (Exception) -> String? = { (it as? ApiException)?.message ?: "Could not update your sign-in methods." },
+        operation: suspend () -> Unit = {}
+    ) {
         busy = true
         error = null
         try {
@@ -122,7 +125,7 @@ internal fun LinkedMethods(vm: KartiseretViewModel, googleEnabled: Boolean, appl
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            error = (failure as? ApiException)?.message ?: "Could not update your sign-in methods."
+            error = errorMessage(failure)
         } finally {
             busy = false
         }
@@ -169,7 +172,8 @@ internal fun LinkedMethods(vm: KartiseretViewModel, googleEnabled: Boolean, appl
     }
     if (googleEnabled && BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank() && methods.none { it.providerId == "google" }) {
         OutlinedButton(enabled = !busy, onClick = {
-            scope.launch { refresh { vm.linkGoogle(requestGoogleIdToken(context)) } }
+            if (busy) return@OutlinedButton
+            scope.launch { refresh(::googleSignInError) { vm.linkGoogle(requestGoogleIdToken(context)) } }
         }) { Text(stringResource(R.string.copy_link_google_account)) }
     }
     if (appleEnabled && methods.none { it.providerId == "apple" }) {

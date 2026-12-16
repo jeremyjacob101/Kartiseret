@@ -62,15 +62,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.*
 import androidx.navigation.navArgument
-import androidx.credentials.CredentialManager
-import androidx.credentials.GetCredentialRequest
-import androidx.credentials.CustomCredential
-import androidx.credentials.exceptions.GetCredentialException
-import androidx.credentials.exceptions.NoCredentialException
 import androidx.browser.customtabs.CustomTabsIntent
 import coil.compose.AsyncImage
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
-import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import java.security.SecureRandom
@@ -1088,12 +1081,22 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
                 }
                 TextButton(enabled = !busy, onClick = { isSignup = !isSignup; message = null; password = "" }) { Text(stringResource(if (isSignup) R.string.copy_already_registered else R.string.copy_create_account)) }
                 if ("google" in state.providers) OutlinedButton(enabled = !busy, onClick = {
-                    if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isBlank()) { message = "Google sign-in needs a web client ID configured for this build."; return@OutlinedButton }
-                    busy = true; message = null
+                    if (busy) return@OutlinedButton
+                    if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isBlank()) {
+                        message = "Google sign-in is unavailable in this version. Use another sign-in method."
+                        return@OutlinedButton
+                    }
+                    busy = true
+                    message = null
                     scope.launch {
-                        try { vm.signInGoogle(requestGoogleIdToken(context)); password = "" }
-                        catch (error: Exception) { if (error !is GetCredentialException) message = error.message ?: "Google sign-in failed." else message = "Google sign-in was cancelled or unavailable." }
-                        busy = false
+                        try {
+                            vm.signInGoogle(requestGoogleIdToken(context))
+                            password = ""
+                        } catch (failure: Exception) {
+                            message = googleSignInError(failure)
+                        } finally {
+                            busy = false
+                        }
                     }
                 }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) { Text(stringResource(R.string.copy_continue_with_google)) }
                 if ("apple" in state.providers) OutlinedButton(onClick = {
@@ -1624,23 +1627,6 @@ internal fun openExternal(context: android.content.Context, url: String) {
 internal fun share(context: android.content.Context, url: String) {
     val chooser = Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), localizedCopy(context, "Share Kartiseret"))
     runCatching { context.startActivity(chooser) }
-}
-
-internal suspend fun requestGoogleIdToken(context: android.content.Context): String {
-    val option = GetGoogleIdOption.Builder()
-        .setServerClientId(BuildConfig.GOOGLE_WEB_CLIENT_ID)
-        .setFilterByAuthorizedAccounts(false)
-        .setAutoSelectEnabled(false)
-        .build()
-    val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
-    val result = try {
-        CredentialManager.create(context).getCredential(context, request)
-    } catch (_: NoCredentialException) {
-        throw IllegalStateException("No Google account is available on this device. Add a Google account or use email sign-in.")
-    }
-    val credential = result.credential
-    if (credential !is CustomCredential || credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) throw IllegalStateException("Google did not return a supported sign-in credential.")
-    return GoogleIdTokenCredential.createFrom(credential.data).idToken
 }
 
 private fun groupValues(filters: FilterGroups, group: String): List<String> = when (group) {
