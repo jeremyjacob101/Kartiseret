@@ -1,11 +1,11 @@
 .giveaway-page,
 .giveaway-announcement {
+  --giveaway-accent: color-mix(in srgb, var(--main-app-color) 52%, white);
   color: #f6f0f9;
 }
 
 .giveaway-page {
   --giveaway-line: #514458;
-  --giveaway-accent: color-mix(in srgb, var(--main-app-color) 52%, white);
   display: grid;
   grid-template-columns: 55% 45%;
   align-self: center;
@@ -241,12 +241,88 @@
 }
 
 .giveaway-announcement {
-  display: block;
-  margin: 1rem auto;
-  padding: 0.75rem 1rem;
-  text-align: center;
-  background: color-mix(in srgb, var(--main-app-color) 12%, var(--app-bg));
-  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  max-width: 100%;
+  padding: 0.875rem 1.25rem;
   border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--main-app-color) 12%, var(--app-bg));
+  text-decoration: none;
+}
+
+.giveaway-announcement + .homepage-featured {
+  margin-top: var(--main-content-gap);
+}
+
+.giveaway-tickets {
+  flex: none;
+  width: 4.5rem;
+}
+
+.giveaway-announcement-copy {
+  display: grid;
+  gap: 0.125rem;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.giveaway-announcement-copy strong {
+  color: var(--giveaway-accent);
+  font-size: clamp(1rem, 4.6vw, 1.375rem);
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+
+.giveaway-announcement-action {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-inline-start: 1rem;
+  padding: 0.625rem 1rem;
   border-radius: 0.75rem;
+  background: var(--giveaway-accent);
+  color: #21162b;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.giveaway-announcement[dir="rtl"] .giveaway-announcement-action svg {
+  transform: scaleX(-1);
+}
+
+.giveaway-announcement:hover .giveaway-announcement-action {
+  background: color-mix(in srgb, var(--giveaway-accent) 82%, white);
+}
+
+.giveaway-announcement:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 3px;
+}
+
+@media (max-width: 36rem) {
+  .giveaway-tickets {
+    display: none;
+  }
+
+  .giveaway-announcement {
+    width: min(100%, 28rem);
+    gap: 0.5rem;
+    padding: 0.75rem 0.625rem;
+    font-size: 0.9rem;
+  }
+
+  .giveaway-announcement-action {
+    margin-inline-start: auto;
+    padding: 0.5rem 0.625rem;
+    gap: 0.25rem;
+  }
+}
+
+@media (max-width: 23rem) {
+  .giveaway-announcement-action svg {
+    display: none;
+  }
 }

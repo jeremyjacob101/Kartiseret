@@ -214,6 +214,52 @@ test("uses the server clock and recovers if a manual close is reversed", async (
   );
 });
 
+test("centers the giveaway link between navigation and the carousel", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.route("**/api/v1/giveaway", (route) =>
+    route.fulfill({ json: campaign }));
+  await page.route("**/api/v1/homepage/featured", (route) =>
+    route.fulfill({
+      json: {
+        data: { lineup: null, highlights: [], promotions: [] },
+        error: null,
+      },
+    }));
+
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/");
+    const banner = page.locator(".giveaway-announcement");
+    await expect(banner).toBeVisible();
+    await expect(page.locator(".homepage-featured-frame")).toBeVisible();
+    const layout = await banner.evaluate((element) => {
+      const nav = document.querySelector(".navbar")!.getBoundingClientRect();
+      const frame = document
+        .querySelector(".homepage-featured-frame")!
+        .getBoundingClientRect();
+      const box = element.getBoundingClientRect();
+      const title = element.querySelector("strong")!;
+      return {
+        titleLines: Math.round(
+          title.getBoundingClientRect().height /
+            parseFloat(getComputedStyle(title).lineHeight),
+        ),
+        above: box.top - nav.bottom,
+        below: frame.top - box.bottom,
+        offset: (box.left + box.right - frame.left - frame.right) / 2,
+        fits: element.scrollWidth <= element.clientWidth,
+      };
+    });
+    expect(layout.above).toBeGreaterThan(0);
+    expect(layout.below).toBeCloseTo(layout.above, 0);
+    expect(Math.abs(layout.offset)).toBeLessThan(1);
+    expect(layout.fits).toBe(true);
+    expect(layout.titleLines).toBe(1);
+  }
+});
+
 test("giveaway banner follows the saved language even on the opposite homepage", async ({
   page,
 }) => {
@@ -227,15 +273,15 @@ test("giveaway banner follows the saved language even on the opposite homepage",
   });
   const banner = page.locator(".giveaway-announcement");
   await page.goto("/he");
-  await expect(banner).toHaveText(
-    "Win 2 movie tickets! Enter our launch giveaway",
+  await expect(banner).toHaveAccessibleName(
+    /Launch giveaway! Win 2 movie tickets Enter now/i,
   );
   await expect(banner).toHaveAttribute("lang", "en");
   await expect(banner).toHaveAttribute("dir", "ltr");
   await expect(banner).toHaveAttribute("href", "/giveaway");
   await page.goto("/");
-  await expect(banner).toHaveText(
-    "זכו בזוג כרטיסים לקולנוע! השתתפו בהגרלת ההשקה",
+  await expect(banner).toHaveAccessibleName(
+    "הגרלת ההשקה! זכו בזוג כרטיסים לקולנוע להשתתפות",
   );
   await expect(banner).toHaveAttribute("lang", "he");
   await expect(banner).toHaveAttribute("dir", "rtl");

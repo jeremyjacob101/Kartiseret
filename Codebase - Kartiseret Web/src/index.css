@@ -212,11 +212,12 @@ button {
 }
 
 .app-main {
+  --main-content-gap: 28px;
   flex: 1;
   display: flex;
   justify-content: center;
   width: min(100%, 1240px);
-  margin: 28px auto 0;
+  margin: var(--main-content-gap) auto 0;
 }
 
 html[data-device-type="mobile"] .app-shell {
