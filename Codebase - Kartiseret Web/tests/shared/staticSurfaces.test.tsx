@@ -2,6 +2,7 @@ import SiteInformation from "../../src/components/legal/SiteInformation";
 import { siteInformationPages } from "../../src/routing/siteInformation";
 import { BottomBar } from "../../src/components/bars/BottomBar";
 import { render, screen, within } from "@testing-library/react";
+import { LocaleProvider } from "../../src/i18n/locale";
 import { describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
 
@@ -52,6 +53,25 @@ describe("site information", () => {
     ).toHaveAttribute(
       "href",
       expect.stringContaining("mailto:jeremyjacob101@gmail.com"),
+    );
+  });
+
+  it.each([
+    ["en", "Thanks", "Tom, Moshe"],
+    ["he", "תודות", "לתום, למשה"],
+  ] as const)("thanks Tom and Moshe in %s", (language, heading, names) => {
+    const credits = siteInformationPages.find(
+      ({ path }) => path === "/attribution",
+    )!;
+    render(
+      <MemoryRouter>
+        <LocaleProvider initialLanguage={language}>
+          <SiteInformation page={credits} />
+        </LocaleProvider>
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("region", { name: heading })).toHaveTextContent(
+      names,
     );
   });
 
