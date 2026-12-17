@@ -22,10 +22,10 @@ class ArtworkStorageTests(unittest.TestCase):
         self.assertTrue(result.url.endswith("/342.webp"))
         self.session.get.assert_not_called()
         self.client.put_object.assert_not_called()
-        self.assertEqual(self.client.head_object.call_count, 1)
+        self.assertEqual(self.client.head_object.call_count, 6)
 
     def test_legacy_manifest_fills_missing_width_before_reuse(self):
-        self.client.head_object.side_effect = [{"Metadata": {}}, {}, Missing()]
+        self.client.head_object.side_effect = [{"Metadata": {}}, {}, {}, Missing(), {}, {}]
         with patch.object(self.storage, "backfill_poster_variants") as upgrade:
             result = self.storage.store("poster", "/abc.jpg")
         prefix = result.url.rsplit("/", 1)[0]
@@ -33,6 +33,32 @@ class ArtworkStorageTests(unittest.TestCase):
         self.assertEqual([width for width, _ in result.variants], [185, 240, 300, 342, 780])
         self.session.get.assert_not_called()
         self.assertTrue(self.client.put_object.call_args.kwargs["Key"].endswith("/complete"))
+
+    def test_false_complete_marker_repairs_only_missing_original_sizes(self):
+        from PIL import Image
+
+        self.client.head_object.side_effect = [
+            {"Metadata": {"expanded-poster-widths": "1"}}, Missing(), {}, {}, Missing(), Missing(),
+        ]
+        image = BytesIO()
+        Image.new("RGB", (780, 1170), "blue").save(image, format="JPEG")
+        response = self.session.get.return_value
+        response.status_code = 200
+        response.iter_content.return_value = [image.getvalue()]
+        self.storage.store("poster", "/abc.jpg")
+        self.session.get.assert_called_once()
+        uploads = self.client.put_object.call_args_list
+        self.assertEqual([call.kwargs["Key"].split("/")[-1] for call in uploads],
+                         ["185.webp", "342.webp", "780.webp", "complete"])
+
+    def test_failed_repair_never_confirms_success(self):
+        self.client.head_object.side_effect = [
+            {"Metadata": {"expanded-poster-widths": "1"}}, {}, {}, {}, {}, Missing(),
+        ]
+        self.session.get.side_effect = TimeoutError()
+        with self.assertRaises(TimeoutError):
+            self.storage.store("poster", "/abc.jpg")
+        self.client.put_object.assert_not_called()
 
     def test_backfills_only_missing_width_from_largest_existing_webp(self):
         from PIL import Image

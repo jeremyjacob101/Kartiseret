@@ -333,7 +333,7 @@ class InventoryAndHookTests(unittest.TestCase):
             guard.initialize()
             digest = 'a' * 64
             rows = [{'en_poster': f'https://site.test/api/images/v1/poster/{digest}/342.webp',
-                     'he_poster': f'https://site.test/api/images/v1/poster/{'b' * 64}/342.webp',
+                     'he_poster': f'https://site.test/artwork/v1/poster/{'b' * 64}/300.webp',
                      'backdrop': f'https://site.test/api/images/v1/backdrop/{digest}/1280.webp',
                      'social_preview_fingerprint': digest}]
             with patch.object(storage, '_active', guard):

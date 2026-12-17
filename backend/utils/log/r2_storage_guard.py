@@ -287,7 +287,7 @@ def pin_catalog_rows(rows):
         for field in ('en_poster', 'he_poster', 'backdrop'):
             value = row.get(field)
             if isinstance(value, str):
-                match = re.fullmatch(r'/api/images/v1/(poster|backdrop)/([a-f0-9]{64})/(185|342|780|1280)\.webp', urlsplit(value).path)
+                match = re.fullmatch(r'/(?:api/images|artwork)/v1/(poster|backdrop)/([a-f0-9]{64})/(185|240|300|342|780|1280)\.webp', urlsplit(value).path)
                 if match:
                     pins.add((bucket, f'artwork/v1/{match[1]}/{match[2]}/'))
         fingerprint = row.get('social_preview_fingerprint')
