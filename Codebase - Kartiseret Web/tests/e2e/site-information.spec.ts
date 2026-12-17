@@ -146,11 +146,18 @@ for (const viewport of [
       ).toBe(true);
     }
     await page.evaluate(() =>
-      window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
+      window.scrollTo({
+        top: document.body.scrollHeight,
+        behavior: "instant",
+      }));
     const notice = page.locator(".cookie-notice");
     await expect(notice).toBeVisible();
-    const footerBottom = await footer.evaluate((el) => el.getBoundingClientRect().bottom);
-    const noticeTop = await notice.evaluate((el) => el.getBoundingClientRect().top);
+    const footerBottom = await footer.evaluate(
+      (el) => el.getBoundingClientRect().bottom,
+    );
+    const noticeTop = await notice.evaluate(
+      (el) => el.getBoundingClientRect().top,
+    );
     expect(footerBottom).toBeLessThanOrEqual(noticeTop);
     await page.reload();
     await expect(
