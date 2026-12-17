@@ -132,20 +132,20 @@ class ArtworkStorage:
         prefix = f"artwork/{PROCESSING_VERSION}/{kind}/{digest}"
         widths = VARIANTS[kind]
         urls = tuple((width, self.image_url(kind, source_path, width)) for width in widths)
-        # A manifest is uploaded last; its existence proves the full set was uploaded.
         manifest = f"{prefix}/complete"
         existing = self._head_object(manifest)
         primary_width = 342 if kind == "poster" else 1280
+        result = ArtworkResult(source_path, dict(urls)[primary_width], urls)
         if existing is not None:
-            if kind == "poster" and existing.get("Metadata", {}).get("expanded-poster-widths") != "1":
-                missing = [
-                    width for width in EXTRA_POSTER_WIDTHS
-                    if self._head_object(f"{prefix}/{width}.webp") is None
-                ]
-                if missing:
-                    self.backfill_poster_variants(digest, missing)
+            # A partial delete can leave a valid marker pointing at missing files.
+            widths = [width for width in widths
+                      if self._head_object(f"{prefix}/{width}.webp") is None]
+            if kind == "poster" and widths and 780 not in widths:
+                self.backfill_poster_variants(digest, widths)
                 self._write_manifest(manifest, kind, source_path)
-            return ArtworkResult(source_path, dict(urls)[primary_width], urls)
+                return result
+            if not widths:
+                return result
 
         response = self.session.get(
             download_url,
@@ -178,7 +178,7 @@ class ArtworkStorage:
             for width in widths:
                 self._put_variant(prefix, width, image)
         self._write_manifest(manifest, kind, source_path)
-        return ArtworkResult(source_path, dict(urls)[primary_width], urls)
+        return result
 
     def _write_manifest(self, key, kind, source_path):
         self.client.put_object(

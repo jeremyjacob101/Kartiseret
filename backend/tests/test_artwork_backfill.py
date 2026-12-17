@@ -67,7 +67,7 @@ class ArtworkBackfillTests(unittest.TestCase):
         by_table = {
             "finalMovies": [{"en_poster": poster, "backdrop": None}],
             "finalThequeMovies": [{"en_poster": poster, "backdrop": backdrop}],
-            "finalSoons": [],
+            "finalSoons": [{"he_poster": f"https://img.seret.site/artwork/v1/poster/{'d' * 64}/240.webp"}],
             "retained_movie_pages": [{"poster_path": f"/api/images/v1/poster/{'c' * 64}/342.webp"}],
         }
         with patch.object(
@@ -79,6 +79,7 @@ class ArtworkBackfillTests(unittest.TestCase):
             keys,
             {
                 *(f"artwork/v1/poster/{'a' * 64}/{width}.webp" for width in backfill.VARIANTS["poster"]),
+                *(f"artwork/v1/poster/{'d' * 64}/{width}.webp" for width in backfill.VARIANTS["poster"]),
                 *(f"artwork/v1/poster/{'c' * 64}/{width}.webp" for width in backfill.VARIANTS["poster"]),
                 *(f"artwork/v1/backdrop/{'b' * 64}/{width}.webp" for width in backfill.VARIANTS["backdrop"]),
             },
@@ -263,6 +264,51 @@ class ArtworkBackfillTests(unittest.TestCase):
         restored = client.table.return_value.update.call_args.args[0]
         self.assertEqual(restored["en_poster"], "https://image.tmdb.org/t/p/w342/poster.jpg")
         self.assertEqual(restored["backdrop"], "https://image.tmdb.org/t/p/w1280/backdrop.jpg")
+
+    def test_cleanup_never_splits_a_poster_set_across_pages_or_batches(self):
+        prefix = "artwork/v1/poster/" + "9" * 64 + "/"
+        now = datetime.now(timezone.utc)
+        old, recent = now - timedelta(days=40), now - timedelta(days=10)
+        keys = [prefix + f"{w}.webp" for w in VARIANTS["poster"]] + [prefix + "complete"]
+        for case in ("mixed-age", "pinned", "small-batch", "live", "expired"):
+            with self.subTest(case=case):
+                storage = Mock()
+                storage.client.delete_objects.return_value = {}
+                objects = [
+                    {"Key": key, "LastModified": recent if case == "mixed-age"
+                     and key.endswith(("240.webp", "300.webp", "complete")) else old}
+                    for key in keys
+                ]
+                storage.client.get_paginator.return_value.paginate.return_value = [
+                    {"Contents": objects[:2]}, {"Contents": objects[2:]},
+                ]
+                live = {keys[0]} if case == "live" else set()
+                with patch.object(backfill, "referenced_keys", return_value=live):
+                    result = backfill.run_cleanup(
+                        Mock(), storage, apply=True, max_deletes=5 if case == "small-batch" else 6,
+                        retain_object=lambda key: case == "pinned" and key == keys[-1],
+                    )
+                if case == "expired":
+                    self.assertEqual(result["deleted"], 6)
+                    self.assertEqual(set(result["sample_keys"]), set(keys))
+                else:
+                    self.assertEqual(result["deleted"], 0, result["sample_keys"])
+                    storage.client.delete_objects.assert_not_called()
+
+    def test_cleanup_logs_each_result_even_on_partial_failure(self):
+        storage = Mock()
+        prefix = "artwork/v1/poster/" + "a" * 64 + "/"
+        keys = [prefix + name for name in ("185.webp", "complete")]
+        old = datetime.now(timezone.utc) - timedelta(days=40)
+        storage.client.get_paginator.return_value.paginate.return_value = [
+            {"Contents": [{"Key": key, "LastModified": old} for key in keys]},
+        ]
+        storage.client.delete_objects.return_value = {"Errors": [{"Key": keys[1]}]}
+        with patch.object(backfill, "referenced_keys", return_value=set()), patch("builtins.print") as output:
+            with self.assertRaisesRegex(RuntimeError, "did not confirm"):
+                backfill.run_cleanup(Mock(), storage, apply=True)
+        output.assert_any_call(f"artwork_cleanup deleted={keys[0]}", flush=True)
+        output.assert_any_call(f"artwork_cleanup failed={keys[1]}", flush=True)
 
     def test_cleanup_respects_shared_refs_and_grace_with_bounded_batches(self):
         live_hash = "a" * 64

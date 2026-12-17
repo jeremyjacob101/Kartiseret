@@ -26,7 +26,7 @@ TABLES = (
 )
 TMDB_IMAGE_HOSTS = {"image.tmdb.org"}
 TMDB_FILE = re.compile(r"^/[A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp)$", re.IGNORECASE)
-APP_IMAGE_URL = re.compile(r"^/api/images/v1/(poster|backdrop)/([a-f0-9]{64})/(\d+)\.webp$")
+APP_IMAGE_URL = re.compile(r"^/(?:api/images|artwork)/v1/(poster|backdrop)/([a-f0-9]{64})/(\d+)\.webp$")
 ART_OBJECT_KEY = re.compile(r"^artwork/v1/(poster|backdrop)/[a-f0-9]{64}/(complete|([0-9]+)\.webp)$")
 
 
@@ -223,7 +223,7 @@ def referenced_keys(client, *, lease_guard=None):
                     if int(match.group(3)) not in VARIANTS[kind]:
                         raise RuntimeError(f"Artwork reference scan found an unknown {table}.{field} variant")
                     keys.update(image_references(value, kind))
-                elif "/api/images/" in path:
+                elif "/api/images/" in path or "/artwork/" in path:
                     raise RuntimeError(f"Artwork reference scan found a malformed R2 URL in {table}.{field}")
     return keys
 
@@ -286,8 +286,10 @@ def run_cleanup(client, storage, *, apply: bool, grace_days=30, lease_guard=None
         lease_guard()
     live = referenced_keys(client, lease_guard=lease_guard)
     cutoff = datetime.now(timezone.utc) - timedelta(days=grace_days)
-    eligible = 0
-    candidates = []
+    # An older original and its recently generated sizes share one lifetime.
+    # Keep groups across listing pages and validate the entire scan before deleting.
+    protected = {key.rsplit("/", 1)[0] for key in live}
+    groups = {}
     paginator = storage.client.get_paginator("list_objects_v2")
     for page in paginator.paginate(Bucket=storage.bucket, Prefix="artwork/v1/"):
         if lease_guard:
@@ -309,16 +311,19 @@ def run_cleanup(client, storage, *, apply: bool, grace_days=30, lease_guard=None
                 raise RuntimeError("Artwork R2 listing contains an unknown object key; no deletion was attempted")
             if modified.tzinfo is None:
                 modified = modified.replace(tzinfo=timezone.utc)
-            if key in live or modified > cutoff or (retain_object and retain_object(key)):
-                continue
-            # A completion marker belongs to a set; retain it while any output
-            # from that set is still referenced.
-            prefix = key.rsplit("/", 1)[0] + "/"
-            if any(ref.startswith(prefix) for ref in live):
-                continue
-            eligible += 1
-            if len(candidates) < max_deletes:
-                candidates.append(key)
+            prefix = key.rsplit("/", 1)[0]
+            if modified > cutoff or (retain_object and retain_object(key)):
+                protected.add(prefix)
+            groups.setdefault(prefix, []).append(key)
+
+    eligible = 0
+    candidates = []
+    for prefix, keys in groups.items():
+        if prefix in protected:
+            continue
+        eligible += len(keys)
+        if len(candidates) + len(keys) <= max_deletes:
+            candidates.extend(keys)
     deleted = 0
     if apply and candidates:
         from backend.utils.log.shared_cleanup import verify_lease
@@ -327,7 +332,12 @@ def run_cleanup(client, storage, *, apply: bool, grace_days=30, lease_guard=None
             Bucket=storage.bucket,
             Delete={"Objects": [{"Key": key} for key in candidates], "Quiet": True},
         )
-        if response.get("Errors"):
+        errors = response.get("Errors", [])
+        failed = {error.get("Key") for error in errors}
+        for key in candidates:
+            status = "failed" if key in failed else "unconfirmed" if None in failed else "deleted"
+            print(f"artwork_cleanup {status}={key}", flush=True)
+        if errors:
             raise RuntimeError("Artwork R2 cleanup did not confirm every deletion")
         deleted = len(candidates)
     return {
