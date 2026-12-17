@@ -1,6 +1,12 @@
 import { devices, expect, test } from "@playwright/test";
 
-test.use({ userAgent: devices["iPhone 13"].userAgent, reducedMotion: "reduce" });
+test.use({
+  userAgent: devices["iPhone 13"].userAgent,
+  isMobile: true,
+  hasTouch: true,
+  viewport: { width: 320, height: 740 },
+  reducedMotion: "reduce",
+});
 
 for (const language of ["en", "he"]) {
   test(`mobile navigation stays centered in ${language}`, async ({ page }) => {
@@ -9,24 +15,45 @@ for (const language of ["en", "he"]) {
     }, language);
     await page.goto("/");
     const nav = page.locator(".topnav");
-    await expect(nav).toContainText(language === "he" ? "בקרוב" : "Coming Soon");
+    await expect(nav).toContainText(
+      language === "he" ? "בקרוב" : "Coming Soon",
+    );
+    await expect(nav.locator(".topnav-link")).toHaveCount(3);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
 
     for (const width of [320, 360, 375, 380, 381, 402, 460]) {
       await page.setViewportSize({ width, height: 740 });
-      const icons = await nav.locator(".topnav-icon").evaluateAll((items) =>
-        items.map((item) => {
-          const rect = item.getBoundingClientRect();
-          return { x: rect.x + rect.width / 2, y: rect.y };
-        }),
-      );
-      expect(icons).toHaveLength(3);
-      const [first, middle, last] = icons;
-      expect(middle!.x).toBeCloseTo(width / 2, 0);
-      expect(first!.x + last!.x).toBeCloseTo(width, 0);
-      expect(first!.y).toBeCloseTo(middle!.y, 0);
-      expect(last!.y).toBeCloseTo(middle!.y, 0);
-      await page.locator(".navbar").screenshot({ path: test.info().outputPath(`${language}-${width}.png`) });
+      // Scrollbars can change the available layout width as content loads.
+      await expect(async () => {
+        const { center, items } = await nav.evaluate((row) => {
+          const midpoint = (element: Element) => {
+            const rect = element.getBoundingClientRect();
+            return rect.x + rect.width / 2;
+          };
+          return {
+            center: document.documentElement.clientWidth / 2,
+            items: Array.from(row.querySelectorAll(".topnav-link"), (link) => {
+              const icon = link.querySelector(".topnav-icon")!;
+              return {
+                x: midpoint(icon),
+                y: icon.getBoundingClientRect().y,
+                button: midpoint(link),
+                width: link.getBoundingClientRect().width,
+                overflow: link.scrollWidth - link.clientWidth,
+              };
+            }),
+          };
+        });
+        const [first, middle, last] = items;
+        expect(middle!.x).toBeCloseTo(center, 0);
+        expect(first!.x + last!.x).toBeCloseTo(center * 2, 0);
+        for (const item of items) {
+          expect(item.button).toBeCloseTo(item.x, 0);
+          expect(item.width).toBeCloseTo(middle!.width, 0);
+          expect(item.y).toBeCloseTo(middle!.y, 0);
+          expect(item.overflow).toBe(0);
+        }
+      }, `Navbar at ${width}px`).toPass({ timeout: 3000 });
     }
   });
 }
