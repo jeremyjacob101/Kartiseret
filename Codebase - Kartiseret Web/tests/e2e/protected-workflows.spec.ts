@@ -758,6 +758,11 @@ test("the appearance language selector and ticket date stay visible at large tex
   await login(page);
   await page.setViewportSize({ width: 320, height: 568 });
   await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+  const notice = page.locator(".cookie-notice");
+  await expect(notice).toBeInViewport({ ratio: 1 });
+  await expect(notice.getByRole("button", { name: "Got it" })).toBeInViewport({
+    ratio: 1,
+  });
   await page.getByRole("button", { name: "Appearance", exact: true }).click();
   await expectTextInsideViewport(
     page.getByRole("combobox", { name: "Site language" }),

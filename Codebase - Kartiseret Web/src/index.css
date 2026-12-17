@@ -758,6 +758,12 @@ html[data-highlight-links] a[href] :is(span, strong, bdi) {
   text-decoration: underline;
   padding-block: 4px;
 }
+html:has(.cookie-notice) {
+  --notice-height: min(10rem, 30dvh);
+  --notice-space: calc(var(--notice-height) + 16px + env(safe-area-inset-bottom));
+  scroll-padding-bottom: var(--notice-space);
+}
+
 .cookie-notice {
   position: fixed;
   right: max(8px, env(safe-area-inset-right));
@@ -776,6 +782,12 @@ html[data-highlight-links] a[href] :is(span, strong, bdi) {
   color: white;
   font-size: .875rem;
   line-height: 1.4;
+}
+.cookie-notice > span {
+  min-width: 0;
+  max-height: calc(var(--notice-height) - 18px);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
 }
 .cookie-notice a {
   color: inherit;
@@ -796,10 +808,7 @@ html[data-highlight-links] a[href] :is(span, strong, bdi) {
   outline: 3px solid currentColor;
   outline-offset: 2px;
 }
-html:has(.cookie-notice) {
-  scroll-padding-bottom: 8rem;
-}
 
-.app-shell:has(> .cookie-notice) {
-  padding-bottom: calc(8rem + env(safe-area-inset-bottom));
+html .app-shell:has(> .cookie-notice) {
+  padding-bottom: var(--notice-space);
 }
