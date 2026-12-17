@@ -879,7 +879,7 @@ html[data-device-type="mobile"] .movie-search {
     flex-direction: column;
     justify-content: center;
     gap: 4px;
-    font-size: 0.79rem;
+    font-size: min(0.79rem, 3.65vw);
     line-height: 1.08;
     text-align: center;
   }
@@ -890,6 +890,12 @@ html[data-device-type="mobile"] .movie-search {
 
   html[data-device-type="mobile"] .topnav-label {
     text-align: center;
+  }
+}
+
+@media (max-width: 460px) {
+  html[data-device-type="mobile"] .topnav-link {
+    flex: 1 1 0;
   }
 }
 
