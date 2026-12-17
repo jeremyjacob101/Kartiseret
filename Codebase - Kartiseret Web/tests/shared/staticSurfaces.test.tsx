@@ -1,12 +1,40 @@
+import { BottomBar, CookieNotice } from "../../src/components/bars/BottomBar";
 import SiteInformation from "../../src/components/legal/SiteInformation";
 import { siteInformationPages } from "../../src/routing/siteInformation";
-import { BottomBar } from "../../src/components/bars/BottomBar";
 import { render, screen, within } from "@testing-library/react";
 import { LocaleProvider } from "../../src/i18n/locale";
 import { describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
 
 describe("site information", () => {
+  it.each([
+    [
+      "en",
+      "Cookie notice",
+      "cookieless analytics. By continuing to browse, you agree to these uses.",
+    ],
+    [
+      "he",
+      "הודעה על שימוש בעוגיות",
+      "ללא עוגיות. המשך הגלישה מהווה הסכמה לשימושים אלה.",
+    ],
+  ] as const)("explains analytics and continued browsing in %s", async (
+    language,
+    label,
+    message,
+  ) => {
+    render(
+      <MemoryRouter>
+        <LocaleProvider initialLanguage={language}>
+          <CookieNotice />
+        </LocaleProvider>
+      </MemoryRouter>,
+    );
+    expect(
+      await screen.findByRole("region", { name: label }),
+    ).toHaveTextContent(message);
+  });
+
   it("preserves source attribution, secure provider links and rights contacts", () => {
     const credits = siteInformationPages.find(
       ({ path }) => path === "/attribution",

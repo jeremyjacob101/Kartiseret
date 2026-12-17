@@ -362,8 +362,8 @@ const HEBREW_TEXT: Readonly<Record<string, string>> = {
   "Accessibility statement": "הצהרת נגישות",
   "Report an accessibility issue": "דיווח על בעיית נגישות",
   "Cookie notice": "הודעה על שימוש בעוגיות",
-  "This site uses cookies to improve your browsing experience.":
-    "האתר משתמש בעוגיות (Cookies) לשיפור חוויית הגלישה.",
+  "We use cookies for sign-in and preferences, plus cookieless analytics. By continuing to browse, you agree to these uses.":
+    "אנחנו משתמשים בעוגיות לצורך התחברות ושמירת העדפות, ומנתחים את השימוש באתר ללא עוגיות. המשך הגלישה מהווה הסכמה לשימושים אלה.",
   "Got it": "הבנתי",
   "High contrast": "ניגודיות גבוהה",
   "Movie posters are shown in English for now.":

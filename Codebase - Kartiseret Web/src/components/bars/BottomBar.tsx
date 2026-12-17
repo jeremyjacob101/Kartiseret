@@ -29,7 +29,9 @@ export function CookieNotice() {
   return (
     <section className="cookie-notice" aria-label={t("Cookie notice")}>
       <span>
-        {t("This site uses cookies to improve your browsing experience.")}{" "}
+        {t(
+          "We use cookies for sign-in and preferences, plus cookieless analytics. By continuing to browse, you agree to these uses.",
+        )}{" "}
         <Link to="/privacy">{t("Privacy Policy")}</Link>
       </span>
       <button
