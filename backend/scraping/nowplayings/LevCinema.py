@@ -13,14 +13,35 @@ class LevCinema(BaseCinema):
         from backend.scraping.utils.LevRequests import collect_lev
         return collect_lev(self, coming_soon=False)
 
+    def _film_links(self, tab):
+        self.waitForElement(f"#tab-{tab}")
+        links = [a.get_attribute("href") for a in self.elements(f"#tab-{tab} .feat > a:first-child")]
+        if tab != 1:
+            return links
+
+        # Capture both tabs and the branch URLs before navigating away.
+        self.waitForElement("#tab-2")
+        seen = set(links)
+        seen.update(a.get_attribute("href") for a in self.elements("#tab-2 .feat > a[href]"))
+        branches = dict.fromkeys(a.get_attribute("href") for a in self.elements('a[href*="/location/"]'))
+        for branch in branches:
+            if not branch or not branch.startswith(self.URL + "location/"):
+                continue
+            self.driver.get(branch)
+            for card in self.elements('.movie_list .item > a[href*="/movies/"]'):
+                href = card.get_attribute("href")
+                if href and href.startswith(self.URL + "movies/") and href not in seen:
+                    seen.add(href)
+                    links.append(href)
+        return links
+
     def logic(self):
         self.driver.set_page_load_timeout(45)
         self.driver.set_script_timeout(15)
         cinemas_selector = "//*[@id='content']//div[contains(@class, 'movie_shows')]/div[contains(@class, 'forloc') and div/div[contains(@class, 'showitem')]]"
 
         for tab_view in (1, 2):
-            self.waitForElement(f"#tab-{tab_view}")
-            for href in [film_card.get_attribute("href") for film_card in self.elements(f"#tab-{tab_view} .feat > a:first-child")]:
+            for href in self._film_links(tab_view):
                 hebrew_title_href = re.sub(r"(/)en(/)", r"\1", href)
                 self.driver.get(hebrew_title_href)
                 self.hebrew_title = str(self.waitForElement("#content .movie_title h1").text)

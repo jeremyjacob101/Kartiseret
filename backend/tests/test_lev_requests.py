@@ -61,6 +61,28 @@ class LevRequestsTests(TestCase):
         self.assertEqual(scraper.gathering_info['english_title'], ['Current', 'Avengers: Doomsday', 'Soon'])
         self.assertEqual(session.get.call_args_list[6].args[0], 'https://www.lev.co.il/en/movies/premiere/')
 
+    def test_selenium_recovers_branch_only_film_once_and_skips_upcoming(self):
+        scraper = self.collector(LevCinema)
+        scraper.driver = Mock()
+        scraper.waitForElement = Mock()
+        base = scraper.URL
+
+        def links(*paths):
+            return [Mock(get_attribute=Mock(return_value=base + path)) for path in paths]
+
+        scraper.elements = Mock(side_effect=[
+            links('movies/current/'),
+            links('movies/soon/'),
+            links('location/telaviv/', 'location/telaviv/', 'location/raanana/'),
+            links('movies/current/', 'movies/premiere/', 'movies/soon/'),
+            links('movies/premiere/'),
+            links('movies/soon/'),
+        ])
+        self.assertEqual(scraper._film_links(1), [base + 'movies/current/', base + 'movies/premiere/'])
+        self.assertEqual([call.args[0] for call in scraper.driver.get.call_args_list],
+                         [base + 'location/telaviv/', base + 'location/raanana/'])
+        self.assertEqual(scraper._film_links(2), [base + 'movies/soon/'])
+
     def test_coming_soon_requires_valid_release_date(self):
         listing = '<div id="tab-2"><li class="featureItems"><div><a href="/en/film/1"><div class="datestarted">Release: 05/11/2026</div></a></div></li></div>'
         scraper = self.collector(LCsoon)
