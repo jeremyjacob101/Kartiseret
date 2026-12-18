@@ -45,6 +45,21 @@ def _details(scraper, session, href):
     return en
 
 
+def _branch_cards(session, home, base):
+    # The homepage carousel can omit films that still have tickets at a branch.
+    seen = {urljoin(base, a['href']) for a in home.select('#tab-1 .feat > a[href], #tab-2 .feat > a[href]')}
+    branches = dict.fromkeys(urljoin(base, a['href']) for a in home.select('a[href*="/location/"]'))
+    for branch in branches:
+        if not branch.startswith(base + 'location/'):
+            continue
+        page = _page(session, branch)
+        for card in page.select('.movie_list .item > a[href*="/movies/"]'):
+            href = urljoin(base, card['href'])
+            if href.startswith(base + 'movies/') and href not in seen:
+                seen.add(href)
+                yield card
+
+
 def collect_lev(scraper, *, coming_soon):
     scraper._coverage = {'tabs_expected': 1 if coming_soon else 2, 'tabs_completed': 0, 'film_pages_completed': 0, 'explicit_empty_film_schedules': 0}
     with requests.Session() as session:
@@ -60,6 +75,8 @@ def collect_lev(scraper, *, coming_soon):
             cards = container.select(selector)
             if not cards or any(not card.get('href') for card in cards):
                 raise ValueError(f'Lev tab {tab} has no valid film links')
+            if tab == 1:
+                cards.extend(_branch_cards(session, home, scraper.URL))
             for card in cards:
                 href = urljoin(scraper.URL, card['href'])
                 en = _details(scraper, session, href)

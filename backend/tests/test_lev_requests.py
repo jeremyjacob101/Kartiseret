@@ -43,6 +43,24 @@ class LevRequestsTests(TestCase):
         self.assertEqual(info['english_href'], ['https://www.lev.co.il/ticket/1?lang=en'] * 2)
         self.assertEqual(info['runtime'], ['95', '95'])
 
+    def test_branch_restores_missing_premiere_once_across_cinemas(self):
+        listing = """
+          <a href="/en/location/telaviv/"></a><a href="/en/location/telaviv/"></a>
+          <a href="/en/location/raanana/"></a>
+          <div id="tab-1"><div class="feat"><a href="/en/movies/current/"></a></div></div>
+          <div id="tab-2"><div class="feat"><a href="/en/movies/soon/"></a></div></div>
+        """
+        branch = """<div class="movie_list"><div class="item">
+          <a href="/en/movies/current/"></a><a href="/en/movies/premiere/"></a>
+          <a href="/en/movies/soon/"></a></div></div>"""
+        scraper = self.collector(LevCinema)
+        session = self.run_pages(scraper, [
+            listing, branch, branch, film('א'), film('Current'),
+            film('הנוקמים'), film('Avengers: Doomsday'), film('ב'), film('Soon'),
+        ])
+        self.assertEqual(scraper.gathering_info['english_title'], ['Current', 'Avengers: Doomsday', 'Soon'])
+        self.assertEqual(session.get.call_args_list[6].args[0], 'https://www.lev.co.il/en/movies/premiere/')
+
     def test_coming_soon_requires_valid_release_date(self):
         listing = '<div id="tab-2"><li class="featureItems"><div><a href="/en/film/1"><div class="datestarted">Release: 05/11/2026</div></a></div></li></div>'
         scraper = self.collector(LCsoon)
