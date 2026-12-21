@@ -935,13 +935,17 @@ export function showtimeCityQueryOptions(
 export function selectMovieShowtimeDays(
   data: ShowtimeCityData | undefined,
   tmdbId: string,
-  include = createShowtimeInclusionPredicate(fixedAppInstant),
+  include?: ReturnType<typeof createShowtimeInclusionPredicate>,
 ): readonly MovieShowtimeDay[] {
-  return (data?.movieShowtimesByTmdbId[tmdbId] ?? []).map((day) => ({
+  const days = data?.movieShowtimesByTmdbId[tmdbId];
+  if (!days?.length) return [];
+  const isVisible =
+    include ?? createShowtimeInclusionPredicate(fixedAppInstant);
+  return days.map((day) => ({
     ...day,
     theaters: day.theaters.flatMap((theater) => {
       const showtimes = theater.showtimes.filter((entry) =>
-        include(day.date, entry.time));
+        isVisible(day.date, entry.time));
       return showtimes.length ? [{ ...theater, showtimes }] : [];
     }),
   }));

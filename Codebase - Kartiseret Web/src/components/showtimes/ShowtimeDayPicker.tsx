@@ -105,12 +105,10 @@ function getDayAriaLabel(
   dateString: string,
   todayDate: string,
   language: "en" | "he",
+  calendarFormatter: Intl.DateTimeFormat,
 ): string {
   const relativeLabel = getShowtimeDateLabel(dateString, todayDate, language);
-  const calendarLabel = new Intl.DateTimeFormat(
-    language === "he" ? "he-IL" : "en-US",
-    { weekday: "long", month: "long", day: "numeric", year: "numeric" },
-  ).format(parseCalendarDate(dateString));
+  const calendarLabel = calendarFormatter.format(parseCalendarDate(dateString));
 
   return calendarLabel.startsWith(relativeLabel)
     ? calendarLabel
@@ -182,6 +180,16 @@ export function ShowtimeDayPicker({
 }: ShowtimeDayPickerProps) {
   const { cinemaDate } = usePublicRenderClock();
   const { language, t } = useLocale();
+  const calendarFormatter = useMemo(
+    () =>
+      new Intl.DateTimeFormat(language === "he" ? "he-IL" : "en-US", {
+        weekday: "long",
+        month: "long",
+        day: "numeric",
+        year: "numeric",
+      }),
+    [language],
+  );
   const entries = useMemo<DayPickerEntry[]>(
     () => buildDayPickerEntries(dates, disabledBeforeDate),
     [dates, disabledBeforeDate],
@@ -968,7 +976,12 @@ export function ShowtimeDayPicker({
                   .join(" ")}
                 aria-checked={isSelected}
                 aria-current={isSelected ? "date" : undefined}
-                aria-label={getDayAriaLabel(entry.date, cinemaDate, language)}
+                aria-label={getDayAriaLabel(
+                  entry.date,
+                  cinemaDate,
+                  language,
+                  calendarFormatter,
+                )}
                 disabled={entry.isDisabled}
                 tabIndex={isSelected ? 0 : -1}
                 onClick={(event) => {

@@ -1,4 +1,4 @@
-import { timeCatalogStage } from "../catalog-timing.js";
+import { timeCatalogStage, measureRead } from "../catalog-timing.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { HttpError } from "../http-errors.js";
 import { and, asc, eq, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
@@ -152,7 +152,58 @@ export class DrizzleCatalogRepository
     revision: string;
   }>();
 
-  constructor(private readonly rootDb: ApplicationDatabase) {}
+  constructor(private readonly rootDb: ApplicationDatabase) {
+    this.findNowPlayingRows = measureRead("playing", this.findNowPlayingRows);
+    this.findComingSoonRows = measureRead("upcoming", this.findComingSoonRows);
+    this.findMovieCodes = measureRead("codes", this.findMovieCodes);
+    this.nearbyRows = measureRead("nearby", this.nearbyRows);
+    this.compactEligibility = measureRead(
+      "eligibility",
+      this.compactEligibility,
+    );
+    this.findShowtimeEligibilityCandidates = measureRead(
+      "eligibility",
+      this.findShowtimeEligibilityCandidates,
+    );
+    this.findShowtimeRows = measureRead("showtimes", this.findShowtimeRows);
+    this.findCinemathequeRows = measureRead(
+      "program",
+      this.findCinemathequeRows,
+    );
+    this.findMovieShowtimeRows = measureRead(
+      "movie_sessions",
+      this.findMovieShowtimeRows,
+    );
+    this.findTheaterCityRows = measureRead(
+      "directory",
+      this.findTheaterCityRows,
+    );
+    this.listActiveCinemathequeMovieCodes = measureRead(
+      "codes",
+      this.listActiveCinemathequeMovieCodes,
+    );
+    this.listRetainedMovieCodes = measureRead(
+      "codes",
+      this.listRetainedMovieCodes,
+    );
+    this.findRetainedMovieById = measureRead(
+      "retained",
+      this.findRetainedMovieById,
+    );
+    this.findMovieCodeByCode = measureRead("codes", this.findMovieCodeByCode);
+    this.findNowPlayingMovieById = measureRead(
+      "playing",
+      this.findNowPlayingMovieById,
+    );
+    this.findComingSoonMovieById = measureRead(
+      "upcoming",
+      this.findComingSoonMovieById,
+    );
+    this.findComingSoonMoviesByIds = measureRead(
+      "upcoming",
+      this.findComingSoonMoviesByIds,
+    );
+  }
 
   private get db() {
     return this.snapshots.getStore()?.db ?? this.rootDb;

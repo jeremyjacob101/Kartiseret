@@ -1,3 +1,4 @@
+import { routeProbe } from "./measure-public-probes.mjs";
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -44,10 +45,9 @@ const retainedHeaders = new Set([
   "cf-cache-status",
   "content-encoding",
   "content-type",
-  "server-timing",
+
   "x-robots-tag",
   "x-vercel-cache",
-  "x-vercel-id",
 ]);
 
 try {
@@ -63,8 +63,9 @@ try {
         label,
         iteration,
         origin: base.origin,
-        route,
-        queryVariant: previewMissWindow ?? null,
+        route: routeProbe(url.pathname).family,
+        language: routeProbe(url.pathname).language,
+        queryVariant: Boolean(previewMissWindow),
       };
       try {
         const curlArgs = [
@@ -131,7 +132,11 @@ try {
             ...record,
             status: timing.http_code,
             accepted,
-            publicationRevision: bootstrap?.publicationRevision,
+            publicationRevision: /^\d{1,19}$/.test(
+              bootstrap?.publicationRevision,
+            )
+              ? bootstrap.publicationRevision
+              : null,
             catalogCounts: bootstrap
               ? {
                   nowPlaying: bootstrap.catalogs?.nowPlaying?.movies.length,
@@ -147,8 +152,8 @@ try {
             totalMs: timing.time_total * 1000,
             transferBytes: timing.size_download,
             decodedBytes: body.length,
-            title,
-            canonical,
+            hasTitle: !!title,
+            hasCanonical: !!canonical,
             headers,
           }),
         );

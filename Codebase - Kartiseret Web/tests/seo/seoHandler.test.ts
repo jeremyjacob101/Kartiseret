@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { sampleMovie } from "../fixtures";
 
 const mocks = vi.hoisted(() => ({
+  template: "",
   getMovieCatalog: vi.fn(),
   getCinemathequeData: vi.fn(),
   getCinemaPageData: vi.fn(),
@@ -88,6 +89,7 @@ vi.mock("@kartiseret/server/homepage-featured", () => ({
 vi.mock("node:fs", async (importOriginal) => ({
   ...(await importOriginal<typeof import("node:fs")>()),
   readFileSync: () =>
+    mocks.template ||
     '<!doctype html><html lang="en"><head><!-- SEO_META_START --><title>base</title><!-- SEO_META_END --></head><body><div id="root"></div></body></html>',
 }));
 vi.mock("../../server/seo/renderer.js", () => ({
@@ -395,7 +397,15 @@ describe("SEO request handler", () => {
   });
 
   it("renders isolated account display state while retaining the anonymous cache path", async () => {
-    const readMovieTreatments = vi.fn().mockResolvedValue([]);
+    const readMovieTreatments = vi.fn(async (cookie: string) => [
+      {
+        tmdbId: sampleMovie.tmdbId,
+        title: sampleMovie.title,
+        releaseYear: sampleMovie.year,
+        treatment: cookie === "one" ? "remove" : "standard",
+        hideBackdrop: cookie === "one",
+      },
+    ]);
     mocks.readProductionPagePreferences.mockImplementation(async (
       cookie: string,
     ) => {
@@ -404,14 +414,14 @@ describe("SEO request handler", () => {
         userId: cookie,
         preferences: {
           ratingSources: [],
-          location: "Tel Aviv",
+          location: cookie === "one" ? "Tel Aviv" : "Haifa",
           language: "en",
           siteColor: cookie === "one" ? "#69b0e2" : "#63ae3d",
           hideReReleases: true,
           notificationDelivery: "email",
           showtimePreferences: DEFAULT_SHOWTIME_PREFERENCES,
         },
-        readMovieTreatments,
+        readMovieTreatments: () => readMovieTreatments(cookie),
       };
     });
     async function render(cookie?: string) {
@@ -443,6 +453,11 @@ describe("SEO request handler", () => {
     expect(first.headers.has("vercel-cache-tag")).toBe(false);
     expect(first.body).toContain('data-initial-site-color="#69b0e2"');
     expect(first.body).not.toContain("#63ae3d");
+    expect(first.body).toContain('"location":"Tel Aviv"');
+    expect(second.body).toContain('"location":"Haifa"');
+    expect(first.body).toContain('"treatment":"remove"');
+    expect(second.body).toContain('"treatment":"standard"');
+    expect(second.body).not.toContain('"treatment":"remove"');
     expect(second.body).toContain('data-initial-site-color="#63ae3d"');
     expect(first.body).toContain('id="kartiseret-display"');
     expect(second.body).toContain('id="kartiseret-display"');
@@ -1169,3 +1184,25 @@ describe("SEO request handler", () => {
     );
   });
 });
+
+if (process.env.P00_CAPTURE) {
+  it("captures the frozen P00 control", async () => {
+    const modulePath = "./p00Capture.mjs";
+    const { capture } = await import(modulePath);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      await capture({
+        mocks,
+        sampleMovie,
+        createTheater,
+        createRequest,
+        createResponse,
+        seoHandler,
+        setTime: vi.setSystemTime,
+      });
+    } finally {
+      mocks.template = "";
+      vi.useRealTimers();
+    }
+  }, 90_000);
+}

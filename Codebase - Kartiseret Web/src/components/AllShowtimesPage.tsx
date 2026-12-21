@@ -1,7 +1,7 @@
 import { getNextShowtimePrefetchDayCount, loadAdditionalShowtimeDays, loadShowtimesAroundDate, movieCollectionQueryOptions, selectBroadMovieShowtimeDays, selectMovies, showtimeCityQueryOptions, SHOWTIME_PREFETCH_CHUNK_DAY_COUNT, SHOWTIME_WINDOW_DAY_COUNT, type Movie, type ShowtimeCityData, type ShowtimeEntry, type TheaterShowtimes } from "../data/movieCatalog";
 import { buildShowtimeFilterSelections, filterTheatersBySelections, getShowtimeFilterOptions, updateShowtimeFilterState, type ShowtimeFilterOptions, type ShowtimeFilterSelections } from "./showtimes/showtimeFilters";
+import { getNearbyCityChoices, getShowtimeDateLabel, getShowtimeTargetDate, getTrailerEmbedUrl } from "./showtimes/showtimeUtils";
 import { filterMoviesByReleaseCategory, MOVIE_RELEASE_CATEGORY_LABELS, type MovieReleaseCategory } from "../domain/movieRelease";
-import { getShowtimeDateLabel, getShowtimeTargetDate, getTrailerEmbedUrl } from "./showtimes/showtimeUtils";
 import { applyMovieDisplayPreferences, orderMoviesByCatalog } from "../data/movieDisplayPreferences";
 import { useMovieDisplayPreferences } from "../contexts/MovieDisplayPreferencesContext";
 import { ALL_LOCATIONS, type AppLocation } from "../prefs/definitions/locations";
@@ -485,48 +485,34 @@ export function AllShowtimesPage({
     () => new Map(cities.map((city) => [city.name, city] as const)),
     [cities],
   );
-  const cityHasVisibleShowtimesOnDate = useCallback(
-    (cityName: string, date: string) => {
-      const cityData = showtimeDataByCity.get(cityName);
-      return nowPlayingMovies.some((movie) =>
-        selectBroadMovieShowtimeDays(cityData, movie.tmdbId).some(
-          (day) => day.date === date && day.theaters.length > 0,
-        ));
-    },
-    [nowPlayingMovies, showtimeDataByCity],
-  );
   const nearbyCityChoices = useMemo<NearbyCityChoice[]>(() => {
     if (cinema || !selectedDayPanel || cities.length === 0) {
       return [];
     }
 
-    const neighboringCityNames =
-      cityByName
-        .get(location)
-        ?.neighboringCities.filter((cityName) =>
-          cityHasVisibleShowtimesOnDate(cityName, selectedDayPanel.date)) ?? [];
-    const fallbackCityNames = cities
-      .map((city) => city.name)
-      .filter(
-        (cityName) =>
-          cityName !== location &&
-          cityHasVisibleShowtimesOnDate(cityName, selectedDayPanel.date),
-      );
-    const cityNamesToShow =
-      neighboringCityNames.length > 0
-        ? neighboringCityNames
-        : fallbackCityNames;
-
-    return [...new Set(cityNamesToShow)].map((name) => ({
-      name,
-    }));
+    return getNearbyCityChoices(
+      cities,
+      cityByName.get(location)?.neighboringCities ?? [],
+      location,
+      (cityName) => {
+        const cityData = showtimeDataByCity.get(cityName);
+        if (!cityData) return false;
+        return nowPlayingMovies.some((movie) =>
+          selectBroadMovieShowtimeDays(cityData, movie.tmdbId, include).some(
+            (day) =>
+              day.date === selectedDayPanel.date && day.theaters.length > 0,
+          ));
+      },
+    );
   }, [
     cities,
     cityByName,
-    cityHasVisibleShowtimesOnDate,
     cinema,
+    include,
     location,
+    nowPlayingMovies,
     selectedDayPanel,
+    showtimeDataByCity,
   ]);
 
   const handleNearbyCityClick = useCallback(

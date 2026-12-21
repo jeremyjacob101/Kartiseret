@@ -1,4 +1,4 @@
-import { timeCatalogStage } from "../catalog-timing.js";
+import { timeCatalogStage, mapSampledRows } from "../catalog-timing.js";
 import {
   movieCatalogModeSchema,
   movieCatalogDataSchema,
@@ -185,13 +185,15 @@ export async function getMovieCatalog(
   }
 
   const codeIndex = buildMovieCodeIndex(orderedRows, codeMap);
-  const movies = orderedRows.map((row) => {
-    const tmdbId = tmdbIdSchema.parse(readField(row, "tmdbId"));
-    const movieCode = codeIndex.get(tmdbId);
-    return parsedMode === "nowPlaying"
-      ? toNowPlayingMovie(row, movieCode)
-      : toComingSoonMovie(row, movieCode);
-  });
+  const movies = mapSampledRows(() =>
+    orderedRows.map((row) => {
+      const tmdbId = tmdbIdSchema.parse(readField(row, "tmdbId"));
+      const movieCode = codeIndex.get(tmdbId);
+      return parsedMode === "nowPlaying"
+        ? toNowPlayingMovie(row, movieCode)
+        : toComingSoonMovie(row, movieCode);
+    }),
+  );
 
   return parseBoundary(
     movieCatalogDataSchema,

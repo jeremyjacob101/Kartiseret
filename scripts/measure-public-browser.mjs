@@ -1,3 +1,4 @@
+import { routeProbe, measureAction } from "./measure-public-probes.mjs";
 import { readFile } from "node:fs/promises";
 import { chromium, devices } from "playwright";
 
@@ -51,106 +52,154 @@ try {
           : { viewport: { width: 1366, height: 768 } }),
         javaScriptEnabled: profile !== "no-js",
       });
+      const probe = routeProbe(url.pathname);
+      const returning = process.env.KARTISERET_NOTICE_STATE === "returning";
       const timestamp = new Date().toISOString();
       try {
         if (cookies.length) await context.addCookies(cookies);
-        await context.addInitScript(() => {
-          const data = {
-            fcp: null,
-            lcp: null,
-            layoutShift: 0,
-            firstUsefulContent: null,
-            firstFivePostersMs: null,
-            scrollerIntroStartMs: null,
-            scrollerIntroEndMs: null,
-          };
-          window.kartiseretMeasurement = data;
-          for (const type of [
-            "paint",
-            "largest-contentful-paint",
-            "layout-shift",
-          ]) {
-            if (!PerformanceObserver.supportedEntryTypes.includes(type))
-              continue;
-            new PerformanceObserver((list) => {
-              for (const entry of list.getEntries()) {
-                if (entry.name === "first-contentful-paint")
-                  data.fcp = entry.startTime;
-                if (type === "largest-contentful-paint")
-                  data.lcp = entry.startTime;
-                if (type === "layout-shift" && !entry.hadRecentInput)
-                  data.layoutShift += entry.value;
-              }
-            }).observe({ type, buffered: true });
-          }
-          function check() {
-            const selector =
-              location.pathname === "/"
-                ? ".home-poster-row a, .movie-scroller-card"
-                : location.pathname.startsWith("/showtimes")
-                  ? ".all-showtimes-movie-row"
-                  : "main h1";
-            for (const node of document.querySelectorAll(selector)) {
-              const rect = node.getBoundingClientRect();
-              const style = getComputedStyle(node);
-              const image = node.querySelector("img");
-              if (
-                rect.width > 0 &&
-                rect.height > 0 &&
-                rect.top < innerHeight &&
-                rect.right > 0 &&
-                rect.left < innerWidth &&
-                style.visibility !== "hidden" &&
-                Number(style.opacity) > 0 &&
-                (!image || image.naturalWidth > 0)
-              ) {
-                data.firstUsefulContent = performance.now();
-                return;
-              }
+        await context.addInitScript(
+          ({ selector, family, returning }) => {
+            if (returning)
+              localStorage.setItem("kartiseret:cookie-notice", "1");
+            const data = {
+              longTasks: 0,
+              longTaskMs: 0,
+              lcpElement: null,
+              fcp: null,
+              lcp: null,
+              layoutShift: 0,
+              firstUsefulContent: null,
+              firstFivePostersMs: null,
+              scrollerIntroStartMs: null,
+              scrollerIntroEndMs: null,
+            };
+            window.kartiseretMeasurement = data;
+            for (const type of [
+              "longtask",
+              "paint",
+              "largest-contentful-paint",
+              "layout-shift",
+            ]) {
+              if (!PerformanceObserver.supportedEntryTypes.includes(type))
+                continue;
+              new PerformanceObserver((list) => {
+                for (const entry of list.getEntries()) {
+                  if (entry.name === "first-contentful-paint")
+                    data.fcp = entry.startTime;
+                  if (type === "largest-contentful-paint") {
+                    data.lcp = entry.startTime;
+                    data.lcpElement = entry.element?.closest(".cookie-notice")
+                      ? "notice"
+                      : entry.element?.tagName === "IMG"
+                        ? "image"
+                        : "text-or-other";
+                  }
+                  if (type === "longtask") {
+                    data.longTasks++;
+                    data.longTaskMs += entry.duration;
+                  }
+                  if (type === "layout-shift" && !entry.hadRecentInput)
+                    data.layoutShift += entry.value;
+                }
+              }).observe({ type, buffered: true });
             }
-            if (performance.now() < 15_000) requestAnimationFrame(check);
-          }
-          requestAnimationFrame(check);
-          if (location.pathname === "/") {
-            let openingCards = [];
-            function checkScroller() {
-              const scroller = document.querySelector(
-                "[data-scroller-intro-phase]",
-              );
-              const phase = scroller?.getAttribute("data-scroller-intro-phase");
-              if (phase === "pre" || phase === "animating") {
-                openingCards = Array.from(
-                  scroller.querySelectorAll("[data-movie-scroller-item-index]"),
-                ).filter((card) =>
-                  /cubic-bezier\(0\.22,\s*0\.86,/.test(card.style.transition),
+            function check() {
+              for (const node of document.querySelectorAll(selector)) {
+                const rect = node.getBoundingClientRect();
+                const style = getComputedStyle(node);
+                const image = node.querySelector("img");
+                if (
+                  rect.width > 0 &&
+                  rect.height > 0 &&
+                  rect.bottom > 0 &&
+                  rect.top < innerHeight &&
+                  rect.right > 0 &&
+                  rect.left < innerWidth &&
+                  style.visibility !== "hidden" &&
+                  Number(style.opacity) > 0 &&
+                  (!image || image.naturalWidth > 0)
+                ) {
+                  data.firstUsefulContent = performance.now();
+                  return;
+                }
+              }
+              if (performance.now() < 15_000) requestAnimationFrame(check);
+            }
+            requestAnimationFrame(check);
+            if (family === "home") {
+              let openingCards = [];
+              function checkScroller() {
+                const scroller = document.querySelector(
+                  "[data-scroller-intro-phase]",
                 );
-              }
-              const images = openingCards.map((card) =>
-                card.querySelector("img"),
-              );
-              if (
-                data.firstFivePostersMs === null &&
-                images.length === 5 &&
-                images.every(
-                  (image) => image?.complete && image.naturalWidth > 0,
+                const phase = scroller?.getAttribute(
+                  "data-scroller-intro-phase",
+                );
+                if (phase === "pre" || phase === "animating") {
+                  openingCards = Array.from(
+                    scroller.querySelectorAll(
+                      "[data-movie-scroller-item-index]",
+                    ),
+                  ).filter((card) =>
+                    /cubic-bezier\(0\.22,\s*0\.86,/.test(card.style.transition),
+                  );
+                }
+                const images = openingCards.map((card) =>
+                  card.querySelector("img"),
+                );
+                if (
+                  data.firstFivePostersMs === null &&
+                  images.length === 5 &&
+                  images.every(
+                    (image) => image?.complete && image.naturalWidth > 0,
+                  )
+                ) {
+                  data.firstFivePostersMs = performance.now();
+                }
+                if (phase === "animating")
+                  data.scrollerIntroStartMs ??= performance.now();
+                if (phase === "done")
+                  data.scrollerIntroEndMs ??= performance.now();
+                if (
+                  performance.now() < 15_000 &&
+                  (data.firstFivePostersMs === null || phase !== "done")
                 )
-              ) {
-                data.firstFivePostersMs = performance.now();
+                  requestAnimationFrame(checkScroller);
               }
-              if (phase === "animating")
-                data.scrollerIntroStartMs ??= performance.now();
-              if (phase === "done")
-                data.scrollerIntroEndMs ??= performance.now();
-              if (
-                performance.now() < 15_000 &&
-                (data.firstFivePostersMs === null || phase !== "done")
-              )
-                requestAnimationFrame(checkScroller);
+              requestAnimationFrame(checkScroller);
             }
-            requestAnimationFrame(checkScroller);
-          }
-        });
+          },
+          { ...probe, returning },
+        );
         const page = await context.newPage();
+        if (
+          process.env.KARTISERET_FIXTURE_REPLAY === "1" &&
+          base.hostname === "127.0.0.1"
+        ) {
+          // Freeze only calendar time. Keep native Performance entries and timers.
+          await page.addInitScript(() => {
+            const fixed = Date.parse("2026-12-31T09:00:00Z");
+            const NativeDate = Date;
+            window.Date = class extends NativeDate {
+              constructor(...args) {
+                super(...(args.length ? args : [fixed]));
+              }
+              static now() {
+                return fixed;
+              }
+            };
+          });
+          await page.route("**/*", (route) => {
+            const target = new URL(route.request().url());
+            if (target.origin === base.origin) return route.continue();
+            if (route.request().resourceType() === "image")
+              return route.fulfill({
+                contentType: "image/svg+xml",
+                body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="gray"/></svg>',
+              });
+            return route.abort();
+          });
+        }
         let pageErrors = 0;
         let hydrationErrors = 0;
         const posterResponses = [];
@@ -167,8 +216,6 @@ try {
               const headers = response?.headers() ?? {};
               const sizes = await request.sizes().catch(() => null);
               return {
-                host: url.hostname,
-                path: url.pathname,
                 status: response?.status(),
                 bodyBytes: sizes?.responseBodySize ?? null,
                 cache: headers["cf-cache-status"] ?? headers["x-vercel-cache"],
@@ -190,14 +237,28 @@ try {
           waitUntil: "load",
           timeout: 25000,
         });
-        await page.waitForTimeout(1200);
-        if (route === "/" && profile !== "no-js") {
+        if (process.env.KARTISERET_MEASURE_ACTION !== "1")
+          await page.waitForTimeout(1200);
+        else if (!returning)
+          await page
+            .locator(".cookie-notice")
+            .waitFor({ timeout: 2000 })
+            .catch(() => {});
+        if (probe.family === "home" && profile !== "no-js") {
           await page
             .locator('[data-scroller-intro-phase="done"]')
             .first()
             .waitFor({ timeout: 5000 })
             .catch(() => {});
         }
+        if (profile !== "no-js")
+          await page
+            .waitForFunction(
+              () => window.kartiseretMeasurement?.firstUsefulContent != null,
+              null,
+              { timeout: 5000 },
+            )
+            .catch(() => {});
         const browserData = await page.evaluate(() => {
           const navigation = performance.getEntriesByType("navigation")[0];
           const resources = performance.getEntriesByType("resource");
@@ -208,28 +269,21 @@ try {
             entry.name.includes("/api/auth/get-session"),
           );
           return {
-            title: document.title,
-            canonical: document
-              .querySelector('link[rel="canonical"]')
-              ?.getAttribute("href"),
+            noticeVisible: !!document
+              .querySelector(".cookie-notice")
+              ?.getClientRects().length,
+            transferBytes: performance
+              .getEntriesByType("navigation")
+              .concat(resources)
+              .reduce((n, r) => n + r.transferSize, 0),
+            duplicateRequests:
+              resources.length - new Set(resources.map((r) => r.name)).size,
             ttfbMs: navigation?.responseStart,
             domContentLoadedMs: navigation?.domContentLoadedEventEnd,
             loadMs: navigation?.loadEventEnd,
             ...window.kartiseretMeasurement,
             resources: resources.length,
             posterRequests: posterRequests.length,
-            visiblePosterSource: Array.from(
-              document.querySelectorAll(".movie-scroller-card img"),
-            ).find((image) => {
-              const bounds = image.getBoundingClientRect();
-              return (
-                image.naturalWidth > 0 &&
-                bounds.right > 0 &&
-                bounds.left < innerWidth &&
-                bounds.bottom > 0 &&
-                bounds.top < innerHeight
-              );
-            })?.currentSrc,
             firstPosterRequestMs: posterRequests.length
               ? Math.min(...posterRequests.map((entry) => entry.startTime))
               : null,
@@ -243,24 +297,32 @@ try {
             label,
             profile,
             iteration,
-            route,
+            route: probe.family,
+            language: probe.language,
+            noticeState: returning ? "returning" : "first",
             status: response?.status(),
             cache: response?.headers()["x-vercel-cache"],
             pageErrors,
             hydrationErrors,
             posterResponses: await Promise.all(posterResponses),
             ...browserData,
+            ...(profile !== "no-js" &&
+            process.env.KARTISERET_MEASURE_ACTION === "1"
+              ? await measureAction(page, base, probe.family, probe.language)
+              : {}),
           }),
         );
-      } catch (error) {
+      } catch {
         console.log(
           JSON.stringify({
             timestamp,
             label,
             profile,
             iteration,
-            route,
-            error: error.name,
+            route: probe.family,
+            language: probe.language,
+            noticeState: returning ? "returning" : "first",
+            error: "measurement_failed",
           }),
         );
       } finally {
