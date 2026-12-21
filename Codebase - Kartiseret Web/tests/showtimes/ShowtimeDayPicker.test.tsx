@@ -143,3 +143,33 @@ describe("ShowtimeDayPicker", () => {
     ]);
   });
 });
+
+it("shares the full accessible date formatter across calendar days", () => {
+  const original = Intl.DateTimeFormat;
+  let fullDates = 0;
+  Intl.DateTimeFormat = new Proxy(original, {
+    construct(target, args) {
+      const options = args[1];
+      if (options?.year === "numeric" && options.weekday === "long")
+        fullDates++;
+      return Reflect.construct(target, args);
+    },
+  });
+  try {
+    const dates = ["2026-09-16", "2026-09-17", "2026-09-18"];
+    render(
+      <ShowtimeDayPicker
+        dates={dates}
+        selectedDate={dates[0]}
+        onSelect={vi.fn()}
+        ariaLabel="Choose date"
+      />,
+    );
+    expect(fullDates).toBe(1);
+    expect(
+      screen.getByRole("radio", { name: /Friday, September 18, 2026/ }),
+    ).toBeInTheDocument();
+  } finally {
+    Intl.DateTimeFormat = original;
+  }
+});

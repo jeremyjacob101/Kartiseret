@@ -1,5 +1,8 @@
+import { createEmptyShowtimeCityData, selectBroadMovieShowtimeDays, setAppRenderInstant } from "../../src/data/movieCatalog";
+import { getNearbyCityChoices, getMetricDisplays, getTrailerEmbedUrl } from "../../src/components/showtimes/showtimeUtils";
 import { MovieMetricsRow, MovieTrailerModal, ShowtimeTheaters } from "../../src/components/showtimes/ShowtimeShared";
-import { getMetricDisplays, getTrailerEmbedUrl } from "../../src/components/showtimes/showtimeUtils";
+import { PublicRenderClockProvider, usePublicRenderClock } from "../../src/contexts/PublicRenderClock";
+import { createShowtimeInclusionPredicate } from "@kartiseret/contracts/showtime-day";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { sampleMovie, sampleShowtimes } from "../fixtures";
 import userEvent from "@testing-library/user-event";
@@ -122,4 +125,85 @@ describe("showtime shared rendered surfaces", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(document.body.style.overflow).toBe("");
   });
+});
+
+it("updates cinema date and grace on focus after sleeping through the cutoff", () => {
+  function Probe() {
+    const { cinemaDate, include } = usePublicRenderClock();
+    return (
+      <output>
+        {cinemaDate} {String(include("2026-12-31", "00:49"))}
+      </output>
+    );
+  }
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date("2026-12-31T23:04:59Z"));
+    const view = render(
+      <PublicRenderClockProvider>
+        <Probe />
+      </PublicRenderClockProvider>,
+    );
+    expect(view.container).toHaveTextContent("2026-12-31 true");
+    vi.setSystemTime(new Date("2026-12-31T23:06:00Z"));
+    fireEvent.focus(window);
+    expect(view.container).toHaveTextContent("2027-01-01 false");
+    view.unmount();
+  } finally {
+    vi.useRealTimers();
+    setAppRenderInstant(new Date());
+  }
+});
+
+it("skips clock construction without city data", () => {
+  const spy = vi.spyOn(Intl, "DateTimeFormat");
+  try {
+    expect(selectBroadMovieShowtimeDays(undefined, "101")).toEqual([]);
+    expect(spy).not.toHaveBeenCalled();
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+it("keeps neighbor order, skips fallback work and deduplicates both paths", () => {
+  const cities = ["Home", "A", "B", "A", "Other"].map((name) => ({ name }));
+  const visible = vi.fn((name: string) => name === "A" || name === "B");
+  expect(
+    getNearbyCityChoices(cities, ["B", "A", "B"], "Home", visible),
+  ).toEqual([{ name: "B" }, { name: "A" }]);
+  expect(visible).not.toHaveBeenCalledWith("Other");
+  expect(getNearbyCityChoices(cities, ["Other"], "Home", visible)).toEqual([
+    { name: "A" },
+    { name: "B" },
+  ]);
+  expect(visible).not.toHaveBeenCalledWith("Home");
+});
+
+it("uses each supplied clock on the same cached city without changing booking links", () => {
+  const city = createEmptyShowtimeCityData("Tel Aviv");
+  city.broadVisibleDayCount = 1;
+  city.movieShowtimesByTmdbId["101"] = [
+    { date: "2026-09-16", theaters: [sampleShowtimes[0]] },
+  ];
+  const first = createShowtimeInclusionPredicate(
+    new Date("2026-09-16T16:45:59Z"),
+  );
+  const second = createShowtimeInclusionPredicate(
+    new Date("2026-09-16T16:46:00Z"),
+  );
+  const bookings = (include: typeof first) =>
+    selectBroadMovieShowtimeDays(
+      city,
+      "101",
+      include,
+    )[0].theaters[0].showtimes.map((entry) => entry.href);
+  expect(bookings(first)).toEqual([
+    "https://tickets.example.test/sample",
+    null,
+  ]);
+  expect(bookings(second)).toEqual([null]);
+  expect(bookings(first)).toEqual([
+    "https://tickets.example.test/sample",
+    null,
+  ]);
 });

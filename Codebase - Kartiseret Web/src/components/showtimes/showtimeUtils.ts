@@ -494,3 +494,18 @@ export function getScreeningTypeBadgeLabel(
   const label = screeningType.trim().replace(/\s+/g, " ");
   return label && label.toLowerCase() !== "regular" ? label : null;
 }
+
+export function getNearbyCityChoices(
+  cities: readonly { name: string }[],
+  neighbors: readonly string[],
+  location: string,
+  hasShowtimes: (name: string) => boolean,
+) {
+  const nearby = neighbors.filter(hasShowtimes);
+  const names = nearby.length
+    ? nearby
+    : cities
+        .map(({ name }) => name)
+        .filter((name) => name !== location && hasShowtimes(name));
+  return [...new Set(names)].map((name) => ({ name }));
+}

@@ -1,8 +1,16 @@
+import { clockCases } from "../showtimes/clockCases";
 import { expect, test } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 
 test("city showtimes routes are shareable and work with browser history", async ({
   page,
 }) => {
+  const fetchedCities = new Set<string | null>();
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === "/api/v1/showtimes")
+      fetchedCities.add(url.searchParams.get("city"));
+  });
   await page.goto("/showtimes/tel-aviv");
   const telAvivUrl = page.url();
   const telAvivPath = new URL(telAvivUrl).pathname;
@@ -37,6 +45,11 @@ test("city showtimes routes are shareable and work with browser history", async 
     page.getByRole("heading", { name: "New Releases in Jerusalem" }),
   ).toBeVisible();
 
+  expect(
+    [...fetchedCities].filter(
+      (city) => city !== "Tel Aviv" && city !== "Jerusalem",
+    ),
+  ).toEqual([]);
   await page.goBack();
   await expect(page).toHaveURL(telAvivUrl);
   await expect(page).toHaveTitle(
@@ -61,4 +74,38 @@ test("general showtimes does not inherit account-page noindex metadata", async (
     "content",
     "index, follow",
   );
+});
+
+test("Chromium matches the Jerusalem cinema dates and screening IDs", async ({
+  page,
+}) => {
+  const source = await readFile(
+    "../packages/contracts/dist/showtime-day.js",
+    "utf8",
+  );
+  const actual = await page.evaluate(
+    async ({ source, cases }) => {
+      const url = URL.createObjectURL(
+        new Blob([source], { type: "text/javascript" }),
+      );
+      try {
+        const clock: typeof import("@kartiseret/contracts/showtime-day") =
+          await import(url);
+        return cases.map(({ instant, screenings }) => {
+          const now = new Date(instant);
+          const include = clock.createShowtimeInclusionPredicate(now);
+          return {
+            date: clock.getCinemaDayDate(now),
+            ids: screenings
+              .filter(([, day, time]) => include(day, time))
+              .map(([id]) => id),
+          };
+        });
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    },
+    { source, cases: clockCases },
+  );
+  expect(actual).toEqual(clockCases.map(({ date, ids }) => ({ date, ids })));
 });

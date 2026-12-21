@@ -1,5 +1,6 @@
 import { createShowtimeInclusionPredicate, SHOWTIME_DAY_CUTOFF_MINUTES, SHOWTIME_GRACE_PERIOD_MINUTES, addShowtimeCalendarDays, getCinemaDayDate, getEffectiveShowtimeDate, getShowtimeSortValue, isPostMidnightCarryoverShowtime, parseShowtimeMinutes, shouldIncludeShowtime } from "@kartiseret/contracts/showtime-day";
 import { describe, expect, it } from "vitest";
+import { clockCases } from "./clockCases";
 
 describe("showtime calendar boundary invariants", () => {
   it.each([
@@ -110,4 +111,30 @@ describe("showtime calendar boundary invariants", () => {
   ) => {
     expect(getShowtimeSortValue(showtime)).toBe(expected);
   });
+});
+
+it.each(clockCases)("matches Jerusalem screening IDs at $instant", ({
+  instant,
+  screenings,
+  date,
+  ids,
+}) => {
+  const now = new Date(instant);
+  const include = createShowtimeInclusionPredicate(now);
+  expect(getCinemaDayDate(now)).toBe(date);
+  expect(
+    screenings.filter(([, day, time]) => include(day, time)).map(([id]) => id),
+  ).toEqual(ids);
+});
+
+it("keeps simultaneous render clocks independent in both call orders", () => {
+  const earlier = createShowtimeInclusionPredicate(
+    new Date("2026-12-31T23:04:59Z"),
+  );
+  const later = createShowtimeInclusionPredicate(
+    new Date("2026-12-31T23:05:00Z"),
+  );
+  for (const include of [later, earlier, earlier, later]) {
+    expect(include("2026-12-31", "00:49")).toBe(include === earlier);
+  }
 });
