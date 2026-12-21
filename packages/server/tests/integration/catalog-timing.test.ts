@@ -1,8 +1,9 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import { createApp } from "../../src/app.js";
 import { DrizzleCatalogRepository } from "../../src/catalog/drizzle-repository.js";
+import { TimingClient } from "../../src/db/timing-pool.js";
 import { createDatabase } from "../../src/db/client.js";
 import { withCatalogTiming } from "../../src/catalog-timing.js";
 
@@ -18,6 +19,10 @@ const path = "/api/v1/catalog/now-playing";
 const metadata = { firstApiRequest: false, dispatcherImportMs: 0 };
 
 describe("catalog timings with PostgreSQL", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
   it("preserves responses and records new connections, reuse and queued checkout", async () => {
     const database = createDatabase(connectionString!, { poolMax: 1 });
     const repository = new DrizzleCatalogRepository(database.db);
@@ -30,6 +35,8 @@ describe("catalog timings with PostgreSQL", () => {
       withCatalogTiming(req.url, res, metadata, () => app(req, res), write),
     );
     try {
+      const queries = vi.spyOn(TimingClient.prototype, "query");
+      vi.stubEnv("KARTISERET_TIMING_SAMPLE", "1");
       const first = await timed.get(path).expect(200);
       await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(1));
       const cold = JSON.parse(write.mock.calls[0][0]);
@@ -47,7 +54,21 @@ describe("catalog timings with PostgreSQL", () => {
         cold.stages.db_connect.ms,
       );
 
+      expect(cold.operations).toMatchObject({
+        playing: { calls: 1 },
+        codes: { calls: 1 },
+        revision: { calls: 1, rows: 1 },
+      });
+      expect(cold.stages.row_mapping.count).toBe(1);
+      expect(first.text).not.toContain("dispatcherImportMs");
+      await vi.waitFor(() => expect(database.pool.idleCount).toBe(1));
+      const count = queries.mock.calls.length;
+      expect(count).toBeGreaterThan(0);
+      queries.mockClear();
+      vi.stubEnv("KARTISERET_TIMING_SAMPLE", "0");
       const baseline = await request(app).get(path).expect(200);
+      await vi.waitFor(() => expect(database.pool.idleCount).toBe(1));
+      expect(queries.mock.calls.length).toBe(count);
       expect(first.body).toEqual(baseline.body);
       for (const header of [
         "cache-control",

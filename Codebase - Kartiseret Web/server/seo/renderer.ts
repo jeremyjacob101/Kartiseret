@@ -1,4 +1,5 @@
 import type { PrivatePageDisplay, PublicPageBootstrap } from "@kartiseret/contracts/public-render";
+import { timeSampledStage } from "@kartiseret/server/catalog-timing";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 
@@ -22,7 +23,10 @@ export function renderBuiltPublicApplication(
       process.cwd(),
       "Codebase - Kartiseret Web/dist-ssr/entry-server.js",
     );
-    publicRendererPromise = import(pathToFileURL(entryPath).href)
+    publicRendererPromise = timeSampledStage(
+      "ssr_load",
+      () => import(pathToFileURL(entryPath).href),
+    )
       .then((module) => module as PublicRendererModule)
       .catch((error: unknown) => {
         publicRendererPromise = null;

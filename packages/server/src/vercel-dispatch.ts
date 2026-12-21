@@ -1,3 +1,4 @@
+import { timeSampledStage } from "./catalog-timing.js";
 export interface VercelDispatchRequest {
   headers: Record<string, string | string[] | undefined>;
   query: Record<string, string | string[] | undefined>;
@@ -32,7 +33,7 @@ export function createLazyVercelHandler(
 
   return async (request, response) => {
     if (!handlerPromise) {
-      handlerPromise = load()
+      handlerPromise = timeSampledStage("handler_load", load)
         .then((module) => module.default)
         .catch((error: unknown) => {
           handlerPromise = undefined;

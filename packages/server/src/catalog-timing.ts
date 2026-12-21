@@ -10,6 +10,9 @@ const instanceId = randomUUID();
 const requests = new AsyncLocalStorage<TimingContext>();
 
 type Stage =
+  | "handler_load"
+  | "ssr_load"
+  | "row_mapping"
   | "runtime_init"
   | "db_checkout"
   | "db_connect"
@@ -24,7 +27,31 @@ type Stage =
   | "html_render"
   | "html_assembly";
 type CacheOutcome = "hit" | "miss" | "wait" | "bypass";
+type Operation =
+  | "playing"
+  | "upcoming"
+  | "codes"
+  | "nearby"
+  | "eligibility"
+  | "showtimes"
+  | "program"
+  | "movie_sessions"
+  | "directory"
+  | "retained"
+  | "revision";
+interface Detail {
+  started: number;
+  failureStage?: Stage | Operation;
+  operations: Partial<
+    Record<
+      Operation,
+      { calls: number; rows: number; errors: number; ms: number }
+    >
+  >;
+  spans: { stage: Stage; startMs: number; endMs: number }[];
+}
 interface TimingContext {
+  detail?: Detail;
   stages: Partial<Record<Stage, { ms: number; count: number; errors: number }>>;
   active: Set<{ stage: Stage; started: number }>;
   preparationCache: {
@@ -40,7 +67,7 @@ interface TimingContext {
 }
 
 export function recordPreparationCacheMetric(
-  operation: string,
+  operation: Operation,
   outcome: CacheOutcome,
   duration: { buildMs?: number; copyMs?: number; waitMs?: number } = {},
 ): void {
@@ -67,7 +94,30 @@ export function recordCatalogTiming(
   const entry = (context.stages[stage] ??= { ms: 0, count: 0, errors: 0 });
   entry.ms += ms;
   entry.count++;
-  if (failed) entry.errors++;
+  if (context.detail && stage === "revision_read") {
+    const metric = (context.detail.operations.revision ??= {
+      calls: 0,
+      rows: 0,
+      errors: 0,
+      ms: 0,
+    });
+    metric.calls++;
+    metric.ms += ms;
+    if (failed) metric.errors++;
+    else metric.rows++;
+  }
+  if (failed) {
+    entry.errors++;
+    if (context.detail) context.detail.failureStage ??= stage;
+  }
+  if (context.detail && context.detail.spans.length < 32) {
+    const endMs = performance.now() - context.detail.started;
+    context.detail.spans.push({
+      stage,
+      startMs: Math.max(0, endMs - ms),
+      endMs,
+    });
+  }
 }
 
 export function startCatalogTiming(stage: Stage) {
@@ -113,101 +163,105 @@ export function timeCatalogStageSync<T>(stage: Stage, work: () => T): T {
   }
 }
 
-export function withCatalogTiming<T>(
-  url: string | undefined,
-  response: Pick<ServerResponse, "once" | "statusCode" | "writableFinished">,
-  metadata: { firstApiRequest: boolean; dispatcherImportMs: number },
-  work: () => T,
-  write: (line: string) => void = (line) => {
-    getRequestLogger().info(JSON.parse(line));
-  },
-): T {
-  const path = url?.split("?", 1)[0];
-  if (
-    path !== "/api/v1/catalog/now-playing" &&
-    path !== "/api/v1/catalog/coming-soon"
-  )
-    return work();
-
-  const started = performance.now();
-  const requestId = getRequestId() ?? randomUUID();
-  let logged = false;
-  const context: TimingContext = {
-    stages: {},
-    active: new Set(),
-    preparationCache: {
-      hits: 0,
-      misses: 0,
-      waits: 0,
-      bypasses: 0,
-      buildMs: 0,
-      copyMs: 0,
-      waitMs: 0,
-      operations: {},
-    },
+// Count logical reads (including chunked lookups) without inspecting SQL or rows.
+export function measureRead<This, Args extends unknown[], Result>(
+  operation: Operation,
+  method: (this: This, ...args: Args) => Promise<Result>,
+) {
+  return function (this: This, ...args: Args): Promise<Result> {
+    const detail = requests.getStore()?.detail;
+    if (!detail) return method.apply(this, args);
+    const metric = (detail.operations[operation] ??= {
+      calls: 0,
+      rows: 0,
+      errors: 0,
+      ms: 0,
+    });
+    metric.calls++;
+    const started = performance.now();
+    return method.apply(this, args).then(
+      (result) => {
+        metric.ms += performance.now() - started;
+        metric.rows += Array.isArray(result)
+          ? result.length
+          : result instanceof Map
+            ? result.size
+            : result == null
+              ? 0
+              : 1;
+        return result;
+      },
+      (error) => {
+        metric.ms += performance.now() - started;
+        metric.errors++;
+        detail.failureStage ??= operation;
+        throw error;
+      },
+    );
   };
-  const complete = (outcome: "finished" | "closed" | "threw") => {
-    if (logged) return;
-    logged = true;
-    const completedAt = performance.now();
-    try {
-      const stages = structuredClone(context.stages) as Partial<
-        Record<
-          Stage,
-          { ms: number; count: number; errors: number; inFlight?: number }
-        >
-      >;
-      for (const span of context.active) {
-        const entry = (stages[span.stage] ??= { ms: 0, count: 0, errors: 0 });
-        entry.ms += completedAt - span.started;
-        entry.count++;
-        entry.inFlight = (entry.inFlight ?? 0) + 1;
-      }
-      write(
-        JSON.stringify({
-          event: "catalog_timing",
-          requestId,
-          instanceId,
-          moduleAgeMs: started - dispatcherImportStartedAt,
-          catalog: path.endsWith("now-playing") ? "nowPlaying" : "comingSoon",
-          ...metadata,
-          status: outcome === "threw" ? null : response.statusCode,
-          outcome,
-          responseFinishedMs: completedAt - started,
-          stages,
-          preparationCache: context.preparationCache,
-        }),
-      );
-    } catch {
-      // Diagnostics must never turn a successful response into a failure.
-    }
-  };
-  response.once("finish", () => complete("finished"));
-  response.once("close", () =>
-    complete(response.writableFinished ? "finished" : "closed"),
-  );
-  return requests.run(context, () => {
-    try {
-      return work();
-    } catch (error) {
-      complete("threw");
-      throw error;
-    }
-  });
 }
 
-export function withPublicPageTiming<T>(
-  route: string,
-  response: Pick<ServerResponse, "statusCode"> &
-    Partial<Pick<ServerResponse, "once" | "writableFinished">>,
+export function timeSampledStage<T>(
+  stage: Stage,
+  work: () => Promise<T>,
+): Promise<T> {
+  return requests.getStore()?.detail ? timeCatalogStage(stage, work) : work();
+}
+export function mapSampledRows<T>(work: () => T): T {
+  return requests.getStore()?.detail
+    ? timeCatalogStageSync("row_mapping", work)
+    : work();
+}
+
+type ResponseLike = Pick<ServerResponse, "statusCode"> &
+  Partial<Pick<ServerResponse, "once" | "writableFinished">>;
+type Write = (line: string) => void;
+const pages = new Set([
+  "movie",
+  "cinema",
+  "page",
+  "legacy-movie",
+  "localized-page",
+  "route-code",
+  "email-action",
+  "sitemap",
+  "robots",
+  "not-found",
+]);
+const apiRoutes = new Set([
+  "showtimes",
+  "showtimes/nearby",
+  "cinematheques",
+  "theaters",
+  "ticket-availability",
+  "homepage/featured",
+]);
+let firstPage = true;
+function sampled() {
+  const rate = Number(process.env.KARTISERET_TIMING_SAMPLE ?? 0);
+  return rate > 0 && rate <= 1 && Math.random() < rate;
+}
+
+function observe<T>(
+  response: ResponseLike,
+  fields: Record<string, unknown>,
   work: () => T,
-  write: (line: string) => void = (line) => console.info(line),
-): Promise<Awaited<T>> {
+  write: Write,
+  extended: boolean,
+  labels: {
+    family: string;
+    firstUse: boolean;
+    dispatcherImportMs: number;
+    language: string;
+    access: string;
+  },
+): T {
   const started = performance.now();
-  const requestId = randomUUID();
+  const requestId = getRequestId() ?? randomUUID();
   const context: TimingContext = {
     stages: {},
     active: new Set(),
+    detail: extended ? { started, operations: {}, spans: [] } : undefined,
     preparationCache: {
       hits: 0,
       misses: 0,
@@ -237,12 +291,28 @@ export function withPublicPageTiming<T>(
         entry.count++;
         entry.inFlight = (entry.inFlight ?? 0) + 1;
       }
+      const detail = context.detail;
+      const sha = detail ? (process.env.VERCEL_GIT_COMMIT_SHA ?? "") : "";
+      const extra = detail
+        ? {
+            ...labels,
+            release: /^[a-f0-9]{40}$/.test(sha) ? sha.slice(0, 12) : "local",
+            platformStart: "unknown",
+            failureStage:
+              detail.failureStage ??
+              (context.active.size && response.statusCode >= 500
+                ? [...context.active].at(-1)?.stage
+                : undefined),
+            operations: detail.operations,
+            spans: detail.spans,
+          }
+        : undefined;
       write(
         JSON.stringify({
-          event: "public_page_timing",
+          ...fields,
           requestId,
           instanceId,
-          route,
+          ...extra,
           status: outcome === "threw" ? null : response.statusCode,
           outcome,
           responseFinishedMs: completedAt - started,
@@ -254,21 +324,119 @@ export function withPublicPageTiming<T>(
       // Diagnostics must never change the response path.
     }
   };
-  const observesResponseLifecycle = typeof response.once === "function";
-  if (observesResponseLifecycle) {
-    response.once?.("finish", () => complete("finished"));
-    response.once?.("close", () =>
-      complete(response.writableFinished ? "finished" : "closed"),
-    );
-  }
-  return requests.run(context, async (): Promise<Awaited<T>> => {
+  response.once?.("finish", () => complete("finished"));
+  response.once?.("close", () =>
+    complete(response.writableFinished ? "finished" : "closed"),
+  );
+  return requests.run(context, () => {
     try {
-      const result = await work();
-      if (!observesResponseLifecycle) complete("finished");
+      const result = work();
+      if (result instanceof Promise) {
+        void result.then(
+          () => {
+            if (!response.once) complete("finished");
+          },
+          () => complete("threw"),
+        );
+      } else if (!response.once) complete("finished");
       return result;
     } catch (error) {
       complete("threw");
       throw error;
     }
   });
+}
+
+export function withCatalogTiming<T>(
+  url: string | undefined,
+  response: ResponseLike,
+  metadata: { firstApiRequest: boolean; dispatcherImportMs: number },
+  work: () => T,
+  write: Write = (line) => getRequestLogger().info(JSON.parse(line)),
+): T {
+  const path = url?.split("?", 1)[0] ?? "";
+  const catalog =
+    path === "/api/v1/catalog/now-playing"
+      ? "nowPlaying"
+      : path === "/api/v1/catalog/coming-soon"
+        ? "comingSoon"
+        : undefined;
+  const api = path.startsWith("/api/v1/") ? path.slice(8) : "";
+  const family =
+    catalog ??
+    (apiRoutes.has(api)
+      ? api
+      : /^cinemas\/[^/]+$/.test(api)
+        ? "cinema"
+        : undefined);
+  if (!family) return work();
+  const extended = sampled();
+  if (!catalog && !extended) return work();
+  return observe(
+    response,
+    {
+      event: "catalog_timing",
+      catalog,
+      ...metadata,
+      moduleAgeMs: performance.now() - dispatcherImportStartedAt,
+    },
+    work,
+    write,
+    extended,
+    {
+      family,
+      language: "neutral",
+      access: "guest",
+      firstUse: metadata.firstApiRequest,
+      dispatcherImportMs: metadata.dispatcherImportMs,
+    },
+  );
+}
+
+export function withPublicPageTiming<T>(
+  route: string,
+  response: ResponseLike,
+  work: () => T,
+  write: Write = (line) => console.info(line),
+  dispatcherImportMs = 0,
+  path?: string,
+): Promise<Awaited<T>> {
+  const kind = route.replace(/^private-/, "");
+  const safe = pages.has(kind) ? route : "unknown";
+  const firstUse = firstPage;
+  firstPage = false;
+  const language = kind === "localized-page" ? "he" : "en";
+  const local =
+    path === undefined ? "" : path.replace(/^\/he(?=\/|$)/, "") || "/";
+  const family =
+    kind.endsWith("page") && pages.has(kind)
+      ? local === "/"
+        ? "home"
+        : /^\/(movies|soons|cinematheques|showtimes)$/.test(local)
+          ? local.slice(1)
+          : local.startsWith("/showtimes/")
+            ? "city"
+            : local.startsWith("/cinemas/")
+              ? "cinema"
+              : "page"
+      : pages.has(kind)
+        ? kind
+        : "unknown";
+  return observe(
+    response,
+    { event: "public_page_timing", route: safe },
+    async (): Promise<Awaited<T>> => await work(),
+    write,
+    sampled(),
+    {
+      family,
+      language,
+      access:
+        safe.startsWith("private-") || kind === "email-action"
+          ? "private"
+          : "guest",
+      firstUse,
+      dispatcherImportMs,
+    },
+  );
 }

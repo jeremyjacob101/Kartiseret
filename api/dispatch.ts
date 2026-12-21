@@ -64,6 +64,9 @@ export default createVercelDispatchHandler({
         request.url?.split("?", 1)[0]?.replace(/^\/api\//, "") ?? "unknown",
         response as unknown as ServerResponse,
         () => seoHandler(request, response),
+        undefined,
+        dispatcherImportMs,
+        typeof request.query.path === "string" ? request.query.path : undefined,
       ),
     ),
 });

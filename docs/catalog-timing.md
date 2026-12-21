@@ -7,7 +7,7 @@ their own existing compiler configurations.
 
 Production emits one JSON `catalog_timing` line for each request to
 `/api/v1/catalog/now-playing` or `/api/v1/catalog/coming-soon`. Search Vercel runtime
-logs for that event. Other routes do not emit these timing records.
+logs for that event. Public HTML, sitemap and robots use public_page_timing. The optional sample below also covers selected public API families.
 
 Each record contains a generated request ID, a process-local instance ID, catalog
 mode, HTTP status, completion outcome, response duration and named stage timings
@@ -34,8 +34,7 @@ Timings **overlap; do not add every stage together**. On successful new checkout
 driver scheduling), not pure queue time. Query timings include network waits and
 driver work, not just PostgreSQL execution. BEGIN/COMMIT are not separately measured.
 
-`responseFinishedMs` ends at Node's response `finish` event, or `close`/a synchronous
-dispatch throw (see `outcome`). Logging happens immediately at response completion,
+`responseFinishedMs` ends at Node's response `finish` event, or `close`, a synchronous dispatch throw or a rejected handler promise (see `outcome`). Logging happens immediately at response completion,
 without waiting for the
 transaction's existing post-response commit or keeping the function alive. An
 unresolved stage has `inFlight` set to its active call count; its `ms` is elapsed
@@ -44,3 +43,17 @@ not captured by that record. This also permits logging an aborted request while
 its query remains unresolved. Logging failures are swallowed. These logs cannot measure browser scripts,
 posters, or Vercel
 startup before application JavaScript begins. No response headers are added.
+
+## Optional operation detail
+
+Set KARTISERET_TIMING_SAMPLE in the server process only. Missing, zero, out-of-range and nonnumeric values leave detail off. A value of 1 records every eligible request and 0.01 samples about one percent independently at entry. Leave it off outside controlled measurements until rollout is approved. Remove it or set it to zero to stop extra collection. No client flag, database migration, exporter, SQL query, public header or real-user beacon is required.
+
+A sampled request adds bounded family, URL language, access class, process first use, dispatcher import duration and a shortened Git SHA. The fallback release label is local if a SHA is unavailable. Guest/private describes the route class. API responses are locale-neutral. A private display can override the URL language. Platform start is unknown until independently matched to a provider record. Never infer platform cold start from first use.
+
+For catalogs and public pages the original aggregate line survives regardless of the sample decision, including slow and failed requests. For additional public API families (nearby, schedules, cinemas, theaters, programs, availability and featured), only selected requests emit catalog_timing. Auth and account APIs are excluded. Failures retain only names and counts. The first recorded failing operation wins. For a 5xx with unfinished stages the last open stage is a diagnostic hint.
+
+Each detail record stores up to 32 completed relative spans plus aggregates for all timed stages. handler_load and ssr_load measure first lazy imports. The latter is inside html_render. row_mapping covers main catalog conversion. Repository operations count logical calls and returned rows, map entries or non-null singletons. The revision SELECT normally returns one row. A bulk call can issue multiple SQL statements. Ticket availability uses movie_sessions, shared with movie detail. Use the family to distinguish callers. Aggregates overlap parent spans. preparationCache has no active producer in the inspected tree. Its compatibility zeros are not measurements.
+
+Join by requestId, preferring a timing event over http_request_complete. Count one response per ID. Keep instanceId for process grouping and exclude unmatched summaries when the denominator is timing events. The latency denominator is responseFinishedMs once. Neither the sum of spans nor the sum of API and HTTP events represents elapsed time.
+
+See [the local P01 report](p01/README.md) for measurement commands, overhead, traffic scope and residuals.

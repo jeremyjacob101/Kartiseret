@@ -1,7 +1,9 @@
 import { EventEmitter } from "node:events";
 import type { ServerResponse } from "node:http";
-import { describe, expect, it, vi } from "vitest";
+import { withRequestLogContext } from "./logging.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  measureRead,
   startCatalogTiming,
   timeCatalogStage,
   timeCatalogStageSync,
@@ -217,5 +219,161 @@ describe("catalog request timings", () => {
       outcome: "finished",
       stages: { public_data: { count: 1, errors: 0 } },
     });
+  });
+});
+
+describe("sampled operation diagnostics", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+  it("correlates a delayed nested read without duplicating completion or logging input", async () => {
+    vi.stubEnv("KARTISERET_TIMING_SAMPLE", "1");
+    vi.stubEnv("VERCEL_GIT_COMMIT_SHA", "forbidden");
+    const write = vi.fn(),
+      res = response();
+    class Fixture {
+      list = measureRead("directory", async () => {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+        return ["forbidden"];
+      });
+    }
+    await withRequestLogContext(
+      () =>
+        withPublicPageTiming(
+          "private-localized-page",
+          res,
+          async () => {
+            await timeCatalogStage("snapshot", () => new Fixture().list());
+            res.emit("finish");
+            res.emit("close");
+          },
+          write,
+          3,
+          "/he/showtimes/forbidden",
+        ),
+      undefined,
+      "test-request",
+    );
+    expect(write).toHaveBeenCalledTimes(1);
+    const raw = write.mock.calls[0][0];
+    expect(raw).not.toContain("forbidden");
+    const trace = JSON.parse(raw);
+    expect(trace).toMatchObject({
+      requestId: "test-request",
+      language: "he",
+      access: "private",
+      family: "city",
+      release: "local",
+      operations: { directory: { calls: 1, rows: 1 } },
+      platformStart: "unknown",
+    });
+    expect(trace.operations.directory.ms).toBeGreaterThan(15);
+    expect(trace.responseFinishedMs).toBeGreaterThanOrEqual(
+      trace.stages.snapshot.ms,
+    );
+    expect(trace.stages.snapshot.ms).toBeGreaterThanOrEqual(
+      trace.operations.directory.ms,
+    );
+  });
+  it("closes rejected async API loads once and preserves the failure", async () => {
+    vi.stubEnv("KARTISERET_TIMING_SAMPLE", "1");
+    const res = response(),
+      write = vi.fn(),
+      error = new Error("forbidden");
+    await expect(
+      withCatalogTiming(
+        path,
+        res,
+        metadata,
+        () =>
+          timeCatalogStage("handler_load", async () => {
+            throw error;
+          }),
+        write,
+      ),
+    ).rejects.toBe(error);
+    res.emit("close");
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(write.mock.calls[0][0])).toMatchObject({
+      failureStage: "handler_load",
+      outcome: "threw",
+    });
+    expect(write.mock.calls[0][0]).not.toContain("forbidden");
+  });
+  it("bounds spans, labels and unfinished timeouts", async () => {
+    vi.stubEnv("KARTISERET_TIMING_SAMPLE", "1");
+    const res = response(),
+      write = vi.fn();
+    await withPublicPageTiming(
+      "forbidden",
+      res,
+      () => {
+        for (let i = 0; i < 40; i++) startCatalogTiming("response_json")();
+        const end = startCatalogTiming("ssr_load");
+        res.statusCode = 503;
+        res.emit("finish");
+        end(true);
+        res.emit("close");
+      },
+      write,
+    );
+    expect(write).toHaveBeenCalledTimes(1);
+    const trace = JSON.parse(write.mock.calls[0][0]);
+    expect(trace).toMatchObject({
+      route: "unknown",
+      failureStage: "ssr_load",
+      stages: { ssr_load: { count: 1, inFlight: 1 } },
+    });
+    expect(trace.spans).toHaveLength(32);
+  });
+  it.each(["0", "-1", "bad", "2"])(
+    "keeps extra collection off at %s",
+    async (rate) => {
+      vi.stubEnv("KARTISERET_TIMING_SAMPLE", rate);
+      const write = vi.fn();
+      await withPublicPageTiming("page", { statusCode: 200 }, () => 42, write);
+      expect(JSON.parse(write.mock.calls[0][0])).not.toHaveProperty("spans");
+    },
+  );
+  it("isolates a throwing sampled sink", async () => {
+    vi.stubEnv("KARTISERET_TIMING_SAMPLE", "1");
+    expect(
+      await withPublicPageTiming(
+        "page",
+        { statusCode: 200 },
+        () => 42,
+        () => {
+          throw new Error();
+        },
+      ),
+    ).toBe(42);
+  });
+});
+
+describe("eligible API families", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+  it.each([
+    ["cinemas/private-id", "cinema"],
+    ["ticket-availability", "ticket-availability"],
+    ["showtimes", "showtimes"],
+  ])("only emits a fixed label for %s", (endpoint, family) => {
+    const write = vi.fn();
+    for (const rate of ["0", "1"]) {
+      vi.stubEnv("KARTISERET_TIMING_SAMPLE", rate);
+      const res = response();
+      withCatalogTiming(
+        "/api/v1/" + endpoint + "?ticket=fixture-secret",
+        res,
+        metadata,
+        () => res.emit("finish"),
+        write,
+      );
+    }
+    expect(write).toHaveBeenCalledTimes(1);
+    const line = write.mock.calls[0][0];
+    expect(line).not.toMatch(/private-id|fixture-secret/);
+    expect(JSON.parse(line).family).toBe(family);
   });
 });
