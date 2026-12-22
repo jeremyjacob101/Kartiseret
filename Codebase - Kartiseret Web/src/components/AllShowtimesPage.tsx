@@ -20,6 +20,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { theaterDataQueryOptions } from "../data/theaters";
 import { TheaterMapDialog } from "./maps/TheaterMapDialog";
 import { useShallow } from "zustand/react/shallow";
+import { FilmTitleLinks } from "./FilmTitleLinks";
 import "./AllShowtimesPage.css";
 import { cinemaIdForLocation, getCinemaIdentitiesForCity } from "@kartiseret/contracts/cinema-identities";
 import { getShowtimesCityFromPath, getShowtimesCityPath } from "@kartiseret/contracts/showtime-routes";
@@ -126,6 +127,24 @@ export function AllShowtimesPage({
       ),
     [displayFilteredNowPlayingMovies, displayReleaseCategory],
   );
+  const venueTitles = useMemo(() => {
+    if (!cinema) return [];
+    const live = new Set(
+      cinema.screenings
+        .filter(({ screening }) =>
+          include(screening.dateOfShowing, screening.showtime))
+        .map(({ movie }) => movie.tmdbId),
+    );
+    return (
+      hideReReleases ? nowPlayingMovies : displayFilteredNowPlayingMovies
+    ).filter((movie) => live.has(movie.tmdbId));
+  }, [
+    cinema,
+    include,
+    hideReReleases,
+    nowPlayingMovies,
+    displayFilteredNowPlayingMovies,
+  ]);
   const showtimeCities = useMemo(
     () =>
       cinema ? [] : [...new Set<string>([...ALL_LOCATIONS, requestedLocation])],
@@ -915,6 +934,16 @@ export function AllShowtimesPage({
         </section>
       )}
 
+      {cinema ? (
+        <FilmTitleLinks
+          movies={venueTitles}
+          label={
+            language === "he"
+              ? "כל הסרטים בקולנוע זה"
+              : "All films at this cinema"
+          }
+        />
+      ) : null}
       {!cinema ? (
         <nav
           className="all-showtimes-local-links"

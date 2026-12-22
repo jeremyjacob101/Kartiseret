@@ -57,3 +57,34 @@ for (const language of ["en", "he"]) {
     }
   });
 }
+
+test("native language links preserve the page, preference and history", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/movies");
+  const trigger = page.locator(".navbar-quick-preferences summary");
+  const alternate = page.locator(".navbar-language-link");
+  await trigger.click();
+  await expect(alternate).toHaveAttribute("href", "/he/movies");
+  await alternate.focus();
+  await alternate.press("Enter");
+  await expect(page).toHaveURL(/\/he\/movies$/);
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await trigger.click();
+  await expect(alternate).toHaveAttribute("href", "/movies");
+  const [tab] = await Promise.all([
+    context.waitForEvent("page"),
+    alternate.click({ modifiers: ["ControlOrMeta"] }),
+  ]);
+  await tab.waitForLoadState();
+  await expect(tab.locator("html")).toHaveAttribute("lang", "en");
+  await expect(tab.locator(".topnav")).toContainText("Coming Soon");
+  await tab.close();
+  expect(
+    await page.evaluate(() => localStorage.getItem("guest_language_v1")),
+  ).toBe("he");
+  await page.goBack();
+  await expect(page).toHaveURL(/\/movies$/);
+  await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
+});
