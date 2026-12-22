@@ -127,24 +127,6 @@ export function AllShowtimesPage({
       ),
     [displayFilteredNowPlayingMovies, displayReleaseCategory],
   );
-  const venueTitles = useMemo(() => {
-    if (!cinema) return [];
-    const live = new Set(
-      cinema.screenings
-        .filter(({ screening }) =>
-          include(screening.dateOfShowing, screening.showtime))
-        .map(({ movie }) => movie.tmdbId),
-    );
-    return (
-      hideReReleases ? nowPlayingMovies : displayFilteredNowPlayingMovies
-    ).filter((movie) => live.has(movie.tmdbId));
-  }, [
-    cinema,
-    include,
-    hideReReleases,
-    nowPlayingMovies,
-    displayFilteredNowPlayingMovies,
-  ]);
   const showtimeCities = useMemo(
     () =>
       cinema ? [] : [...new Set<string>([...ALL_LOCATIONS, requestedLocation])],
@@ -492,6 +474,28 @@ export function AllShowtimesPage({
   }, [cinema, navigate, restoreDefaults, routeCity]);
   const effectiveSelectedDayPanel =
     filteredSelectedDayPanel ?? selectedDayPanel;
+  const venueTitles = useMemo(() => {
+    if (!cinema) return [];
+    const shown = new Set(
+      effectiveSelectedDayPanel?.movies.map(({ movie }) => movie.tmdbId),
+    );
+    const live = new Set(
+      cinema.screenings
+        .filter(({ screening }) =>
+          include(screening.dateOfShowing, screening.showtime))
+        .map(({ movie }) => movie.tmdbId),
+    );
+    return (
+      hideReReleases ? nowPlayingMovies : displayFilteredNowPlayingMovies
+    ).filter((movie) => live.has(movie.tmdbId) && !shown.has(movie.tmdbId));
+  }, [
+    cinema,
+    effectiveSelectedDayPanel,
+    include,
+    hideReReleases,
+    nowPlayingMovies,
+    displayFilteredNowPlayingMovies,
+  ]);
   const openTrailerMovie = useMemo(
     () =>
       openTrailerMovieId
@@ -939,8 +943,8 @@ export function AllShowtimesPage({
           movies={venueTitles}
           label={
             language === "he"
-              ? "כל הסרטים בקולנוע זה"
-              : "All films at this cinema"
+              ? "סרטים נוספים בקולנוע זה"
+              : "More films at this cinema"
           }
         />
       ) : null}
