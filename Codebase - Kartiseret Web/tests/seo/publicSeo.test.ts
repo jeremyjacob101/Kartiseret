@@ -99,3 +99,61 @@ it.each(CINEMA_IDENTITIES)("matches the Hebrew heading for $displayName", (
   expect(jsonLd.name).toBe(name);
   expect(jsonLd.address.addressLocality).toBe(translateHebrewText(venue.city));
 });
+
+describe("language alternatives", () => {
+  it.each(["/", "/showtimes/haifa", "/cinemas/tel-aviv-cinematheque", "/Ab1"])(
+    "pairs %s reciprocally",
+    (path) => {
+      const he = "/he" + (path === "/" ? "" : path);
+      for (const canonicalPath of [path, he]) {
+        const markup = injectSeoPage(
+          "<!-- SEO_META_START --><!-- SEO_META_END -->",
+          { title: "Film", description: "Film", canonicalPath },
+        );
+        const head = new DOMParser().parseFromString(markup, "text/html").head;
+        expect(
+          Array.from(head.querySelectorAll<HTMLLinkElement>("link[hreflang]"), (
+            x,
+          ) => [x.hreflang, x.href]),
+        ).toEqual([
+          ["en", "https://seret.site" + path],
+          ["he", "https://seret.site" + he],
+        ]);
+      }
+    },
+  );
+  it.each([
+    { canonicalPath: "/user" },
+    { canonicalPath: "/Ab1", openGraphPath: "/share000" },
+    { canonicalPath: "/movies", noindex: true },
+    { canonicalPath: "/showtimes/Haifa" },
+    { canonicalPath: "/bad-code" },
+  ])("excludes $canonicalPath", (page) => {
+    expect(
+      injectSeoPage("<!-- SEO_META_START --><!-- SEO_META_END -->", {
+        title: "Test",
+        description: "Test",
+        ...page,
+      }),
+    ).not.toContain("hreflang");
+  });
+  it("uses the local release field and distinguishes a film year from the release date", () => {
+    const film = { ...sampleMovie, year: 1984, releaseDate: "2027-02-01" };
+    expect(filmSeo(film, true, "en").title).toContain(
+      "(1984) — Release date in Israel",
+    );
+    expect(filmSeo(film, true, "he").description).toContain("2027-02-01");
+    expect(
+      filmSeo({ ...film, releaseDate: undefined }, true, "en").title,
+    ).not.toContain("Release date");
+    expect(
+      filmSeo({ ...film, noCurrentShowtimes: true }, false, "en").title,
+    ).not.toContain("showtimes");
+    expect(listingSeo("/", "he").jsonLd).toMatchObject({
+      "@graph": [
+        { url: "https://seret.site/he" },
+        { url: "https://seret.site/he" },
+      ],
+    });
+  });
+});

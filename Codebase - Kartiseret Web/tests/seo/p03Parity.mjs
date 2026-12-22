@@ -62,6 +62,10 @@ try {
         function get(doc) {
           return {
             title: doc.title,
+            alternates: [...doc.querySelectorAll("link[hreflang]")].map((x) => [
+              x.hreflang,
+              x.getAttribute("href"),
+            ]),
             canonical: [...doc.querySelectorAll("link[rel=canonical]")].map((
               x,
             ) => x.getAttribute("href")),

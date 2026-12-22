@@ -954,7 +954,7 @@ function MainApplication() {
         title: `${t("title" in informationPage ? informationPage.title : informationPage.label)} | Kartiseret`,
         description:
           language === "he"
-            ? "מידע על סרטרט, תמיכה ופרטי האתר."
+            ? "מידע על כרטיסרט, תמיכה ופרטי האתר."
             : "Kartiseret support and site information.",
         canonicalPath: pathname,
         robots: "noindex, nofollow",

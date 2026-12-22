@@ -1,5 +1,4 @@
-import { isIndexableNamedPagePath, isReservedRouteSegment } from "@kartiseret/contracts/public-routes";
-import { getCinemaIdentityFromPath } from "@kartiseret/contracts/cinema-identities";
+import { isDiscoveryPath, languagePair } from "../../src/routing/discovery.js";
 import type { PrivatePageDisplay } from "@kartiseret/contracts/public-render";
 import { getSiteColorVariables } from "../../src/prefs/siteColorVariables.js";
 import { stripHebrewRoutePrefix } from "../../src/i18n/localeRouting.js";
@@ -79,10 +78,20 @@ export function injectSeoPage(html: string, page: SeoPage): string {
     page.jsonLd === undefined
       ? ""
       : `<script type="application/ld+json">${escapeJsonLd(page.jsonLd)}</script>`;
+  const alternates =
+    page.noindex || openGraphUrl !== canonical
+      ? ""
+      : languagePair(page.canonicalPath)
+          .map(
+            ({ language, path }) =>
+              `<link rel="alternate" hreflang="${language}" href="${SITE_ORIGIN}${escapeHtml(path)}" />`,
+          )
+          .join("\n");
   const metadata = `<!-- SEO_META_START -->
 <title>${escapeHtml(page.title)}</title>
 <meta name="description" content="${escapeHtml(page.description)}" />
 <link rel="canonical" href="${escapeHtml(canonical)}" />
+${alternates}
 <meta name="robots" content="${page.noindex ? "noindex, nofollow" : "index, follow"}" />
 <meta property="og:title" content="${escapeHtml(page.title)}" />
 <meta property="og:description" content="${escapeHtml(page.description)}" />
@@ -204,12 +213,7 @@ export function buildSitemapXml(paths: readonly string[]): string {
       url.origin !== SITE_ORIGIN ||
       url.search ||
       url.hash ||
-      !(
-        isIndexableNamedPagePath(path) ||
-        getCinemaIdentityFromPath(path) !== null ||
-        (/^\/[0-9A-Za-z]{3}$/.test(path) &&
-          !isReservedRouteSegment(path.slice(1)))
-      )
+      !isDiscoveryPath(path)
     ) {
       throw new Error("Sitemap paths must be canonical same-site paths.");
     }

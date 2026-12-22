@@ -1433,7 +1433,7 @@ export default async function handler(
         .setHeader("Cache-Control", "no-store")
         .send(
           localizedRoute
-            ? '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><title>העמוד לא נמצא | סרטרט</title></head><body><main><h1>העמוד לא נמצא</h1><p>עמוד הסרט או הקולנוע אינו זמין.</p></main></body></html>'
+            ? '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><title>העמוד לא נמצא | כרטיסרט</title></head><body><main><h1>העמוד לא נמצא</h1><p>עמוד הסרט או הקולנוע אינו זמין.</p></main></body></html>'
             : '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><title>Page not found | Kartiseret</title></head><body><main><h1>Page not found</h1><p>This movie or cinema page is not available.</p></main></body></html>',
         );
       return;

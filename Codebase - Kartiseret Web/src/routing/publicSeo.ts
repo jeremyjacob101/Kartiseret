@@ -75,19 +75,23 @@ export function listingSeo(
   let title: string, description: string;
   if (path === "/") {
     title = he
-      ? "סרטים והקרנות בישראל | סרטרט"
+      ? "סרטים והקרנות בישראל | כרטיסרט"
       : "Kartiseret — Movie showtimes across Israel";
     description = he
-      ? "מציאת סרטים והקרנות בבתי קולנוע ברחבי ישראל."
-      : "Find movie showtimes across Israeli cinemas in one place.";
+      ? "חיפוש הקרנות לפי עיר ובית קולנוע, סרטים שעולים בקרוב ותוכניות הסינמטקים ברחבי ישראל."
+      : "Find movie showtimes in Israel by city and cinema, explore upcoming releases and browse cinematheque programs.";
     jsonLd = {
       "@context": "https://schema.org",
       "@graph": [
-        { "@type": "WebSite", name: "Kartiseret", url: SITE_ORIGIN + "/" },
+        {
+          "@type": "WebSite",
+          name: he ? "כרטיסרט" : "Kartiseret",
+          url: SITE_ORIGIN + localizePathname("/", language),
+        },
         {
           "@type": "Organization",
           name: "Kartiseret",
-          url: SITE_ORIGIN + "/",
+          url: SITE_ORIGIN + localizePathname("/", language),
           logo: SITE_ORIGIN + "/logos/kartiseret1.svg",
         },
       ],
@@ -96,15 +100,15 @@ export function listingSeo(
     const soon = path === "/soons";
     title = soon
       ? he
-        ? "סרטים בקרוב בישראל | סרטרט"
+        ? "סרטים בקרוב בישראל | כרטיסרט"
         : "Coming soon movies in Israel | Kartiseret"
       : he
-        ? "סרטים שמוצגים כעת בישראל | סרטרט"
+        ? "סרטים שמוצגים כעת בישראל | כרטיסרט"
         : "Movies showing in Israel | Kartiseret";
     description = soon
       ? he
-        ? "מידע על סרטים שעומדים להגיע לבתי הקולנוע בישראל."
-        : "Browse upcoming movie releases and details on Kartiseret."
+        ? "סרטים שיעלו בקרוב בבתי הקולנוע בישראל ותאריכי יציאה שאושרו."
+        : "Explore upcoming movies and confirmed Israeli cinema release dates where available."
       : he
         ? "עיון בסרטים שמוקרנים כעת בבתי קולנוע בישראל."
         : "Browse movies showing at cinemas across Israel.";
@@ -123,25 +127,25 @@ export function listingSeo(
     };
   } else if (path === "/cinematheques") {
     title = he
-      ? "הקרנות בסינמטקים בישראל | סרטרט"
+      ? "הקרנות בסינמטקים בישראל | כרטיסרט"
       : "Cinematheque movie showtimes | Kartiseret";
     description = he
-      ? "עיון בהקרנות הקרובות בסינמטקים ברחבי ישראל."
-      : "Browse upcoming cinematheque movie screenings in Israel.";
+      ? "לוחות הקרנה בסינמטקים ברחבי ישראל לפי עיר, סרט ותאריך."
+      : "Explore cinematheque programs in Israel by city, film and screening date.";
   } else if (city) {
     title = he
-      ? `הקרנות סרטים ב${local} | סרטרט`
+      ? `הקרנות סרטים ב${local} | כרטיסרט`
       : `Movie showtimes in ${city} — Now Playing | Kartiseret`;
     description = he
-      ? `לצפייה בסרטים שמוצגים כעת ב${local}, עם מועדי הקרנה וקישורים לרכישת כרטיסים.`
-      : `Browse movies currently showing in ${city}, with local cinema times and booking links.`;
+      ? `לצפייה בסרטים שמוצגים כעת ב${local}, עם מועדי הקרנה לפי בית קולנוע.`
+      : `Browse movies currently showing in ${city}, with screening times by cinema.`;
   } else {
     title = he
-      ? "הקרנות סרטים ברחבי ישראל | סרטרט"
+      ? "הקרנות סרטים ברחבי ישראל | כרטיסרט"
       : "Movie showtimes in Israel — Now Playing | Kartiseret";
     description = he
-      ? "לצפייה בסרטים שמוצגים כעת בבתי קולנוע ברחבי ישראל, עם זמני הקרנה וקישורים לרכישת כרטיסים."
-      : "Browse movies currently showing at cinemas across Israel, with showtimes and booking links.";
+      ? "לצפייה בסרטים שמוצגים כעת בבתי קולנוע ברחבי ישראל, לפי עיר ובית קולנוע."
+      : "Browse movies currently showing at cinemas across Israel, by city and cinema.";
   }
   return { title, description, canonicalPath: path, jsonLd };
 }
@@ -182,7 +186,7 @@ export function cinemaSeo(
 
   return {
     title: he
-      ? `${name} — הקרנות סרטים ב${city} | סרטרט`
+      ? `${name} — הקרנות סרטים ב${city} | כרטיסרט`
       : `${name} showtimes in ${city} | Kartiseret`,
     description: he
       ? `עיון בהקרנות הסרטים הקרובות ב${name}, ${city}.`
@@ -199,15 +203,19 @@ export function filmSeo(
 ) {
   const he = language === "he";
   const name = (he && movie.hebrewTitle?.trim()) || movie.title;
-  const label = name + (movie.year ? ` (${movie.year})` : "");
-  const brand = he ? "סרטרט" : "Kartiseret";
+  const label =
+    name +
+    (movie.year && movie.year > 0 && !name.endsWith(`(${movie.year})`)
+      ? ` (${movie.year})`
+      : "");
+  const brand = he ? "כרטיסרט" : "Kartiseret";
   const path = "/" + movie.movieCode;
-  let title = name;
+  let title = label;
   let copy: string;
   if (movie.noCurrentShowtimes) {
     copy = he ? "אין הקרנות כרגע." : "No current showtimes.";
   } else if (soon && movie.releaseDate) {
-    title += he ? " — בקרוב" : " — Coming soon";
+    title += he ? " — תאריך יציאה בישראל" : " — Release date in Israel";
     copy = he
       ? `תאריך יציאה בישראל — ${movie.releaseDate}.`
       : `Israeli release scheduled for ${movie.releaseDate}.`;
@@ -216,7 +224,7 @@ export function filmSeo(
       ? "טרם נקבע מועד יציאה בישראל."
       : "An Israeli release date has not been confirmed.";
   } else {
-    title += he ? " — הקרנות סרטים" : " showtimes in Israel";
+    title += he ? " — מועדי הקרנה בישראל" : " showtimes in Israel";
     copy = he
       ? "מידע על הקרנות בבתי קולנוע ברחבי ישראל."
       : "Check movie showtimes at cinemas across Israel.";
