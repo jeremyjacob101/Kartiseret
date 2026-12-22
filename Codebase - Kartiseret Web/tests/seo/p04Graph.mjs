@@ -101,6 +101,11 @@ for (const rev of ["A", "B", "C"]) {
       }
       dom.window.close();
     }
+    // A city can be empty while an independent venue still has a program.
+    for (const path of expected.filter((path) =>
+      path.startsWith("/cinemas/"))) {
+      assert(graph.get(local("/showtimes")).has(local(path)), path);
+    }
     const queue = hubs.map(local);
     for (const hub of queue) distances.set(hub, 0);
     for (const path of queue) {

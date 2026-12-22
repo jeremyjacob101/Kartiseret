@@ -68,6 +68,7 @@ const HEBREW_TEXT: Readonly<Record<string, string>> = {
   "No cinematheque showtimes listed in": "לא מופיעות הקרנות בסינמטקים ב־",
   "More showtimes in": "הקרנות נוספות ב־",
   "Browse more showtimes in": "לעוד הקרנות ב־",
+  "Browse cinemas in Israel": "עיון בבתי הקולנוע בישראל",
   "Browse cinemas in": "עיון בבתי הקולנוע ב־",
   "No showtimes match current filters at":
     "אין הקרנות שתואמות למסננים שנבחרו ב־",

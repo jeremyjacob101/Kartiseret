@@ -22,7 +22,7 @@ import { TheaterMapDialog } from "./maps/TheaterMapDialog";
 import { useShallow } from "zustand/react/shallow";
 import { FilmTitleLinks } from "./FilmTitleLinks";
 import "./AllShowtimesPage.css";
-import { cinemaIdForLocation, getCinemaIdentitiesForCity } from "@kartiseret/contracts/cinema-identities";
+import { CINEMA_IDENTITIES, cinemaIdForLocation, getCinemaIdentitiesForCity } from "@kartiseret/contracts/cinema-identities";
 import { getShowtimesCityFromPath, getShowtimesCityPath } from "@kartiseret/contracts/showtime-routes";
 import { useShowtimeViewPreferences } from "./showtimes/useShowtimeViewPreferences";
 import { type PublicCinemaPageData } from "@kartiseret/contracts/public-data";
@@ -965,18 +965,23 @@ export function AllShowtimesPage({
               ))}
             </ul>
           </details>
-          {routeCity ? (
+          {verifiedCinemaIds.size > 0 ? (
             <details>
               <summary>
-                {t("Browse cinemas in")} {cityName(location)}
+                {routeCity ? (
+                  <>
+                    {t("Browse cinemas in")} {cityName(location)}
+                  </>
+                ) : (
+                  t("Browse cinemas in Israel")
+                )}
               </summary>
               <ul className="all-showtimes-city-links">
-                {getCinemaIdentitiesForCity(location)
-                  .filter((identity) =>
-                    identity.locationKeys.some((key) =>
-                      theaterData?.theaters.some(
-                        (theater) => theater.location.trim() === key,
-                      )))
+                {(routeCity
+                  ? getCinemaIdentitiesForCity(location)
+                  : CINEMA_IDENTITIES
+                )
+                  .filter((identity) => verifiedCinemaIds.has(identity.id))
                   .map((identity) => (
                     <li key={identity.id}>
                       <CinemaRouteLink cinemaId={identity.id}>
