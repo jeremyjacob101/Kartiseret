@@ -1,6 +1,7 @@
 package com.jj.kartiseret
 
 import androidx.compose.ui.test.*
+import androidx.activity.compose.setContent
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import org.junit.Rule
@@ -42,6 +43,43 @@ class BrowseTest {
     }
 
     private fun tap(label: String) = text(label).performClick()
+
+    @Test fun failedMovieCallsRetryIndependently() {
+        var schedules = 0
+        var availability = 0
+        val movie = FixtureData.movies.first()
+        val state = KartiseretState(nowPlaying = listOf(movie), cities = FixtureData.cities)
+        ui.runOnUiThread {
+            val vm = androidx.lifecycle.ViewModelProvider(ui.activity)[KartiseretViewModel::class.java]
+            ui.activity.setContent {
+                androidx.compose.material3.MaterialTheme {
+                    MovieScreen(state, vm, movie, null, {}, {}, {},
+                        loadAvailability = { _, today ->
+                            if (++availability == 1) error("offline")
+                            listOf(Screening(movie.tmdbId, "Jerusalem", today.toString(), "Cinema City Jerusalem",
+                                "23:59", "https://example.org/film", null, "2D", "Regular", "Original"))
+                        },
+                        loadSchedule = { _, _, _ ->
+                            if (++schedules == 1) error("offline")
+                            emptyList()
+                        }
+                    )
+                }
+            }
+        }
+        val retry = "Could not load screenings. Retry"
+        text("Retry loading ticket alert").performScrollTo().performClick()
+        text(retry).performScrollTo()
+        ui.waitForIdle()
+        org.junit.Assert.assertEquals(2, availability)
+        org.junit.Assert.assertEquals(1, schedules)
+        preview("schedule-retry")
+        text(retry).performClick()
+        ui.waitForIdle()
+        org.junit.Assert.assertEquals(2, availability)
+        org.junit.Assert.assertEquals(2, schedules)
+        preview("schedule-restored")
+    }
 
     @Test fun catalogFilmOpensLocalShowtimesAndCityPicker() {
         text("Now Playing").assertIsDisplayed()
