@@ -403,6 +403,15 @@ try {
   );
   await expect(defaultMovie).toHaveURL(baseUrl + "/Ab1");
   assert.ok(!englishScripts.some((url) => url.includes("hebrewDictionary-")));
+  await expect
+    .poll(() =>
+      englishScripts.some((url) => url.includes("/api/v1/showtimes?")))
+    .toBe(true);
+  assert.ok(!englishScripts.some((url) => url.includes("/api/v1/catalog/")));
+  await defaultMovie.locator(".movie-search-trigger").click();
+  await expect
+    .poll(() => englishScripts.some((url) => url.includes("/api/v1/catalog/")))
+    .toBe(true);
   await defaultMovie.close();
 
   const hebrewPage = await browser.newPage({
@@ -1497,6 +1506,13 @@ try {
       ? addCalendarDays(showtimeCity.endDate, 1)
       : null;
     const routeHydrationErrors = [];
+    const venueRequests = [];
+    if (pathname.startsWith("/cinemas/")) {
+      hydratedPage.on("request", (request) => {
+        if (/\/api\/v1\/(cinemas\/|showtimes\?)/.test(request.url()))
+          venueRequests.push(request.url());
+      });
+    }
     hydratedPage.on("pageerror", (error) =>
       routeHydrationErrors.push(error.message));
     hydratedPage.on("console", (message) => {
@@ -1654,6 +1670,11 @@ try {
       routeHydrationErrors,
       [],
       `${pathname} hydrates from the same public route component tree`,
+    );
+    assert.deepEqual(
+      venueRequests,
+      [],
+      "fresh venue needs neither a second venue request nor the default city schedule",
     );
     await hydratedPage.close();
   }

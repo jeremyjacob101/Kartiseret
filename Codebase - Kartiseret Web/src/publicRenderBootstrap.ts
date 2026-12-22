@@ -2,7 +2,7 @@ import { directMoviePageKey, createEmptyShowtimeCityData, mergeShowtimeCityData,
 import { publicPageBootstrapSchema, type PublicPageBootstrap } from "@kartiseret/contracts/public-render";
 import { cinemathequeQueryOptions, type CinemathequeData } from "./data/cinemathequeCatalog.js";
 import { getCinemaDayDate, SHOWTIME_TIME_ZONE } from "@kartiseret/contracts/showtime-day";
-import { publicPagePublicationKey } from "./data/publicationRevision.js";
+import { publicCinemaKey, publicPagePublicationKey } from "./data/publicationRevision.js";
 import { addCalendarDays } from "@kartiseret/contracts/showtime-links";
 import { homepageFeaturedQueryKey } from "./data/homepageFeatured.js";
 import { theaterDataQueryOptions } from "./data/theaters.js";
@@ -179,7 +179,7 @@ export function seedPublicPageQueries(
 
   if (bootstrap.cinema) {
     queryClient.setQueryData(
-      ["publicCinema", bootstrap.cinema.id],
+      publicCinemaKey(bootstrap.cinema.id, bootstrap.publicationRevision),
       bootstrap.cinema,
       { updatedAt },
     );

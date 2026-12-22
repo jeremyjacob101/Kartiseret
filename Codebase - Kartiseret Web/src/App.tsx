@@ -1060,12 +1060,8 @@ function MainApplication() {
 
   useEffect(() => {
     if (
-      isShowtimesPage ||
-      pathname === "/cinematheques" ||
-      pathname === "/user" ||
-      informationPage ||
-      pathname === PASSWORD_RESET_PATH ||
-      isPotentialStandaloneMoviePath(pathname) ||
+      // Only these surfaces expose a poster that opens inline showtimes.
+      !["/", "/movies", "/soons"].includes(pathname) ||
       !nowPlayingReady ||
       !comingSoonReady ||
       showtimesReady
@@ -1112,13 +1108,10 @@ function MainApplication() {
       }
     };
   }, [
-    informationPage,
     comingSoonReady,
     nowPlayingReady,
     pathname,
-    selectedCity,
     showtimesDataCity,
-    isShowtimesPage,
     showtimesReady,
   ]);
 

@@ -14,6 +14,10 @@ export function tagPublication<T extends object>(
 export function publicationOf(value: object): string | undefined {
   return revisions.get(value);
 }
+export const publicCinemaKey = (
+  cinemaId: string | undefined,
+  revision: string | undefined,
+) => ["publicCinema", cinemaId, revision] as const;
 export const publicPagePublicationKey = ["publicPagePublication"] as const;
 
 export function currentPublicationRevision(
