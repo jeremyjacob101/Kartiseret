@@ -1,5 +1,6 @@
-import { directMoviePageKey, directMovieForCode, loadAdditionalShowtimeDays, createEmptyShowtimeCityData, fixedAppDateString, findMovieByCode, getMovieShowtimeDays, mergeMovieShowtimeRangeResult, mergeShowtimeCityData, movieCatalogQueryKeys, movieCollectionQueryOptions, selectBroadMovieShowtimeDays, selectCityHasAnyShowtimesOnDate, setAppRenderInstant, showtimeCityQueryOptions, showtimeRangeQueryOptions } from "../../src/data/movieCatalog";
+import { loadInitialMovieShowtimes, isMovieShowtimeDateLoaded, directMoviePageKey, directMovieForCode, loadAdditionalShowtimeDays, createEmptyShowtimeCityData, fixedAppDateString, findMovieByCode, getMovieShowtimeDays, mergeMovieShowtimeRangeResult, mergeShowtimeCityData, movieCatalogQueryKeys, movieCollectionQueryOptions, selectBroadMovieShowtimeDays, selectCityHasAnyShowtimesOnDate, setAppRenderInstant, showtimeCityQueryOptions, showtimeRangeQueryOptions } from "../../src/data/movieCatalog";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { addCalendarDays } from "@kartiseret/contracts/showtime-links";
 import { queryClient } from "../../src/lib/queryClient";
 import { QueryClient } from "@tanstack/react-query";
 
@@ -429,5 +430,165 @@ describe("isolated direct movie lookup", () => {
     });
     expect(directMovieForCode("Ab1", client)).toBeNull();
     expect(findMovieByCode("Ab1", client)?.movie.tmdbId).toBe("202");
+  });
+});
+
+describe("targeted movie days", () => {
+  const day = (offset: number) => addCalendarDays(fixedAppDateString, offset)!;
+  const range = (start: number, end: number) => ({
+    city: "Jerusalem" as const,
+    tmdbId: "101",
+    startDate: day(start),
+    endDate: day(end),
+    publicationRevision: "0",
+  });
+  const row = (dateOfShowing: string) => ({
+    tmdbId: "101",
+    screeningCity: "Jerusalem",
+    dateOfShowing,
+    cinema: "Cinema City",
+    showtime: "20:00",
+    englishHref: "https://tickets.example",
+    hebrewHref: null,
+    screeningTech: "2D",
+    screeningType: "Regular",
+    dubLanguage: null,
+  });
+  beforeEach(() => {
+    queryClient.setQueryData(["publicPagePublication"], "0");
+    queryClient.setQueryData(directMoviePageKey("Ab1", "0"), {
+      mode: "nowPlaying",
+      movie: movie(),
+    });
+  });
+  it.each([2, 90, 179, 180])(
+    "preserves availability at offset %i, respecting the exclusive limit",
+    async (offset) => {
+      const calls: string[][] = [];
+      const fetch = installFetch((input) => {
+        const params = new URL(String(input), "https://example.test")
+          .searchParams;
+        const start = params.get("startDate")!,
+          end = params.get("endDate")!;
+        calls.push([start, end]);
+        return response({
+          data: {
+            showtimes:
+              day(offset) >= start && day(offset) <= end
+                ? [row(day(offset))]
+                : [],
+          },
+          error: null,
+        });
+      });
+      queryClient.setQueryData(
+        movieCatalogQueryKeys.showtimeCity("Jerusalem"),
+        {
+          ...createEmptyShowtimeCityData("Jerusalem"),
+          targetedFetchedDatesByTmdbId: { "101": [day(0)] },
+        },
+      );
+      await loadInitialMovieShowtimes("Jerusalem", "101", day(0));
+      await loadInitialMovieShowtimes("Jerusalem", "101", day(0));
+      expect(calls).toEqual(
+        offset < 7
+          ? [[day(1), day(6)]]
+          : [
+              [day(1), day(6)],
+              [day(7), day(179)],
+            ],
+      );
+      expect(
+        fetch.mock.calls.every(([url]) => String(url).includes("tmdbId=101")),
+      ).toBe(true);
+      expect(isMovieShowtimeDateLoaded("Jerusalem", "101", day(180))).toBe(
+        false,
+      );
+      const visible = getMovieShowtimeDays("101", "Jerusalem").filter(
+        (x) => x.theaters.length,
+      );
+      expect(visible.map((x) => x.date)).toEqual(
+        offset === 180 ? [] : [day(offset)],
+      );
+    },
+  );
+  it("keeps a deep linked day and only requests its missing neighbors", async () => {
+    const calls: string[][] = [];
+    queryClient.setQueryData(movieCatalogQueryKeys.showtimeCity("Jerusalem"), {
+      ...createEmptyShowtimeCityData("Jerusalem"),
+      targetedFetchedDatesByTmdbId: { "101": [day(90)] },
+    });
+    installFetch((input) => {
+      const params = new URL(String(input), "https://example.test")
+        .searchParams;
+      calls.push([params.get("startDate")!, params.get("endDate")!]);
+      return response({ data: { showtimes: [] }, error: null });
+    });
+    await loadInitialMovieShowtimes("Jerusalem", "101", day(90));
+    expect(calls).toEqual([
+      [day(0), day(6)],
+      [day(7), day(89)],
+      [day(91), day(179)],
+    ]);
+  });
+  it("shares only overlapping days and keeps the other reader alive after cancellation", async () => {
+    let finish!: () => void;
+    const hold = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const signals: AbortSignal[] = [];
+    const fetch = installFetch(async (input, init) => {
+      signals.push(init?.signal as AbortSignal);
+      await hold;
+      return response({
+        data: {
+          showtimes: String(input).includes("startDate=" + day(0))
+            ? [row(day(0)), row(day(5))]
+            : [],
+        },
+        error: null,
+      });
+    });
+    const week = showtimeRangeQueryOptions(range(0, 6));
+    const pending = queryClient.fetchQuery(week).catch(() => null);
+    const adjacent = queryClient.fetchQuery(
+      showtimeRangeQueryOptions(range(5, 9)),
+    );
+    await queryClient.cancelQueries({ queryKey: week.queryKey, exact: true });
+    expect(signals[0].aborted).toBe(false);
+    finish();
+    await pending;
+    expect((await adjacent).map((x) => x.dateOfShowing)).toEqual([day(5)]);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch.mock.calls[1][0]).toContain("startDate=" + day(7));
+  });
+  it("isolates another film and city and rejects late results from a previous publication", async () => {
+    let finish!: () => void;
+    const hold = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    queryClient.setQueryData(directMoviePageKey("Cd2", "0"), {
+      mode: "nowPlaying",
+      movie: movie({ movieCode: "Cd2", tmdbId: "202" }),
+    });
+    const fetch = installFetch(async (input) => {
+      if (String(input).includes("Jerusalem") && String(input).includes("101"))
+        await hold;
+      return response({ data: { showtimes: [] }, error: null });
+    });
+    const old = loadAdditionalShowtimeDays("Jerusalem", 7, "101");
+    await Promise.all([
+      loadAdditionalShowtimeDays("Haifa", 7, "101"),
+      loadAdditionalShowtimeDays("Jerusalem", 7, "202"),
+    ]);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(isMovieShowtimeDateLoaded("Jerusalem", "101", day(0))).toBe(false);
+    expect(isMovieShowtimeDateLoaded("Haifa", "101", day(0))).toBe(true);
+    queryClient.setQueryData(["publicPagePublication"], "1");
+    finish();
+    await expect(old).rejects.toMatchObject({ code: "publication_changed" });
+    expect(
+      queryClient.getQueryData(movieCatalogQueryKeys.showtimeCity("Jerusalem")),
+    ).toBeUndefined();
   });
 });
