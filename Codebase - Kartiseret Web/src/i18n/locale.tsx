@@ -4,6 +4,7 @@ import { useUserPreferencesStore } from "../stores/userPreferencesStore";
 import type { AppLanguage } from "@kartiseret/contracts/preferences";
 import { loadGuestLanguage } from "../prefs/definitions/language";
 import type { translateHebrewText } from "./hebrewDictionary";
+import { languagePair } from "../routing/discovery";
 import { localizePathname } from "./localeRouting";
 
 // oxlint-disable-next-line react/only-export-components
@@ -76,6 +77,29 @@ export function LocaleProvider({
   const direction = language === "he" ? "rtl" : "ltr";
 
   useEffect(() => {
+    // Native language links (including a new tab) and Back should honor the
+    // URL without writing a new preference in the originating tab.
+    const alternatives = languagePair(window.location.pathname);
+    if (alternatives.length) {
+      const from = document.referrer && new URL(document.referrer);
+      if (
+        from &&
+        from.origin === window.location.origin &&
+        alternatives.some(
+          ({ path }) => path === from.pathname && path !== location.pathname,
+        )
+      )
+        return;
+      if (
+        performance
+          .getEntriesByType?.("navigation")
+          .some(
+            (entry) =>
+              (entry as PerformanceNavigationTiming).type === "back_forward",
+          )
+      )
+        return;
+    }
     // Load the browser-only guest preference after hydration to keep SSR markup stable.
     // oxlint-disable-next-line react/set-state-in-effect
     setGuestLanguage(loadGuestLanguage());

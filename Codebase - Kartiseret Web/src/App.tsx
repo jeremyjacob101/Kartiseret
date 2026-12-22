@@ -34,6 +34,7 @@ import { BottomBar, CookieNotice } from "./components/bars/BottomBar";
 import { MoviePosterArtwork } from "./components/MoviePosterArtwork";
 import { siteInformationPages } from "./routing/siteInformation";
 import { movieCodeSchema } from "@kartiseret/contracts/runtime";
+import { FilmTitleLinks } from "./components/FilmTitleLinks";
 import { adminStatusQueryOptions } from "./data/adminStatus";
 import { useDeviceStore } from "./device/useDeviceType";
 import { localizePathname } from "./i18n/localeRouting";
@@ -199,6 +200,7 @@ type CatalogRouteProps = {
   releaseCategory: MovieReleaseCategory;
   onReleaseCategoryChange: (category: MovieReleaseCategory) => void;
   showReleaseCategorySwitcher?: boolean;
+  returningMovies?: readonly Movie[];
   scrollerSlotMinHeight: number;
   homepageHighlights?: readonly HomepageMovieHighlight[];
   onAdminSaveHomepageHighlight?: (
@@ -279,6 +281,7 @@ export function CatalogRoute({
   releaseCategory,
   onReleaseCategoryChange,
   showReleaseCategorySwitcher = true,
+  returningMovies,
   scrollerSlotMinHeight,
   homepageHighlights = [],
   onAdminSaveHomepageHighlight = async () => undefined,
@@ -386,6 +389,14 @@ export function CatalogRoute({
         ) : null}
       </div>
       {catalogContent}
+      {showReleaseCategorySwitcher &&
+      releaseCategory === "newReleases" &&
+      returningMovies ? (
+        <FilmTitleLinks
+          movies={returningMovies}
+          label={t(MOVIE_RELEASE_CATEGORY_LABELS.reReleases)}
+        />
+      ) : null}
     </section>
   );
 }
@@ -954,7 +965,7 @@ function MainApplication() {
         title: `${t("title" in informationPage ? informationPage.title : informationPage.label)} | Kartiseret`,
         description:
           language === "he"
-            ? "מידע על סרטרט, תמיכה ופרטי האתר."
+            ? "מידע על כרטיסרט, תמיכה ופרטי האתר."
             : "Kartiseret support and site information.",
         canonicalPath: pathname,
         robots: "noindex, nofollow",
@@ -1468,6 +1479,7 @@ function MainApplication() {
                       gap={scrollerGap}
                       jumpMode="nowPlaying"
                       movies={moviesPageMovies}
+                      returningMovies={nowPlayingReReleaseMovies}
                       onExitDetail={() => {
                         resetCatalogPage("nowPlaying");
                       }}
@@ -1531,6 +1543,7 @@ function MainApplication() {
                       gap={scrollerGap}
                       jumpMode="comingSoon"
                       movies={soonsPageMovies}
+                      returningMovies={comingSoonReReleaseMovies}
                       onExitDetail={() => {
                         resetCatalogPage("comingSoon");
                       }}

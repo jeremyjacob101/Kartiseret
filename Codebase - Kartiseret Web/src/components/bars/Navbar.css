@@ -786,7 +786,7 @@ html[data-device-type="mobile"] .navbar-quick-preferences-panel {
   inset-inline-end: auto;
   left: 50%;
   transform: translateX(-50%);
-  max-height: min(55dvh, 420px);
+  max-height: min(68dvh, 490px);
   gap: 6px;
   padding: 12px;
   overflow: auto;
@@ -965,4 +965,11 @@ html[data-device-type="mobile"] .movie-search {
   grid-template-columns: 1fr minmax(0, 1fr);
   align-items: center;
   font-size: .92rem;
+}
+
+.navbar-language-link {
+  justify-self: end;
+  font-size: .92rem;
+  color: inherit;
+  text-underline-offset: .2em;
 }

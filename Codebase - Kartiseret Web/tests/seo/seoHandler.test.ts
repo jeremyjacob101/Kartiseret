@@ -175,6 +175,8 @@ beforeEach(() => {
   mocks.publicRouteCounter.value = 0;
   mocks.readHomepageFeatured.mockReset().mockResolvedValue(undefined);
   mocks.getProductionPublicDataRepository.mockReset().mockReturnValue({
+    listInactiveMovieCodes: async () => [],
+    listActiveCinemathequeMovieCodes: async () => [],
     findShowtimeEligibilityCandidates: mocks.findShowtimeEligibilityCandidates,
   });
   mocks.findShowtimeEligibilityCandidates.mockReset().mockResolvedValue([]);
@@ -1092,6 +1094,7 @@ describe("SEO request handler", () => {
     mocks.getProductionPublicDataRepository.mockReturnValue({
       findShowtimeEligibilityCandidates:
         mocks.findShowtimeEligibilityCandidates,
+      listInactiveMovieCodes: async () => [],
       listActiveCinemathequeMovieCodes: vi.fn().mockResolvedValue(["Cq3"]),
     });
     const date = addCalendarDays(getJerusalemCinemaDate(), 1)!;
@@ -1116,11 +1119,8 @@ describe("SEO request handler", () => {
     expect(response.headers.get("content-type")).toBe(
       "application/xml; charset=utf-8",
     );
-    const sitemapCacheControl = response.headers.get("cache-control") ?? "";
-    expect(sitemapCacheControl).toMatch(/no-store|s-maxage=/);
-    expect(response.headers.get("vercel-cache-tag")).toBe(
-      sitemapCacheControl === "no-store" ? null : "public-catalog",
-    );
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.has("vercel-cache-tag")).toBe(false);
     const urls = [...response.body.matchAll(/<loc>([^<]+)<\/loc>/g)].map(
       (match) => match[1],
     );
@@ -1146,6 +1146,49 @@ describe("SEO request handler", () => {
     expect(response.body).not.toContain("/c/");
     expect(response.body).not.toContain("attacker.example");
     expect(response.body).not.toContain("?filter=");
+  });
+
+  it("fails closed on partial program data, missing database or snapshot timeout", async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.getCinemathequeData.mockResolvedValueOnce({
+        movies: [],
+        showtimes: [],
+        movieCodesStatus: "partial",
+      });
+      for (const mode of ["partial", "database", "timeout"]) {
+        if (mode === "database")
+          mocks.getProductionPublicDataRepository.mockImplementationOnce(() => {
+            throw Error("offline");
+          });
+        if (mode === "timeout")
+          mocks.withPublicationSnapshot.mockImplementationOnce(
+            () => new Promise(() => {}),
+          );
+        const response = createResponse();
+        const result = seoHandler(
+          createRequest("/api/sitemap", {}),
+          response as never,
+        );
+        await vi.advanceTimersByTimeAsync(26000);
+        await result;
+        expect(response.statusCode, mode).toBe(503);
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        expect(response.body).not.toContain("<urlset");
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps robots independent of a database outage", async () => {
+    mocks.getProductionPublicDataRepository.mockImplementationOnce(() => {
+      throw Error("offline");
+    });
+    const response = createResponse();
+    await seoHandler(createRequest("/api/robots", {}), response as never);
+    expect(response.statusCode).toBe(200);
+    expect(mocks.getProductionPublicDataRepository).not.toHaveBeenCalled();
   });
 
   it("returns an uncached sitemap failure when movie code data is incomplete", async () => {

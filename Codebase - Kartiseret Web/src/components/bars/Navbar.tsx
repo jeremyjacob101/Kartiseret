@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MouseEventHandler } from "react";
 import { Clock8, Film, Accessibility } from "lucide-react";
-import { Link } from "react-router";
+import { languagePair } from "../../routing/discovery";
+import { Link, useLocation } from "react-router";
 import "./Navbar.css";
 import { MovieSearchMenu, type MovieSearchCollection, type MovieSearchResult } from "../MovieSearchMenu";
 import { useUserPreferencesStore } from "../../stores/userPreferencesStore";
@@ -15,6 +16,10 @@ import { UserMenu } from "../UserMenu";
 
 function QuickPreferences() {
   const { language, setLanguage, t } = useLocale();
+  const location = useLocation();
+  const other = languagePair(location.pathname).find(
+    (pair) => pair.language !== language,
+  );
   const syncing = useUserPreferencesStore((state) => state.syncing);
 
   const detailsRef = useRef<HTMLDetailsElement>(null);
@@ -78,6 +83,28 @@ function QuickPreferences() {
             <option value="he">{t("Hebrew")}</option>
           </select>
         </label>
+        {other && !syncing ? (
+          <a
+            className="navbar-language-link"
+            href={other.path}
+            lang={other.language}
+            dir={other.language === "he" ? "rtl" : "ltr"}
+            onClick={(event) => {
+              if (
+                event.button ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.altKey ||
+                event.metaKey
+              )
+                return;
+              event.preventDefault();
+              void setLanguage(other.language);
+            }}
+          >
+            {other.language === "he" ? "לצפייה בעברית" : "View in English"}
+          </a>
+        ) : null}
         <AccessibilityPreferences />
         <Link
           to="/accessibility"

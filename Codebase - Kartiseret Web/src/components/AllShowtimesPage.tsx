@@ -20,8 +20,9 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { theaterDataQueryOptions } from "../data/theaters";
 import { TheaterMapDialog } from "./maps/TheaterMapDialog";
 import { useShallow } from "zustand/react/shallow";
+import { FilmTitleLinks } from "./FilmTitleLinks";
 import "./AllShowtimesPage.css";
-import { cinemaIdForLocation, getCinemaIdentitiesForCity } from "@kartiseret/contracts/cinema-identities";
+import { CINEMA_IDENTITIES, cinemaIdForLocation, getCinemaIdentitiesForCity } from "@kartiseret/contracts/cinema-identities";
 import { getShowtimesCityFromPath, getShowtimesCityPath } from "@kartiseret/contracts/showtime-routes";
 import { useShowtimeViewPreferences } from "./showtimes/useShowtimeViewPreferences";
 import { type PublicCinemaPageData } from "@kartiseret/contracts/public-data";
@@ -473,6 +474,28 @@ export function AllShowtimesPage({
   }, [cinema, navigate, restoreDefaults, routeCity]);
   const effectiveSelectedDayPanel =
     filteredSelectedDayPanel ?? selectedDayPanel;
+  const venueTitles = useMemo(() => {
+    if (!cinema) return [];
+    const shown = new Set(
+      effectiveSelectedDayPanel?.movies.map(({ movie }) => movie.tmdbId),
+    );
+    const live = new Set(
+      cinema.screenings
+        .filter(({ screening }) =>
+          include(screening.dateOfShowing, screening.showtime))
+        .map(({ movie }) => movie.tmdbId),
+    );
+    return (
+      hideReReleases ? nowPlayingMovies : displayFilteredNowPlayingMovies
+    ).filter((movie) => live.has(movie.tmdbId) && !shown.has(movie.tmdbId));
+  }, [
+    cinema,
+    effectiveSelectedDayPanel,
+    include,
+    hideReReleases,
+    nowPlayingMovies,
+    displayFilteredNowPlayingMovies,
+  ]);
   const openTrailerMovie = useMemo(
     () =>
       openTrailerMovieId
@@ -915,6 +938,16 @@ export function AllShowtimesPage({
         </section>
       )}
 
+      {cinema ? (
+        <FilmTitleLinks
+          movies={venueTitles}
+          label={
+            language === "he"
+              ? "סרטים נוספים בקולנוע זה"
+              : "More films at this cinema"
+          }
+        />
+      ) : null}
       {!cinema ? (
         <nav
           className="all-showtimes-local-links"
@@ -932,18 +965,23 @@ export function AllShowtimesPage({
               ))}
             </ul>
           </details>
-          {routeCity ? (
+          {verifiedCinemaIds.size > 0 ? (
             <details>
               <summary>
-                {t("Browse cinemas in")} {cityName(location)}
+                {routeCity ? (
+                  <>
+                    {t("Browse cinemas in")} {cityName(location)}
+                  </>
+                ) : (
+                  t("Browse cinemas in Israel")
+                )}
               </summary>
               <ul className="all-showtimes-city-links">
-                {getCinemaIdentitiesForCity(location)
-                  .filter((identity) =>
-                    identity.locationKeys.some((key) =>
-                      theaterData?.theaters.some(
-                        (theater) => theater.location.trim() === key,
-                      )))
+                {(routeCity
+                  ? getCinemaIdentitiesForCity(location)
+                  : CINEMA_IDENTITIES
+                )
+                  .filter((identity) => verifiedCinemaIds.has(identity.id))
                   .map((identity) => (
                     <li key={identity.id}>
                       <CinemaRouteLink cinemaId={identity.id}>

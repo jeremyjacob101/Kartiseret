@@ -3,6 +3,7 @@ import { getShowtimeDateLabel, getTrailerEmbedUrl, getMetricDisplays, getMovieIn
 import { MovieMetricsRow, MovieTrailerModal, ShowtimeTicketFace } from "./showtimes/ShowtimeShared";
 import { usePublicRenderClock, usePublicRenderInstant } from "../contexts/PublicRenderClock";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { findCinemaIdentityForScreening } from "@kartiseret/contracts/cinema-identities";
 import { useMovieDisplayPreferences } from "../contexts/MovieDisplayPreferencesContext";
 import { applyMovieDisplayPreferences } from "../data/movieDisplayPreferences";
 import { prefersReducedMotion } from "../prefs/accessibilityPreferences";
@@ -14,6 +15,7 @@ import { useNavbarCitySelection } from "./maps/navbarCitySelection";
 import { findMovieByCode, type Movie } from "../data/movieCatalog";
 import { recordTicketLinkClick } from "../data/ticketLinkClicks";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { CinemaRouteLink } from "../routing/CinemaRouteLink";
 import { theaterDataQueryOptions } from "../data/theaters";
 import { getTheaterTheme } from "./showtimes/theaterTheme";
 import { TheaterMapDialog } from "./maps/TheaterMapDialog";
@@ -259,7 +261,16 @@ export function CinemathequesPage() {
                   key={cinema}
                   aria-label={t(cinema)}
                 >
-                  <h3 className="cinematheques-cinema-title">{t(cinema)}</h3>
+                  <h3 className="cinematheques-cinema-title">
+                    <CinemaRouteLink
+                      cinemaId={
+                        findCinemaIdentityForScreening(location, cinema)?.id ??
+                        ""
+                      }
+                    >
+                      {t(cinema)}
+                    </CinemaRouteLink>
+                  </h3>
                   <div className="cinematheques-poster-grid">
                     {movies.map(({ movie, theaters, posterKey }) => (
                       <article

@@ -1,4 +1,5 @@
 import { getRouteLanguage, localizePathname } from "../i18n/localeRouting";
+import { languagePair } from "./discovery";
 
 const SITE_ORIGIN = "https://seret.site";
 const OPAQUE_PAGE_PATH = /^\/(?:he\/)?[a-z0-9]{8}$/;
@@ -187,6 +188,23 @@ export function setSeoMetadata(metadata: SeoMetadata): void {
     document.head.append(canonicalElement);
   }
   canonicalElement.href = canonical;
+  const eligible =
+    !window.location.hostname.endsWith(".vercel.app") &&
+    !metadata.robots?.includes("noindex") &&
+    !currentPath &&
+    window.location.pathname === localizedCanonicalPath;
+  document.head
+    .querySelectorAll('link[rel="alternate"][hreflang]')
+    .forEach((link) => link.remove());
+  if (eligible) {
+    for (const { language, path } of languagePair(localizedCanonicalPath)) {
+      const link = document.createElement("link");
+      link.rel = "alternate";
+      link.hreflang = language;
+      link.href = SITE_ORIGIN + path;
+      document.head.append(link);
+    }
+  }
 
   const jsonLdElements = [
     ...document.head.querySelectorAll<HTMLScriptElement>(

@@ -99,6 +99,8 @@ try {
         network = [];
         await page.goto("https://control.test" + response.path);
         await page.evaluate(() => document.fonts.ready);
+        // A browser paint resolves content-visibility before we read innerText.
+        const image = await page.screenshot({ animations: "disabled" });
         snapshots.push(
           await page.evaluate(() => ({
             text: document.body.innerText,
@@ -114,10 +116,7 @@ try {
           const name = response.file.replace(".html", "");
           assert.equal(snapshots[0].language, lang);
           assert.ok(snapshots[0].text.trim(), name);
-          await page.screenshot({
-            path: join(root, name + ".png"),
-            animations: "disabled",
-          });
+          await writeFile(join(root, name + ".png"), image);
           await save(name + ".json", { ...snapshots[0], network });
         }
       }

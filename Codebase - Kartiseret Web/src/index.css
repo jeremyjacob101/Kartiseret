@@ -812,3 +812,33 @@ html:has(.cookie-notice) {
 html .app-shell:has(> .cookie-notice) {
   padding-bottom: var(--notice-space);
 }
+
+.film-title-links {
+  margin: 1rem auto;
+  width: calc(100% - 40px);
+  padding-block: .8rem;
+  border-top: 1px solid rgba(221, 194, 255, .22);
+  color: #e6d5fa;
+  font-size: .95rem;
+}
+.film-title-links summary {
+  cursor: pointer;
+  font-weight: 650;
+  width: fit-content;
+}
+.film-title-links ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: .6rem 1rem;
+  padding: 0;
+  list-style: none;
+  margin-bottom: 0;
+}
+.film-title-links a,
+.cinematheques-cinema-title a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: rgba(221, 194, 255, .5);
+  text-underline-offset: .22em;
+  overflow-wrap: anywhere;
+}
