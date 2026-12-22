@@ -789,9 +789,10 @@ function MainApplication() {
     },
     [removeHomepageHighlight],
   );
-  const directMovieReady =
-    isPotentialStandaloneMoviePath(pathname) &&
-    directMovieForCode(pathname.slice(1, 4), queryClient) !== null;
+  const directMovie = isPotentialStandaloneMoviePath(pathname)
+    ? directMovieForCode(pathname.slice(1, 4), queryClient)
+    : null;
+  const directMovieReady = directMovie !== null;
   const shouldLoadCatalog =
     pathname !== "/user" &&
     !informationPage &&
@@ -1344,16 +1345,33 @@ function MainApplication() {
     });
   }, [navigate, pathname]);
 
+  // A known title can be selected while the full search library is loading.
+  // Never write the partial result into a collection or bypass display rules.
+  const directSearchMovies =
+    !catalogReady && directMovie && !directMovie.movie.noCurrentShowtimes
+      ? applyMovieDisplayPreferences(
+          [directMovie.movie],
+          displayPreferences.preferencesById,
+        )
+      : [];
   const searchCollections = [
     {
       mode: "nowPlaying" as const,
       label: "Now Playing",
-      movies: catalogReady ? nowPlayingMovies : [],
+      movies: nowPlayingReady
+        ? nowPlayingMovies
+        : directMovie?.mode === "nowPlaying"
+          ? directSearchMovies
+          : [],
     },
     {
       mode: "comingSoon" as const,
       label: "Coming Soon",
-      movies: catalogReady ? comingSoonMovies : [],
+      movies: comingSoonReady
+        ? comingSoonMovies
+        : directMovie?.mode === "comingSoon"
+          ? directSearchMovies
+          : [],
     },
     {
       mode: "cinematheque" as const,
@@ -1394,6 +1412,11 @@ function MainApplication() {
           searchCollections={searchCollections}
           onHomeClick={handleHomeClick}
           onMoviesNavClick={handleMoviesNavClick}
+          onSearchIntent={
+            directMovieReady && !catalogReady
+              ? handleCatalogLoadRequest
+              : undefined
+          }
           onSearchOpen={handleSearchOpen}
           onSelectResult={handleMovieSearchSelect}
           onSoonsNavClick={handleSoonsNavClick}

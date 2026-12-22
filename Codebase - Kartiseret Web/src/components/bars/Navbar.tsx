@@ -130,6 +130,7 @@ type NavbarActionsProps = {
   searchLoading: boolean;
   cinemathequeUnavailable: boolean;
   searchCollections: readonly MovieSearchCollection[];
+  onSearchIntent?: () => void;
   onSearchOpen: () => void;
   onSelectResult: (result: MovieSearchResult) => void;
 };
@@ -141,6 +142,7 @@ export type NavbarProps = {
   searchCollections: readonly MovieSearchCollection[];
   onHomeClick: () => void;
   onMoviesNavClick: MouseEventHandler<HTMLAnchorElement>;
+  onSearchIntent?: () => void;
   onSearchOpen: () => void;
   onSelectResult: (result: MovieSearchResult) => void;
   onSoonsNavClick: MouseEventHandler<HTMLAnchorElement>;
@@ -151,12 +153,13 @@ function NavbarActions({
   searchLoading,
   cinemathequeUnavailable,
   searchCollections,
+  onSearchIntent,
   onSearchOpen,
   onSelectResult,
 }: NavbarActionsProps) {
   return (
     <div className="navbar-actions">
-      <div>
+      <div onPointerEnter={onSearchIntent} onFocus={onSearchIntent}>
         <MovieSearchMenu
           collections={searchCollections}
           loading={!catalogReady || searchLoading}
@@ -194,6 +197,7 @@ export function Navbar({
   searchCollections,
   onHomeClick,
   onMoviesNavClick,
+  onSearchIntent,
   onSearchOpen,
   onSelectResult,
   onSoonsNavClick,
@@ -341,6 +345,7 @@ export function Navbar({
             searchLoading={searchLoading}
             cinemathequeUnavailable={cinemathequeUnavailable}
             searchCollections={searchCollections}
+            onSearchIntent={onSearchIntent}
             onSearchOpen={onSearchOpen}
             onSelectResult={onSelectResult}
           />

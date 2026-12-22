@@ -408,7 +408,16 @@ try {
       englishScripts.some((url) => url.includes("/api/v1/showtimes?")))
     .toBe(true);
   assert.ok(!englishScripts.some((url) => url.includes("/api/v1/catalog/")));
+  const pendingCatalogs = [];
+  await defaultMovie.route("**/api/v1/catalog/*", (route) => {
+    pendingCatalogs.push(route);
+  });
+  await defaultMovie.locator(".movie-search-trigger").focus();
+  await expect.poll(() => pendingCatalogs.length).toBe(2);
   await defaultMovie.locator(".movie-search-trigger").click();
+  await defaultMovie.getByRole("searchbox").fill("SSR Test Movie");
+  await expect(defaultMovie.locator(".movie-search-result")).toHaveCount(1);
+  for (const route of pendingCatalogs) await route.abort();
   await expect
     .poll(() => englishScripts.some((url) => url.includes("/api/v1/catalog/")))
     .toBe(true);
