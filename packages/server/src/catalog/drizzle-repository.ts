@@ -182,9 +182,9 @@ export class DrizzleCatalogRepository
       "codes",
       this.listActiveCinemathequeMovieCodes,
     );
-    this.listRetainedMovieCodes = measureRead(
+    this.listInactiveMovieCodes = measureRead(
       "codes",
-      this.listRetainedMovieCodes,
+      this.listInactiveMovieCodes,
     );
     this.findRetainedMovieById = measureRead(
       "retained",
@@ -618,18 +618,31 @@ select city,cinema,bool_or(listed and day<=${cityEnd}) active,bool_or(art or tmd
     return rows.map(({ code }) => code);
   }
 
-  async listRetainedMovieCodes(): Promise<readonly string[]> {
-    const rows = await this.db
-      .select({ code: movieCodes.movieCode })
+  async listInactiveMovieCodes(instant: Date) {
+    // Keep inactive owners in the batch even after expiration. Otherwise a
+    // delayed catalog refresh could put an expired code back into the XML.
+    const local = sql`(${instant.toISOString()}::timestamptz AT TIME ZONE 'Asia/Jerusalem')`;
+    const cutoff = new Date(instant.getTime() - 60 * 86_400_000);
+    return this.db
+      .select({
+        code: movieCodes.movieCode,
+        retained: sql<boolean>`(
+          ${retainedMoviePages.inactiveSince} > ${cutoff.toISOString()}::timestamptz
+          AND ${movieCodes.tmdbId} BETWEEN 1 AND 2147483647
+          AND NULLIF(trim(${retainedMoviePages.title}), '') IS NOT NULL
+          AND (coalesce(${retainedMoviePages.releaseYear}, 0) > 0
+            OR NULLIF(trim(${retainedMoviePages.posterPath}), '') IS NOT NULL)
+        )`,
+        hasCommercialScreening: sql<boolean>`EXISTS (
+          SELECT 1 FROM ${finalShowtimes}
+          WHERE ${finalShowtimes.tmdbId} = ${movieCodes.tmdbId}
+          AND ${finalShowtimes.dateOfShowing} >= ${local}::date - 1
+          AND public.is_visible_cinema_showtime(${finalShowtimes.dateOfShowing}, ${finalShowtimes.showtime}, ${local})
+        )`,
+      })
       .from(retainedMoviePages)
       .innerJoin(movieCodes, eq(movieCodes.tmdbId, retainedMoviePages.tmdbId))
-      .where(
-        and(
-          isNotNull(retainedMoviePages.inactiveSince),
-          isNotNull(retainedMoviePages.title),
-        ),
-      );
-    return rows.map(({ code }) => code);
+      .where(isNotNull(retainedMoviePages.inactiveSince));
   }
 
   async findRetainedMovieById(tmdbId: string) {

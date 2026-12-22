@@ -264,6 +264,7 @@ export async function capture({
     );
     m.getProductionPublicDataRepository.mockReturnValue({
       findShowtimeEligibilityCandidates: m.findShowtimeEligibilityCandidates,
+      listInactiveMovieCodes: async () => [],
       listActiveCinemathequeMovieCodes: async () => ["Gh4"],
     });
     assert.equal(
@@ -353,6 +354,11 @@ export async function capture({
         R10: "/Cd2",
         R11: "/ZZ9",
         R08film: "/Gh4",
+        P04classic: "/Ef3",
+        P04future: "/Ij6",
+        P04haifa: "/cinemas/planet-cinema-haifa",
+        P04jerusalem: "/cinemas/cinema-city-jerusalem",
+        P04program: "/cinemas/jerusalem-cinematheque",
         R10unknown: "/Qr9",
         R14: "/support",
       })) {

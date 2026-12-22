@@ -42,7 +42,13 @@ export interface PublicDataRepository extends CatalogRepository {
   ): Promise<readonly unknown[]>;
   findTheaterCityRows(): Promise<readonly unknown[]>;
   listActiveCinemathequeMovieCodes?(instant: Date): Promise<readonly string[]>;
-  listRetainedMovieCodes?(): Promise<readonly string[]>;
+  listInactiveMovieCodes?(instant: Date): Promise<
+    readonly {
+      code: string;
+      retained: boolean;
+      hasCommercialScreening: boolean;
+    }[]
+  >;
   findRetainedMovieById?(tmdbId: string): Promise<{
     title: string | null;
     hebrewTitle: string | null;

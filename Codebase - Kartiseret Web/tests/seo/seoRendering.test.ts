@@ -115,7 +115,12 @@ describe("SEO HTML rendering", () => {
   it("builds a deduplicated XML sitemap and rejects noncanonical URL variants", () => {
     const xml = buildSitemapXml(["/", "/showtimes/jerusalem", "/Ab3", "/Ab3"]);
     expect(xml).toContain('<?xml version="1.0" encoding="UTF-8"?>');
-    expect(xml.match(/<loc>/g)).toHaveLength(3);
+    expect(xml.match(/<loc>/g)).toHaveLength(6);
+    expect(xml).toContain("<loc>https://seret.site/he</loc>");
+    expect(xml).toContain("<loc>https://seret.site/he/Ab3</loc>");
+    expect(xml).toContain(
+      "<loc>https://seret.site/he/showtimes/jerusalem</loc>",
+    );
     expect(xml).toContain("https://seret.site/Ab3");
     expect(() => buildSitemapXml(["/Ab3?date=today"])).toThrow(/canonical/);
     expect(xml).toContain("https://seret.site/showtimes/jerusalem");

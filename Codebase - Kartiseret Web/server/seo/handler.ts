@@ -25,6 +25,7 @@ import type { PublicRoute } from "@kartiseret/contracts/public-routes";
 import { ALL_LOCATIONS } from "@kartiseret/contracts/preferences";
 import { renderBuiltPublicApplication } from "./renderer.js";
 import { logErrorSafely } from "@kartiseret/server/logging";
+import { filmInventory } from "./inventory.js";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -762,84 +763,98 @@ async function renderSitemap(response: VercelResponse): Promise<void> {
   const renderInstant = new Date();
   try {
     const repository = getProductionPublicDataRepository();
-    const paths = await withPublicationSnapshot(repository, async () => {
-      const [
-        nowPlaying,
-        comingSoon,
-        theaterData,
-        retainedCodes,
-        cinemathequeCodes,
-      ] = await Promise.all([
-        getMovieCatalog(repository, "nowPlaying"),
-        getMovieCatalog(repository, "comingSoon"),
-        getPublicTheaterData(repository),
-        repository.listRetainedMovieCodes?.() ?? [],
-        repository.listActiveCinemathequeMovieCodes?.(renderInstant) ?? [],
-      ]);
-      if (
-        nowPlaying.movieCodesStatus !== "ready" ||
-        comingSoon.movieCodesStatus !== "ready"
-      ) {
-        throw new Error("Movie code data is unavailable.");
-      }
-      const moviePaths = [...nowPlaying.movies, ...comingSoon.movies].flatMap(({
-        movieCode,
-      }) => (movieCode ? [`/${movieCode}`] : []));
-      const [eligibility, cinemathequesListing] = await Promise.all([
-        getShowtimeEligibility(
-          repository,
-          nowPlaying,
-          renderInstant,
-          comingSoon,
-        ),
-        buildListingPage(
-          repository,
-          "/cinematheques",
-          { nowPlaying, comingSoon },
-          renderInstant,
-        ),
-      ]);
-      const eligibleCityPaths = ALL_LOCATIONS.filter((city) =>
-        eligibility.activeCities.has(city)).map(getShowtimesCityPath);
-      const theaterCinemaIds = new Set(
-        theaterData.theaters.flatMap((theater) => {
-          const cinemaId = cinemaIdForLocation(theater.location);
-          return cinemaId ? [cinemaId] : [];
+    const paths = await withDeadline(
+      () =>
+        withPublicationSnapshot(repository, async () => {
+          if (
+            !repository.listInactiveMovieCodes ||
+            !repository.listActiveCinemathequeMovieCodes
+          )
+            throw new Error("Missing sitemap inventory sources");
+          const [
+            nowPlaying,
+            comingSoon,
+            theaterData,
+            inactiveCodes,
+            cinemathequeCodes,
+          ] = await Promise.all([
+            getMovieCatalog(repository, "nowPlaying"),
+            getMovieCatalog(repository, "comingSoon"),
+            getPublicTheaterData(repository),
+            repository.listInactiveMovieCodes(renderInstant),
+            repository.listActiveCinemathequeMovieCodes(renderInstant),
+          ]);
+          if (
+            nowPlaying.movieCodesStatus !== "ready" ||
+            comingSoon.movieCodesStatus !== "ready"
+          ) {
+            throw new Error("Movie code data is unavailable.");
+          }
+          const films = filmInventory(
+            nowPlaying.movies,
+            comingSoon.movies,
+            cinemathequeCodes,
+            inactiveCodes,
+            getCinemaDayDate(renderInstant),
+          );
+          const [eligibility, cinemathequesListing] = await Promise.all([
+            getShowtimeEligibility(
+              repository,
+              nowPlaying,
+              renderInstant,
+              comingSoon,
+            ),
+            buildListingPage(
+              repository,
+              "/cinematheques",
+              { nowPlaying, comingSoon },
+              renderInstant,
+            ),
+          ]);
+          const eligibleCityPaths = ALL_LOCATIONS.filter((city) =>
+            eligibility.activeCities.has(city)).map(getShowtimesCityPath);
+          const theaterCinemaIds = new Set(
+            theaterData.theaters.flatMap((theater) => {
+              const cinemaId = cinemaIdForLocation(theater.location);
+              return cinemaId ? [cinemaId] : [];
+            }),
+          );
+          const cinemaPaths = CINEMA_IDENTITIES.filter(
+            ({ id }) =>
+              theaterCinemaIds.has(id) && eligibility.activeCinemaIds.has(id),
+          ).map(getCinemaPath);
+          const listingPaths = [
+            ...(nowPlaying.movies.some((movie) => movie.movieCode)
+              ? ["/movies"]
+              : []),
+            ...(comingSoon.movies.some((movie) => movie.movieCode)
+              ? ["/soons"]
+              : []),
+            ...(eligibility.hasNationalShowtimes ? ["/showtimes"] : []),
+            ...(cinemathequesListing.indexable ? ["/cinematheques"] : []),
+          ];
+          if (
+            cinemathequesListing.cinemathequeData?.movieCodesStatus !== "ready"
+          )
+            throw new Error("Incomplete program inventory");
+          const families = {
+            hubs: ["/", ...listingPaths],
+            cities: eligibleCityPaths,
+            cinemas: cinemaPaths,
+            films: [...films.keys()],
+          };
+          return Object.values(families).flat();
         }),
-      );
-      const cinemaPaths = CINEMA_IDENTITIES.filter(
-        ({ id }) =>
-          theaterCinemaIds.has(id) && eligibility.activeCinemaIds.has(id),
-      ).map(getCinemaPath);
-      const listingPaths = [
-        ...(nowPlaying.movies.some((movie) => movie.movieCode)
-          ? ["/movies"]
-          : []),
-        ...(comingSoon.movies.some((movie) => movie.movieCode)
-          ? ["/soons"]
-          : []),
-        ...(eligibility.hasNationalShowtimes ? ["/showtimes"] : []),
-        ...(cinemathequesListing.indexable ? ["/cinematheques"] : []),
-      ];
-      return [
-        "/",
-        ...listingPaths,
-        ...eligibleCityPaths,
-        ...cinemaPaths,
-        ...moviePaths,
-        ...retainedCodes.map((code) => `/${code}`),
-        ...cinemathequeCodes.map((code) => `/${code}`),
-      ];
-    });
+      PUBLIC_PAGE_DEADLINE_MS,
+    );
     const xml = buildSitemapXml(paths);
-    const cachePolicy = publicCatalogCachePolicy(renderInstant, new Date());
+    // A stale sitemap may include expired or reassigned identities. Regenerate
+    // from a complete snapshot, never from the last successful process cache.
     response
       .status(200)
       .setHeader("Content-Type", "application/xml; charset=utf-8")
-      .setHeader("Cache-Control", cachePolicy.cacheControl);
-    if (cachePolicy.cacheTag)
-      response.setHeader("Vercel-Cache-Tag", cachePolicy.cacheTag);
-    response.send(xml);
+      .setHeader("Cache-Control", "no-store")
+      .send(xml);
   } catch (error) {
     logErrorSafely(
       "public_sitemap_build_failed",

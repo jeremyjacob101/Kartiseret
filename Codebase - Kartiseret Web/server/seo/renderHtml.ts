@@ -207,7 +207,7 @@ export function xmlEscape(value: string): string {
 }
 
 export function buildSitemapXml(paths: readonly string[]): string {
-  const entries = [...new Set(paths)].map((path) => {
+  const entries = [...new Set(paths)].flatMap((path) => {
     const url = new URL(path, SITE_ORIGIN);
     if (
       url.origin !== SITE_ORIGIN ||
@@ -217,7 +217,10 @@ export function buildSitemapXml(paths: readonly string[]): string {
     ) {
       throw new Error("Sitemap paths must be canonical same-site paths.");
     }
-    return `  <url><loc>${xmlEscape(url.toString())}</loc></url>`;
+    return languagePair(path).map(
+      ({ path: localized }) =>
+        `  <url><loc>${xmlEscape(SITE_ORIGIN + localized)}</loc></url>`,
+    );
   });
   if (entries.length > 50_000) {
     throw new Error("Sitemap exceeds the URL count limit.");

@@ -227,6 +227,51 @@ describe("recyclable movie URLs", () => {
     ]);
   });
 
+  it("bounds sitemap retention to useful, unexpired owners", async () => {
+    const id = 9900213n;
+    const code = "Gq3";
+    const since = new Date("2026-01-01T00:00:00Z");
+    await adminDatabase.db
+      .insert(schema.movieCodes)
+      .values({ tmdbId: id, movieCode: code });
+    try {
+      await adminDatabase.db
+        .insert(schema.retainedMoviePages)
+        .values({ tmdbId: id, title: "Archived", inactiveSince: since })
+        .onConflictDoUpdate({
+          target: schema.retainedMoviePages.tmdbId,
+          set: {
+            title: "Archived",
+            inactiveSince: since,
+            releaseYear: null,
+            posterPath: null,
+          },
+        });
+      const retained = async (days: number) =>
+        (
+          await runtimeRepository.listInactiveMovieCodes(
+            new Date(since.getTime() + days * 86400000),
+          )
+        ).find((row) => row.code === code)?.retained;
+      expect(await retained(59)).toBe(false);
+      await adminDatabase.pool.query(
+        "UPDATE public.retained_movie_pages SET release_year=1984 WHERE tmdb_id=$1",
+        [id],
+      );
+      expect(await retained(59)).toBe(true);
+      expect(await retained(60)).toBe(false);
+    } finally {
+      await adminDatabase.pool.query(
+        'DELETE FROM public."movieCodes" WHERE tmdb_id=$1',
+        [id],
+      );
+      await adminDatabase.pool.query(
+        "DELETE FROM public.retained_movie_pages WHERE tmdb_id=$1",
+        [id],
+      );
+    }
+  });
+
   it("keeps the page for 60 days, restarts the clock for new screenings, and records reuse", async () => {
     const client = await adminDatabase.pool.connect();
     const oldId = 9900131;
