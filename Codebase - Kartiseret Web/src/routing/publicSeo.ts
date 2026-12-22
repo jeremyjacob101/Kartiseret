@@ -17,6 +17,7 @@ const HEBREW_CITY_NAMES: Readonly<Record<string, string>> = {
   Chadera: "חדרה",
   "Even Yehuda": "אבן יהודה",
   Givatayim: "גבעתיים",
+  Givataim: "גבעתיים",
   Glilot: "גלילות",
   Haifa: "חיפה",
   Herziliya: "הרצליה",
@@ -30,6 +31,7 @@ const HEBREW_CITY_NAMES: Readonly<Record<string, string>> = {
   Omer: "עומר",
   "Petach Tikvah": "פתח תקווה",
   Raanana: "רעננה",
+  "Ramat HaSharon": "רמת השרון",
   "Ramat Hasharon": "רמת השרון",
   Rehovot: "רחובות",
   "Rishon Letzion": "ראשון לציון",
@@ -39,6 +41,8 @@ const HEBREW_CITY_NAMES: Readonly<Record<string, string>> = {
 };
 
 function localizeCinemaName(name: string): string {
+  const venue = /^(.+) Cinematheque$/.exec(name);
+  if (venue) return `סינמטק ${HEBREW_CITY_NAMES[venue[1]] ?? venue[1]}`;
   let localized = name;
   for (const [english, hebrew] of [
     ["Cinema City", "סינמה סיטי"],

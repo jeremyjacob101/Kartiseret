@@ -1,5 +1,7 @@
+import { CINEMA_IDENTITIES, getCinemaPath } from "@kartiseret/contracts/cinema-identities";
+import { cinemaSeo, filmSeo, listingSeo } from "../../src/routing/publicSeo";
 import { buildPreviewDescription } from "../../server/og/previewHtml";
-import { filmSeo, listingSeo } from "../../src/routing/publicSeo";
+import { translateHebrewText } from "../../src/i18n/hebrewDictionary";
 import type { PreviewData } from "../../server/og/previewData";
 import { injectSeoPage } from "../../server/seo/renderHtml";
 import { describe, expect, it } from "vitest";
@@ -74,4 +76,26 @@ describe("public film identity", () => {
       "not been confirmed",
     );
   });
+});
+
+it.each(CINEMA_IDENTITIES)("matches the Hebrew heading for $displayName", (
+  venue,
+) => {
+  const { title, description, jsonLd } = cinemaSeo(
+    {
+      ...venue,
+      address: "",
+      latitude: 32,
+      longitude: 35,
+      mapUrl: "https://example.org",
+      screenings: [],
+    },
+    getCinemaPath(venue),
+    "he",
+  );
+  const name = translateHebrewText(venue.displayName);
+  expect(title).toContain(name);
+  expect(description).toContain(name);
+  expect(jsonLd.name).toBe(name);
+  expect(jsonLd.address.addressLocality).toBe(translateHebrewText(venue.city));
 });
