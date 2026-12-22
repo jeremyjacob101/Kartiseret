@@ -1,4 +1,4 @@
-import { createEmptyShowtimeCityData, fixedAppDateString, findMovieByCode, getMovieShowtimeDays, mergeMovieShowtimeRangeResult, mergeShowtimeCityData, movieCatalogQueryKeys, movieCollectionQueryOptions, selectBroadMovieShowtimeDays, selectCityHasAnyShowtimesOnDate, setAppRenderInstant, showtimeCityQueryOptions, showtimeRangeQueryOptions } from "../../src/data/movieCatalog";
+import { directMoviePageKey, directMovieForCode, loadAdditionalShowtimeDays, createEmptyShowtimeCityData, fixedAppDateString, findMovieByCode, getMovieShowtimeDays, mergeMovieShowtimeRangeResult, mergeShowtimeCityData, movieCatalogQueryKeys, movieCollectionQueryOptions, selectBroadMovieShowtimeDays, selectCityHasAnyShowtimesOnDate, setAppRenderInstant, showtimeCityQueryOptions, showtimeRangeQueryOptions } from "../../src/data/movieCatalog";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { queryClient } from "../../src/lib/queryClient";
 import { QueryClient } from "@tanstack/react-query";
@@ -384,4 +384,50 @@ it("merges a standalone cinematheque movie's next day without adding it to a cat
   expect(
     queryClient.getQueryData(movieCatalogQueryKeys.collection("comingSoon")),
   ).toBeUndefined();
+});
+
+describe("isolated direct movie lookup", () => {
+  it.each(["nowPlaying", "comingSoon"])(
+    "uses the %s detail without filling either collection",
+    async (mode) => {
+      queryClient.setQueryData(["publicPagePublication"], "0");
+      queryClient.setQueryData(directMoviePageKey("Ab1", "0"), {
+        mode,
+        movie: movie(),
+      });
+      const fetch = installFetch(() =>
+        response({ data: { showtimes: [] }, error: null }));
+      await loadAdditionalShowtimeDays("Jerusalem", 1, "101");
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(fetch.mock.calls[0][0]).toContain("/showtimes?");
+      expect(
+        queryClient.getQueriesData({
+          queryKey: ["movieCatalog", "collections"],
+        }),
+      ).toEqual([]);
+    },
+  );
+  it("rejects a wrong owner, mode, code or publication", () => {
+    const client = new QueryClient();
+    client.setQueryData(["publicPagePublication"], "0");
+    const key = directMoviePageKey("Ab1", "0");
+    const detail = { mode: "nowPlaying", movie: movie() };
+    client.setQueryData(key, { ...detail, mode: "invalid" });
+    expect(directMovieForCode("Ab1", client)).toBeNull();
+    client.setQueryData(key, { ...detail, movie: movie({ movieCode: "Cd2" }) });
+    expect(directMovieForCode("Ab1", client)).toBeNull();
+    client.setQueryData(key, detail);
+    expect(directMovieForCode("Ab1", client)).toEqual(detail);
+    expect(directMovieForCode("Ab1", new QueryClient())).toBeNull();
+    client.setQueryData(["publicPagePublication"], "1");
+    expect(directMovieForCode("Ab1", client)).toBeNull();
+    const replacement = movie({ tmdbId: "202" });
+    client.setQueryData(movieCatalogQueryKeys.collection("nowPlaying"), {
+      publicationRevision: "0",
+      moviesByCode: { Ab1: replacement },
+      movies: [replacement],
+    });
+    expect(directMovieForCode("Ab1", client)).toBeNull();
+    expect(findMovieByCode("Ab1", client)?.movie.tmdbId).toBe("202");
+  });
 });

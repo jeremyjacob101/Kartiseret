@@ -1,4 +1,4 @@
-import { directMoviePageKey, adminMovieEditMutationOptions, loadComingSoonMovies, loadNowPlayingMovies, loadShowtimes, movieCollectionQueryOptions, reloadComingSoonMovies, reloadNowPlayingMovies, showtimeCityQueryOptions, type Movie } from "./data/movieCatalog";
+import { directMovieForCode, adminMovieEditMutationOptions, loadComingSoonMovies, loadNowPlayingMovies, loadShowtimes, movieCollectionQueryOptions, reloadComingSoonMovies, reloadNowPlayingMovies, showtimeCityQueryOptions, type Movie } from "./data/movieCatalog";
 import { loadAllShowtimesPageModule, loadCinemaPageModule, loadCinemathequesPageModule, loadMoviePageModule, loadPosterGridPageModule, loadUserPreferencesPageModule } from "./routing/publicRouteModuleLoaders.js";
 import { homepageAdminQueryOptions, homepageHighlightMutationOptions, removeHomepageHighlightMutationOptions, homepageFeaturedQueryOptions, type HomepageMovieHighlight } from "./data/homepageFeatured";
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEventHandler, type ReactNode } from "react";
@@ -791,9 +791,7 @@ function MainApplication() {
   );
   const directMovieReady =
     isPotentialStandaloneMoviePath(pathname) &&
-    queryClient.getQueryData(
-      directMoviePageKey(pathname.slice(1, 4), publicationRevision),
-    ) !== undefined;
+    directMovieForCode(pathname.slice(1, 4), queryClient) !== null;
   const shouldLoadCatalog =
     pathname !== "/user" &&
     !informationPage &&

@@ -544,6 +544,40 @@ export function directMoviePageKey(
   return ["directMoviePage", movieCode, revision] as const;
 }
 
+// Direct pages are partial. Keep them separate from the searchable lists,
+// and never let one override a known owner from this publication.
+export function directMovieForCode(
+  movieCode: string,
+  client: QueryClient = queryClient,
+): MovieRouteMatch | null {
+  const revision = currentPublicationRevision(client);
+  if (
+    !revision ||
+    !/^(0|[1-9][0-9]{0,18})$/.test(revision) ||
+    !isValidMovieCode(movieCode)
+  )
+    return null;
+  const match = client.getQueryData<MovieRouteMatch>(
+    directMoviePageKey(movieCode, revision),
+  );
+  if (
+    !match ||
+    match.movie.movieCode !== movieCode ||
+    (match.mode !== "nowPlaying" && match.mode !== "comingSoon")
+  )
+    return null;
+  for (const mode of ["nowPlaying", "comingSoon"] as const) {
+    const data = client.getQueryData<MovieCollectionData>(
+      movieCatalogQueryKeys.collection(mode),
+    );
+    if (data?.publicationRevision !== revision) continue;
+    const owner = data.moviesByCode[movieCode];
+    if (owner && (owner.tmdbId !== match.movie.tmdbId || mode !== match.mode))
+      return null;
+  }
+  return match;
+}
+
 export function findMovieByCode(
   movieCode: string,
   client: QueryClient = queryClient,
@@ -566,9 +600,7 @@ export function findMovieByCode(
 
   return comingSoonMovie
     ? { movie: comingSoonMovie, mode: "comingSoon" }
-    : (client.getQueryData<MovieRouteMatch>(
-        directMoviePageKey(movieCode, currentPublicationRevision(client)),
-      ) ?? null);
+    : directMovieForCode(movieCode, client);
 }
 
 async function fetchShowtimeRowsForDateRange(
@@ -794,11 +826,25 @@ function getCachedMovieCollections(): MovieCollectionData[] {
       movieCatalogQueryKeys.collection(mode),
     );
 
-    return collection ? [collection] : [];
+    return collection &&
+      collection.publicationRevision === currentPublicationRevision()
+      ? [collection]
+      : [];
   });
 }
 
 function getCachedMovieByTmdbId(tmdbId: string): Movie | null {
+  for (const [key, detail] of queryClient.getQueriesData<MovieRouteMatch>({
+    queryKey: ["directMoviePage"],
+  })) {
+    if (
+      detail?.movie.tmdbId === tmdbId &&
+      !detail.movie.noCurrentShowtimes &&
+      typeof key[1] === "string" &&
+      directMovieForCode(key[1]) === detail
+    )
+      return detail.movie;
+  }
   for (const collection of getCachedMovieCollections()) {
     const movie = collection.movies.find(
       (candidate) => candidate.tmdbId === tmdbId,
