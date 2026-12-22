@@ -451,7 +451,11 @@ final class KartiseretUITests: XCTestCase {
     func testAccessibilityTextKeepsCatalogAndMovieTitleReachable() {
         let app = launchFixture(largestText: true)
         let catalog = app.buttons["discover.nowPlaying"]
-        for _ in 0..<4 where !catalog.isHittable { app.swipeUp() }
+        // At AX XXXL the tab bar can cover the tap point even when XCTest reports a hit.
+        for _ in 0..<4 {
+            if catalog.isHittable && catalog.frame.midY < app.tabBars.firstMatch.frame.minY { break }
+            app.swipeUp(velocity: .slow)
+        }
         XCTAssertTrue(catalog.isHittable)
         catalog.tap()
 

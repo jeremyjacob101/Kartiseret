@@ -840,7 +840,13 @@ final class CoreAndAPITests: XCTestCase {
             httpResponse(#"{"data":{"preferences":[],"nextCursor":null},"error":null}"#),
             httpResponse(#"{"data":{"preferences":{"cities":["Haifa"],"notificationMode":"first_any_city","filters":{"showType":[],"screenFormat":[],"screeningTech":[],"dubLanguage":[]}}},"error":null}"#),
             httpResponse(#"{"data":{},"error":null}"#),
+            httpResponse(#"{"token":null,"user":{"id":"second","email":"second@example.test"}}"#, headers: ["set-auth-token": "second-session"]),
+            httpResponse(#"{"data":{"user":{"id":"second","email":"second@example.test"},"isAdmin":false},"error":null}"#),
+            httpResponse(##"{"data":{"ratingSources":["imdbRating"],"location":"Jerusalem","siteColor":"#a66ae3","hideReReleases":false,"notificationDelivery":"email","showtimePreferences":{"screeningFilters":{"version":3,"unchecked":{"showType":[],"screenFormat":[],"screeningTech":[],"dubLanguage":[]}},"excludedCinemaIds":[]}},"error":null}"##),
+            httpResponse(#"{"data":{"preferences":[],"nextCursor":null},"error":null}"#),
+            httpResponse(#"{"data":{"preferences":{"cities":["Tel Aviv"],"notificationMode":"first_any_city","filters":{"showType":[],"screenFormat":[],"screeningTech":[],"dubLanguage":[]}}},"error":null}"#),
             httpResponse(#"{"data":null,"error":{"code":"unavailable","message":"Offline"}}"#, statusCode: 503),
+            httpResponse(#"{"data":{"preferences":{"cities":["Jerusalem"],"notificationMode":"first_any_city","filters":{"showType":[],"screenFormat":[],"screeningTech":[],"dubLanguage":[]}}},"error":null}"#),
         ], slowPreferences: true)
         let credentials = MemorySessionCredentialStore()
         try credentials.save("stored-session-token")
@@ -850,13 +856,26 @@ final class CoreAndAPITests: XCTestCase {
         )
         await store.restore(fallbackLocation: "Jerusalem")
         let pending = Task { try await store.alertPreferences() }
-        while await transport.capturedRequests().count < 4 { await Task.yield() }
+        for _ in 0..<500 where await transport.capturedRequests().count < 4 {
+            try await Task.sleep(for: .milliseconds(2))
+        }
         await store.signOut()
-        do { _ = try await pending.value; XCTFail("stale preferences") } catch {}
         let count = await transport.capturedRequests().count
         do { _ = try await store.alertPreferences(); XCTFail("guest preferences") } catch {}
         let finalCount = await transport.capturedRequests().count
         XCTAssertEqual(count, finalCount)
+        try await store.signIn(email: "second@example.test", password: "password", fallbackLocation: "Jerusalem")
+        let second = try await store.alertPreferences()
+        do { _ = try await pending.value; XCTFail("stale preferences") } catch {}
+        XCTAssertEqual(second.preferences.cities, ["Tel Aviv"])
+        do {
+            _ = try await store.alertPreferences(saving: Data(#"{"cities":["Jerusalem"]}"#.utf8))
+            XCTFail("failed save must surface")
+        } catch {}
+        let recovered = try await store.alertPreferences()
+        XCTAssertEqual(recovered.preferences.cities, ["Jerusalem"])
+        let calls = await transport.capturedRequests()
+        XCTAssertEqual(calls.suffix(3).map(\.method), ["GET", "PATCH", "GET"])
     }
 
     @MainActor
