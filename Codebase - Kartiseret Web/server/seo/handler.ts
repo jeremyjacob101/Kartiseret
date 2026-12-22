@@ -4,16 +4,17 @@ import { getPublicRouteRenderPath, isSecureEmailActionPath, isNamedPagePath, isI
 import { privatePageDisplaySchema, publicPageBootstrapSchema, type PrivatePageDisplay, type PublicPageBootstrap } from "@kartiseret/contracts/public-render";
 import { injectRenderedApplication, injectSeoPage, SITE_ORIGIN, buildSitemapXml, safeHttpUrl, getRequestOrigin } from "./renderHtml.js";
 import { CINEMA_IDENTITIES, getCinemaIdentityFromPath, getCinemaPath } from "@kartiseret/contracts/cinema-identities";
+import { recordEligibility, timeCatalogStage, timeCatalogStageSync } from "@kartiseret/server/catalog-timing";
 import { cinemaIdForLocation, findCinemaIdentityForScreening, getCinemaIdentityById } from "./identities.js";
 import { PostgresPublicRouteRegistry, resolveLegacyPublicRoute } from "@kartiseret/server/page-routes";
 import { getShowtimesCityFromPath, getShowtimesCityPath } from "@kartiseret/contracts/showtime-routes";
 import { parseExcludedCinemaIds, parseMovieRouteCode } from "@kartiseret/contracts/showtime-links";
-import { timeCatalogStage, timeCatalogStageSync } from "@kartiseret/server/catalog-timing";
 import { localizePathname, stripHebrewRoutePrefix } from "../../src/i18n/localeRouting.js";
 import { getProductionPublicDataRepository } from "@kartiseret/server/public-production";
 import { filterShowtimeRows, resolvePreviewRouteSelection } from "../og/previewData.js";
 import { DEFAULT_LOCATION, type AppLocation } from "@kartiseret/contracts/preferences";
 import { getProductionDataRuntime } from "@kartiseret/server/public-production";
+import { listingSeo, cinemaSeo, filmSeo } from "../../src/routing/publicSeo.js";
 import { HomepageFeaturedService } from "@kartiseret/server/homepage-featured";
 import { homepageCachePolicy } from "@kartiseret/contracts/homepage-featured";
 import { socialPreviewImageUrl } from "@kartiseret/contracts/social-preview";
@@ -24,7 +25,6 @@ import type { PublicRoute } from "@kartiseret/contracts/public-routes";
 import { ALL_LOCATIONS } from "@kartiseret/contracts/preferences";
 import { renderBuiltPublicApplication } from "./renderer.js";
 import { logErrorSafely } from "@kartiseret/server/logging";
-import type { Movie } from "@kartiseret/contracts/movies";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -217,18 +217,6 @@ function dayOffset(day: string, offset: number): string {
   return date.toISOString().slice(0, 10);
 }
 
-function movieJsonLd(movie: Movie): Record<string, unknown> {
-  const image = safeHttpUrl(movie.imageSrc);
-  return {
-    "@context": "https://schema.org",
-    "@type": "Movie",
-    name: movie.title,
-    ...(image ? { image } : {}),
-    ...(movie.genres.length ? { genre: movie.genres } : {}),
-    url: `${SITE_ORIGIN}/${encodeURIComponent(movie.movieCode ?? "")}`,
-  };
-}
-
 function normalizeShowtime(value: string): string {
   return value.trim().slice(0, 5);
 }
@@ -283,130 +271,6 @@ function createPageBootstrap(
     },
     ...extra,
   });
-}
-
-const HEBREW_CITY_NAMES: Readonly<Record<string, string>> = {
-  Afula: "עפולה",
-  Acre: "עכו",
-  Ashdod: "אשדוד",
-  Ashkelon: "אשקלון",
-  Ayalon: "איילון",
-  "Bat Yam": "בת ים",
-  "Beer Sheva": "באר שבע",
-  Carmiel: "כרמיאל",
-  Chadera: "חדרה",
-  "Even Yehuda": "אבן יהודה",
-  Givatayim: "גבעתיים",
-  Glilot: "גלילות",
-  Haifa: "חיפה",
-  Herziliya: "הרצליה",
-  Jerusalem: "ירושלים",
-  "Kfar Saba": "כפר סבא",
-  "Kiryat Bialik": "קריית ביאליק",
-  "Kiryat Ono": "קריית אונו",
-  Modiin: "מודיעין",
-  Nahariya: "נהריה",
-  Netanya: "נתניה",
-  Omer: "עומר",
-  "Petach Tikvah": "פתח תקווה",
-  Raanana: "רעננה",
-  "Ramat Hasharon": "רמת השרון",
-  Rehovot: "רחובות",
-  "Rishon Letzion": "ראשון לציון",
-  "Tel Aviv": "תל אביב",
-  "Zichron Yaakov": "זכרון יעקב",
-  Holon: "חולון",
-};
-
-function localizeCinemaName(name: string): string {
-  let localized = name;
-  for (const [english, hebrew] of [
-    ["Cinema City", "סינמה סיטי"],
-    ["Planet Cinema", "פלאנט סינמה"],
-    ["Yes Planet", "יס פלאנט"],
-    ["Hot Cinema", "הוט סינמה"],
-    ["MovieLand", "מובילנד"],
-    ["Lev Cinema", "לב סינמה"],
-    ["Rav Hen", "רב חן"],
-    ["Jaffa Cinema", "קולנוע יפו"],
-    ["Sam Spiegel Cinema", "קולנוע סם שפיגל"],
-  ] as const) {
-    localized = localized.replaceAll(english, hebrew);
-  }
-  for (const [english, hebrew] of Object.entries(HEBREW_CITY_NAMES)) {
-    localized = localized.replaceAll(english, hebrew);
-  }
-  return localized;
-}
-
-function localizeServerPageMetadata(
-  page: { title: string; description: string; jsonLd?: unknown },
-  bootstrap: PublicPageBootstrap,
-  renderPath: string,
-): void {
-  const movie = bootstrap.movieDetail?.movie;
-  if (movie) {
-    const title = movie.hebrewTitle?.trim() || movie.title;
-    page.title = `${title} — הקרנות סרטים | סרטרט`;
-    page.description = `${title}${movie.year ? ` (${movie.year})` : ""}. הקרנות סרטים בבתי קולנוע ברחבי ישראל באתר סרטרט.`;
-    if (page.jsonLd && typeof page.jsonLd === "object") {
-      page.jsonLd = { ...page.jsonLd, name: title };
-    }
-    return;
-  }
-
-  const cinema = bootstrap.cinema;
-  if (cinema) {
-    const name = localizeCinemaName(cinema.displayName);
-    const city = HEBREW_CITY_NAMES[cinema.city] ?? cinema.city;
-    page.title = `${name} — הקרנות סרטים ב${city} | סרטרט`;
-    page.description = `עיון בהקרנות הסרטים הקרובות ב${name}, ${city}.`;
-    if (page.jsonLd && typeof page.jsonLd === "object") {
-      page.jsonLd = {
-        ...page.jsonLd,
-        name,
-        address: {
-          ...(typeof (page.jsonLd as Record<string, unknown>).address ===
-          "object"
-            ? (page.jsonLd as { address: Record<string, unknown> }).address
-            : {}),
-          addressLocality: city,
-        },
-      };
-    }
-    return;
-  }
-
-  const city = getShowtimesCityFromPath(renderPath);
-  if (city) {
-    const localizedCity = HEBREW_CITY_NAMES[city] ?? city;
-    page.title = `הקרנות סרטים ב${localizedCity} | סרטרט`;
-    page.description = `לצפייה בסרטים שמוצגים כעת ב${localizedCity}, עם מועדי הקרנה וקישורים לרכישת כרטיסים.`;
-    return;
-  }
-
-  switch (renderPath) {
-    case "/":
-      page.title = "סרטים והקרנות בישראל | סרטרט";
-      page.description = "מציאת סרטים והקרנות בבתי קולנוע ברחבי ישראל.";
-      break;
-    case "/movies":
-      page.title = "סרטים שמוצגים כעת בישראל | סרטרט";
-      page.description = "עיון בסרטים שמוקרנים כעת בבתי קולנוע בישראל.";
-      break;
-    case "/soons":
-      page.title = "סרטים בקרוב בישראל | סרטרט";
-      page.description = "מידע על סרטים שעומדים להגיע לבתי הקולנוע בישראל.";
-      break;
-    case "/showtimes":
-      page.title = "הקרנות סרטים ברחבי ישראל | סרטרט";
-      page.description = "מציאת הקרנות סרטים בבתי קולנוע ברחבי ישראל.";
-      break;
-    case "/cinematheques":
-      page.title = "הקרנות בסינמטקים בישראל | סרטרט";
-      page.description = "עיון בהקרנות הקרובות בסינמטקים ברחבי ישראל.";
-      break;
-  }
 }
 
 async function getMoviePage(
@@ -536,15 +400,10 @@ async function getMoviePage(
       isComingSoon,
       bootstrap,
       page: {
-        title: movie.noCurrentShowtimes
-          ? `${movie.title} | Kartiseret`
-          : `${movie.title}${isComingSoon ? " — Coming soon" : " showtimes in Israel"} | Kartiseret`,
-        description,
-        canonicalPath: `/${selection.movieCode}`,
+        ...filmSeo(movie, isComingSoon, "en", posterUrl),
+        ...(isEncodedSelection ? { description } : {}),
         openGraphPath: `/${routeCode}`,
         imageUrl: openGraphImageUrl,
-        imageAlt: `${movie.title} movie preview`,
-        jsonLd: movieJsonLd(movie),
       },
     };
   });
@@ -570,30 +429,6 @@ async function getCinemaPage(cinemaId: string, instant = new Date()) {
     ]);
     if (!cinema) return null;
     const { nowPlaying, comingSoon } = context;
-    const address = cinema.address.trim();
-    const jsonLd = {
-      "@context": "https://schema.org",
-      "@type": "MovieTheater",
-      name: cinema.displayName,
-      ...(identity.cinemaNameKeys.find((name) => /^Yes Planet\s/i.test(name))
-        ? {
-            alternateName: identity.cinemaNameKeys.find((name) =>
-              /^Yes Planet\s/i.test(name)),
-          }
-        : {}),
-      url: `${SITE_ORIGIN}${getCinemaPath(identity)}`,
-      address: {
-        "@type": "PostalAddress",
-        ...(address ? { streetAddress: address } : {}),
-        addressLocality: cinema.city,
-        addressCountry: "IL",
-      },
-      geo: {
-        "@type": "GeoCoordinates",
-        latitude: cinema.latitude,
-        longitude: cinema.longitude,
-      },
-    };
     const bootstrap = createPageBootstrap(
       getCinemaPath(identity),
       publicationRevision,
@@ -604,10 +439,12 @@ async function getCinemaPage(cinemaId: string, instant = new Date()) {
     return {
       bootstrap,
       page: {
-        title: `${cinema.displayName} showtimes in ${cinema.city} | Kartiseret`,
-        description: `Browse upcoming movie showtimes at ${cinema.displayName} in ${cinema.city}.`,
-        canonicalPath: getCinemaPath(identity),
-        jsonLd,
+        ...cinemaSeo(
+          cinema,
+          getCinemaPath(identity),
+          "en",
+          identity.cinemaNameKeys.find((name) => /^Yes Planet\s/i.test(name)),
+        ),
         noindex: cinema.screenings.length === 0,
       },
     };
@@ -770,70 +607,41 @@ async function buildListingPage(
   instant = new Date(),
   preferredCity: AppLocation = DEFAULT_LOCATION,
 ) {
-  let title = "Kartiseret movie listings";
-  let description =
-    "Browse movie listings and showtimes across Israeli cinemas.";
-  let jsonLd: unknown;
+  let movies: Parameters<typeof listingSeo>[2] = [];
   let indexable = false;
   let cinemathequeData:
     Awaited<ReturnType<typeof getCinemathequeData>> | undefined;
   let showtimeRows: PublicShowtime[] = [];
   if (path === "/") {
-    title = "Kartiseret — Movie showtimes across Israel";
-    description = "Find movie showtimes across Israeli cinemas in one place.";
     indexable = true;
-    jsonLd = {
-      "@context": "https://schema.org",
-      "@graph": [
-        { "@type": "WebSite", name: "Kartiseret", url: SITE_ORIGIN + "/" },
-        {
-          "@type": "Organization",
-          name: "Kartiseret",
-          url: SITE_ORIGIN + "/",
-          logo: SITE_ORIGIN + "/logos/kartiseret1.svg",
-        },
-      ],
-    };
   } else if (path === "/movies" || path === "/soons") {
     const mode = path === "/movies" ? "nowPlaying" : "comingSoon";
     const catalog =
       catalogs?.[mode] ?? (await getMovieCatalog(repository, mode));
-    title =
-      path === "/movies"
-        ? "Movies showing in Israel | Kartiseret"
-        : "Coming soon movies in Israel | Kartiseret";
-    description =
-      path === "/movies"
-        ? "Browse movies showing at cinemas across Israel."
-        : "Browse upcoming movie releases and details on Kartiseret.";
-    indexable = catalog.movies.some((movie) => Boolean(movie.movieCode));
-    jsonLd = {
-      "@context": "https://schema.org",
-      "@type": "ItemList",
-      itemListElement: catalog.movies
-        .filter((movie) => movie.movieCode)
-        .slice(0, 80)
-        .map((movie, index) => ({
-          "@type": "ListItem",
-          position: index + 1,
-          url: `${SITE_ORIGIN}/${encodeURIComponent(movie.movieCode!)}`,
-          name: movie.title,
-        })),
-    };
+    movies = catalog.movies;
+    indexable = movies.some((movie) => Boolean(movie.movieCode));
   } else if (path === "/cinematheques") {
-    const data = await getCinemathequeData(repository, {
-      city: DEFAULT_LOCATION,
-      startDate: getCinemaDayDate(instant),
-    });
+    const data = await getCinemathequeData(
+      repository,
+      {
+        city: DEFAULT_LOCATION,
+        startDate: getCinemaDayDate(instant),
+      },
+      undefined,
+      instant,
+    );
     cinemathequeData =
       preferredCity === DEFAULT_LOCATION
         ? data
-        : await getCinemathequeData(repository, {
-            city: preferredCity,
-            startDate: getCinemaDayDate(instant),
-          });
-    title = "Cinematheque movie showtimes | Kartiseret";
-    description = "Browse upcoming cinematheque movie screenings in Israel.";
+        : await getCinemathequeData(
+            repository,
+            {
+              city: preferredCity,
+              startDate: getCinemaDayDate(instant),
+            },
+            undefined,
+            instant,
+          );
     indexable = data.movies.some(({ movieCode }) => Boolean(movieCode));
   } else if (path === "/showtimes") {
     const startDate = getCinemaDayDate(instant);
@@ -848,9 +656,6 @@ async function buildListingPage(
       getShowtimeEligibility(repository, catalog, instant),
     ]);
     showtimeRows = rows;
-    title = "Movie showtimes in Israel — Now Playing | Kartiseret";
-    description =
-      "Browse movies currently showing at cinemas across Israel, with showtimes and booking links.";
     indexable = eligibility.hasNationalShowtimes;
   } else {
     const city = getShowtimesCityFromPath(path);
@@ -864,8 +669,6 @@ async function buildListingPage(
       if (catalog.movieCodesStatus !== "ready")
         throw new Error("Movie code data is unavailable.");
       showtimeRows = rows;
-      title = `Movie showtimes in ${city} — Now Playing | Kartiseret`;
-      description = `Browse movies currently showing in ${city}, with local cinema times and booking links.`;
       indexable = hasIndexableCityShowtimes(rows, catalog, instant);
     }
   }
@@ -876,10 +679,7 @@ async function buildListingPage(
       ? { showtimeRows }
       : {}),
     page: {
-      title,
-      description,
-      canonicalPath: path,
-      jsonLd,
+      ...listingSeo(path, "en", movies),
       noindex: !indexable,
     },
   };
@@ -1363,6 +1163,12 @@ export default async function handler(
         normalizedPagePath === "/confirm-account-deletion" ||
         normalizedPagePath === "/unsubscribe/letterboxd";
       if (accountPage) response.setHeader("Referrer-Policy", "no-referrer");
+      const shell = html
+        .replace(/<meta name="robots"[^>]*>/gi, "")
+        .replace(
+          "</head>",
+          '<meta name="robots" content="noindex, nofollow" /></head>',
+        );
       response
         .status(200)
         .setHeader("Content-Type", "text/html; charset=utf-8")
@@ -1375,8 +1181,8 @@ export default async function handler(
         .setHeader("X-Robots-Tag", "noindex, nofollow")
         .send(
           localizedRoute
-            ? html.replace('<html lang="en"', '<html lang="he" dir="rtl"')
-            : html,
+            ? shell.replace('<html lang="en"', '<html lang="he" dir="rtl"')
+            : shell,
         );
       return;
     }
@@ -1485,11 +1291,40 @@ export default async function handler(
       }
       const pageLanguage =
         account?.preferences.language ?? (localizedRoute ? "he" : "en");
-      const renderPath =
-        resolvedRoute?.renderPath ??
-        stripHebrewRoutePrefix(result.bootstrap.pathname);
       if (pageLanguage === "he") {
-        localizeServerPageMetadata(result.page, result.bootstrap, renderPath);
+        const { movieDetail, cinema, catalogs } = result.bootstrap;
+        const path = result.page.canonicalPath;
+        if (movieDetail)
+          Object.assign(
+            result.page,
+            filmSeo(
+              movieDetail.movie,
+              movieDetail.mode === "comingSoon",
+              pageLanguage,
+              safeHttpUrl(movieDetail.movie.imageSrc),
+            ),
+          );
+        else if (cinema)
+          Object.assign(
+            result.page,
+            cinemaSeo(
+              cinema,
+              path,
+              pageLanguage,
+              getCinemaIdentityById(cinema.id)?.cinemaNameKeys.find((name) =>
+                /^Yes Planet\s/i.test(name)),
+            ),
+          );
+        else
+          Object.assign(
+            result.page,
+            listingSeo(
+              path,
+              pageLanguage,
+              (path === "/soons" ? catalogs.comingSoon : catalogs.nowPlaying)
+                ?.movies,
+            ),
+          );
       }
       const bootstrappedRoute = resolvedRoute
         ? {
@@ -1536,7 +1371,42 @@ export default async function handler(
           "he",
         );
       }
-      const metadataHtml = injectSeoPage(html, result.page);
+      const detail = bootstrappedRoute.movieDetail;
+      if (resolvedRoute?.route.kind === "share") {
+        result.page.openGraphPath = bootstrappedRoute.pathname;
+      }
+      if (
+        detail &&
+        result.page.canonicalPath !== bootstrappedRoute.pathname &&
+        (!resolvedRoute || resolvedRoute.route.kind === "share")
+      ) {
+        detail.selection = {
+          path: bootstrappedRoute.pathname,
+          description: result.page.description,
+          language: pageLanguage,
+        };
+      }
+      recordEligibility(
+        detail
+          ? detail.movie.noCurrentShowtimes
+            ? "retained-film"
+            : "verified-film"
+          : bootstrappedRoute.cinema
+            ? result.page.noindex
+              ? "empty-venue"
+              : "active-venue"
+            : result.page.noindex
+              ? "empty-listings"
+              : "live-listings",
+      );
+      const metadataHtml = injectSeoPage(html, {
+        ...result.page,
+        noindex:
+          result.page.noindex ||
+          Boolean(
+            process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "production",
+          ),
+      });
       const markup = await timeCatalogStage("html_render", () =>
         renderBuiltPublicApplication(
           bootstrappedRoute,
@@ -1555,13 +1425,16 @@ export default async function handler(
     }, PUBLIC_PAGE_DEADLINE_MS);
 
     if (!rendered.result) {
+      recordEligibility("missing");
       response
         .status(404)
         .setHeader("Content-Type", "text/html; charset=utf-8")
         .setHeader("X-Robots-Tag", "noindex, nofollow")
         .setHeader("Cache-Control", "no-store")
         .send(
-          '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><title>Page not found | Kartiseret</title></head><body><main><h1>Page not found</h1><p>This movie or cinema page is not available.</p></main></body></html>',
+          localizedRoute
+            ? '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><title>העמוד לא נמצא | סרטרט</title></head><body><main><h1>העמוד לא נמצא</h1><p>עמוד הסרט או הקולנוע אינו זמין.</p></main></body></html>'
+            : '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><title>Page not found | Kartiseret</title></head><body><main><h1>Page not found</h1><p>This movie or cinema page is not available.</p></main></body></html>',
         );
       return;
     }

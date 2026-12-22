@@ -41,6 +41,7 @@ import { PASSWORD_RESET_PATH } from "./lib/authRoutes";
 import { useShallow } from "zustand/react/shallow";
 import { getApiResponse } from "./data/apiClient";
 import { Navbar } from "./components/bars/Navbar";
+import { listingSeo } from "./routing/publicSeo";
 import { useLocale } from "./i18n/locale";
 import { z } from "zod";
 import "./index.css";
@@ -899,33 +900,7 @@ function MainApplication() {
 
   useLayoutEffect(() => {
     if (pathname === "/") {
-      setSeoMetadata({
-        title:
-          language === "he"
-            ? "סרטים והקרנות בישראל | סרטרט"
-            : "Kartiseret — Movie showtimes across Israel",
-        description:
-          language === "he"
-            ? "מציאת סרטים והקרנות בבתי קולנוע ברחבי ישראל."
-            : "Find movie showtimes across Israeli cinemas in one place.",
-        canonicalPath: "/",
-        jsonLd: {
-          "@context": "https://schema.org",
-          "@graph": [
-            {
-              "@type": "WebSite",
-              name: "Kartiseret",
-              url: "https://seret.site/",
-            },
-            {
-              "@type": "Organization",
-              name: "Kartiseret",
-              url: "https://seret.site/",
-              logo: "https://seret.site/logos/kartiseret1.svg",
-            },
-          ],
-        },
-      });
+      setSeoMetadata(listingSeo("/", language));
       return;
     }
     if (pathname === "/movies" || pathname === "/soons") {
@@ -938,21 +913,7 @@ function MainApplication() {
         : (nowPlayingQuery.data?.movies ?? []);
       const hasPublicMovies = catalogMovies.some((movie) => movie.movieCode);
       setSeoMetadata({
-        title: isSoon
-          ? language === "he"
-            ? "סרטים בקרוב בישראל | סרטרט"
-            : "Coming soon movies in Israel | Kartiseret"
-          : language === "he"
-            ? "סרטים שמוצגים כעת בישראל | סרטרט"
-            : "Movies showing in Israel | Kartiseret",
-        description: isSoon
-          ? language === "he"
-            ? "עיון בסרטים שעומדים להגיע לבתי הקולנוע בישראל."
-            : "Browse upcoming movie releases on Kartiseret."
-          : language === "he"
-            ? "עיון בסרטים שמוקרנים כעת בבתי קולנוע ברחבי ישראל."
-            : "Browse movies showing at cinemas across Israel.",
-        canonicalPath: pathname,
+        ...listingSeo(pathname, language, catalogMovies),
         robots:
           listingCodeStatus === "ready"
             ? hasPublicMovies
@@ -972,23 +933,12 @@ function MainApplication() {
           ) && days.some((day) => day.theaters.length > 0),
       );
       setSeoMetadata({
-        title: routeShowtimesCity
-          ? language === "he"
-            ? `הקרנות סרטים ב${cityName(routeShowtimesCity)} | סרטרט`
-            : `Movie showtimes in ${routeShowtimesCity} — Now Playing | Kartiseret`
-          : language === "he"
-            ? "הקרנות סרטים ברחבי ישראל | סרטרט"
-            : "Movie showtimes in Israel — Now Playing | Kartiseret",
-        description: routeShowtimesCity
-          ? language === "he"
-            ? `לצפייה בסרטים שמוצגים כעת ב${cityName(routeShowtimesCity)}, עם מועדי הקרנה וקישורים לרכישת כרטיסים.`
-            : `Browse movies currently showing in ${routeShowtimesCity}, with local cinema times and booking links.`
-          : language === "he"
-            ? "לצפייה בסרטים שמוצגים כעת בבתי קולנוע ברחבי ישראל, עם זמני הקרנה וקישורים לרכישת כרטיסים."
-            : "Browse movies currently showing at cinemas across Israel, with showtimes and booking links.",
-        canonicalPath: routeShowtimesCity
-          ? getShowtimesCityPath(routeShowtimesCity)
-          : "/showtimes",
+        ...listingSeo(
+          routeShowtimesCity
+            ? getShowtimesCityPath(routeShowtimesCity)
+            : "/showtimes",
+          language,
+        ),
         robots: routeShowtimesCity
           ? showtimesReady
             ? hasPublicShowtimes

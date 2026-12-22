@@ -5,7 +5,6 @@ import { useMovieDisplayPreferences } from "../contexts/MovieDisplayPreferencesC
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { applyMovieDisplayPreference } from "../data/movieDisplayPreferences";
 import { socialPreviewImageUrl } from "@kartiseret/contracts/social-preview";
-import { getRouteLanguage, localizePathname } from "../i18n/localeRouting";
 import { usePublicationRevision } from "../hooks/usePublicationRevision";
 import { useUserPreferencesStore } from "../stores/userPreferencesStore";
 import { usePublicRouteLocation } from "../routing/PublicRouteLocation";
@@ -20,8 +19,10 @@ import { safeSeoUrl, setSeoMetadata } from "../routing/seoMetadata";
 import { DEFAULT_LOCATION } from "../prefs/definitions/locations";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router";
+import { localizePathname } from "../i18n/localeRouting";
 import { useShallow } from "zustand/react/shallow";
 import { shareLink } from "../routing/shareLink";
+import { filmSeo } from "../routing/publicSeo";
 import { useLocale } from "../i18n/locale";
 import "./scroller/MovieScroller.css";
 import "./MoviePage.css";
@@ -389,7 +390,7 @@ export function MoviePage({
         replaceRouteForState(nextState);
       }
     },
-    [replaceRouteForState],
+    [replaceRouteForState, setQueryState],
   );
 
   useEffect(() => {
@@ -570,31 +571,19 @@ export function MoviePage({
 
   useLayoutEffect(() => {
     if (routeMovie?.movieCode) {
-      const currentState = queryStateRef.current;
-      const location = currentState?.location;
-      const isEncodedSelection =
-        parseMovieRouteCode(routeCode)?.kind === "encoded";
-      const localizedTitle = movieTitle(routeMovie);
-      const title = routeMovie.noCurrentShowtimes
-        ? `${localizedTitle} | Kartiseret`
-        : routeCatalogMode === "comingSoon"
-          ? `${localizedTitle} — ${t("Coming soon")} | Kartiseret`
-          : location
-            ? `${localizedTitle} ${t("showtimes in")} ${cityName(location)} | Kartiseret`
-            : `${localizedTitle} ${t("showtimes in Israel")} | Kartiseret`;
-      const canonicalPath = localizePathname(
-        `/${candidateMovieCode}`,
-        getRouteLanguage(window.location.pathname),
-      );
       const safeMovieImageUrl = safeSeoUrl(routeMovie.imageSrc);
       setSeoMetadata({
-        title,
-        description:
-          isEncodedSelection && currentState
-            ? `${localizedTitle} ${t("showtimes in")} ${cityName(currentState.location)} ${t("on")} ${currentState.date} ${t("on Kartiseret.")}`
-            : `${localizedTitle}${routeMovie.year ? ` (${routeMovie.year})` : ""}. ${t(routeCatalogMode === "comingSoon" ? "Coming soon information" : "Find movie showtimes at cinemas across Israel")} ${t("on Kartiseret.")}`,
-        canonicalPath,
-        openGraphPath: `${window.location.pathname}${routeLocation.search}`,
+        ...filmSeo(
+          routeMovie,
+          routeCatalogMode === "comingSoon",
+          language,
+          safeMovieImageUrl,
+        ),
+        ...(routeMatch?.selection?.path === window.location.pathname &&
+        routeMatch.selection.language === language
+          ? { description: routeMatch.selection.description }
+          : {}),
+        openGraphPath: window.location.pathname,
         imageUrl:
           (routeMovie.socialPreviewFingerprint
             ? socialPreviewImageUrl(
@@ -602,14 +591,6 @@ export function MoviePage({
                 routeMovie.socialPreviewFingerprint,
               )
             : null) ?? safeMovieImageUrl,
-        jsonLd: {
-          "@context": "https://schema.org",
-          "@type": "Movie",
-          name: localizedTitle,
-          ...(safeMovieImageUrl ? { image: safeMovieImageUrl } : {}),
-          ...(routeMovie.genres.length ? { genre: routeMovie.genres } : {}),
-          url: new URL(canonicalPath, window.location.origin).toString(),
-        },
       });
       return;
     }
@@ -622,6 +603,8 @@ export function MoviePage({
       });
     }
   }, [
+    language,
+    routeMatch?.selection,
     candidateMovieCode,
     catalogReady,
     cityName,
@@ -932,7 +915,13 @@ export function MoviePage({
             movie={movie}
             titleId={titleId}
             titleAs="h1"
-            eyebrow={t(mode === "nowPlaying" ? "Now playing" : "Coming soon")}
+            eyebrow={
+              mode === "comingSoon" && !movie.releaseDate
+                ? language === "he"
+                  ? "טרם נקבע מועד יציאה בישראל"
+                  : "Israeli release date unconfirmed"
+                : t(mode === "nowPlaying" ? "Now playing" : "Coming soon")
+            }
             variant={mode}
             preferredShowtimeDate={activeQueryState?.date ?? null}
             onPreferredShowtimeDateChange={

@@ -1,0 +1,77 @@
+import { buildPreviewDescription } from "../../server/og/previewHtml";
+import { filmSeo, listingSeo } from "../../src/routing/publicSeo";
+import type { PreviewData } from "../../server/og/previewData";
+import { injectSeoPage } from "../../server/seo/renderHtml";
+import { describe, expect, it } from "vitest";
+import { sampleMovie } from "../fixtures";
+
+describe("public film identity", () => {
+  it.each(["en", "he"] as const)(
+    "uses one localized identity across releases in %s",
+    (language) => {
+      const m = {
+        ...sampleMovie,
+        hebrewTitle: "קרח",
+        releaseDate: "2027-04-02",
+      };
+      const current = filmSeo(m, false, language);
+      const future = filmSeo(m, true, language);
+      const unknown = filmSeo({ ...m, releaseDate: undefined }, true, language);
+      const retained = filmSeo(
+        { ...m, noCurrentShowtimes: true },
+        false,
+        language,
+      );
+      expect(
+        new Set([current, future, unknown, retained].map((x) => x.description))
+          .size,
+      ).toBe(4);
+      expect(future.description).toContain(m.releaseDate);
+      expect(retained.description).toContain(
+        language === "en" ? "No current" : "אין הקרנות",
+      );
+      const listing = listingSeo("/movies", language, [
+        m,
+        { ...m, movieCode: undefined },
+      ]);
+      expect(listing.jsonLd).toMatchObject({
+        itemListElement: [
+          { name: current.jsonLd.name, url: current.jsonLd.url },
+        ],
+      });
+      expect(current.jsonLd.url).toBe(
+        "https://seret.site" + (language === "he" ? "/he" : "") + "/Ab1",
+      );
+    },
+  );
+  it("keeps a hostile title inside one script", () => {
+    const m = {
+      ...sampleMovie,
+      title: '<\/script><script>alert(1)<\/script> & "Ice"',
+    };
+    const html = injectSeoPage(
+      "<html><head><!-- SEO_META_START --><!-- SEO_META_END --></head></html>",
+      filmSeo(m, false, "en"),
+    );
+    expect(html).not.toContain("<script>alert");
+    expect(
+      JSON.parse(html.match(/application\/ld\+json">(.*?)<\/script>/s)![1])
+        .name,
+    ).toBe(m.title);
+  });
+  it("avoids availability promises on social cards", () => {
+    const base = {
+      title: "Film",
+      theaters: [],
+      city: "Haifa",
+      dateLabel: "Today",
+    } as unknown as PreviewData;
+    expect(buildPreviewDescription(base)).toContain("No listed");
+    expect(buildPreviewDescription({ ...base, archived: true })).toBe(
+      "No current showtimes.",
+    );
+    expect(buildPreviewDescription({ ...base, isComingSoon: true })).toContain(
+      "not been confirmed",
+    );
+  });
+});

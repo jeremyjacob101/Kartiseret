@@ -775,7 +775,14 @@ describe("Express API composition", () => {
     expect(repository.findShowtimeRows).not.toHaveBeenCalled();
   });
 
-  it("serves cinematheque movie details and screenings from the dedicated data path", async () => {
+  it("serves cinematheque movie details and screenings from the dedicated data path", async ({
+    onTestFinished,
+  }) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    vi.setSystemTime(new Date("2026-10-20T08:00:00Z"));
     const repository = createPublicDataRepository({
       findCinemathequeRows: vi.fn(async () => [cinemathequeRow]),
     });

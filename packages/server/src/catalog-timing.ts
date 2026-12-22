@@ -39,7 +39,20 @@ type Operation =
   | "directory"
   | "retained"
   | "revision";
+type EligibilityReason =
+  | "live-listings"
+  | "empty-listings"
+  | "verified-film"
+  | "retained-film"
+  | "active-venue"
+  | "empty-venue"
+  | "missing";
+export function recordEligibility(reason: EligibilityReason) {
+  const detail = requests.getStore()?.detail;
+  if (detail) detail.eligibility = reason;
+}
 interface Detail {
+  eligibility?: EligibilityReason;
   started: number;
   failureStage?: Stage | Operation;
   operations: Partial<
@@ -303,6 +316,7 @@ function observe<T>(
               (context.active.size && response.statusCode >= 500
                 ? [...context.active].at(-1)?.stage
                 : undefined),
+            ...(detail.eligibility ? { eligibility: detail.eligibility } : {}),
             operations: detail.operations,
             spans: detail.spans,
           }

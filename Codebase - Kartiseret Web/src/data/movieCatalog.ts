@@ -72,6 +72,7 @@ export type CatalogMode = MovieCatalogMode;
 export type MovieCodesStatus = "pending" | ApiMovieCodesStatus;
 
 export type MovieRouteMatch = {
+  selection?: { path: string; description: string; language: "he" | "en" };
   movie: Movie;
   mode: CatalogMode;
 };

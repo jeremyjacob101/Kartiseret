@@ -341,6 +341,16 @@ describe("toComingSoonMovie", () => {
     ).toMatchObject({ year: 0, releaseDate: "2027-04-12" });
   });
 
+  it("keeps an unconfirmed local date distinct from the film year", () => {
+    expect(
+      toComingSoonMovie({
+        ...comingSoonRecord,
+        releaseYear: 1987,
+        releaseDate: null,
+      }).releaseDate,
+    ).toBeUndefined();
+  });
+
   it("rejects pending and malformed coming-soon rows", () => {
     expect(() =>
       toComingSoonMovie({ ...comingSoonRecord, soloUpdate: true }),

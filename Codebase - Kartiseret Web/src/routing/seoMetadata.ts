@@ -103,7 +103,11 @@ export function setSeoMetadata(metadata: SeoMetadata): void {
     SITE_ORIGIN,
   ).toString();
   const image =
-    safeSeoUrl(metadata.imageUrl) ?? `${SITE_ORIGIN}/logos/kartiseret1.svg`;
+    safeSeoUrl(metadata.imageUrl) ??
+    SITE_ORIGIN +
+      (metadata.canonicalPath === "/"
+        ? "/og/home.jpg"
+        : "/logos/kartiseret1.svg");
   const jsonLd =
     currentPath && metadata.jsonLd !== undefined
       ? rewriteJsonLdPageUrls(metadata.jsonLd, canonical)
@@ -119,7 +123,9 @@ export function setSeoMetadata(metadata: SeoMetadata): void {
     'meta[name="robots"]',
     "name",
     "robots",
-    metadata.robots ?? "index, follow",
+    window.location.hostname.endsWith(".vercel.app")
+      ? "noindex, nofollow"
+      : (metadata.robots ?? "index, follow"),
   );
   setMeta('meta[property="og:title"]', "property", "og:title", metadata.title);
   setMeta(
