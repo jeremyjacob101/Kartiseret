@@ -100,7 +100,10 @@ export default async function handler(
           ? "noindex, nofollow"
           : "index, follow",
       )
-      .setHeader("Cache-Control", PREVIEW_CACHE_CONTROL)
+      .setHeader(
+        "Cache-Control",
+        previewData.archived ? NO_STORE_CACHE_CONTROL : PREVIEW_CACHE_CONTROL,
+      )
       .send(ogHtml);
   } catch (error) {
     logErrorSafely("og_handler_failed", error, "OG handler failed.");

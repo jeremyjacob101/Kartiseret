@@ -54,6 +54,13 @@ export const publicPageBootstrapSchema = z.object({
   movieDetail: z
     .object({
       movie: movieSchema,
+      selection: z
+        .object({
+          path: z.string(),
+          description: z.string(),
+          language: appLanguageSchema,
+        })
+        .optional(),
       mode: z.enum(["nowPlaying", "comingSoon"]),
     })
     .optional(),

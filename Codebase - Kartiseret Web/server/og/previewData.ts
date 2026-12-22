@@ -182,6 +182,7 @@ async function readPreviewData(
   const movieResult = await getMovieByPermanentCode(
     dataRepository,
     selection.movieCode,
+    instant,
   );
   if (!movieResult?.movie.title) {
     return null;
@@ -190,7 +191,7 @@ async function readPreviewData(
   const movie = movieResult.movie;
   let theaters: PreviewTheater[] = [];
 
-  if (!movieResult.isComingSoon) {
+  if (!movieResult.isComingSoon && !movie.noCurrentShowtimes) {
     try {
       const showtimes = await getShowtimeRange(dataRepository, {
         city: selection.city,
@@ -229,6 +230,7 @@ async function readPreviewData(
     backdropUrl: movie.backdropSrc?.trim() ?? "",
     socialPreviewFingerprint: movie.socialPreviewFingerprint,
     isComingSoon: movieResult.isComingSoon,
+    ...(movie.noCurrentShowtimes ? { archived: true } : {}),
     theaters,
     year: parseNumber(movie.year),
     releaseDate: movieResult.isComingSoon ? (movie.releaseDate ?? null) : null,

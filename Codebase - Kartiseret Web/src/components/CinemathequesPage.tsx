@@ -20,6 +20,7 @@ import { TheaterMapDialog } from "./maps/TheaterMapDialog";
 import { MoviePosterArtwork } from "./MoviePosterArtwork";
 import { setSeoMetadata } from "../routing/seoMetadata";
 import { useShallow } from "zustand/react/shallow";
+import { listingSeo } from "../routing/publicSeo";
 import { Link, useLocation } from "react-router";
 import { useLocale } from "../i18n/locale";
 import "./AllShowtimesPage.css";
@@ -196,16 +197,14 @@ export function CinemathequesPage() {
     const hasPublicMovieLinks = cinemathequeQuery.data.movies.some((movie) =>
       Boolean(movie.movieCode));
     setSeoMetadata({
-      title: `${t("Cinematheque showtimes in")} ${cityName(location)} | Kartiseret`,
-      description: `${t("Browse upcoming cinematheque movie screenings in")} ${cityName(location)}.`,
-      canonicalPath: "/cinematheques",
+      ...listingSeo("/cinematheques", language),
       robots:
         cinemathequeQuery.data.movieCodesStatus === "ready" &&
         hasPublicMovieLinks
           ? "index, follow"
           : "noindex, nofollow",
     });
-  }, [cinemathequeQuery.data, cityName, isLoading, location, t]);
+  }, [cinemathequeQuery.data, isLoading, language]);
 
   return (
     <section

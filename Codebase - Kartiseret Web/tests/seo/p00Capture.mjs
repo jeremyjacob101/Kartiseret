@@ -188,6 +188,17 @@ export async function capture({
       movieCodesStatus: "ready",
     }));
     m.getMovieByPermanentCode.mockImplementation((_, code) => {
+      if (code === "Qr9")
+        return {
+          movie: {
+            ...soon[0],
+            movieCode: "Qr9",
+            tmdbId: "909",
+            title: "Undated Film",
+            releaseDate: undefined,
+          },
+          isComingSoon: true,
+        };
       const movie = owners.find((x) => x.movieCode === code);
       return movie
         ? {
@@ -341,6 +352,8 @@ export async function capture({
         R09: "/Ab1",
         R10: "/Cd2",
         R11: "/ZZ9",
+        R08film: "/Gh4",
+        R10unknown: "/Qr9",
         R14: "/support",
       })) {
         const localized = he ? "/he" + (path === "/" ? "" : path) : path;

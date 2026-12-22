@@ -3,8 +3,11 @@ import { injectSeoPage, safeHttpUrl } from "../seo/renderHtml.js";
 import type { PreviewData } from "./previewData.js";
 
 export function buildPreviewDescription(data: PreviewData): string {
+  if (data.archived) return "No current showtimes.";
   if (data.isComingSoon) {
-    return "Coming soon on Kartiseret";
+    return data.releaseDate
+      ? "Israeli release scheduled for " + data.releaseDate + "."
+      : "An Israeli release date has not been confirmed.";
   }
 
   const theaterText = data.theaters
@@ -14,7 +17,7 @@ export function buildPreviewDescription(data: PreviewData): string {
 
   return theaterText
     ? `${data.city} · ${data.dateLabel} · ${theaterText}`
-    : `${data.city} · ${data.dateLabel} · View available showtimes`;
+    : `${data.city} · ${data.dateLabel} · No listed showtimes`;
 }
 
 export function injectOpenGraphTags(
@@ -22,9 +25,12 @@ export function injectOpenGraphTags(
   data: PreviewData,
   siteOrigin: string,
 ): string {
-  const pageTitle = data.isComingSoon
-    ? `${data.title} — Coming soon`
-    : `${data.title} showtimes in ${data.city}`;
+  const pageTitle =
+    data.archived || (data.isComingSoon && !data.releaseDate)
+      ? data.title
+      : data.isComingSoon
+        ? `${data.title} — Coming soon`
+        : `${data.title} showtimes in ${data.city}`;
   const description = buildPreviewDescription(data);
   const imageUrl =
     (data.socialPreviewFingerprint
@@ -39,5 +45,8 @@ export function injectOpenGraphTags(
     openGraphPath: `/${data.routeCode}`,
     imageUrl: safeHttpUrl(imageUrl),
     imageAlt: pageTitle,
+    noindex: Boolean(
+      process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "production",
+    ),
   });
 }

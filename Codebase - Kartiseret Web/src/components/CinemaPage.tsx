@@ -4,6 +4,7 @@ import { ShowtimesCityLink } from "../routing/ShowtimesCityLink";
 import { setSeoMetadata } from "../routing/seoMetadata";
 import { AllShowtimesPage } from "./AllShowtimesPage";
 import { getApiResponse } from "../data/apiClient";
+import { cinemaSeo } from "../routing/publicSeo";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { useLocale } from "../i18n/locale";
@@ -51,37 +52,10 @@ export function CinemaPage() {
       });
       return;
     }
+    if (!cinema) return;
     setSeoMetadata({
-      title:
-        language === "he"
-          ? `${localizedCinemaName} — הקרנות סרטים ב${localizedCity} | סרטרט`
-          : `${identity.displayName} showtimes in ${identity.city} | Kartiseret`,
-      description:
-        language === "he"
-          ? `עיון בהקרנות הסרטים הקרובות ב${localizedCinemaName}, ${localizedCity}.`
-          : `Browse upcoming movie showtimes at ${identity.displayName} in ${identity.city}.`,
-      canonicalPath: window.location.pathname,
-      robots: cinema?.screenings.length ? "index, follow" : "noindex, nofollow",
-      jsonLd: cinema
-        ? {
-            "@context": "https://schema.org",
-            "@type": "MovieTheater",
-            name: cinema.displayName,
-            ...(alias ? { alternateName: alias } : {}),
-            url: `https://seret.site${window.location.pathname}`,
-            address: {
-              "@type": "PostalAddress",
-              ...(cinema.address ? { streetAddress: cinema.address } : {}),
-              addressLocality: cinema.city,
-              addressCountry: "IL",
-            },
-            geo: {
-              "@type": "GeoCoordinates",
-              latitude: cinema.latitude,
-              longitude: cinema.longitude,
-            },
-          }
-        : undefined,
+      ...cinemaSeo(cinema, window.location.pathname, language, alias),
+      robots: cinema.screenings.length ? "index, follow" : "noindex, nofollow",
     });
   }, [
     alias,

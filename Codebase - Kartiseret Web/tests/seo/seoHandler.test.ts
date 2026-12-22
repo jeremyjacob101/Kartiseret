@@ -1206,3 +1206,48 @@ if (process.env.P00_CAPTURE) {
     }
   }, 90_000);
 }
+
+describe("P03 public route decisions", () => {
+  it.each([
+    ["/api/page", "/movies", 200, "index, follow"],
+    ["/api/localized-page", "/he/movies", 200, "index, follow"],
+    ["/api/page", "/showtimes/tel-aviv", 200, "noindex, nofollow"],
+    ["/api/localized-page", "/he/showtimes/tel-aviv", 200, "noindex, nofollow"],
+    ["/api/page", "/showtimes/not-a-city", 404, "noindex"],
+    ["/api/not-found", "/c/retired", 404, "noindex, nofollow"],
+    ["/api/page", "/user", 200, "noindex, nofollow"],
+  ] as const)("checks %s %s with a date and filters", async (
+    endpoint,
+    path,
+    status,
+    robots,
+  ) => {
+    const response = createResponse();
+    const query = {
+      path,
+      date: "2026-12-31",
+      filterMask: "1",
+      excludeCinemas: "test",
+    };
+    await seoHandler(
+      createRequest(endpoint + "?" + new URLSearchParams(query), query),
+      response,
+    );
+    expect(response.statusCode).toBe(status);
+    expect(response.headers.get("location")).toBeUndefined();
+    expect(response.headers.get("x-robots-tag")).toBe(robots);
+    if (response.headers.get("content-type")?.startsWith("text/plain")) {
+      expect(response.body).not.toContain("<meta");
+    } else {
+      expect(response.body.match(/name="robots"/g)).toHaveLength(1);
+      expect(response.body).toContain(`name="robots" content="${robots}"`);
+    }
+    if (status === 200 && path !== "/user") {
+      expect(response.body.match(/rel="canonical"/g)).toHaveLength(1);
+      expect(response.body).toContain(
+        `rel="canonical" href="https://seret.site${path}"`,
+      );
+    } else if (status === 404)
+      expect(response.body).not.toContain('rel="canonical"');
+  });
+});
