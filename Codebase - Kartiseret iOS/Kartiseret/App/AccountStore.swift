@@ -27,7 +27,44 @@ final class AccountStore {
 
     @ObservationIgnored private let api: NativeAccountAPI
     @ObservationIgnored private let credentials: any SessionCredentialStore
-    @ObservationIgnored private var token: String?
+    @ObservationIgnored private var token: String? {
+        didSet {
+            sessionVersion += 1
+            invalidateAlertDefaults()
+        }
+    }
+    @ObservationIgnored private var sessionVersion = 0
+    @ObservationIgnored private var defaultsVersion = 0
+    @ObservationIgnored private var alertDefaults: (String, ContinuousClock.Instant, TicketAlertPreferencesData)?
+    @ObservationIgnored private var defaultsTask: Task<TicketAlertPreferencesData, Error>?
+
+    private func invalidateAlertDefaults() {
+        defaultsVersion += 1
+        defaultsTask?.cancel()
+        defaultsTask = nil
+        alertDefaults = nil
+    }
+
+    func alertPreferences(refresh: Bool = false, saving body: Data? = nil) async throws -> TicketAlertPreferencesData {
+        guard state == .signedIn, let id = identity?.id, token != nil else { throw APIClientError.unauthorized }
+        if refresh || body != nil { invalidateAlertDefaults() }
+        if let (owner, expiry, data) = alertDefaults, owner == id, expiry > .now { return data }
+        let version = defaultsVersion
+        if defaultsTask == nil {
+            defaultsTask = Task {
+                try Task.checkCancellation()
+                return try await self.requestPrivate(path: "/api/v1/ticket-alerts/preferences",
+                    method: body == nil ? "GET" : "PATCH", body: body, as: TicketAlertPreferencesData.self)
+            }
+        }
+        guard let task = defaultsTask else { throw CancellationError() }
+        defer { if defaultsVersion == version { defaultsTask = nil } }
+        let data = try await task.value
+        guard version == defaultsVersion, identity?.id == id, state == .signedIn else { throw CancellationError() }
+        alertDefaults = (id, .now.advanced(by: .seconds(60)), data)
+        try Task.checkCancellation()
+        return data
+    }
     @ObservationIgnored private var saveGenerations: [String: Int] = [:]
     @ObservationIgnored private var confirmedSaveGenerations: [String: Int] = [:]
     @ObservationIgnored private var confirmedPreferences = AccountPreferences()
@@ -343,12 +380,26 @@ final class AccountStore {
     }
 
     func ticketAlert(movieID: String) async throws -> TicketAlertSubscription? {
+        guard let numeric = Int64(movieID), numeric > 0, String(numeric) == movieID else { throw APIClientError.invalidURL }
+        let version = sessionVersion
+        do {
+            let data = try await requestPrivate(path: "/api/v1/ticket-alerts/" + movieID, method: "GET", as: MovieSubscription.self)
+            try Task.checkCancellation()
+            guard sessionVersion == version else { throw CancellationError() }
+            guard data.subscription == nil || data.subscription?.tmdbId == movieID else { throw APIClientError.invalidResponse }
+            return data.subscription
+        } catch APIClientError.remote(code: "not_found", message: "The requested API route was not found.", statusCode: 404) {
+            // Only a known legacy router may fall back to the list endpoint.
+        }
         var offset: Int? = 0
         while let currentOffset = offset {
+            guard sessionVersion == version else { throw CancellationError() }
             try Task.checkCancellation()
             let page = try await requestPrivate(
                 path: "/api/v1/ticket-alerts?offset=\(currentOffset)", method: "GET", as: TicketAlertPage.self
             )
+            try Task.checkCancellation()
+            guard sessionVersion == version else { throw CancellationError() }
             if let match = page.subscriptions.first(where: { $0.tmdbId == movieID }) { return match }
             guard page.nextOffset.map({ $0 > currentOffset }) ?? true else { throw APIClientError.invalidResponse }
             offset = page.nextOffset
@@ -571,5 +622,15 @@ final class AccountStore {
         case "showtimePreferences": preferences.showtimePreferences = saved.showtimePreferences
         default: break
         }
+    }
+}
+
+private struct MovieSubscription: Decodable, Sendable {
+    let subscription: TicketAlertSubscription?
+    enum CodingKeys: CodingKey { case subscription }
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        // An explicit null means absence. Missing data is a failed read.
+        subscription = try values.decode(TicketAlertSubscription?.self, forKey: .subscription)
     }
 }

@@ -4,6 +4,43 @@ import XCTest
 
 @MainActor
 final class AppStoreTests: XCTestCase {
+    func testConcurrentCatalogLoadsAndExplicitRefresh() async {
+        let api = ScriptedAPI()
+        let store = AppStore(api: api, defaults: UserDefaults(suiteName: UUID().uuidString)!, now: FixtureAPIClient.referenceInstant)
+        let first = Task { await store.loadCatalog(.nowPlaying) }
+        let second = Task { await store.loadCatalog(.nowPlaying) }
+        await Task.yield()
+        first.cancel()
+        await second.value
+        let initial = await api.starts
+        XCTAssertEqual(initial, 1)
+        await store.loadCatalog(.nowPlaying, forceRefresh: true)
+        let total = await api.starts
+        XCTAssertEqual(total, 2)
+    }
+
+    func testShareCoalescesAndDropsLateResults() async throws {
+        let selection = MovieShareSelection(request: PublicRouteShareRequest(movieCode: "Ab1", tmdbId: "101", city: "Haifa", date: "2026-11-04", filterMask: 0, excludedCinemaIds: []), code: "Ab1", language: "he")
+        let intent = MovieShareIntent()
+        intent.start(selection) { _ in try await Task.sleep(for: .milliseconds(15)); return "/abcdefgh" }
+        intent.start(selection) { _ in XCTFail("duplicate"); return "/bad" }
+        try await Task.sleep(for: .milliseconds(70))
+        XCTAssertEqual(intent.item?.url.path, "/he/abcdefgh")
+        intent.item = nil
+        intent.start(selection) { _ in XCTFail("unnecessary recreation"); return "/bad" }
+        XCTAssertNotNil(intent.item)
+        intent.reset()
+        intent.start(selection) { _ in throw APIClientError.unsupported }
+        try await Task.sleep(for: .milliseconds(20))
+        XCTAssertTrue(intent.failed)
+        intent.start(selection) { _ in try? await Task.sleep(for: .milliseconds(25)); return "/obsolete" }
+        await Task.yield()
+        intent.reset()
+        try await Task.sleep(for: .milliseconds(40))
+        XCTAssertNil(intent.item)
+        XCTAssertFalse(intent.preparing)
+    }
+
     func testCityDefaultsToJerusalemPersistsAndRepairsUnknownCity() async {
         let domain = "KartiseretTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: domain)!
@@ -118,7 +155,10 @@ private actor ScriptedAPI: KartiseretAPI {
         self.slowDays = slowDays
     }
 
+    private(set) var starts = 0
     func loadCatalog(_ mode: CatalogMode) async throws -> CatalogSnapshot {
+        starts += 1
+        try await Task.sleep(for: .milliseconds(15))
         if var replies = catalogReplies[mode], !replies.isEmpty {
             let result = replies.removeFirst()
             catalogReplies[mode] = replies.isEmpty ? [result] : replies
