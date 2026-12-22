@@ -392,7 +392,12 @@ describe("public showtime service", () => {
       }),
     });
 
-    const result = await getCinemathequeData(repository, range);
+    const result = await getCinemathequeData(
+      repository,
+      range,
+      undefined,
+      new Date("2026-10-19T10:00Z"),
+    );
 
     expect(result.movieCodesStatus).toBe("ready");
     expect(result.movies.map((movie) => movie.tmdbId)).toEqual([
@@ -783,8 +788,10 @@ describe("public theater service", () => {
         },
       ]),
       findMovieCodes: vi.fn(
-        async (ids) =>
-          new Map(ids.includes("9100001") ? [["9100001", "Ab1"]] : []),
+        async (ids: readonly string[]) =>
+          new Map(
+            ids.map((id) => [id, id === "9100001" ? "Ab1" : "Xy4"] as const),
+          ),
       ),
     });
 
@@ -819,7 +826,8 @@ describe("public theater service", () => {
       ],
     });
     expect(result?.screenings).toHaveLength(2);
-    expect(result?.screenings[1]?.movie.movieCode).toBeUndefined();
+    expect(result?.screenings[1]?.movie.movieCode).toBe("Xy4");
+    expect(repository.findMovieCodeByCode).not.toHaveBeenCalled();
     expect(repository.findShowtimeRows).toHaveBeenCalledWith({
       city: "Jerusalem",
       startDate: "2026-10-19",
@@ -889,4 +897,59 @@ describe("public theater service", () => {
     expect(repository.findComingSoonRows).not.toHaveBeenCalled();
     expect(repository.findTheaterCityRows).not.toHaveBeenCalled();
   });
+});
+
+it.each([
+  [59, true],
+  [60, false],
+  [61, false],
+] as const)("handles retention after %i days", async (days, visible) => {
+  const instant = new Date("2026-12-21T12:00Z");
+  const repo = createRepository({
+    findNowPlayingMovieById: async () => null,
+    findComingSoonMovieById: async () => null,
+    findCinemathequeRows: async () => [],
+    findRetainedMovieById: async () => ({
+      title: "Retained",
+      hebrewTitle: null,
+      posterPath: null,
+      releaseYear: 2026,
+      inactiveSince: new Date(+instant - days * 86400000),
+    }),
+  });
+  expect(Boolean(await getMovieByPermanentCode(repo, "Ab1", instant))).toBe(
+    visible,
+  );
+});
+it.each([
+  "missing",
+  "malformed",
+  "duplicate",
+  "wrong owner",
+  "expired",
+  "valid",
+])("checks program codes in one batch for %s", async (state) => {
+  const codes = new Map<string, string>();
+  if (state !== "missing")
+    codes.set(
+      state === "wrong owner" ? "999" : "9100001",
+      state === "malformed" ? "!" : "Ab1",
+    );
+  if (state === "duplicate") codes.set("999", "Ab1");
+  const repo = createRepository({
+    findMovieCodes: vi.fn(async () => codes),
+    findCinemathequeRows: async () => [
+      { movie: nowPlaying, showtime: databaseShowtime },
+    ],
+  });
+  const result = await getCinemathequeData(
+    repo,
+    { city: "Jerusalem", startDate: "2026-10-20" },
+    undefined,
+    new Date(state === "expired" ? "2026-10-22T12:00Z" : "2026-10-19T12:00Z"),
+  );
+  expect(result.movies[0]?.movieCode).toBe(
+    state === "valid" ? "Ab1" : undefined,
+  );
+  expect(repo.findMovieCodes).toHaveBeenCalledTimes(1);
 });

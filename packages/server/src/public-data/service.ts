@@ -46,6 +46,7 @@ import {
 } from "@kartiseret/contracts/cinema-identities";
 import { addCalendarDays } from "@kartiseret/contracts/showtime-links";
 import {
+  createShowtimeInclusionPredicate,
   getCinemaDayDate,
   shouldIncludeShowtime,
 } from "@kartiseret/contracts/showtime-day";
@@ -388,12 +389,17 @@ export async function getCinemaPageData(
   );
   const cinemathequeDataPromise = Promise.all(
     screeningCities.map((city) =>
-      getCinemathequeData(repository, {
-        city,
-        startDate: fromDate,
-        endDate,
-        cinemaNames: identity.cinemaNameKeys,
-      }),
+      getCinemathequeData(
+        repository,
+        {
+          city,
+          startDate: fromDate,
+          endDate,
+          cinemaNames: identity.cinemaNameKeys,
+        },
+        undefined,
+        instant,
+      ),
     ),
   );
   const [pageContext, ordinaryRows, cinemathequeData] = await Promise.all([
@@ -426,11 +432,7 @@ export async function getCinemaPageData(
   const moviesById = new Map(publicMoviesById);
   for (const [tmdbId, movie] of cinemaMoviesById) {
     if (!moviesById.has(tmdbId)) {
-      // Cinematheque-only records do not resolve through permanent movie
-      // routes. Keep their title and artwork, but render them as text.
-      const plainMovie = { ...movie };
-      delete plainMovie.movieCode;
-      moviesById.set(tmdbId, plainMovie);
+      moviesById.set(tmdbId, movie);
     }
   }
 
@@ -504,6 +506,7 @@ export async function getCinemathequeData(
   repository: PublicDataRepository,
   range: PublicCinemathequeRange,
   onCodeLookupFailure?: (error: unknown) => void,
+  instant = new Date(),
 ): Promise<PublicCinemathequeData> {
   const rows = await timeCatalogStage("movie_rows", () =>
     repository.findCinemathequeRows(range),
@@ -550,10 +553,34 @@ export async function getCinemathequeData(
     onCodeLookupFailure?.(error);
   }
 
-  const codeIndex = buildMovieCodeIndex(
-    orderedMovieRows.map(({ row }) => row),
-    movieCodes,
+  // The unique movieCodes relation supplies both sides of the mapping in
+  // one batch. Only rows that also prove a live resolver match may link.
+  const include = createShowtimeInclusionPredicate(instant);
+  const active = new Set(
+    showtimes
+      .filter((row) =>
+        include(row.dateOfShowing, row.showtime.trim().slice(0, 5)),
+      )
+      .map((row) => row.tmdbId),
   );
+  const codeIndex = new Map<string, string>();
+  const owners = new Set<string>();
+  const ambiguous = new Set<string>();
+  for (const code of movieCodes.values()) {
+    if (owners.has(code)) ambiguous.add(code);
+    owners.add(code);
+  }
+  for (const id of ids) {
+    const code = movieCodes.get(id);
+    if (
+      code &&
+      movieCodeSchema.safeParse(code).success &&
+      !ambiguous.has(code) &&
+      active.has(id) &&
+      BigInt(id) <= 2_147_483_647n
+    )
+      codeIndex.set(id, code);
+  }
   const movies = orderedMovieRows.map(({ row, tmdbId }) =>
     movieSchema.parse(toNowPlayingMovie(row, codeIndex.get(tmdbId))),
   );
@@ -828,6 +855,8 @@ export async function getMovieByPermanentCode(
       parsed.success &&
       tmdbIdSchema.safeParse(readField(parsed.data.movie, "tmdbId")).data ===
         parsedId &&
+      tmdbIdSchema.safeParse(readField(parsed.data.showtime, "tmdbId")).data ===
+        parsedId &&
       readField(parsed.data.movie, "soloUpdate") !== true &&
       hasUpcomingScreening(parsed.data.showtime, instant)
     ) {
@@ -848,7 +877,11 @@ export async function getMovieByPermanentCode(
     return { movie: comingSoon, isComingSoon: true };
   }
 
-  if (retained?.title?.trim() && retained.inactiveSince) {
+  if (
+    retained?.title?.trim() &&
+    retained.inactiveSince &&
+    instant.getTime() - retained.inactiveSince.getTime() < 60 * 86_400_000
+  ) {
     return {
       isComingSoon: false,
       movie: movieSchema.parse({
