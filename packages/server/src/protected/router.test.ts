@@ -47,6 +47,7 @@ function setup(
     patchTicketAlertPreferences: vi.fn(
       async () => DEFAULT_TICKET_ALERT_CRITERIA,
     ),
+    movieSubscription: vi.fn(async () => null),
     subscriptions: vi.fn(async () => ({ subscriptions: [], nextOffset: null })),
     subscribe: vi.fn(async () => ({ kind: "available" as const })),
     updateTicketAlertCriteria: vi.fn(async () => ({
@@ -933,6 +934,32 @@ describe("protected HTTP contracts", () => {
       { id, email: "qa@example.test" },
       promotion,
     );
+  });
+  it("reads only an authenticated movie subscription and distinguishes absence from an error", async () => {
+    const { app, workflows } = setup();
+    const lookup = () => request(app).get("/api/v1/ticket-alerts/101");
+    expect((await lookup()).status).toBe(401);
+    expect(
+      (
+        await request(app)
+          .get("/api/v1/ticket-alerts/bad")
+          .set("Cookie", "valid")
+      ).status,
+    ).toBe(400);
+    expect(workflows.movieSubscription).not.toHaveBeenCalled();
+    const reply = await lookup().set("Cookie", "valid");
+    expect(reply.status).toBe(200);
+    expect(reply.body).toEqual({ data: { subscription: null }, error: null });
+    expect(reply.headers["cache-control"]).toBe("private, no-store");
+    expect(workflows.movieSubscription).toHaveBeenCalledWith(
+      expect.objectContaining({ id }),
+      "101",
+    );
+    expect(workflows.subscriptions).not.toHaveBeenCalled();
+    vi.mocked(workflows.movieSubscription).mockRejectedValueOnce(
+      new HttpError(503, "unavailable", "Unavailable"),
+    );
+    expect((await lookup().set("Cookie", "valid")).status).toBe(503);
   });
   it("reads and updates owner-scoped ticket alert criteria through protected routes", async () => {
     const { app, workflows } = setup();

@@ -367,6 +367,9 @@ export const pushDeviceStatusResponseSchema = envelope(
 export const pushDeviceChangeResponseSchema = envelope(
   z.object({ registered: z.boolean() }),
 );
+export const movieSubscriptionResponseSchema = envelope(
+  z.object({ subscription: subscriptionSchema.nullable() }),
+);
 export const subscriptionsResponseSchema = envelope(
   z.object({
     subscriptions: z.array(subscriptionSchema),

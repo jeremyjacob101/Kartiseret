@@ -704,6 +704,22 @@ export class ProtectedWorkflows {
       return criteria;
     });
   }
+  movieSubscription(user: VerifiedIdentity, tmdbId: string) {
+    return this.asUser(user, async (tx) => {
+      const [row] = await tx
+        .select(subscriptionColumns)
+        .from(ticketAlertSubscriptions)
+        .where(
+          and(
+            eq(ticketAlertSubscriptions.userId, user.id),
+            eq(ticketAlertSubscriptions.tmdbId, BigInt(tmdbId)),
+          ),
+        )
+        .limit(1);
+      return row ? mapSubscription(row) : null;
+    });
+  }
+
   subscriptions(user: VerifiedIdentity, offset: number) {
     return this.asUser(user, async (tx) => {
       const rows = await tx
@@ -1820,6 +1836,7 @@ export type ProtectedWorkflowService = Pick<
   | "unregisterPushDevice"
   | "ticketAlertPreferences"
   | "patchTicketAlertPreferences"
+  | "movieSubscription"
   | "subscriptions"
   | "comingSoonDateWatches"
   | "watchComingSoonDate"

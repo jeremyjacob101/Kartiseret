@@ -450,6 +450,11 @@ describe.sequential(
         .set("Origin", "http://localhost")
         .send({ criteriaOverrides: override });
       expect(savedOverride.status).toBe(200);
+      const scoped = await request(app)
+        .get("/api/v1/ticket-alerts/9200010")
+        .set("Cookie", "alice");
+      expect(scoped.body.data.subscription.criteriaOverrides).toEqual(override);
+      expect(await workflows.movieSubscription(bob, "9200010")).toBeNull();
       expect(
         (await workflows.subscriptions(alice, 0)).subscriptions[0]
           ?.criteriaOverrides,
@@ -884,6 +889,36 @@ describe.sequential(
       ).toBe(400);
       expect((await request(app).get("/api/v1/ticket-alerts")).status).toBe(
         401,
+      );
+    });
+    it("reads both ends of a multi-page collection without crossing account boundaries", async () => {
+      await admin.pool.query(
+        "insert into public.ticket_alert_subscriptions(user_id,tmdb_id) select $1, n from generate_series(9800001,9801002) n",
+        [alice.id],
+      );
+      await admin.pool.query(
+        "insert into public.ticket_alert_subscriptions(user_id,tmdb_id,criteria_overrides) values($1,9801002,$2)",
+        [bob.id, JSON.stringify({ cities: ["Haifa"] })],
+      );
+      const first = await workflows.subscriptions(alice, 0);
+      const last = await workflows.subscriptions(alice, 1000);
+      expect(first.nextOffset).toBe(1000);
+      for (const row of [first.subscriptions[0], last.subscriptions.at(-1)!]) {
+        expect(await workflows.movieSubscription(alice, row.tmdbId)).toEqual(
+          row,
+        );
+      }
+      expect(await workflows.movieSubscription(alice, "9801003")).toBeNull();
+      expect(
+        (await workflows.movieSubscription(bob, "9801002"))?.criteriaOverrides,
+      ).toEqual({ cities: ["Haifa"] });
+      expect(
+        (await workflows.movieSubscription(alice, "9801002"))
+          ?.criteriaOverrides,
+      ).not.toEqual({ cities: ["Haifa"] });
+      await admin.pool.query(
+        "delete from public.ticket_alert_subscriptions where user_id in ($1,$2) and tmdb_id between 9800001 and 9801002",
+        [alice.id, bob.id],
       );
     });
     it("handles racing subscriptions, preserves sent delivery state, and scopes cancellation", async () => {
