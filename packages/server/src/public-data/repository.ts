@@ -31,6 +31,21 @@ export interface PublicDataRepository extends CatalogRepository {
       dub: string | null;
     }>
   >;
+  futureVenueFilms?(
+    cities: readonly string[],
+    names: readonly string[],
+    after: string,
+  ): Promise<
+    readonly {
+      city: string;
+      cinema: string;
+      id: string;
+      code: string;
+      title: string | null;
+      hebrew: string | null;
+      year: number | null;
+    }[]
+  >;
   findComingSoonRows(): Promise<readonly unknown[]>;
   findCinemathequeRows(
     range: PublicCinemathequeRange,

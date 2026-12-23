@@ -446,7 +446,7 @@ async function getCinemaPage(cinemaId: string, instant = new Date()) {
           "en",
           identity.cinemaNameKeys.find((name) => /^Yes Planet\s/i.test(name)),
         ),
-        noindex: cinema.screenings.length === 0,
+        noindex: !cinema.screenings.length && !cinema.futureFilms?.length,
       },
     };
   });

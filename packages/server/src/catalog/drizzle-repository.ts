@@ -170,6 +170,7 @@ export class DrizzleCatalogRepository
       "program",
       this.findCinemathequeRows,
     );
+    this.futureVenueFilms = measureRead("program", this.futureVenueFilms);
     this.findMovieShowtimeRows = measureRead(
       "movie_sessions",
       this.findMovieShowtimeRows,
@@ -385,10 +386,13 @@ group by screening_city,date_of_showing,cinema,screening_tech,screening_type,dub
     today: string,
     minute: number,
   ) {
+    // The sitemap includes venues with future-only programs. National and
+    // city eligibility retain their existing date windows.
+    const venueEnd = allIds ? sql`'infinity'::date` : sql`${end}`;
     const ready = sql`with screenings as (
-select tmdb_id,screening_city,cinema,date_of_showing,showtime,false as art from public."finalShowtimes" where date_of_showing between ${start} and ${end}
+select tmdb_id,screening_city,cinema,date_of_showing,showtime,false as art from public."finalShowtimes" where date_of_showing between ${start} and ${venueEnd}
 union all
-select t.tmdb_id,t.screening_city,t.cinema,t.date_of_showing,t.showtime,true from public."finalTheques" t join public."finalThequeMovies" m using(tmdb_id) where m.solo_update=false and t.date_of_showing between ${start} and ${end}),
+select t.tmdb_id,t.screening_city,t.cinema,t.date_of_showing,t.showtime,true from public."finalTheques" t join public."finalThequeMovies" m using(tmdb_id) where m.solo_update=false and t.date_of_showing between ${start} and ${venueEnd}),
 eligible as (
 select screening_city as city,cinema,date_of_showing as day,art,tmdb_id,tmdb_id=any(${sql.param(ids)}::bigint[]) as listed
 from screenings where screening_city=any(${sql.param(cities)}::text[]) and trim(cinema)<>'' and showtime<time '24:00'
@@ -402,7 +406,7 @@ and (date_of_showing+ (showtime<time '01:05')::int,extract(hour from showtime)*6
     }>(
       allIds
         ? sql`${ready}
-select city,cinema,bool_or(listed and day<=${cityEnd}) active,bool_or(art or tmdb_id=any(${sql.param(allIds)}::bigint[])) venue,bool_or(listed) national from eligible group by city,cinema`
+select city,cinema,bool_or(listed and day<=${cityEnd}) active,bool_or(art or tmdb_id=any(${sql.param(allIds)}::bigint[])) venue,bool_or(listed and day<=${end}) national from eligible group by city,cinema`
         : sql`${ready} select '' city,'' cinema,false active,false venue,exists(select 1 from eligible where listed) national`,
     );
     return result.rows;
@@ -594,6 +598,43 @@ select city,cinema,bool_or(listed and day<=${cityEnd}) active,bool_or(art or tmd
     } catch (error) {
       throw new CatalogDatabaseError(error);
     }
+  }
+
+  // The two schedule sources share a single round trip. No booking URLs,
+  // poster data, or individual performance times leave PostgreSQL.
+  async futureVenueFilms(
+    cities: readonly string[],
+    names: readonly string[],
+    after: string,
+  ) {
+    const rows = await this.db.execute<{
+      city: string;
+      cinema: string;
+      id: string;
+      code: string;
+      title: string | null;
+      hebrew: string | null;
+      year: number | null;
+    }>(sql`with future as (
+      select distinct tmdb_id, screening_city, cinema, false as art
+      from public."finalShowtimes"
+      where date_of_showing > ${after} and showtime < time '24:00'
+        and screening_city = any(${sql.param(cities)}::text[])
+        and ${venue(finalShowtimes.cinema, names)}
+      union all
+      select distinct tmdb_id, screening_city, cinema, true
+      from public."finalTheques"
+      where date_of_showing > ${after} and showtime < time '24:00'
+        and screening_city = any(${sql.param(cities)}::text[])
+        and ${venue(finalTheques.cinema, names)}
+    )
+    select f.screening_city as city, f.cinema, f.tmdb_id::text as id, c.movie_code as code,
+      m.english_title as title, m.hebrew_title as hebrew, m.release_year::integer as year
+    from future f join public."movieCodes" c using (tmdb_id)
+    left join public."finalThequeMovies" m on f.art and m.tmdb_id=f.tmdb_id and not m.solo_update
+    where not f.art or m.tmdb_id is not null
+    order by f.tmdb_id, f.art desc`);
+    return rows.rows;
   }
 
   async listActiveCinemathequeMovieCodes(

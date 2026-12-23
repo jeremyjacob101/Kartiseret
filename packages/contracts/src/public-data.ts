@@ -145,6 +145,18 @@ export const publicCinemaPageDataSchema = z.object({
   mapUrl: httpUrlSchema,
   latitude: z.number().finite().min(-90).max(90),
   longitude: z.number().finite().min(-180).max(180),
+  // Discovery only. This must never extend the bookable calendar.
+  futureFilms: z
+    .array(
+      movieSchema.pick({
+        tmdbId: true,
+        movieCode: true,
+        title: true,
+        hebrewTitle: true,
+        year: true,
+      }),
+    )
+    .optional(),
   screenings: z.array(
     z.object({ movie: movieSchema, screening: publicShowtimeSchema }),
   ),
