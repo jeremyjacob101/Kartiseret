@@ -293,6 +293,7 @@ export function MoviePage({
     "structured-share",
   ].includes(parseMovieRouteCode(routeCode)?.kind ?? "");
   const activeQueryState =
+    !routeMovie?.noCurrentShowtimes &&
     routeIsEncodedSelection &&
     (routeCatalogMode === "nowPlaying" || routeCatalogMode === "comingSoon") &&
     queryState?.movieCode === candidateMovieCode
@@ -871,26 +872,12 @@ export function MoviePage({
       ? exactShowtimeQuery.error
       : null;
 
-  if (movie.noCurrentShowtimes) {
-    return (
-      <section className="movie-page" aria-labelledby={titleId}>
-        <article className="movie-page-card movie-scroller-detail-card">
-          <div className="movie-page-content movie-scroller-detail-content">
-            <h1 id={titleId}>{movieTitle(movie)}</h1>
-            {movie.imageSrc ? (
-              <img src={movie.imageSrc} alt="" width={180} />
-            ) : null}
-            {movie.year ? <p>{movie.year}</p> : null}
-            <p>{t("No current showtimes")}</p>
-          </div>
-        </article>
-      </section>
-    );
-  }
-
   return (
     <section className="movie-page" aria-labelledby={titleId}>
-      <article className="movie-page-card movie-scroller-detail-card">
+      <article
+        className="movie-page-card movie-scroller-detail-card"
+        data-retained={movie.noCurrentShowtimes || undefined}
+      >
         {movie.backdropSrc ? (
           <div
             className="movie-scroller-detail-backdrop-shell"
@@ -916,13 +903,17 @@ export function MoviePage({
             titleId={titleId}
             titleAs="h1"
             eyebrow={
-              mode === "comingSoon" && !movie.releaseDate
+              movie.noCurrentShowtimes
                 ? language === "he"
-                  ? "טרם נקבע מועד יציאה בישראל"
-                  : "Israeli release date unconfirmed"
-                : t(mode === "nowPlaying" ? "Now playing" : "Coming soon")
+                  ? "אין הקרנות כרגע בישראל"
+                  : "No current showtimes in Israel"
+                : mode === "comingSoon" && !movie.releaseDate
+                  ? language === "he"
+                    ? "טרם נקבע מועד יציאה בישראל"
+                    : "Israeli release date unconfirmed"
+                  : t(mode === "nowPlaying" ? "Now playing" : "Coming soon")
             }
-            variant={mode}
+            variant={movie.noCurrentShowtimes ? "retained" : mode}
             preferredShowtimeDate={activeQueryState?.date ?? null}
             onPreferredShowtimeDateChange={
               activeQueryState ? handlePreferredShowtimeDateChange : undefined

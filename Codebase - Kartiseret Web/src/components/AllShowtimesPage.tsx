@@ -476,24 +476,28 @@ export function AllShowtimesPage({
     filteredSelectedDayPanel ?? selectedDayPanel;
   const venueTitles = useMemo(() => {
     if (!cinema) return [];
-    const shown = new Set(
-      effectiveSelectedDayPanel?.movies.map(({ movie }) => movie.tmdbId),
-    );
     const live = new Set(
       cinema.screenings
         .filter(({ screening }) =>
           include(screening.dateOfShowing, screening.showtime))
         .map(({ movie }) => movie.tmdbId),
     );
-    return (
-      hideReReleases ? nowPlayingMovies : displayFilteredNowPlayingMovies
-    ).filter((movie) => live.has(movie.tmdbId) && !shown.has(movie.tmdbId));
+    const titles = displayFilteredNowPlayingMovies.filter((movie) =>
+      live.has(movie.tmdbId));
+    const later = (cinema.futureFilms ?? []).filter(
+      (movie) =>
+        displayPreferences.preferencesById.get(movie.tmdbId)?.treatment !==
+        "remove",
+    );
+    const all = [...titles, ...later];
+    return hideReReleases
+      ? filterMoviesByReleaseCategory(all, "newReleases")
+      : all;
   }, [
     cinema,
-    effectiveSelectedDayPanel,
+    displayPreferences.preferencesById,
     include,
     hideReReleases,
-    nowPlayingMovies,
     displayFilteredNowPlayingMovies,
   ]);
   const openTrailerMovie = useMemo(
@@ -943,8 +947,8 @@ export function AllShowtimesPage({
           movies={venueTitles}
           label={
             language === "he"
-              ? "סרטים נוספים בקולנוע זה"
-              : "More films at this cinema"
+              ? "כל הסרטים בקולנוע זה"
+              : "All films at this cinema"
           }
         />
       ) : null}

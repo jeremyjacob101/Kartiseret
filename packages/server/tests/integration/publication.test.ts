@@ -276,6 +276,7 @@ describe("atomic category publication and supported readers", () => {
     for (const table of [
       "finalMovies",
       "finalThequeMovies",
+      "retained_movie_pages",
       "movieCodes",
       "movie_release_dates",
     ])

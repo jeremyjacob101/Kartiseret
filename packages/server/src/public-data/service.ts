@@ -1,3 +1,4 @@
+import { retainedMovie } from "./retained.js";
 import { timeCatalogStage, mapSampledRows } from "../catalog-timing.js";
 import {
   movieCatalogModeSchema,
@@ -490,7 +491,38 @@ export async function getCinemaPageData(
         ) || left.screening.showtime.localeCompare(right.screening.showtime),
     );
 
+  const seen = new Set(screenings.map(({ movie }) => movie.tmdbId));
+  const futureFilms: NonNullable<PublicCinemaPageData["futureFilms"]> = [];
+  const future = await repository.futureVenueFilms?.(
+    screeningCities,
+    identity.cinemaNameKeys,
+    endDate,
+  );
+  for (const row of future ?? []) {
+    if (
+      seen.has(row.id) ||
+      !normalizedScreeningCities.has(row.city.toLowerCase()) ||
+      findCinemaIdentityForScreening(row.city, row.cinema)?.id !==
+        identity.id ||
+      !movieCodeSchema.safeParse(row.code).success ||
+      !tmdbIdSchema.safeParse(row.id).success
+    )
+      continue;
+    const known = publicMoviesById.get(row.id);
+    if (known && known.movieCode !== row.code) continue;
+    const title = known?.title ?? row.title?.trim();
+    if (!title) continue;
+    seen.add(row.id);
+    futureFilms.push({
+      tmdbId: row.id,
+      movieCode: row.code,
+      title,
+      hebrewTitle: known?.hebrewTitle ?? row.hebrew,
+      year: known?.year ?? Math.max(0, row.year ?? 0),
+    });
+  }
   return {
+    ...(futureFilms.length ? { futureFilms } : {}),
     id: identity.id,
     displayName: identity.displayName,
     city: identity.city,
@@ -884,28 +916,7 @@ export async function getMovieByPermanentCode(
   ) {
     return {
       isComingSoon: false,
-      movie: movieSchema.parse({
-        tmdbId: parsedId,
-        movieCode: parsedCode,
-        title: retained.title.trim(),
-        hebrewTitle: retained.hebrewTitle?.trim() || null,
-        year: Math.max(0, retained.releaseYear ?? 0),
-        imageSrc: retained.posterPath ?? "",
-        noCurrentShowtimes: true,
-        genres: [],
-        imdbRating: null,
-        lbRating: null,
-        lbVotes: null,
-        tmdbRating: null,
-        tmdbVotes: null,
-        rtCriticRating: null,
-        rtCriticVotes: null,
-        rtAudienceRating: null,
-        rtAudienceVotes: null,
-        runtime: 0,
-        popularity: 0,
-        altOptions: [],
-      }),
+      movie: retainedMovie(retained, parsedId, parsedCode),
     };
   }
   return null;

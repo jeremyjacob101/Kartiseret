@@ -737,6 +737,7 @@ def create_ticket_alert_route_paths(
     for item in sorted(items, key=lambda value: (value.title.casefold(), value.tmdb_id)):
         if MOVIE_CODE_PATTERN.fullmatch(_text(item.movie_code)):
             shares.append({
+                "tmdbId": str(item.tmdb_id),
                 "movieCode": item.movie_code,
                 "city": item.city,
                 "date": item.date,

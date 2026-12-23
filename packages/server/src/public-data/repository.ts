@@ -31,6 +31,21 @@ export interface PublicDataRepository extends CatalogRepository {
       dub: string | null;
     }>
   >;
+  futureVenueFilms?(
+    cities: readonly string[],
+    names: readonly string[],
+    after: string,
+  ): Promise<
+    readonly {
+      city: string;
+      cinema: string;
+      id: string;
+      code: string;
+      title: string | null;
+      hebrew: string | null;
+      year: number | null;
+    }[]
+  >;
   findComingSoonRows(): Promise<readonly unknown[]>;
   findCinemathequeRows(
     range: PublicCinemathequeRange,
@@ -53,6 +68,9 @@ export interface PublicDataRepository extends CatalogRepository {
     title: string | null;
     hebrewTitle: string | null;
     posterPath: string | null;
+    hePosterPath?: string | null;
+    backdropPath?: string | null;
+    details?: unknown;
     releaseYear: number | null;
     inactiveSince: Date | null;
   } | null>;

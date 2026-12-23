@@ -68,7 +68,10 @@ export function CinemaPage() {
     if (!cinema) return;
     setSeoMetadata({
       ...cinemaSeo(cinema, window.location.pathname, language, alias),
-      robots: cinema.screenings.length ? "index, follow" : "noindex, nofollow",
+      robots:
+        cinema.screenings.length || cinema.futureFilms?.length
+          ? "index, follow"
+          : "noindex, nofollow",
     });
   }, [
     alias,

@@ -45,6 +45,8 @@ export const movieSchema = z.object({
   tmdbId: tmdbIdSchema,
   movieCode: movieCodeSchema.optional(),
   noCurrentShowtimes: z.literal(true).optional(),
+  originalRelease: isoDateStringSchema.optional(),
+  imdbVotes: z.number().int().positive().optional(),
   /** Opaque, human-facing URL code. The permanent movieCode remains an internal ID. */
   publicRouteCode: z
     .string()

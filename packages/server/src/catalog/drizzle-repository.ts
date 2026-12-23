@@ -37,6 +37,11 @@ function venue(
     ),
   );
 }
+// The allocator still sees the pair during quarantine. Public readers must not.
+const publicOwner = sql`not exists (
+  select 1 from public.retained_movie_pages r where r.tmdb_id = ${movieCodes.tmdbId}
+  and r.inactive_since <= statement_timestamp() - interval '1440 hours'
+)`;
 const MOVIE_CODE_QUERY_CHUNK_SIZE = 500;
 
 const nowPlayingProjection = {
@@ -144,11 +149,16 @@ const cinemathequeShowtimeProjection = {
   dubLanguage: finalTheques.dubLanguage,
 };
 
+// Probe the transactional migration marker before constructing any SQL that
+// mentions new columns. A missing relation cannot be caught inside a snapshot.
+const extrasAvailable = sql`to_regprocedure('public.retained_movie_extras(bigint)') is not null`;
+
 export class DrizzleCatalogRepository
   implements CatalogRepository, PublicDataRepository
 {
   private readonly snapshots = new AsyncLocalStorage<{
     db: ApplicationTransaction;
+    extras: boolean;
     revision: string;
   }>();
 
@@ -170,6 +180,7 @@ export class DrizzleCatalogRepository
       "program",
       this.findCinemathequeRows,
     );
+    this.futureVenueFilms = measureRead("program", this.futureVenueFilms);
     this.findMovieShowtimeRows = measureRead(
       "movie_sessions",
       this.findMovieShowtimeRows,
@@ -227,8 +238,8 @@ export class DrizzleCatalogRepository
       this.rootDb.transaction(
         async (tx) => {
           const result = await timeCatalogStage("revision_read", () =>
-            tx.execute<{ revision: string }>(
-              sql`select revision::text from public.pipeline_catalog_revision where singleton`,
+            tx.execute<{ revision: string; extras: boolean }>(
+              sql`select revision::text, ${extrasAvailable} as extras from public.pipeline_catalog_revision where singleton`,
             ),
           );
           const revision = result.rows[0]?.revision;
@@ -240,7 +251,10 @@ export class DrizzleCatalogRepository
               "publication_changed",
               "Published data changed. Reload the catalog.",
             );
-          return this.snapshots.run({ db: tx, revision }, () => read(revision));
+          return this.snapshots.run(
+            { db: tx, revision, extras: result.rows[0]!.extras },
+            () => read(revision),
+          );
         },
         { isolationLevel: "repeatable read", accessMode: "read only" },
       ),
@@ -339,9 +353,12 @@ export class DrizzleCatalogRepository
           })
           .from(movieCodes)
           .where(
-            inArray(
-              movieCodes.tmdbId,
-              chunk.map((id) => BigInt(id)),
+            and(
+              publicOwner,
+              inArray(
+                movieCodes.tmdbId,
+                chunk.map((id) => BigInt(id)),
+              ),
             ),
           );
         for (const record of records) {
@@ -385,10 +402,13 @@ group by screening_city,date_of_showing,cinema,screening_tech,screening_type,dub
     today: string,
     minute: number,
   ) {
+    // The sitemap includes venues with future-only programs. National and
+    // city eligibility retain their existing date windows.
+    const venueEnd = allIds ? sql`'infinity'::date` : sql`${end}`;
     const ready = sql`with screenings as (
-select tmdb_id,screening_city,cinema,date_of_showing,showtime,false as art from public."finalShowtimes" where date_of_showing between ${start} and ${end}
+select tmdb_id,screening_city,cinema,date_of_showing,showtime,false as art from public."finalShowtimes" where date_of_showing between ${start} and ${venueEnd}
 union all
-select t.tmdb_id,t.screening_city,t.cinema,t.date_of_showing,t.showtime,true from public."finalTheques" t join public."finalThequeMovies" m using(tmdb_id) where m.solo_update=false and t.date_of_showing between ${start} and ${end}),
+select t.tmdb_id,t.screening_city,t.cinema,t.date_of_showing,t.showtime,true from public."finalTheques" t join public."finalThequeMovies" m using(tmdb_id) where m.solo_update=false and t.date_of_showing between ${start} and ${venueEnd}),
 eligible as (
 select screening_city as city,cinema,date_of_showing as day,art,tmdb_id,tmdb_id=any(${sql.param(ids)}::bigint[]) as listed
 from screenings where screening_city=any(${sql.param(cities)}::text[]) and trim(cinema)<>'' and showtime<time '24:00'
@@ -402,7 +422,7 @@ and (date_of_showing+ (showtime<time '01:05')::int,extract(hour from showtime)*6
     }>(
       allIds
         ? sql`${ready}
-select city,cinema,bool_or(listed and day<=${cityEnd}) active,bool_or(art or tmdb_id=any(${sql.param(allIds)}::bigint[])) venue,bool_or(listed) national from eligible group by city,cinema`
+select city,cinema,bool_or(listed and day<=${cityEnd}) active,bool_or(art or tmdb_id=any(${sql.param(allIds)}::bigint[])) venue,bool_or(listed and day<=${end}) national from eligible group by city,cinema`
         : sql`${ready} select '' city,'' cinema,false active,false venue,exists(select 1 from eligible where listed) national`,
     );
     return result.rows;
@@ -596,6 +616,45 @@ select city,cinema,bool_or(listed and day<=${cityEnd}) active,bool_or(art or tmd
     }
   }
 
+  // The two schedule sources share a single round trip. No booking URLs,
+  // poster data, or individual performance times leave PostgreSQL.
+  async futureVenueFilms(
+    cities: readonly string[],
+    names: readonly string[],
+    after: string,
+  ) {
+    const rows = await this.db.execute<{
+      city: string;
+      cinema: string;
+      id: string;
+      code: string;
+      title: string | null;
+      hebrew: string | null;
+      year: number | null;
+    }>(sql`with future as (
+      select distinct tmdb_id, screening_city, cinema, false as art
+      from public."finalShowtimes"
+      where date_of_showing > ${after} and showtime < time '24:00'
+        and screening_city = any(${sql.param(cities)}::text[])
+        and ${venue(finalShowtimes.cinema, names)}
+      union all
+      select distinct tmdb_id, screening_city, cinema, true
+      from public."finalTheques"
+      where date_of_showing > ${after} and showtime < time '24:00'
+        and screening_city = any(${sql.param(cities)}::text[])
+        and ${venue(finalTheques.cinema, names)}
+    )
+    select f.screening_city as city, f.cinema, f.tmdb_id::text as id, c.movie_code as code,
+      m.english_title as title, m.hebrew_title as hebrew, m.release_year::integer as year
+    from future f join public."movieCodes" c using (tmdb_id)
+    left join public."finalThequeMovies" m on f.art and m.tmdb_id=f.tmdb_id and not m.solo_update
+    where (not f.art or m.tmdb_id is not null)
+      and not exists (select from public.retained_movie_pages r where r.tmdb_id=f.tmdb_id
+                      and r.inactive_since <= statement_timestamp() - interval '1440 hours')
+    order by f.tmdb_id, f.art desc`);
+    return rows.rows;
+  }
+
   async listActiveCinemathequeMovieCodes(
     instant: Date,
   ): Promise<readonly string[]> {
@@ -646,8 +705,30 @@ select city,cinema,bool_or(listed and day<=${cityEnd}) active,bool_or(art or tmd
   }
 
   async findRetainedMovieById(tmdbId: string) {
+    const extras =
+      this.snapshots.getStore()?.extras ??
+      (
+        await this.db.execute<{ enabled: boolean }>(
+          sql`select ${extrasAvailable} as enabled`,
+        )
+      ).rows[0]?.enabled;
     const [row] = await this.db
-      .select()
+      .select({
+        title: retainedMoviePages.title,
+        hebrewTitle: retainedMoviePages.hebrewTitle,
+        releaseYear: retainedMoviePages.releaseYear,
+        posterPath: retainedMoviePages.posterPath,
+        hePosterPath: extras
+          ? retainedMoviePages.hePosterPath
+          : sql<null>`null`,
+        backdropPath: extras
+          ? retainedMoviePages.backdropPath
+          : sql<null>`null`,
+        inactiveSince: retainedMoviePages.inactiveSince,
+        details: !extras
+          ? sql<null>`null`
+          : sql<unknown>`case when ${retainedMoviePages.inactiveSince} is not null then public.retained_movie_extras(${retainedMoviePages.tmdbId}) end`,
+      })
       .from(retainedMoviePages)
       .where(eq(retainedMoviePages.tmdbId, BigInt(tmdbId)))
       .limit(1);
@@ -659,7 +740,7 @@ select city,cinema,bool_or(listed and day<=${cityEnd}) active,bool_or(art or tmd
       const result = await this.db
         .select({ tmdbId: movieCodes.tmdbId })
         .from(movieCodes)
-        .where(eq(movieCodes.movieCode, movieCode))
+        .where(and(eq(movieCodes.movieCode, movieCode), publicOwner))
         .limit(1);
       return result[0]?.tmdbId.toString() ?? null;
     } catch (error) {

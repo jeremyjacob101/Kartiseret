@@ -332,10 +332,48 @@ if (isStandalone) {
 
   const retainedBootstrap = makeBootstrap("/Ab1");
   retainedBootstrap.movieDetail.movie.noCurrentShowtimes = true;
+  Object.assign(retainedBootstrap.movieDetail.movie, {
+    hebrewTitle: "סרט בדיקה",
+    year: 1975,
+    originalRelease: "1975-09-21",
+    trailerKey: "abcdefghijk",
+    imdbVotes: 12345,
+    imdbRating: 8,
+    imdbId: "tt1234567",
+  });
   const retainedMarkup = await renderPublicApplication(retainedBootstrap);
   assert.ok(retainedMarkup.includes("No current showtimes"));
   assert.ok(retainedMarkup.includes("SSR Test Movie"));
+  assert.ok(!retainedMarkup.includes("סרט בדיקה"));
+  assert.equal(retainedMarkup.match(/1975/g)?.length, 1);
+  const retainedHe = await renderPublicApplication({
+    ...retainedBootstrap,
+    pathname: "/he/Ab1",
+    language: "he",
+  });
+  assert.ok(
+    retainedHe.includes("סרט בדיקה") &&
+      retainedHe.includes("אין הקרנות כרגע בישראל"),
+  );
+  assert.ok(!retainedHe.includes("SSR Test Movie"));
   assert.ok(!retainedMarkup.includes("Choose showtime day"));
+  assert.ok(
+    retainedMarkup.includes("Original release") &&
+      retainedMarkup.includes("details-trailer-launch"),
+  );
+  assert.ok(!retainedMarkup.includes("details-showtimes"));
+  Object.assign(retainedBootstrap.movieDetail.movie, {
+    imageSrc: "",
+    imdbRating: null,
+    lbRating: null,
+    rtCriticRating: null,
+    rtAudienceRating: null,
+    tmdbRating: null,
+    trailerKey: undefined,
+  });
+  const sparse = await renderPublicApplication(retainedBootstrap);
+  assert.ok(!sparse.includes('src=""'));
+  assert.ok(!sparse.includes("details-metrics-row"));
 
   const privateHomeMarkup = await renderPublicApplication(
     makeBootstrap("/"),

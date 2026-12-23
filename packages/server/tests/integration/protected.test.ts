@@ -239,6 +239,9 @@ describe.sequential(
         "DELETE FROM public.\"tableFixes\" WHERE title_fix ~ '^920[0-9]{4}$'",
       );
       await admin.pool.query(
+        "DELETE FROM public.retained_movie_pages WHERE tmdb_id BETWEEN 9200000 AND 9200999",
+      );
+      await admin.pool.query(
         'DELETE FROM public."movieCodes" WHERE tmdb_id BETWEEN 9200000 AND 9200999',
       );
       await admin.pool.query(

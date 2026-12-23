@@ -6,7 +6,10 @@ export function FilmTitleLinks({
   movies,
   label,
 }: {
-  movies: readonly Movie[];
+  movies: readonly Pick<
+    Movie,
+    "title" | "hebrewTitle" | "movieCode" | "year"
+  >[];
   label: string;
 }) {
   const { language, movieTitle } = useLocale();

@@ -257,6 +257,16 @@ describe("public movie catalog service", () => {
       findComingSoonMovieById: vi.fn(async () => null),
       findRetainedMovieById: vi.fn(async () => ({
         title: "Retained",
+        details: {
+          runtime: 122,
+          genres: ["Drama", 23],
+          average: 7.85,
+          en_trailer: "abcdefghijk",
+          imdb_id: "tt1234567",
+          rt_id: "https://wrong.test",
+          originalRelease: "2026-02-30",
+          lbRating: 99,
+        },
         hebrewTitle: null,
         posterPath: "https://example.test/poster.jpg",
         releaseYear: 2026,
@@ -267,7 +277,17 @@ describe("public movie catalog service", () => {
       getMovieByPermanentCode(repository, "Ab1"),
     ).resolves.toMatchObject({
       isComingSoon: false,
-      movie: { movieCode: "Ab1", title: "Retained", noCurrentShowtimes: true },
+      movie: {
+        movieCode: "Ab1",
+        title: "Retained",
+        noCurrentShowtimes: true,
+        runtime: 122,
+        genres: ["Drama"],
+        tmdbRating: 79,
+        trailerKey: "abcdefghijk",
+        imdbId: "tt1234567",
+        lbRating: null,
+      },
     });
   });
 
@@ -717,6 +737,23 @@ describe("public theater service", () => {
 
   it("combines verified ordinary and cinematheque screenings without linking unresolvable movies", async () => {
     const cinemaId = "smBcm2HtRvQA";
+    const distant = {
+      id: "9100099",
+      code: "Qx9",
+      title: "Future only",
+      hebrew: "בעתיד",
+      year: 2027,
+      city: "Jerusalem",
+      cinema: "Jerusalem Cinematheque",
+    };
+    const futureVenueFilms = vi.fn(async () => [
+      distant,
+      distant,
+      { ...distant, id: "9100100", code: "bad!" },
+      { ...distant, id: "9100101", code: "Qx8", city: "Haifa" },
+      { ...distant, id: "9100001", code: "Ab1" },
+      { ...distant, id: "9100102", code: "Qx7", title: null },
+    ]);
     const cinemaOnlyMovie = {
       ...nowPlaying,
       tmdbId: 9100004,
@@ -733,6 +770,7 @@ describe("public theater service", () => {
       hebrewHref: null,
     };
     const repository = createRepository({
+      futureVenueFilms,
       findNowPlayingRows: vi.fn(async () => [nowPlaying]),
       findComingSoonRows: vi.fn(async () => []),
       findTheaterCityRows: vi.fn(async () => [
@@ -801,6 +839,24 @@ describe("public theater service", () => {
       new Date("2026-10-19T12:00:00.000Z"),
     );
 
+    expect(futureVenueFilms).toHaveBeenCalledTimes(1);
+    expect(futureVenueFilms).toHaveBeenCalledWith(
+      ["Jerusalem"],
+      expect.any(Array),
+      "2026-11-17",
+    );
+    expect(result?.futureFilms).toEqual([
+      {
+        tmdbId: "9100099",
+        movieCode: "Qx9",
+        title: "Future only",
+        hebrewTitle: "בעתיד",
+        year: 2027,
+      },
+    ]);
+    expect(
+      result?.screenings.some(({ movie }) => movie.tmdbId === "9100099"),
+    ).toBe(false);
     expect(result).toMatchObject({
       id: cinemaId,
       displayName: "Jerusalem Cinematheque",
@@ -901,7 +957,9 @@ describe("public theater service", () => {
 
 it.each([
   [59, true],
+  [60 - 1 / 86400000, true],
   [60, false],
+  [60 + 1 / 86400000, false],
   [61, false],
 ] as const)("handles retention after %i days", async (days, visible) => {
   const instant = new Date("2026-12-21T12:00Z");
