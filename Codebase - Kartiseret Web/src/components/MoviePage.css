@@ -252,3 +252,25 @@
   text-align: center;
   opacity: 0.85;
 }
+
+/* No schedule follows the hero on a retained film. */
+.movie-page-card[data-retained],
+.movie-page-card[data-retained] .movie-scroller-detail-content {
+  min-height: 0;
+}
+
+.movie-page-card[data-retained] .movie-scroller-detail-backdrop {
+  height: 104%;
+}
+
+.movie-page-card[data-retained] .details-hero {
+  margin-bottom: 0;
+}
+
+.movie-page-card[data-retained] .details-media-column:empty {
+  display: none;
+}
+
+.movie-page-card[data-retained] .details-hero:has(.details-media-column:empty) {
+  grid-template-columns: minmax(0, 1fr);
+}

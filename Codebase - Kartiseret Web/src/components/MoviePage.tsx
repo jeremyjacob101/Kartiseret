@@ -874,7 +874,10 @@ export function MoviePage({
 
   return (
     <section className="movie-page" aria-labelledby={titleId}>
-      <article className="movie-page-card movie-scroller-detail-card">
+      <article
+        className="movie-page-card movie-scroller-detail-card"
+        data-retained={movie.noCurrentShowtimes || undefined}
+      >
         {movie.backdropSrc ? (
           <div
             className="movie-scroller-detail-backdrop-shell"

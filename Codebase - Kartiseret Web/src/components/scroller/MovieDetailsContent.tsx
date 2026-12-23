@@ -626,6 +626,12 @@ export function MovieDetailsContent({
   const previousShowtimeLocationRef = useRef(location);
   const requestedShowtimePrefetchRef = useRef<string | null>(null);
   const infoParts = getMovieInfoParts(movie);
+  if (
+    variant === "retained" &&
+    movie.year &&
+    movie.originalRelease?.startsWith(String(movie.year) + "-")
+  )
+    infoParts.shift();
   const metaParts =
     movie.genres.length > 0
       ? [...infoParts, movie.genres.map((genre) => t(genre)).join(", ")]
@@ -1479,18 +1485,9 @@ export function MovieDetailsContent({
           <TitleElement id={titleId} className="details-title" tabIndex={-1}>
             {localizedMovieTitle}
           </TitleElement>
-          {variant === "retained" &&
-          movie.hebrewTitle &&
-          movie.title !== movie.hebrewTitle ? (
-            <p className="details-subtitle" dir="auto">
-              {localizedMovieTitle === movie.title
-                ? movie.hebrewTitle
-                : movie.title}
-            </p>
-          ) : null}
           {variant === "retained" && movie.originalRelease ? (
             <p className="details-release-date">
-              {language === "he" ? "יציאה מקורית" : "Original release"} ·{" "}
+              {language === "he" ? "תאריך יציאה מקורי" : "Original release"} ·{" "}
               {formatReleaseDate(movie.originalRelease, language)}
             </p>
           ) : null}
