@@ -350,6 +350,20 @@ export function createProtectedRouter(
       error: null,
     });
   });
+  router.get("/ticket-alerts/:tmdbId", async (request, response) => {
+    parse(empty, request.query);
+    const tmdbId = parse(subscriptionMovieIdSchema, request.params.tmdbId);
+    response.setHeader("Cache-Control", "private, no-store");
+    response.json({
+      data: {
+        subscription: await workflows.movieSubscription(
+          identity(response.locals.identity),
+          tmdbId,
+        ),
+      },
+      error: null,
+    });
+  });
   router.patch("/ticket-alerts/preferences", async (request, response) => {
     parse(empty, request.query);
     const criteria = parse(ticketAlertPreferencesUpdateSchema, request.body);
