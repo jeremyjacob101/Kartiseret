@@ -1181,3 +1181,163 @@ describe("Express API composition", () => {
     expect(JSON.stringify(failed.body)).not.toContain("server-only-key");
   });
 });
+
+describe("private v2 ticket summaries", () => {
+  const path = "/api/v2/ticket-availability";
+  const input = {
+    tmdbId: "9100001",
+    fromDate: "2035-10-20",
+    client: "ios",
+    alert: {
+      cities: ["Jerusalem"],
+      notificationMode: "first_any_city",
+      filters: {},
+    },
+  };
+  it("rejects invalid inline preferences and unpinned or oversized scrolls", async () => {
+    const repository = createPublicDataRepository();
+    const app = createApp({
+      catalogRepository: repository,
+      publicDataRepository: repository,
+    });
+    const movie = { tmdbId: input.tmdbId, fromDate: input.fromDate };
+    const schedule = {
+      ...movie,
+      kind: "schedule",
+      city: "Haifa",
+      date: input.fromDate,
+    };
+    const bookings = { ...movie, kind: "bookings", cities: ["Haifa"] };
+    for (const body of [
+      { ...schedule, ifEmpty: { accountId: "secret" } },
+      {
+        ...schedule,
+        ifEmpty: { excludedCinemaIds: Array(501).fill("secret") },
+      },
+      { ...schedule, ifEmpty: { filters: { screenFormat: ["secret"] } } },
+      { ...schedule, commercialOnly: true, ifEmpty: {} },
+      { ...bookings, offset: 50 },
+      { ...bookings, offset: 0, batch: 250 },
+      { ...bookings, offset: -1 },
+      { ...bookings, cities: null },
+      { ...bookings, notificationMode: "secret" },
+    ]) {
+      const response = await request(app)
+        .post(path + "/discover")
+        .send(body)
+        .expect(400);
+      expect(response.text).not.toContain("secret");
+      expect(response.headers["cache-control"]).toBe("private, no-store");
+    }
+    for (const [offset, batch] of [
+      [249, 250],
+      [499, 500],
+      [500, 501],
+      [500, 0],
+      [500, 200.1],
+    ]) {
+      await request(app)
+        .post(path + "/discover")
+        .set("X-Kartiseret-Publication", "0")
+        .send({ ...bookings, offset, batch })
+        .expect(400);
+    }
+  });
+
+  it("returns a revision-bound target without nationwide rows or links", async () => {
+    const repository = createPublicDataRepository({
+      findMovieShowtimeRows: vi.fn(async () => [
+        { ...showtime, dateOfShowing: input.fromDate },
+      ]),
+    });
+    const app = createApp({
+      catalogRepository: repository,
+      publicDataRepository: repository,
+    });
+    const result = await request(app).post(path).send(input).expect(200);
+    expect(result.headers["cache-control"]).toBe("private, no-store");
+    expect(result.headers["x-kartiseret-publication"]).toBe("0");
+    expect(result.body).toEqual({
+      data: {
+        version: 2,
+        covered: true,
+        first: {
+          city: "Jerusalem",
+          date: input.fromDate,
+          showtime: "09:05",
+          cinema: "Cinema City",
+        },
+        showtimes: [],
+        alternatives: [],
+      },
+      error: null,
+    });
+    const stale = await request(app)
+      .post(path)
+      .set("X-Kartiseret-Publication", "99")
+      .send(input)
+      .expect(409);
+    expect(stale.body.error.code).toBe("publication_changed");
+    expect(stale.headers["cache-control"]).toBe("private, no-store");
+    expect(repository.findMovieShowtimeRows).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects malformed, oversized and misplaced criteria before any read", async () => {
+    const repository = createPublicDataRepository();
+    const app = createApp({
+      catalogRepository: repository,
+      publicDataRepository: repository,
+    });
+    for (const body of [
+      { ...input, client: "android" },
+      { ...input, tmdbId: "2147483648" },
+      { ...input, fromDate: "2027-02-29" },
+      { ...input, accountId: "secret" },
+      {
+        ...input,
+        alert: { ...input.alert, cities: Array(101).fill("secret") },
+      },
+      {
+        ...input,
+        alert: { ...input.alert, filters: { screenFormat: ["secret"] } },
+      },
+    ]) {
+      const response = await request(app).post(path).send(body).expect(400);
+      expect(response.text).not.toContain("secret");
+      expect(response.headers["cache-control"]).toBe("private, no-store");
+    }
+    await request(app)
+      .post(path + "?criteria=secret")
+      .send(input)
+      .expect(400);
+    await request(app)
+      .post(path)
+      .type("json")
+      .send("{")
+      .expect(400)
+      .expect("cache-control", "private, no-store");
+    await request(app)
+      .post(path)
+      .send({ ...input, extra: "x".repeat(110000) })
+      .expect(413)
+      .expect("cache-control", "private, no-store");
+    expect(repository.findMovieShowtimeRows).not.toHaveBeenCalled();
+  });
+
+  it("keeps failure distinct from no availability", async () => {
+    const repository = createPublicDataRepository({
+      findMovieShowtimeRows: vi.fn(async () => {
+        throw new CatalogDatabaseError(new Error("secret"));
+      }),
+    });
+    const app = createApp({
+      catalogRepository: repository,
+      publicDataRepository: repository,
+    });
+    const response = await request(app).post(path).send(input);
+    expect(response.status).toBeGreaterThanOrEqual(500);
+    expect(response.body.data).toBeNull();
+    expect(response.text).not.toContain("secret");
+    expect(response.headers["cache-control"]).toBe("private, no-store");
+  });
+});
