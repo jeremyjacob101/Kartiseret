@@ -2,7 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 import { Router, type Request } from "express";
 import { ipKeyGenerator, rateLimit, type Store } from "express-rate-limit";
-import { inArray } from "drizzle-orm";
+import { and, inArray, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { Pool } from "pg";
 import { z } from "zod";
@@ -166,7 +166,12 @@ export function createRecipientRouter(
         ? await database
             .select({ code: movieCodes.movieCode, tmdbId: movieCodes.tmdbId })
             .from(movieCodes)
-            .where(inArray(movieCodes.movieCode, shareMovieCodes))
+            .where(
+              and(
+                inArray(movieCodes.movieCode, shareMovieCodes),
+                sql`not exists (select from public.retained_movie_pages r where r.tmdb_id=${movieCodes.tmdbId} and r.inactive_since <= statement_timestamp()-interval '1440 hours')`,
+              ),
+            )
         : [];
       const { inputs, pageKeys, shareKeys } = publicRouteInputs(
         parsed.data,

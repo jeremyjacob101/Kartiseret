@@ -420,6 +420,7 @@ def create_letterboxd_public_route_paths(
         raw_mask = payload.get("filter_mask", 0)
         mask = raw_mask if isinstance(raw_mask, int) and not isinstance(raw_mask, bool) and 0 <= raw_mask < 2**21 else 0
         shares.append({
+            "tmdbId": str(movie_id),
             "movieCode": code,
             "city": city,
             "date": showing_date,

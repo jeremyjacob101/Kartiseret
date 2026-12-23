@@ -564,6 +564,7 @@ def create_movie_notification_public_route_paths(
                 if not isinstance(mask, int) or isinstance(mask, bool) or not 0 <= mask < 2**21:
                     mask = 0
                 shares.append({
+                    "tmdbId": str(tmdb_id),
                     "movieCode": code,
                     "city": city,
                     "date": showing_date,
