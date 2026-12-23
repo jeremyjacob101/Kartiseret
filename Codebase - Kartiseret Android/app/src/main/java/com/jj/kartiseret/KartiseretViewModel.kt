@@ -23,6 +23,7 @@ import kotlinx.serialization.json.put
 import java.time.LocalDate
 
 data class KartiseretState(
+    val catalogPublication: String? = null,
     val nowPlaying: List<Movie> = emptyList(),
     val comingSoon: List<Movie> = emptyList(),
     val cities: List<City> = emptyList(),
@@ -86,6 +87,47 @@ internal fun KartiseretState.asGuest(guest: Preferences, message: String? = null
 )
 
 enum class AppTab { DISCOVER, SHOWTIMES, CINEMATHEQUES, YOU }
+
+internal sealed interface AccountEdit {
+    data class Alert(val id: String, val value: TicketAlert?, val notice: String? = null) : AccountEdit
+    data class Display(val id: String, val value: DisplayRule?) : AccountEdit
+    data class Source(val id: String, val value: LetterboxdSource?) : AccountEdit
+    data class WatchRemoved(val id: String) : AccountEdit
+    data class WatchCreated(val notice: String) : AccountEdit
+}
+
+private fun <T> List<T>.replacing(id: String, value: T?, key: (T) -> String): List<T> {
+    if (value == null) return filterNot { key(it) == id }
+    if (none { key(it) == id }) return listOf(value) + this
+    return map { if (key(it) == id) value else it }
+}
+
+// Only the watch creation response lacks a complete object. Never repeat the
+// committed write when the independent read fails.
+internal suspend fun applyAccountEdit(
+    edit: AccountEdit,
+    current: () -> Boolean,
+    readWatches: suspend () -> List<ComingSoonWatch>,
+    update: ((KartiseretState) -> KartiseretState) -> Unit
+) {
+    if (!current()) return
+    val watches = if (edit is AccountEdit.WatchCreated) {
+        try { readWatches() }
+        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (_: Exception) { null }
+    } else null
+    if (!current()) return
+    update { state ->
+        when (edit) {
+            is AccountEdit.Alert -> state.copy(ticketAlerts = state.ticketAlerts.replacing(edit.id, edit.value, TicketAlert::tmdbId), accountNotice = edit.notice)
+            is AccountEdit.Display -> state.copy(displayRules = state.displayRules.replacing(edit.id, edit.value, DisplayRule::tmdbId))
+            is AccountEdit.Source -> state.copy(letterboxdSources = state.letterboxdSources.replacing(edit.id, edit.value, LetterboxdSource::id))
+            is AccountEdit.WatchRemoved -> state.copy(watches = state.watches.filterNot { it.tmdbId == edit.id })
+            is AccountEdit.WatchCreated -> state.copy(watches = watches ?: state.watches, accountNotice = edit.notice,
+                accountError = if (watches == null) "Saved. Refresh your account to reload watches." else null)
+        }
+    }
+}
 
 class KartiseretViewModel(application: Application) : AndroidViewModel(application) {
     val api = KartiseretApi()
@@ -163,7 +205,7 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         }
         val now = async { runCatching { api.catalog(false) }.onSuccess { result ->
             nowRevision = result.publicationRevision
-            mutableState.update { it.copy(nowPlaying = result.data.movies) }
+            mutableState.update { it.copy(nowPlaying = result.data.movies, catalogPublication = result.publicationRevision) }
         } }
         val soon = async { runCatching { api.catalog(true) }.onSuccess { result ->
             mutableState.update { it.copy(comingSoon = result.data.movies) }
@@ -195,7 +237,7 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
             if (error.code != "publication_changed") throw error
             val fresh = api.catalog(false)
             nowRevision = fresh.publicationRevision
-            mutableState.update { it.copy(nowPlaying = fresh.data.movies) }
+            mutableState.update { it.copy(nowPlaying = fresh.data.movies, catalogPublication = fresh.publicationRevision) }
             fetch(nowRevision)
         }
     }
@@ -384,14 +426,15 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         val watchList = watches.await()?.watches
         val lists = sources.await()?.sources
         if (current()) mutableState.update { state -> state.copy(
-            displayRules = display ?: state.displayRules, ticketAlerts = subscriptions ?: state.ticketAlerts,
+            displayRules = display?.takeIf { state.displayRules === old.displayRules } ?: state.displayRules, ticketAlerts = subscriptions?.takeIf { state.ticketAlerts === old.ticketAlerts } ?: state.ticketAlerts,
             ticketAlertPreferences = settings?.takeIf { state.ticketAlertPreferences == old.ticketAlertPreferences }
                 ?: state.ticketAlertPreferences,
-            watches = watchList ?: state.watches, letterboxdSources = lists ?: state.letterboxdSources
+            watches = watchList?.takeIf { state.watches === old.watches } ?: state.watches, letterboxdSources = lists?.takeIf { state.letterboxdSources === old.letterboxdSources } ?: state.letterboxdSources
         ) }
     }
 
     fun refreshAccount() = viewModelScope.launch {
+        if (mutableState.value.accountBusy) return@launch
         val token = sessions.read() ?: return@launch
         val id = mutableState.value.user?.id ?: return@launch
         mutableState.update { it.copy(accountError = null, accountNotice = null) }
@@ -478,37 +521,64 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
     fun createTicketAlert(movie: Movie) = privateMutation { token, user ->
         val change = api.privateData("/api/v1/ticket-alerts", token, user, TicketAlertChange.serializer(), "POST",
             buildJsonObject { put("tmdbId", movie.tmdbId) }.toString())
-        if (mutableState.value.user?.id == user) mutableState.update {
-            it.copy(accountNotice = if (change.kind == "available") "Tickets are already available." else "Ticket alert saved.")
-        }
+        AccountEdit.Alert(movie.tmdbId, change.subscription,
+            if (change.kind == "available") "Tickets are already available." else "Ticket alert saved.")
     }
 
-    fun removeTicketAlert(movieId: String) = privateMutation { token, user -> api.privateData("/api/v1/ticket-alerts/$movieId", token, user, Removed.serializer(), "DELETE"); Unit }
-    fun saveTicketAlertCriteria(movieId: String, overrides: AlertCriteriaOverride) = privateMutation { token, user -> api.privateData("/api/v1/ticket-alerts/$movieId/criteria", token, user, kotlinx.serialization.json.JsonElement.serializer(), "PATCH", "{\"criteriaOverrides\":${api.json.encodeToString(overrides)}}"); Unit }
+    fun removeTicketAlert(movieId: String) = privateMutation { token, user ->
+        api.privateData("/api/v1/ticket-alerts/$movieId", token, user, TicketAlertChange.serializer(), "DELETE")
+        AccountEdit.Alert(movieId, null)
+    }
+
+    fun saveTicketAlertCriteria(movieId: String, overrides: AlertCriteriaOverride) = privateMutation { token, user ->
+        val change = api.privateData("/api/v1/ticket-alerts/$movieId/criteria", token, user, TicketAlertChange.serializer(), "PATCH", """{"criteriaOverrides":${api.json.encodeToString(overrides)}}""")
+        AccountEdit.Alert(movieId, change.subscription)
+    }
+
     fun createWatch(movie: Movie, posterPath: String? = null) = privateMutation { token, user ->
         val request = WatchRequest(movie.tmdbId, movie.title.take(200), movie.year.takeIf { it in 1870..2200 }, posterPath)
         val result = api.privateData("/api/v1/coming-soon-watches", token, user, WatchResponse.serializer(), "POST",
             accountJson.encodeToString(request))
-        if (mutableState.value.user?.id == user) mutableState.update {
-            it.copy(accountNotice = result.comingSoonDate?.let { date -> "Release date · $date" } ?: "Watching release date")
-        }
+        AccountEdit.WatchCreated(result.comingSoonDate?.let { date -> "Release date · $date" } ?: "Watching release date")
     }
-    fun deleteWatch(id: String) = privateMutation { token, user -> api.privateData("/api/v1/coming-soon-watches/$id", token, user, Removed.serializer(), "DELETE"); Unit }
-    fun createLetterboxdSource(url: String) = privateMutation { token, user -> api.privateData("/api/v1/letterboxd-sources", token, user, SourceChange.serializer(), "POST", "{\"sourceUrl\":${api.json.encodeToString(url)}}"); Unit }
-    fun deleteLetterboxdSource(id: String) = privateMutation { token, user -> api.privateData("/api/v1/letterboxd-sources/$id", token, user, Removed.serializer(), "DELETE"); Unit }
-    fun updateDisplayRule(rule: DisplayRule) = privateMutation { token, user -> api.privateData("/api/v1/preferences/movie-display", token, user, DisplayRuleChange.serializer(), "POST", accountJson.encodeToString(rule)); Unit }
-    fun setDisplayRuleBackdrop(movieId: String, hidden: Boolean) = privateMutation { token, user -> api.privateData("/api/v1/preferences/movie-display/$movieId", token, user, DisplayRuleChange.serializer(), "PATCH", "{\"hideBackdrop\":$hidden}"); Unit }
-    fun removeDisplayRule(movieId: String) = privateMutation { token, user -> api.privateData("/api/v1/preferences/movie-display/$movieId", token, user, Removed.serializer(), "DELETE"); Unit }
+    fun deleteWatch(id: String) = privateMutation { token, user ->
+        api.privateData("/api/v1/coming-soon-watches/$id", token, user, Removed.serializer(), "DELETE")
+        AccountEdit.WatchRemoved(id)
+    }
+    fun createLetterboxdSource(url: String) = privateMutation { token, user ->
+        val result = api.privateData("/api/v1/letterboxd-sources", token, user, SourceChange.serializer(), "POST", "{\"sourceUrl\":${api.json.encodeToString(url)}}")
+        AccountEdit.Source(result.source.id, result.source)
+    }
+    fun deleteLetterboxdSource(id: String) = privateMutation { token, user ->
+        api.privateData("/api/v1/letterboxd-sources/$id", token, user, Removed.serializer(), "DELETE")
+        AccountEdit.Source(id, null)
+    }
+    fun updateDisplayRule(rule: DisplayRule) = privateMutation { token, user ->
+        val result = api.privateData("/api/v1/preferences/movie-display", token, user, DisplayRuleChange.serializer(), "POST", accountJson.encodeToString(rule))
+        AccountEdit.Display(rule.tmdbId, result.preference)
+    }
+    fun setDisplayRuleBackdrop(movieId: String, hidden: Boolean) = privateMutation { token, user ->
+        val result = api.privateData("/api/v1/preferences/movie-display/$movieId", token, user, DisplayRuleChange.serializer(), "PATCH", "{\"hideBackdrop\":$hidden}")
+        AccountEdit.Display(movieId, result.preference)
+    }
+    fun removeDisplayRule(movieId: String) = privateMutation { token, user ->
+        api.privateData("/api/v1/preferences/movie-display/$movieId", token, user, Removed.serializer(), "DELETE")
+        AccountEdit.Display(movieId, null)
+    }
 
-    private fun privateMutation(action: suspend (String, String) -> Unit) = viewModelScope.launch {
+    private fun privateMutation(action: suspend (String, String) -> AccountEdit) = viewModelScope.launch {
         val token = sessions.read(); val userId = mutableState.value.user?.id
         if (token == null || userId == null) { mutableState.update { it.copy(accountError = "Sign in to make this change.") }; return@launch }
         if (mutableState.value.accountBusy) return@launch
         val generation = accountGeneration
         mutableState.update { it.copy(accountBusy = true, accountError = null, accountNotice = null) }
         try {
-            action(token, userId)
-            if (generation == accountGeneration) loadAccountFeatures(token, userId)
+            val edit = action(token, userId)
+            fun current() = generation == accountGeneration && mutableState.value.user?.id == userId
+            if (!current()) return@launch
+            applyAccountEdit(edit, ::current, {
+                api.privateData("/api/v1/coming-soon-watches", token, userId, ComingSoonWatchPage.serializer()).watches
+            }) { transform -> mutableState.update(transform) }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (error: Exception) {

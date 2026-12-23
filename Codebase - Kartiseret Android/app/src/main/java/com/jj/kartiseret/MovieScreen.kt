@@ -31,7 +31,9 @@ import kotlinx.coroutines.async
 @Composable
 internal fun MovieScreen(
     state: KartiseretState, vm: KartiseretViewModel, movie: Movie?, link: IncomingRoute.Movie?,
-    onBack: () -> Unit, openCinema: (String) -> Unit, openAccount: () -> Unit
+    onBack: () -> Unit, openCinema: (String) -> Unit, openAccount: () -> Unit,
+    loadAvailability: suspend (String, LocalDate) -> List<Screening> = vm::availability,
+    loadSchedule: suspend (String, String, String) -> List<Screening> = { city, date, id -> vm.screenings(city, date, id) }
 ) {
     if (movie == null) {
         Column {
@@ -69,17 +71,18 @@ internal fun MovieScreen(
     var filtering by rememberSaveable { mutableStateOf(false) }
     var pickingCity by rememberSaveable { mutableStateOf(false) }
     var pickingDate by rememberSaveable { mutableStateOf(false) }
-    var retry by remember { mutableIntStateOf(0) }
-    var available by remember(id, retry, today) { mutableStateOf<List<Screening>?>(null) }
-    var rows by remember(id, city, date, retry, today) { mutableStateOf<List<Screening>?>(null) }
-    var failed by remember(id, city, date, retry, today) { mutableStateOf(false) }
-    var availabilityFailed by remember(id, retry, today) { mutableStateOf(false) }
-    LaunchedEffect(id, retry, today) {
-        available = screenRequestOrNull { vm.availability(id, today) }?.filter(::isUpcoming)
+    var availabilityRetry by remember(id) { mutableIntStateOf(0) }
+    var scheduleRetry by remember(id) { mutableIntStateOf(0) }
+    var available by remember(id, availabilityRetry, today) { mutableStateOf<List<Screening>?>(null) }
+    var rows by remember(id, city, date, scheduleRetry, today, state.catalogPublication) { mutableStateOf<List<Screening>?>(null) }
+    var failed by remember(id, city, date, scheduleRetry, today, state.catalogPublication) { mutableStateOf(false) }
+    var availabilityFailed by remember(id, availabilityRetry, today) { mutableStateOf(false) }
+    LaunchedEffect(id, availabilityRetry, today) {
+        available = screenRequestOrNull { loadAvailability(id, today) }?.filter(::isUpcoming)
         availabilityFailed = available == null
     }
-    LaunchedEffect(id, city, date, retry, today) {
-        rows = screenRequestOrNull { vm.screenings(city, date, id) }
+    LaunchedEffect(id, city, date, scheduleRetry, today, state.catalogPublication) {
+        rows = screenRequestOrNull { loadSchedule(city, date, id) }
         failed = rows == null
     }
     val visible = (rows.orEmpty() + state.cinematheques + available.orEmpty())
@@ -121,7 +124,7 @@ internal fun MovieScreen(
                         }
                         TextButton(onClick = { vm.removeTicketAlert(id) }) { Text(localizedCopy("Cancel ticket alert")) }
                     }
-                    availabilityFailed -> TextButton(onClick = { retry++ }) { Text(localizedCopy("Retry loading ticket alert")) }
+                    availabilityFailed -> TextButton(onClick = { availabilityRetry++ }) { Text(localizedCopy("Retry loading ticket alert")) }
                     available == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
                     criteria.coveredBy(available.orEmpty(), preferred) -> {
                         val first = available.orEmpty().filter { criteria.matches(it, preferred) }
@@ -179,15 +182,16 @@ internal fun MovieScreen(
                         Text(selection.date.format(formatter))
                     }
                 }
+                if (failed) TextButton(onClick = { scheduleRetry++ }) { Text(stringResource(R.string.copy_could_not_load_screenings_retry)) }
                 when {
-                    rows == null && !failed -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    rows == null && !failed && visible.isEmpty() -> LinearProgressIndicator(Modifier.fillMaxWidth())
                     visible.isNotEmpty() -> visible.groupBy(Screening::cinema).forEach { (name, times) ->
                         val identity = CinemaIdentities.forScreening(city, name)
                         val title = localizedCinemaName(name, city, state.theaters)
                         CinemaHeading(title, times.first(), identity?.let { { openCinema(it.id) } })
                         FlowRowChips(times, context, title, movie.localizedTitle()) { vm.rememberTicketScreening(movie, it) }
                     }
-                    failed -> TextButton(onClick = { retry++ }) { Text(stringResource(R.string.copy_could_not_load_screenings_retry)) }
+                    failed -> Unit
                     else -> {
                         Text(stringResource(R.string.copy_no_screenings_date, date), color = muted)
                         val neighbors = state.cities.find { it.name == city }?.neighboringCities.orEmpty()
