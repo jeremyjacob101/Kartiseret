@@ -61,6 +61,29 @@ class ArtworkBackfillTests(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertIsNone(backfill.tmdb_path(value))
 
+    def test_legacy_retained_scan_only_falls_back_before_first_page(self):
+        class MissingColumn(Exception):
+            code = "42703"
+
+        missing = MissingColumn("column retained_movie_pages.he_poster_path does not exist")
+        def rows(client, table, columns):
+            if table != "retained_movie_pages":
+                return []
+            if columns == "tmdb_id,poster_path":
+                return [{"poster_path": f"/api/images/v1/poster/{'a' * 64}/342.webp"}]
+            raise missing
+
+        with patch.object(backfill, "each_row", side_effect=rows):
+            self.assertEqual(len(backfill.referenced_keys(Mock())), len(VARIANTS["poster"]))
+
+        def interrupted(*args):
+            yield {}
+            raise missing
+
+        with patch.object(backfill, "_catalog_rows", side_effect=interrupted):
+            with self.assertRaises(MissingColumn):
+                list(backfill._reference_rows(Mock(), "retained_movie_pages", "columns", None))
+
     def test_reference_check_covers_every_variant_and_deduplicates_shared_art(self):
         poster = f"https://seret.site/api/images/v1/poster/{'a' * 64}/342.webp"
         backdrop = f"/api/images/v1/backdrop/{'b' * 64}/1280.webp"
