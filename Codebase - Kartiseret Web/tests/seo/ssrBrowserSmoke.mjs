@@ -1492,7 +1492,9 @@ try {
       .count(),
     1,
   );
-  assert.equal(await cinemaPage.locator('a[href="/Ab1"]').count(), 1);
+  // One schedule link plus one deduplicated entry in the full film list.
+  assert.equal(await cinemaPage.locator('a[href="/Ab1"]').count(), 2);
+  assert.equal(await cinemaPage.locator('details a[href="/Ab1"]').count(), 1);
   assert.equal(
     await cinemaPage.locator('link[rel="canonical"]').getAttribute("href"),
     "https://seret.site/cinemas/cinema-city-jerusalem",
@@ -1573,7 +1575,7 @@ try {
       await hydratedPage
         .locator(`a[href="${isHebrew ? "/he" : ""}/Ab1"]`)
         .count(),
-      1,
+      pathname.includes("/cinemas/") ? 2 : 1,
       `${pathname} retains its server-rendered movie link after hydration`,
     );
     if (nextShowtimeDate) {

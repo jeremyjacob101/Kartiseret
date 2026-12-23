@@ -498,7 +498,6 @@ export function AllShowtimesPage({
     displayPreferences.preferencesById,
     include,
     hideReReleases,
-    nowPlayingMovies,
     displayFilteredNowPlayingMovies,
   ]);
   const openTrailerMovie = useMemo(
