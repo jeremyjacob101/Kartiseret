@@ -1468,6 +1468,7 @@ test("an open catalog refreshes coherently when publication changes before loadi
   await database.connect();
   const id = 2101000100;
   const cinema = "PR4 browser cinema";
+  let snapshots: { title: string }[] = [];
   const fixtureDate = addCalendarDays(getJerusalemCinemaDate(new Date()), 1)!;
   try {
     await database.query(
@@ -1531,9 +1532,18 @@ test("an open catalog refreshes coherently when publication changes before loadi
     await database.query('delete from public."finalMovies" where tmdb_id=$1', [
       id,
     ]);
+    // Removing the final published row snapshots the last title. Clear only
+    // this disposable fixture before releasing its otherwise protected code.
+    snapshots = (
+      await database.query<{ title: string }>(
+        "delete from public.retained_movie_pages where tmdb_id=$1 returning title",
+        [id],
+      )
+    ).rows;
     await database.query('delete from public."movieCodes" where tmdb_id=$1', [
       id,
     ]);
     await database.end();
   }
+  expect(snapshots).toEqual([{ title: "PR4 published film" }]);
 });
