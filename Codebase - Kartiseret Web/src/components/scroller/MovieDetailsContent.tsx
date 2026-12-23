@@ -712,7 +712,14 @@ export function MovieDetailsContent({
   ]);
   const metrics =
     variant !== "comingSoon"
-      ? getMetricDisplays(movie, sources, t, localizedMovieTitle)
+      ? getMetricDisplays(
+          movie,
+          variant === "retained"
+            ? sources.filter((source) => hasRating(movie[source]))
+            : sources,
+          t,
+          localizedMovieTitle,
+        )
       : [];
   const trailerEmbedUrl = getTrailerEmbedUrl(movie.trailerKey);
   const trailerModalId = `${variant}:${movie.tmdbId}`;

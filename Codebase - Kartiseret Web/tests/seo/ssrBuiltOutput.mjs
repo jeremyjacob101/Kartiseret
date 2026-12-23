@@ -362,9 +362,18 @@ if (isStandalone) {
       retainedMarkup.includes("details-trailer-launch"),
   );
   assert.ok(!retainedMarkup.includes("details-showtimes"));
-  retainedBootstrap.movieDetail.movie.imageSrc = "";
+  Object.assign(retainedBootstrap.movieDetail.movie, {
+    imageSrc: "",
+    imdbRating: null,
+    lbRating: null,
+    rtCriticRating: null,
+    rtAudienceRating: null,
+    tmdbRating: null,
+    trailerKey: undefined,
+  });
   const sparse = await renderPublicApplication(retainedBootstrap);
   assert.ok(!sparse.includes('src=""'));
+  assert.ok(!sparse.includes("details-metrics-row"));
 
   const privateHomeMarkup = await renderPublicApplication(
     makeBootstrap("/"),

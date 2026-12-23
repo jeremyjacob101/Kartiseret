@@ -301,7 +301,28 @@ describe("recyclable movie URLs", () => {
         "INSERT INTO public.retained_movie_pages(tmdb_id,title,inactive_since) VALUES ($1,'Old',now())",
         [id],
       );
-      const row = await runtimeRepository.findRetainedMovieById(String(id));
+      // Simulate a deployment still on the pre-migration schema.
+      await adminDatabase.pool.query(
+        "ALTER FUNCTION public.retained_movie_extras(bigint) RENAME TO extras_not_installed",
+      );
+      try {
+        const legacy = await runtimeRepository.readSnapshot(() =>
+          runtimeRepository.findRetainedMovieById(String(id)),
+        );
+        expect(legacy).toMatchObject({
+          title: "Old",
+          details: null,
+          hePosterPath: null,
+          backdropPath: null,
+        });
+      } finally {
+        await adminDatabase.pool.query(
+          "ALTER FUNCTION public.extras_not_installed(bigint) RENAME TO retained_movie_extras",
+        );
+      }
+      const row = await runtimeRepository.readSnapshot(() =>
+        runtimeRepository.findRetainedMovieById(String(id)),
+      );
       expect(row?.details).toEqual({
         runtime: 91,
         genres: ["Drama"],

@@ -149,11 +149,16 @@ const cinemathequeShowtimeProjection = {
   dubLanguage: finalTheques.dubLanguage,
 };
 
+// Probe the transactional migration marker before constructing any SQL that
+// mentions new columns. A missing relation cannot be caught inside a snapshot.
+const extrasAvailable = sql`to_regprocedure('public.retained_movie_extras(bigint)') is not null`;
+
 export class DrizzleCatalogRepository
   implements CatalogRepository, PublicDataRepository
 {
   private readonly snapshots = new AsyncLocalStorage<{
     db: ApplicationTransaction;
+    extras: boolean;
     revision: string;
   }>();
 
@@ -233,8 +238,8 @@ export class DrizzleCatalogRepository
       this.rootDb.transaction(
         async (tx) => {
           const result = await timeCatalogStage("revision_read", () =>
-            tx.execute<{ revision: string }>(
-              sql`select revision::text from public.pipeline_catalog_revision where singleton`,
+            tx.execute<{ revision: string; extras: boolean }>(
+              sql`select revision::text, ${extrasAvailable} as extras from public.pipeline_catalog_revision where singleton`,
             ),
           );
           const revision = result.rows[0]?.revision;
@@ -246,7 +251,10 @@ export class DrizzleCatalogRepository
               "publication_changed",
               "Published data changed. Reload the catalog.",
             );
-          return this.snapshots.run({ db: tx, revision }, () => read(revision));
+          return this.snapshots.run(
+            { db: tx, revision, extras: result.rows[0]!.extras },
+            () => read(revision),
+          );
         },
         { isolationLevel: "repeatable read", accessMode: "read only" },
       ),
@@ -697,16 +705,29 @@ select city,cinema,bool_or(listed and day<=${cityEnd}) active,bool_or(art or tmd
   }
 
   async findRetainedMovieById(tmdbId: string) {
+    const extras =
+      this.snapshots.getStore()?.extras ??
+      (
+        await this.db.execute<{ enabled: boolean }>(
+          sql`select ${extrasAvailable} as enabled`,
+        )
+      ).rows[0]?.enabled;
     const [row] = await this.db
       .select({
         title: retainedMoviePages.title,
         hebrewTitle: retainedMoviePages.hebrewTitle,
         releaseYear: retainedMoviePages.releaseYear,
         posterPath: retainedMoviePages.posterPath,
-        hePosterPath: retainedMoviePages.hePosterPath,
-        backdropPath: retainedMoviePages.backdropPath,
+        hePosterPath: extras
+          ? retainedMoviePages.hePosterPath
+          : sql<null>`null`,
+        backdropPath: extras
+          ? retainedMoviePages.backdropPath
+          : sql<null>`null`,
         inactiveSince: retainedMoviePages.inactiveSince,
-        details: sql<unknown>`case when ${retainedMoviePages.inactiveSince} is not null then public.retained_movie_extras(${retainedMoviePages.tmdbId}) end`,
+        details: !extras
+          ? sql<null>`null`
+          : sql<unknown>`case when ${retainedMoviePages.inactiveSince} is not null then public.retained_movie_extras(${retainedMoviePages.tmdbId}) end`,
       })
       .from(retainedMoviePages)
       .where(eq(retainedMoviePages.tmdbId, BigInt(tmdbId)))
