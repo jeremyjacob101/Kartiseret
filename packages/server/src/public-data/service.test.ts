@@ -898,6 +898,137 @@ describe("public theater service", () => {
     });
   });
 
+  it("limits venue detail reads to eligible IDs including distant-only films", async () => {
+    const identity = getCinemaIdentityById("smBcm2HtRvQA")!;
+    const screening = {
+      ...databaseShowtime,
+      screeningCity: "Jerusalem",
+      cinema: "Jerusalem Cinematheque",
+      dateOfShowing: "2026-10-20",
+    };
+    const repository = createRepository({
+      findTheaterCityRows: vi.fn(async () => [
+        {
+          chain: identity.displayName,
+          theaterName: identity.displayName,
+          address: "11 Hebron Road",
+          location: identity.locationKeys[0],
+          theaterLatitude: 31.765,
+          theaterLongitude: 35.23,
+          cityName: "Jerusalem",
+          altSpellings: [],
+          cityLatitude: 31.7683,
+          cityLongitude: 35.2137,
+          zoomLayer: 10,
+          neighboringCities: [],
+        },
+      ]),
+      findShowtimeRows: vi.fn(async () => [
+        screening,
+        { ...screening, englishHref: null },
+        { ...screening, tmdbId: 9100097, cinema: "Cinematheque" },
+        { ...screening, tmdbId: 9100098, dateOfShowing: "2026-10-19" },
+      ]),
+      findCinemathequeRows: vi.fn(async () => [
+        {
+          movie: { ...nowPlaying, tmdbId: 9100003, englishTitle: "Art only" },
+          showtime: { ...screening, tmdbId: 9100003, showtime: "20:15" },
+        },
+      ]),
+      futureVenueFilms: vi.fn(async () => [
+        {
+          city: "Jerusalem",
+          cinema: identity.displayName,
+          id: "9100002",
+          code: "Ab2",
+          title: null,
+          hebrew: null,
+          year: null,
+        },
+      ]),
+      findNowPlayingMoviesByIds: vi.fn(async () => [
+        nowPlaying,
+        { ...nowPlaying, tmdbId: 9100003, soloUpdate: true },
+      ]),
+      findComingSoonMoviesByIds: vi.fn(async () => [
+        comingSoon,
+        { ...comingSoon, tmdbId: 9100001 },
+      ]),
+      findMovieCodes: vi.fn(
+        async (ids: readonly string[]) =>
+          new Map(ids.map((id) => [id, "Ab" + id.slice(-1)])),
+      ),
+    });
+    const page = await getCinemaPageData(
+      repository,
+      identity.id,
+      new Date("2026-10-19T12:00Z"),
+    );
+    expect(
+      page?.screenings.map(({ movie }) => [movie.title, movie.movieCode]),
+    ).toEqual([
+      ["Now Playing", "Ab1"],
+      ["Art only", "Ab3"],
+    ]);
+    expect(page?.futureFilms).toMatchObject([
+      { title: "Coming Soon", movieCode: "Ab2" },
+    ]);
+    expect(repository.findTheaterCityRows).toHaveBeenCalledWith(
+      identity.locationKeys,
+    );
+    expect(repository.findNowPlayingRows).not.toHaveBeenCalled();
+    expect(repository.findComingSoonRows).not.toHaveBeenCalled();
+    for (const reader of [
+      repository.findNowPlayingMoviesByIds,
+      repository.findComingSoonMoviesByIds,
+    ]) {
+      expect(reader).toHaveBeenCalledExactlyOnceWith([
+        "9100001",
+        "9100003",
+        "9100002",
+      ]);
+    }
+    expect(repository.findMovieCodes).toHaveBeenCalledTimes(2);
+    expect(repository.findMovieCodes).toHaveBeenLastCalledWith([
+      "9100001",
+      "9100002",
+    ]);
+
+    vi.mocked(repository.findMovieCodes).mockImplementation(async (ids) => {
+      if (ids.includes("9100001")) throw new Error("lookup unavailable");
+      return new Map();
+    });
+    await expect(
+      getCinemaPageData(repository, identity.id, new Date("2026-10-19T12:00Z")),
+    ).rejects.toThrow(CatalogDataIntegrityError);
+  });
+
+  it("uses only eligible screenings for day and movie schedules", async () => {
+    const findCinemathequeShowtimeRows = vi.fn(async () => [
+      databaseShowtime,
+      { ...databaseShowtime, dubLanguage: "Hebrew" },
+      { ...databaseShowtime, cinema: null },
+    ]);
+    const repository = createRepository({ findCinemathequeShowtimeRows });
+    const range = {
+      city: "Jerusalem",
+      startDate: "2026-10-20",
+      endDate: "2026-10-20",
+      tmdbId: "9100001",
+    };
+    const all = await getShowtimeRange(repository, range);
+    expect(all.map((s) => s.dubLanguage)).toEqual([null, "Hebrew"]);
+    expect(
+      await getMovieShowtimes(repository, "9100001", range.startDate),
+    ).toHaveLength(3);
+    expect(await getShowtimeRange(repository, range, true)).toHaveLength(1);
+    expect(findCinemathequeShowtimeRows.mock.calls).toEqual([
+      [range],
+      [{ tmdbId: "9100001", startDate: range.startDate }],
+    ]);
+    expect(repository.findCinemathequeRows).not.toHaveBeenCalled();
+  });
+
   it("uses preloaded cinema catalogs and returns a truthful empty schedule", async () => {
     const identity = getCinemaIdentityById("aK90TvH244M7");
     expect(identity).not.toBeNull();

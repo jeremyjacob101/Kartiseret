@@ -29,6 +29,7 @@ import {
 } from "@kartiseret/contracts/movies";
 import { CatalogDataIntegrityError } from "../catalog/errors.js";
 import {
+  isPendingSoloUpdate,
   toComingSoonMovie,
   toNowPlayingMovie,
 } from "../catalog/movie-mapper.js";
@@ -141,6 +142,10 @@ function buildMovieCodeIndex(
   return index;
 }
 
+function isPublished(row: unknown) {
+  return !isPendingSoloUpdate(readField(row, "soloUpdate"));
+}
+
 export async function getMovieCatalog(
   repository: PublicDataRepository,
   mode: MovieCatalogMode,
@@ -156,16 +161,7 @@ export async function getMovieCatalog(
       ? [...(await repository.findNowPlayingRows())]
       : [...(await repository.findComingSoonRows())],
   );
-  const visibleRows = rows.filter((row) => {
-    const pending = readField(row, "soloUpdate");
-    return (
-      pending !== true &&
-      pending !== 1 &&
-      pending !== "true" &&
-      pending !== "t" &&
-      pending !== "1"
-    );
-  });
+  const visibleRows = rows.filter(isPublished);
   const orderedRows =
     parsedMode === "nowPlaying"
       ? orderNowPlayingRows(visibleRows)
@@ -274,6 +270,21 @@ function mapDatabaseShowtime(value: unknown): PublicShowtime {
   return normalized.data;
 }
 
+async function programScreenings(
+  repository: PublicDataRepository,
+  range: PublicCinemathequeRange,
+) {
+  if (repository.findCinemathequeShowtimeRows)
+    return repository.findCinemathequeShowtimeRows(range);
+  const rows = await repository.findCinemathequeRows(range);
+  return rows.flatMap((row) => {
+    const parsed = databaseCinemathequeRowSchema.safeParse(row);
+    return parsed.success && readField(parsed.data.movie, "soloUpdate") !== true
+      ? [parsed.data.showtime]
+      : [];
+  });
+}
+
 export async function getShowtimeRange(
   repository: PublicDataRepository,
   range: PublicShowtimeRange,
@@ -281,7 +292,7 @@ export async function getShowtimeRange(
 ): Promise<PublicShowtime[]> {
   const [rows, cinemathequeRows] = await Promise.all([
     repository.findShowtimeRows(range),
-    commercialOnly ? [] : repository.findCinemathequeRows(range),
+    commercialOnly ? [] : programScreenings(repository, range),
   ]);
   const completeRows = (values: readonly unknown[]) =>
     values.filter((value) => {
@@ -307,16 +318,8 @@ export async function getShowtimeRange(
       );
     });
   const ordinaryShowtimes = completeRows(rows).map(mapDatabaseShowtime);
-  const cinemaShowtimes = cinemathequeRows.flatMap((value) => {
-    const parsed = databaseCinemathequeRowSchema.safeParse(value);
-    if (
-      !parsed.success ||
-      readField(parsed.data.movie, "soloUpdate") === true
-    ) {
-      return [];
-    }
-    return completeRows([parsed.data.showtime]).map(mapDatabaseShowtime);
-  });
+  const cinemaShowtimes =
+    completeRows(cinemathequeRows).map(mapDatabaseShowtime);
   const showtimesByIdentity = new Map<string, PublicShowtime>();
   for (const showtime of [...ordinaryShowtimes, ...cinemaShowtimes]) {
     const identity = [
@@ -342,6 +345,75 @@ export type PublicCinemaPageContext = {
   comingSoon: MovieCatalogData;
 };
 
+// Venue screenings are chronological. SSR already has both complete v1
+// catalogs in global order. The API needs only referenced films. Keep that
+// partial result local to this page so it cannot seed a full catalog key.
+async function venueMovies(
+  repository: PublicDataRepository,
+  ids: readonly string[],
+): Promise<Map<string, Movie>> {
+  if (
+    repository.findNowPlayingMoviesByIds &&
+    repository.findComingSoonMoviesByIds
+  ) {
+    const [playing, upcoming] = await Promise.all([
+      repository.findNowPlayingMoviesByIds(ids),
+      repository.findComingSoonMoviesByIds(ids),
+    ]);
+    const now = playing.filter(isPublished);
+    const soon = upcoming.filter(isPublished).sort(compareComingSoonRows);
+    const rows = [...now, ...soon];
+    const movieIds = [
+      ...new Set(
+        rows.map((row) => tmdbIdSchema.parse(readField(row, "tmdbId"))),
+      ),
+    ];
+    let codes: ReadonlyMap<string, string>;
+    try {
+      codes = await timeCatalogStage("movie_codes", () =>
+        repository.findMovieCodes(movieIds),
+      );
+    } catch (error) {
+      throw new CatalogDataIntegrityError(
+        "Cinema listings are temporarily unavailable.",
+        error,
+      );
+    }
+    const index = buildMovieCodeIndex(rows, codes);
+    const code = (row: unknown) =>
+      index.get(tmdbIdSchema.parse(readField(row, "tmdbId")));
+    const movies = [
+      ...soon.map((row) => toComingSoonMovie(row, code(row))),
+      ...now.map((row) => toNowPlayingMovie(row, code(row))),
+    ];
+    return new Map(movies.map((movie) => [movie.tmdbId, movie]));
+  }
+  const [nowPlaying, comingSoon] = await Promise.all([
+    getMovieCatalog(repository, "nowPlaying"),
+    getMovieCatalog(repository, "comingSoon"),
+  ]);
+  return catalogMovieIndex(nowPlaying, comingSoon);
+}
+
+function catalogMovieIndex(
+  nowPlaying: MovieCatalogData,
+  comingSoon: MovieCatalogData,
+) {
+  if (
+    nowPlaying.movieCodesStatus !== "ready" ||
+    comingSoon.movieCodesStatus !== "ready"
+  )
+    throw new CatalogDataIntegrityError(
+      "Cinema listings are temporarily unavailable.",
+    );
+  return new Map(
+    [...comingSoon.movies, ...nowPlaying.movies].map((movie) => [
+      movie.tmdbId,
+      movie,
+    ]),
+  );
+}
+
 export async function getCinemaPageData(
   repository: PublicDataRepository,
   cinemaId: string,
@@ -351,17 +423,6 @@ export async function getCinemaPageData(
   const identity = getCinemaIdentityById(cinemaId);
   if (!identity) return null;
 
-  const contextPromise: Promise<PublicCinemaPageContext> = context
-    ? Promise.resolve(context)
-    : Promise.all([
-        getPublicTheaterData(repository),
-        getMovieCatalog(repository, "nowPlaying"),
-        getMovieCatalog(repository, "comingSoon"),
-      ]).then(([theaterCatalog, nowPlaying, comingSoon]) => ({
-        theaterCatalog,
-        nowPlaying,
-        comingSoon,
-      }));
   const fromDate = getCinemaDayDate(instant);
   const endDate = addCalendarDays(fromDate, 29) ?? fromDate;
   const screeningCities = [
@@ -403,39 +464,23 @@ export async function getCinemaPageData(
       ),
     ),
   );
-  const [pageContext, ordinaryRows, cinemathequeData] = await Promise.all([
-    contextPromise,
+  const [page, ordinaryRows, cinemathequeData] = await Promise.all([
+    context ??
+      getPublicTheaterData(repository, identity.locationKeys).then(
+        (theaterCatalog) => ({ theaterCatalog }),
+      ),
     ordinaryRowsPromise,
     cinemathequeDataPromise,
   ]);
-  const { theaterCatalog, nowPlaying, comingSoon } = pageContext;
-  if (
-    nowPlaying.movieCodesStatus !== "ready" ||
-    comingSoon.movieCodesStatus !== "ready"
-  ) {
-    throw new CatalogDataIntegrityError(
-      "Cinema listings are temporarily unavailable.",
-    );
-  }
-  const theater = findTheaterByCinemaId(theaterCatalog.theaters, identity.id);
+  const preloaded =
+    "nowPlaying" in page
+      ? catalogMovieIndex(page.nowPlaying, page.comingSoon)
+      : undefined;
+  const theater = findTheaterByCinemaId(
+    page.theaterCatalog.theaters,
+    identity.id,
+  );
   if (!theater) return null;
-  const publicMoviesById = new Map(
-    [...comingSoon.movies, ...nowPlaying.movies].map((movie) => [
-      movie.tmdbId,
-      movie,
-    ]),
-  );
-  const cinemaMoviesById = new Map(
-    cinemathequeData.flatMap((data) =>
-      data.movies.map((movie) => [movie.tmdbId, movie] as const),
-    ),
-  );
-  const moviesById = new Map(publicMoviesById);
-  for (const [tmdbId, movie] of cinemaMoviesById) {
-    if (!moviesById.has(tmdbId)) {
-      moviesById.set(tmdbId, movie);
-    }
-  }
 
   const uniqueShowtimes = new Map<string, PublicShowtime>();
   for (const screening of [
@@ -479,6 +524,34 @@ export async function getCinemaPageData(
     }
   }
 
+  // Include distant-only commercial releases in the same bounded detail
+  // lookup. The future query intentionally omits their titles and artwork.
+  const future =
+    (
+      await repository.futureVenueFilms?.(
+        screeningCities,
+        identity.cinemaNameKeys,
+        endDate,
+      )
+    )?.filter(
+      (row) =>
+        normalizedScreeningCities.has(row.city.toLowerCase()) &&
+        findCinemaIdentityForScreening(row.city, row.cinema)?.id ===
+          identity.id &&
+        movieCodeSchema.safeParse(row.code).success &&
+        tmdbIdSchema.safeParse(row.id).success,
+    ) ?? [];
+  const ids = new Set([...uniqueShowtimes.values()].map((row) => row.tmdbId));
+  for (const row of future) ids.add(row.id);
+  const publicMoviesById =
+    preloaded ?? (await venueMovies(repository, [...ids]));
+  const moviesById = new Map(
+    cinemathequeData.flatMap((data) =>
+      data.movies.map((movie) => [movie.tmdbId, movie] as const),
+    ),
+  );
+  for (const [id, movie] of publicMoviesById) moviesById.set(id, movie);
+
   const screenings = [...uniqueShowtimes.values()]
     .flatMap((screening) => {
       const movie = moviesById.get(screening.tmdbId);
@@ -493,21 +566,8 @@ export async function getCinemaPageData(
 
   const seen = new Set(screenings.map(({ movie }) => movie.tmdbId));
   const futureFilms: NonNullable<PublicCinemaPageData["futureFilms"]> = [];
-  const future = await repository.futureVenueFilms?.(
-    screeningCities,
-    identity.cinemaNameKeys,
-    endDate,
-  );
-  for (const row of future ?? []) {
-    if (
-      seen.has(row.id) ||
-      !normalizedScreeningCities.has(row.city.toLowerCase()) ||
-      findCinemaIdentityForScreening(row.city, row.cinema)?.id !==
-        identity.id ||
-      !movieCodeSchema.safeParse(row.code).success ||
-      !tmdbIdSchema.safeParse(row.id).success
-    )
-      continue;
+  for (const row of future) {
+    if (seen.has(row.id)) continue;
     const known = publicMoviesById.get(row.id);
     if (known && known.movieCode !== row.code) continue;
     const title = known?.title ?? row.title?.trim();
@@ -672,21 +732,12 @@ export async function getMovieShowtimes(
   const expectedTmdbId = tmdbIdSchema.parse(tmdbId);
   const [commercialRows, cinemathequeRows] = await Promise.all([
     repository.findMovieShowtimeRows(expectedTmdbId, fromDate),
-    repository.findCinemathequeRows({
+    programScreenings(repository, {
       tmdbId: expectedTmdbId,
       startDate: fromDate,
     }),
   ]);
-  const rows = [
-    ...commercialRows,
-    ...cinemathequeRows.flatMap((row) => {
-      const parsed = databaseCinemathequeRowSchema.safeParse(row);
-      return parsed.success &&
-        readField(parsed.data.movie, "soloUpdate") !== true
-        ? [parsed.data.showtime]
-        : [];
-    }),
-  ];
+  const rows = [...commercialRows, ...cinemathequeRows];
   return rows
     .filter((value) => {
       const rowTmdbId = readField(value, "tmdbId");
@@ -822,8 +873,9 @@ function mapTheaterCityRows(rows: readonly unknown[]): PublicTheaterData {
 
 export async function getPublicTheaterData(
   repository: PublicDataRepository,
+  locationKeys?: readonly string[],
 ): Promise<PublicTheaterData> {
-  return mapTheaterCityRows(await repository.findTheaterCityRows());
+  return mapTheaterCityRows(await repository.findTheaterCityRows(locationKeys));
 }
 
 function hasUpcomingScreening(row: unknown, instant: Date): boolean {

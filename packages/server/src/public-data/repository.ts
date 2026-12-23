@@ -50,12 +50,18 @@ export interface PublicDataRepository extends CatalogRepository {
   findCinemathequeRows(
     range: PublicCinemathequeRange,
   ): Promise<readonly unknown[]>;
+  /** Published program screenings only, using the same movie eligibility join. */
+  findCinemathequeShowtimeRows?(
+    range: PublicCinemathequeRange,
+  ): Promise<readonly unknown[]>;
   findShowtimeRows(range: PublicShowtimeRange): Promise<readonly unknown[]>;
   findMovieShowtimeRows(
     tmdbId: string,
     fromDate: string,
   ): Promise<readonly unknown[]>;
-  findTheaterCityRows(): Promise<readonly unknown[]>;
+  findTheaterCityRows(
+    locationKeys?: readonly string[],
+  ): Promise<readonly unknown[]>;
   listActiveCinemathequeMovieCodes?(instant: Date): Promise<readonly string[]>;
   listInactiveMovieCodes?(instant: Date): Promise<
     readonly {
@@ -77,6 +83,9 @@ export interface PublicDataRepository extends CatalogRepository {
   findMovieCodeByCode(movieCode: string): Promise<string | null>;
   findNowPlayingMovieById(tmdbId: string): Promise<unknown | null>;
   findComingSoonMovieById(tmdbId: string): Promise<unknown | null>;
+  findNowPlayingMoviesByIds?(
+    tmdbIds: readonly string[],
+  ): Promise<readonly unknown[]>;
   findComingSoonMoviesByIds?(
     tmdbIds: readonly string[],
   ): Promise<readonly unknown[]>;
