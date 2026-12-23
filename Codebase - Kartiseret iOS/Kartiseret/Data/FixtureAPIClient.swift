@@ -1,6 +1,13 @@
 import Foundation
 
 actor FixtureAPIClient: KartiseretAPI {
+    func createPublicRouteShare(_ request: PublicRouteShareRequest) async throws -> String {
+        if ProcessInfo.processInfo.arguments.contains("-FixtureShareDelay") {
+            try await Task.sleep(for: .seconds(3))
+        }
+        if ProcessInfo.processInfo.arguments.contains("-FixtureShareFailure") { throw APIClientError.unsupported }
+        return "/abcd1234"
+    }
     static let referenceInstant = ISO8601DateFormatter().date(from: "2026-11-04T12:00:00Z") ?? .now
 
     private let nowPlaying = MovieCatalogData(

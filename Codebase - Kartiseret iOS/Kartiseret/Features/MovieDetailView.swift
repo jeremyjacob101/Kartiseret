@@ -1,9 +1,70 @@
 import SwiftUI
 import WebKit
 
-private struct PublicShareTaskIdentity: Hashable {
+struct MovieShareSelection: Equatable {
     let request: PublicRouteShareRequest?
-    let retryCount: Int
+    let code: String
+    let language: String
+}
+
+struct MovieShareItem: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
+@MainActor @Observable
+final class MovieShareIntent {
+    private var pending: Task<Void, Never>?
+    private var cached: (MovieShareSelection, MovieShareItem)?
+    var item: MovieShareItem?
+    private(set) var failed = false
+    var preparing: Bool { pending != nil }
+
+    func reset() {
+        pending?.cancel()
+        pending = nil
+        cached = nil
+        item = nil
+        failed = false
+    }
+
+    func start(_ selection: MovieShareSelection, create: @escaping @Sendable (PublicRouteShareRequest) async throws -> String) {
+        guard pending == nil, item == nil else { return }
+        if let cached, cached.0 == selection {
+            item = cached.1
+            return
+        }
+        failed = false
+        pending = Task {
+            defer { if !Task.isCancelled { pending = nil } }
+            do {
+                try Task.checkCancellation()
+                let path: String
+                if let request = selection.request {
+                    path = try await create(request)
+                } else {
+                    path = "/" + selection.code
+                }
+                try Task.checkCancellation()
+                let prefix = selection.language == "he" ? "/he" : ""
+                guard path.hasPrefix("/"), let url = URL(string: "https://seret.site" + prefix + path)
+                else { throw APIClientError.invalidURL }
+                let result = MovieShareItem(url: url)
+                cached = (selection, result)
+                item = result
+            } catch {
+                if !Task.isCancelled { failed = true }
+            }
+        }
+    }
+}
+
+private struct MovieShareSheet: UIViewControllerRepresentable {
+    let url: URL
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: [url], applicationActivities: nil)
+    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
 private struct MovieTicketAlertLookup: Hashable {
@@ -30,9 +91,11 @@ struct MovieDetailView: View {
     @State private var sharedSelection: (city: String, day: CinemaDay)?
     @State private var actionMessage: String?
     @State private var actionError: String?
-    @State private var publicShareURL: URL?
-    @State private var shareLinkFailed = false
-    @State private var shareRetryCount = 0
+    @State private var share = MovieShareIntent()
+    private var shareSelection: MovieShareSelection {
+        MovieShareSelection(request: publicShareRequest, code: movie?.movieCode ?? "",
+                            language: locale.language.languageCode?.identifier ?? "en")
+    }
     @State private var ticketAlertStatus: (lookup: MovieTicketAlertLookup, status: TicketAlertMovieStatus)?
     @State private var ticketAlertLookupFailed = false
     @State private var ticketAlertReload = 0
@@ -114,23 +177,22 @@ struct MovieDetailView: View {
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if let movie, movie.movieCode != nil {
-                    if let publicShareURL {
-                        ShareLink(item: publicShareURL, subject: Text(movie.title(in: locale))) {
-                            Image(systemName: "square.and.arrow.up")
-                        }
-                        .accessibilityLabel("Share \(movie.title)")
-                    } else if shareLinkFailed {
-                        Button {
-                            shareLinkFailed = false
-                            shareRetryCount += 1
-                        } label: {
-                            Image(systemName: "arrow.clockwise")
-                        }
-                        .accessibilityLabel("Retry preparing showtime share link")
+                    let hebrew = shareSelection.language == "he"
+                    if share.preparing {
+                        ProgressView().controlSize(.small)
+                            .accessibilityLabel(hebrew ? "מכין קישור לשיתוף" : "Preparing share link")
+                            .accessibilityIdentifier("movie.share.progress")
                     } else {
-                        ProgressView()
-                            .controlSize(.small)
-                            .accessibilityLabel("Preparing share link")
+                        Button {
+                            let api = store.api
+                            share.start(shareSelection) { try await api.createPublicRouteShare($0) }
+                        } label: {
+                            Image(systemName: share.failed ? "arrow.clockwise" : "square.and.arrow.up")
+                        }
+                        .accessibilityLabel(share.failed
+                            ? (hebrew ? "ניסיון נוסף להכנת קישור" : "Retry preparing showtime share link")
+                            : (hebrew ? "שיתוף " : "Share ") + movie.title(in: locale))
+                        .accessibilityIdentifier(share.failed ? "movie.share.retry" : "movie.share")
                     }
                 }
                 if activeSharedShowtimeContext == nil {
@@ -149,29 +211,9 @@ struct MovieDetailView: View {
             guard !Task.isCancelled else { return }
             await store.loadShowtimes(request)
         }
-        .task(id: PublicShareTaskIdentity(request: publicShareRequest, retryCount: shareRetryCount)) {
-            let fallback = movie?.movieCode.flatMap {
-                URL(string: "https://seret.site/\($0)")
-            }
-            guard let publicShareRequest else {
-                publicShareURL = fallback
-                shareLinkFailed = false
-                return
-            }
-            publicShareURL = nil
-            shareLinkFailed = false
-            do {
-                let path = try await store.api.createPublicRouteShare(publicShareRequest)
-                guard !Task.isCancelled,
-                      let site = URL(string: "https://seret.site"),
-                      let url = URL(string: path, relativeTo: site)?.absoluteURL else { return }
-                publicShareURL = url
-            } catch {
-                guard !Task.isCancelled else { return }
-                publicShareURL = nil
-                shareLinkFailed = true
-            }
-        }
+        .onChange(of: shareSelection) { _, _ in share.reset() }
+        .onDisappear { share.reset() }
+        .sheet(item: $share.item) { item in MovieShareSheet(url: item.url) }
         .task(id: ticketAlertLookup) {
             await loadTicketAlert()
         }
@@ -470,9 +512,7 @@ struct MovieDetailView: View {
             let defaults: TicketAlertPreferences
             if lookup.accountID != nil {
                 async let saved = account.ticketAlert(movieID: lookup.movieID)
-                async let preferences = account.requestPrivate(
-                    path: "/api/v1/ticket-alerts/preferences", method: "GET", as: TicketAlertPreferencesData.self
-                )
+                async let preferences = account.alertPreferences()
                 (subscription, defaults) = try await (saved, preferences.preferences)
             } else {
                 subscription = nil

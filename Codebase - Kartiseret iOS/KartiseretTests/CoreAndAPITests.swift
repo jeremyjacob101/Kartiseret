@@ -833,15 +833,98 @@ final class CoreAndAPITests: XCTestCase {
     }
 
     @MainActor
+    func testAlertPreferencesRejectLateResultsAfterLogout() async throws {
+        let transport = StubTransport(responses: [
+            httpResponse(#"{"data":{"user":{"id":"member","email":"member@example.test"},"isAdmin":false},"error":null}"#),
+            httpResponse(##"{"data":{"ratingSources":["imdbRating"],"location":"Jerusalem","siteColor":"#a66ae3","hideReReleases":false,"notificationDelivery":"email","showtimePreferences":{"screeningFilters":{"version":3,"unchecked":{"showType":[],"screenFormat":[],"screeningTech":[],"dubLanguage":[]}},"excludedCinemaIds":[]}},"error":null}"##),
+            httpResponse(#"{"data":{"preferences":[],"nextCursor":null},"error":null}"#),
+            httpResponse(#"{"data":{"preferences":{"cities":["Haifa"],"notificationMode":"first_any_city","filters":{"showType":[],"screenFormat":[],"screeningTech":[],"dubLanguage":[]}}},"error":null}"#),
+            httpResponse(#"{"data":{},"error":null}"#),
+            httpResponse(#"{"token":null,"user":{"id":"second","email":"second@example.test"}}"#, headers: ["set-auth-token": "second-session"]),
+            httpResponse(#"{"data":{"user":{"id":"second","email":"second@example.test"},"isAdmin":false},"error":null}"#),
+            httpResponse(##"{"data":{"ratingSources":["imdbRating"],"location":"Jerusalem","siteColor":"#a66ae3","hideReReleases":false,"notificationDelivery":"email","showtimePreferences":{"screeningFilters":{"version":3,"unchecked":{"showType":[],"screenFormat":[],"screeningTech":[],"dubLanguage":[]}},"excludedCinemaIds":[]}},"error":null}"##),
+            httpResponse(#"{"data":{"preferences":[],"nextCursor":null},"error":null}"#),
+            httpResponse(#"{"data":{"preferences":{"cities":["Tel Aviv"],"notificationMode":"first_any_city","filters":{"showType":[],"screenFormat":[],"screeningTech":[],"dubLanguage":[]}}},"error":null}"#),
+            httpResponse(#"{"data":null,"error":{"code":"unavailable","message":"Offline"}}"#, statusCode: 503),
+            httpResponse(#"{"data":{"preferences":{"cities":["Jerusalem"],"notificationMode":"first_any_city","filters":{"showType":[],"screenFormat":[],"screeningTech":[],"dubLanguage":[]}}},"error":null}"#),
+        ], slowPreferences: true)
+        let credentials = MemorySessionCredentialStore()
+        try credentials.save("stored-session-token")
+        let store = AccountStore(
+            api: NativeAccountAPI(baseURL: URL(string: "https://seret.site")!, transport: transport),
+            credentials: credentials
+        )
+        await store.restore(fallbackLocation: "Jerusalem")
+        let pending = Task { try await store.alertPreferences() }
+        for _ in 0..<500 where await transport.capturedRequests().count < 4 {
+            try await Task.sleep(for: .milliseconds(2))
+        }
+        await store.signOut()
+        let count = await transport.capturedRequests().count
+        do { _ = try await store.alertPreferences(); XCTFail("guest preferences") } catch {}
+        let finalCount = await transport.capturedRequests().count
+        XCTAssertEqual(count, finalCount)
+        try await store.signIn(email: "second@example.test", password: "password", fallbackLocation: "Jerusalem")
+        let second = try await store.alertPreferences()
+        do { _ = try await pending.value; XCTFail("stale preferences") } catch {}
+        XCTAssertEqual(second.preferences.cities, ["Tel Aviv"])
+        do {
+            _ = try await store.alertPreferences(saving: Data(#"{"cities":["Jerusalem"]}"#.utf8))
+            XCTFail("failed save must surface")
+        } catch {}
+        let recovered = try await store.alertPreferences()
+        XCTAssertEqual(recovered.preferences.cities, ["Jerusalem"])
+        let calls = await transport.capturedRequests()
+        XCTAssertEqual(calls.suffix(3).map(\.method), ["GET", "PATCH", "GET"])
+    }
+
+    @MainActor
+    func testScopedSubscriptionAndSharedPreferences() async throws {
+        let transport = StubTransport(responses: [
+            httpResponse(#"{"data":{"user":{"id":"member","email":"member@example.test"},"isAdmin":false},"error":null}"#),
+            httpResponse(##"{"data":{"ratingSources":["imdbRating"],"location":"Jerusalem","siteColor":"#a66ae3","hideReReleases":false,"notificationDelivery":"email","showtimePreferences":{"screeningFilters":{"version":3,"unchecked":{"showType":[],"screenFormat":[],"screeningTech":[],"dubLanguage":[]}},"excludedCinemaIds":[]}},"error":null}"##),
+            httpResponse(#"{"data":{"preferences":[],"nextCursor":null},"error":null}"#),
+            httpResponse(#"{"data":{"subscription":{"tmdbId":"101","createdAt":"2026-11-04T12:00:00Z","completedCities":[]}},"error":null}"#),
+            httpResponse(#"{"data":{"preferences":{"cities":["Haifa"],"notificationMode":"first_any_city","filters":{"showType":[],"screenFormat":[],"screeningTech":[],"dubLanguage":[]}}},"error":null}"#),
+            httpResponse(#"{"data":{},"error":null}"#),
+            httpResponse(#"{"data":null,"error":{"code":"unavailable","message":"Offline"}}"#, statusCode: 503),
+        ])
+        let credentials = MemorySessionCredentialStore()
+        try credentials.save("stored-session-token")
+        let store = AccountStore(
+            api: NativeAccountAPI(baseURL: URL(string: "https://seret.site")!, transport: transport),
+            credentials: credentials
+        )
+        await store.restore(fallbackLocation: "Jerusalem")
+        let alert = try await store.ticketAlert(movieID: "101")
+        XCTAssertEqual(alert?.tmdbId, "101")
+        async let first = store.alertPreferences()
+        async let second = store.alertPreferences()
+        let both = try await (first, second)
+        XCTAssertEqual(both.0.preferences, both.1.preferences)
+        let third = try await store.alertPreferences()
+        XCTAssertEqual(third.preferences.cities, ["Haifa"])
+        for id in ["102","103","bad"] {
+            do { _ = try await store.ticketAlert(movieID: id); XCTFail("Expected failed lookup") } catch {}
+        }
+        let requests = await transport.capturedRequests()
+        XCTAssertEqual(requests.count, 7)
+        XCTAssertEqual(requests[3].url.path, "/api/v1/ticket-alerts/101")
+        XCTAssertEqual(requests[4].url.path, "/api/v1/ticket-alerts/preferences")
+        XCTAssertFalse(requests.contains { $0.url.query?.contains("offset") == true })
+    }
+
+    @MainActor
     func testMovieTicketAlertFindsStoredSubscriptionAndCancelsByMovieID() async throws {
         let transport = StubTransport(responses: [
             httpResponse(#"{"data":{"user":{"id":"member","email":"member@example.test"},"isAdmin":false},"error":null}"#),
             httpResponse(##"{"data":{"ratingSources":["imdbRating"],"location":"Jerusalem","siteColor":"#a66ae3","hideReReleases":false,"notificationDelivery":"email","showtimePreferences":{"screeningFilters":{"version":3,"unchecked":{"showType":[],"screenFormat":[],"screeningTech":[],"dubLanguage":[]}},"excludedCinemaIds":[]}},"error":null}"##),
             httpResponse(#"{"data":{"preferences":[],"nextCursor":null},"error":null}"#),
+            httpResponse(#"{"data":null,"error":{"code":"not_found","message":"The requested API route was not found."}}"#, statusCode: 404),
             httpResponse(#"{"data":{"subscriptions":[],"nextOffset":20},"error":null}"#),
             httpResponse(#"{"data":{"subscriptions":[{"tmdbId":"101","createdAt":"2026-11-04T12:00:00Z","completedCities":[]}],"nextOffset":null},"error":null}"#),
             httpResponse(#"{"data":{"kind":"account","subscription":null},"error":null}"#),
-            httpResponse(#"{"data":{"subscriptions":[],"nextOffset":null},"error":null}"#),
+            httpResponse(#"{"data":{"subscription":null},"error":null}"#),
         ])
         let credentials = MemorySessionCredentialStore()
         try credentials.save("stored-session-token")
@@ -856,9 +939,12 @@ final class CoreAndAPITests: XCTestCase {
         let after = try await store.ticketAlert(movieID: "101")
         XCTAssertNil(after)
         let requests = await transport.capturedRequests()
-        XCTAssertEqual(requests[4].url.query, "offset=20")
-        XCTAssertEqual(requests[5].method, "DELETE")
-        XCTAssertEqual(requests[5].url.path, "/api/v1/ticket-alerts/101")
+        XCTAssertEqual(requests[3].url.path, "/api/v1/ticket-alerts/101")
+        XCTAssertEqual(requests[7].url.path, "/api/v1/ticket-alerts/101")
+        XCTAssertEqual(requests.count, 8)
+        XCTAssertEqual(requests[5].url.query, "offset=20")
+        XCTAssertEqual(requests[6].method, "DELETE")
+        XCTAssertEqual(requests[6].url.path, "/api/v1/ticket-alerts/101")
     }
 
     func testCitySearchAndNearestCityUseLocalizedNamesAndRealCoordinates() {
@@ -1390,14 +1476,20 @@ private actor StubTransport: APITransport {
     private var responses: [APIHTTPResponse]
     private var requests: [APIHTTPRequest] = []
 
-    init(responses: [APIHTTPResponse]) {
+    private let slowPreferences: Bool
+    init(responses: [APIHTTPResponse], slowPreferences: Bool = false) {
+        self.slowPreferences = slowPreferences
         self.responses = responses
     }
 
     func send(_ request: APIHTTPRequest) async throws -> APIHTTPResponse {
         requests.append(request)
         guard !responses.isEmpty else { throw APIClientError.transport("No response queued") }
-        return responses.removeFirst()
+        let response = responses.removeFirst()
+        if slowPreferences && request.url.path.hasSuffix("/ticket-alerts/preferences") {
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        return response
     }
 
     func capturedRequests() -> [APIHTTPRequest] { requests }

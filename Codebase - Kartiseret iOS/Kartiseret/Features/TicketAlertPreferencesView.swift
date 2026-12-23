@@ -161,7 +161,7 @@ struct TicketAlertPreferencesView: View {
         isLoading = true
         defer { isLoading = false }
         do {
-            let response: TicketAlertPreferencesData = try await account.requestPrivate(path: "/api/v1/ticket-alerts/preferences", method: "GET", as: TicketAlertPreferencesData.self)
+            let response: TicketAlertPreferencesData = try await account.alertPreferences(refresh: true)
             preferences = response.preferences
             baseline = response.preferences
         } catch { self.error = error.localizedDescription }
@@ -173,7 +173,7 @@ struct TicketAlertPreferencesView: View {
         defer { isSaving = false }
         do {
             let body = try preferencesBody(preferences)
-            let response: TicketAlertPreferencesData = try await account.requestPrivate(path: "/api/v1/ticket-alerts/preferences", method: "PATCH", body: body, as: TicketAlertPreferencesData.self)
+            let response: TicketAlertPreferencesData = try await account.alertPreferences(saving: body)
             preferences = response.preferences
             baseline = response.preferences
         } catch { self.error = error.localizedDescription }
@@ -331,7 +331,7 @@ struct TicketAlertCriteriaView: View {
         defer { isLoading = false }
         draft = subscription.criteriaOverrides ?? TicketAlertCriteriaOverride()
         do {
-            let response: TicketAlertPreferencesData = try await account.requestPrivate(path: "/api/v1/ticket-alerts/preferences", method: "GET", as: TicketAlertPreferencesData.self)
+            let response: TicketAlertPreferencesData = try await account.alertPreferences()
             defaults = response.preferences
         } catch { self.error = error.localizedDescription }
     }

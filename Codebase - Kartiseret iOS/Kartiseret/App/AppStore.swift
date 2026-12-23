@@ -26,6 +26,7 @@ final class AppStore {
     private(set) var showtimeErrors: [ShowtimeRequest: String] = [:]
     private(set) var lastOpenedBookingURL: URL?
 
+    @ObservationIgnored private var catalogTasks: [CatalogMode: Task<Void, Never>] = [:]
     private var catalogGenerations: [CatalogMode: Int] = [:]
     private var showtimeGenerations: [ShowtimeRequest: Int] = [:]
 
@@ -105,12 +106,26 @@ final class AppStore {
 
     func loadCatalog(_ mode: CatalogMode, forceRefresh: Bool = false) async {
         guard forceRefresh || catalogs[mode] == nil else { return }
+        if !forceRefresh, let task = catalogTasks[mode] {
+            await task.value
+            return
+        }
+        catalogTasks[mode]?.cancel()
         let generation = (catalogGenerations[mode] ?? 0) + 1
         catalogGenerations[mode] = generation
+        let task = Task { await self.fetchCatalog(mode, generation: generation) }
+        catalogTasks[mode] = task
+        await task.value
+    }
+
+    private func fetchCatalog(_ mode: CatalogMode, generation: Int) async {
         catalogLoading.insert(mode)
         catalogErrors[mode] = nil
         defer {
-            if catalogGenerations[mode] == generation { catalogLoading.remove(mode) }
+            if catalogGenerations[mode] == generation {
+                catalogLoading.remove(mode)
+                catalogTasks[mode] = nil
+            }
         }
         do {
             let loaded = try await api.loadCatalog(mode)

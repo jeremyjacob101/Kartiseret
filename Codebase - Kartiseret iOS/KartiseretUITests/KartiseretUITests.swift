@@ -2,6 +2,39 @@ import XCTest
 
 @MainActor
 final class KartiseretUITests: XCTestCase {
+    func testMovieShareIntent() {
+        for language in ["en", "he"] {
+            for fails in [false, true] {
+                let app = XCUIApplication()
+                app.launchArguments += ["-FixtureMode", "-ResetPreferences", "-FixtureShareDelay", "-kartiseret.guest.language", language]
+                if fails { app.launchArguments.append("-FixtureShareFailure") }
+                app.launch()
+                let poster = app.buttons["movie.9100001"].firstMatch
+                XCTAssertTrue(poster.waitForExistence(timeout: 10))
+                poster.tap()
+                let button = app.buttons["movie.share"]
+                XCTAssertTrue(button.waitForExistence(timeout: 6))
+                func capture(_ name: String) {
+                    let shot = XCTAttachment(screenshot: app.screenshot())
+                    shot.name = language + "-" + name
+                    shot.lifetime = .keepAlways
+                    add(shot)
+                }
+                if !fails { capture("idle") }
+                button.tap()
+                if !fails { capture("waiting") }
+                if fails {
+                    XCTAssertTrue(app.buttons["movie.share.retry"].waitForExistence(timeout: 8))
+                    capture("retry")
+                } else {
+                    XCTAssertTrue(app.otherElements["ActivityListView"].firstMatch.waitForExistence(timeout: 6) || app.sheets.firstMatch.exists || !button.isHittable)
+                    capture("sheet")
+                }
+                app.terminate()
+            }
+        }
+    }
+
     func testActiveGiveawayAcceptsAnEntryFromTheNativeHebrewPage() {
         let app = XCUIApplication()
         app.launchArguments += ["-FixtureMode", "-ResetPreferences", "-FixtureActiveGiveaway", "-kartiseret.guest.language", "he"]
@@ -418,7 +451,11 @@ final class KartiseretUITests: XCTestCase {
     func testAccessibilityTextKeepsCatalogAndMovieTitleReachable() {
         let app = launchFixture(largestText: true)
         let catalog = app.buttons["discover.nowPlaying"]
-        for _ in 0..<4 where !catalog.isHittable { app.swipeUp() }
+        // At AX XXXL the tab bar can cover the tap point even when XCTest reports a hit.
+        for _ in 0..<4 {
+            if catalog.isHittable && catalog.frame.midY < app.tabBars.firstMatch.frame.minY { break }
+            app.swipeUp(velocity: .slow)
+        }
         XCTAssertTrue(catalog.isHittable)
         catalog.tap()
 
