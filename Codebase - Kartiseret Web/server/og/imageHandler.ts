@@ -67,7 +67,12 @@ export default async function handler(
     }
 
     response
-      .setHeader("Cache-Control", "public, max-age=300, s-maxage=3600")
+      .setHeader(
+        "Cache-Control",
+        data.archived
+          ? NO_STORE_CACHE_CONTROL
+          : "public, max-age=300, s-maxage=3600",
+      )
       .setHeader("Location", cardUrl)
       .status(302)
       .send("");

@@ -213,7 +213,14 @@ export function filmSeo(
   let title = label;
   let copy: string;
   if (movie.noCurrentShowtimes) {
-    copy = he ? "אין הקרנות כרגע." : "No current showtimes.";
+    copy = [
+      movie.runtime
+        ? String(movie.runtime) + (he ? " דקות." : " minutes.")
+        : "",
+      he ? "אין הקרנות כרגע בישראל." : "No current showtimes in Israel.",
+    ]
+      .filter(Boolean)
+      .join(" ");
   } else if (soon && movie.releaseDate) {
     title += he ? " — תאריך יציאה בישראל" : " — Release date in Israel";
     copy = he
@@ -238,6 +245,18 @@ export function filmSeo(
       "@type": "Movie",
       name,
       ...(image ? { image } : {}),
+      ...(movie.noCurrentShowtimes
+        ? {
+            description: label + ". " + copy,
+            ...(movie.runtime ? { duration: "PT" + movie.runtime + "M" } : {}),
+            ...(movie.originalRelease
+              ? { datePublished: movie.originalRelease }
+              : {}),
+            ...(movie.hebrewTitle && movie.hebrewTitle !== movie.title
+              ? { alternateName: he ? movie.title : movie.hebrewTitle }
+              : {}),
+          }
+        : {}),
       ...(movie.genres.length ? { genre: movie.genres } : {}),
       url: SITE_ORIGIN + localizePathname(path, language),
     },

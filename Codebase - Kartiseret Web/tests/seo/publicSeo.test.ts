@@ -28,6 +28,12 @@ describe("public film identity", () => {
         new Set([current, future, unknown, retained].map((x) => x.description))
           .size,
       ).toBe(4);
+      expect(retained.jsonLd).toMatchObject({
+        "@type": "Movie",
+        description: retained.description,
+        alternateName: language === "he" ? m.title : "קרח",
+      });
+      expect(retained.jsonLd).not.toHaveProperty("offers");
       expect(future.description).toContain(m.releaseDate);
       expect(retained.description).toContain(
         language === "en" ? "No current" : "אין הקרנות",

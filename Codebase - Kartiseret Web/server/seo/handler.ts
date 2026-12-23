@@ -354,7 +354,8 @@ async function getMoviePage(
     }
     const theaters = await getPublicTheaterData(repository);
     const posterUrl = safeHttpUrl(movie.imageSrc);
-    const isEncodedSelection = hasExactShareSelection;
+    const isEncodedSelection =
+      hasExactShareSelection && !movie.noCurrentShowtimes;
     const selectedShowtimes = rows
       .slice(0, 2)
       .map((row) => `${row.cinema} at ${row.showtime}`)
@@ -380,7 +381,8 @@ async function getMoviePage(
           movie,
           mode: isComingSoon ? "comingSoon" : "nowPlaying",
         },
-        ...(!isComingSoon || hasExactShareSelection
+        ...(!movie.noCurrentShowtimes &&
+        (!isComingSoon || hasExactShareSelection)
           ? {
               targetedMovieShowtimes: {
                 city: selectedCity,
@@ -1457,7 +1459,8 @@ export default async function handler(
     const ranking = result.bootstrap.homepageFeatured?.data.ranking;
     const cachePolicy = privateRoute
       ? { cacheControl: PRIVATE_PAGE_CACHE }
-      : resolvedRoute?.route.kind === "share"
+      : result.bootstrap.movieDetail?.movie.noCurrentShowtimes ||
+          resolvedRoute?.route.kind === "share"
         ? { cacheControl: "no-store" }
         : normalizedPagePath === "/"
           ? homepageCachePolicy(
