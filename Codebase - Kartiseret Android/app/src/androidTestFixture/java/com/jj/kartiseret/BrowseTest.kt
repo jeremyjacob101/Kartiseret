@@ -44,19 +44,23 @@ class BrowseTest {
 
     private fun tap(label: String) = text(label).performClick()
 
-    @Test fun failedMovieCallsRetryIndependently() {
+    @Test fun failedMovieCallsRetryIndependently() = verifyRetries(availabilityFirst = true)
+    @Test fun failedMovieCallsRetryInReverseOrder() = verifyRetries(availabilityFirst = false)
+
+    private fun verifyRetries(availabilityFirst: Boolean) {
         var schedules = 0
         var availability = 0
         val movie = FixtureData.movies.first()
-        val state = KartiseretState(nowPlaying = listOf(movie), cities = FixtureData.cities)
+        val day = KartiseretApi.cinemaDay().plusDays(1).toString()
+        val state = KartiseretState(nowPlaying = listOf(movie), cities = FixtureData.cities, selectedDate = day)
         ui.runOnUiThread {
             val vm = androidx.lifecycle.ViewModelProvider(ui.activity)[KartiseretViewModel::class.java]
             ui.activity.setContent {
                 androidx.compose.material3.MaterialTheme {
                     MovieScreen(state, vm, movie, null, {}, {}, {},
-                        loadAvailability = { _, today ->
+                        loadAvailability = { _, _ ->
                             if (++availability == 1) error("offline")
-                            listOf(Screening(movie.tmdbId, "Jerusalem", today.toString(), "Cinema City Jerusalem",
+                            listOf(Screening(movie.tmdbId, "Jerusalem", day, "Cinema City Jerusalem",
                                 "23:59", "https://example.org/film", null, "2D", "Regular", "Original"))
                         },
                         loadSchedule = { _, _, _ ->
@@ -68,6 +72,17 @@ class BrowseTest {
             }
         }
         val retry = "Could not load screenings. Retry"
+        if (!availabilityFirst) {
+            text(retry).performScrollTo().performClick()
+            ui.waitForIdle()
+            org.junit.Assert.assertEquals(1, availability)
+            org.junit.Assert.assertEquals(2, schedules)
+            text("Retry loading ticket alert").performScrollTo().performClick()
+            ui.waitForIdle()
+            org.junit.Assert.assertEquals(2, availability)
+            org.junit.Assert.assertEquals(2, schedules)
+            return
+        }
         text("Retry loading ticket alert").performScrollTo().performClick()
         text(retry).performScrollTo()
         ui.waitForIdle()
