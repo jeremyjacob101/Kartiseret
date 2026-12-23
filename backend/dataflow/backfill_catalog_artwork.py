@@ -201,9 +201,9 @@ def run_rollback(client, *, apply: bool, limit: int | None = None, lease_guard=N
 
 def referenced_keys(client, *, lease_guard=None):
     keys = set()
-    sources = (*TABLES, ("retained_movie_pages", "tmdb_id", "tmdb_id,poster_path"))
+    sources = (*TABLES, ("retained_movie_pages", "tmdb_id", "tmdb_id,poster_path,he_poster_path,backdrop_path"))
     for table, _primary, columns in sources:
-        fields = ([("poster_path", "poster")] if table == "retained_movie_pages"
+        fields = ([("poster_path", "poster"), ("he_poster_path", "poster"), ("backdrop_path", "backdrop")] if table == "retained_movie_pages"
                   else [("en_poster", "poster"), ("backdrop", "backdrop")])
         if table in ("finalMovies", "finalSoons"):
             columns += ",he_poster"

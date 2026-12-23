@@ -316,6 +316,9 @@ export const retainedMoviePages = pgTable("retained_movie_pages", {
   title: text("title"),
   hebrewTitle: text("hebrew_title"),
   posterPath: text("poster_path"),
+  hePosterPath: text("he_poster_path"),
+  backdropPath: text("backdrop_path"),
+  details: jsonb("details"),
   releaseYear: integer("release_year"),
   inactiveSince: timestamp("inactive_since", { withTimezone: true }),
 });

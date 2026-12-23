@@ -257,6 +257,16 @@ describe("public movie catalog service", () => {
       findComingSoonMovieById: vi.fn(async () => null),
       findRetainedMovieById: vi.fn(async () => ({
         title: "Retained",
+        details: {
+          runtime: 122,
+          genres: ["Drama", 23],
+          average: 7.85,
+          en_trailer: "abcdefghijk",
+          imdb_id: "tt1234567",
+          rt_id: "https://wrong.test",
+          originalRelease: "2026-02-30",
+          lbRating: 99,
+        },
         hebrewTitle: null,
         posterPath: "https://example.test/poster.jpg",
         releaseYear: 2026,
@@ -267,7 +277,17 @@ describe("public movie catalog service", () => {
       getMovieByPermanentCode(repository, "Ab1"),
     ).resolves.toMatchObject({
       isComingSoon: false,
-      movie: { movieCode: "Ab1", title: "Retained", noCurrentShowtimes: true },
+      movie: {
+        movieCode: "Ab1",
+        title: "Retained",
+        noCurrentShowtimes: true,
+        runtime: 122,
+        genres: ["Drama"],
+        tmdbRating: 79,
+        trailerKey: "abcdefghijk",
+        imdbId: "tt1234567",
+        lbRating: null,
+      },
     });
   });
 

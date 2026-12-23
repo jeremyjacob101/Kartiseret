@@ -68,7 +68,9 @@ class ArtworkBackfillTests(unittest.TestCase):
             "finalMovies": [{"en_poster": poster, "backdrop": None}],
             "finalThequeMovies": [{"en_poster": poster, "backdrop": backdrop}],
             "finalSoons": [{"he_poster": f"https://img.seret.site/artwork/v1/poster/{'d' * 64}/240.webp"}],
-            "retained_movie_pages": [{"poster_path": f"/api/images/v1/poster/{'c' * 64}/342.webp"}],
+            "retained_movie_pages": [{"he_poster_path": f"/api/images/v1/poster/{'e' * 64}/342.webp",
+                                     "backdrop_path": f"/api/images/v1/backdrop/{'f' * 64}/1280.webp",
+                                     "poster_path": f"/api/images/v1/poster/{'c' * 64}/342.webp"}],
         }
         with patch.object(
             backfill, "each_row", side_effect=lambda _client, table, _columns: iter(by_table[table])
@@ -80,6 +82,8 @@ class ArtworkBackfillTests(unittest.TestCase):
             {
                 *(f"artwork/v1/poster/{'a' * 64}/{width}.webp" for width in backfill.VARIANTS["poster"]),
                 *(f"artwork/v1/poster/{'d' * 64}/{width}.webp" for width in backfill.VARIANTS["poster"]),
+                *(f"artwork/v1/poster/{'e' * 64}/{width}.webp" for width in backfill.VARIANTS["poster"]),
+                *(f"artwork/v1/backdrop/{'f' * 64}/{width}.webp" for width in backfill.VARIANTS["backdrop"]),
                 *(f"artwork/v1/poster/{'c' * 64}/{width}.webp" for width in backfill.VARIANTS["poster"]),
                 *(f"artwork/v1/backdrop/{'b' * 64}/{width}.webp" for width in backfill.VARIANTS["backdrop"]),
             },

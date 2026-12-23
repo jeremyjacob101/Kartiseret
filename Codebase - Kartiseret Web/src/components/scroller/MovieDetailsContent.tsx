@@ -50,7 +50,7 @@ type MovieDetailsContentProps = {
   posterRef?: Ref<HTMLImageElement>;
   posterClassName?: string;
   eyebrow?: string;
-  variant?: MovieDetailsVariant;
+  variant?: MovieDetailsVariant | "retained";
   preferredShowtimeDate?: string | null;
   onPreferredShowtimeDateChange?: (date: string) => void;
   targetShowtimeQueries?: boolean;
@@ -646,9 +646,10 @@ export function MovieDetailsContent({
     ).some((day) => day.theaters.length > 0);
   }, [movie.tmdbId, showtimeCityData, variant, include]);
   const shouldRenderShowtimes =
-    variant === "nowPlaying" ||
-    hasComingSoonShowtimes ||
-    (exactDateShowtimeQueries && Boolean(preferredShowtimeDate));
+    variant !== "retained" &&
+    (variant === "nowPlaying" ||
+      hasComingSoonShowtimes ||
+      (exactDateShowtimeQueries && Boolean(preferredShowtimeDate)));
   const showtimeDays = useMemo(() => {
     if (!shouldRenderShowtimes) {
       return EMPTY_SHOWTIME_DAYS;
@@ -704,7 +705,7 @@ export function MovieDetailsContent({
     shouldRenderShowtimes,
   ]);
   const metrics =
-    variant === "nowPlaying"
+    variant !== "comingSoon"
       ? getMetricDisplays(movie, sources, t, localizedMovieTitle)
       : [];
   const trailerEmbedUrl = getTrailerEmbedUrl(movie.trailerKey);
@@ -971,6 +972,7 @@ export function MovieDetailsContent({
     !shouldShowCityUnavailableState;
   const date = effectiveSelectedShowtimeDay?.date ?? cinemaDate;
   const needsNearby =
+    shouldRenderShowtimes &&
     hasLoadedShowtimeWindow &&
     !showtimeDateLoading &&
     !showtimeDateError &&
@@ -1015,10 +1017,20 @@ export function MovieDetailsContent({
       : [];
   const isTrailerModalOpen =
     Boolean(trailerEmbedUrl) && openTrailerModalId === trailerModalId;
-  const hasTrailerLaunch = variant === "nowPlaying" && Boolean(trailerEmbedUrl);
+  const hasTrailerLaunch = variant !== "comingSoon" && Boolean(trailerEmbedUrl);
+  const counts =
+    variant === "retained"
+      ? {
+          imdbRating: movie.imdbVotes,
+          tmdbRating: movie.tmdbVotes,
+          lbRating: movie.lbVotes,
+          rtCriticRating: movie.rtCriticVotes,
+          rtAudienceRating: movie.rtAudienceVotes,
+        }
+      : null;
   const hasMetrics = metrics.length > 0;
   const renderMetricsRow = (className?: string) => {
-    if (variant !== "nowPlaying" || (!hasTrailerLaunch && !hasMetrics)) {
+    if (variant === "comingSoon" || (!hasTrailerLaunch && !hasMetrics)) {
       return null;
     }
 
@@ -1084,6 +1096,20 @@ export function MovieDetailsContent({
                   <span className="visually-hidden">{metric.ariaLabel}</span>
                   <span aria-hidden="true">{metric.value}</span>
                 </strong>
+                {counts?.[metric.key] ? (
+                  <small
+                    className="retained-votes"
+                    title={String(counts[metric.key])}
+                  >
+                    <span className="visually-hidden">
+                      {language === "he" ? "מספר דירוגים" : "Ratings"}{" "}
+                    </span>
+                    {new Intl.NumberFormat("en", {
+                      notation: "compact",
+                      maximumFractionDigits: 1,
+                    }).format(counts[metric.key]!)}
+                  </small>
+                ) : null}
               </div>
             ))}
           </div>
@@ -1429,21 +1455,23 @@ export function MovieDetailsContent({
     <>
       <div className="details-hero">
         <div className="details-media-column">
-          <div className="details-poster-shell">
-            <MoviePosterArtwork
-              ref={posterRef}
-              title={localizedMovieTitle}
-              tmdbId={movie.tmdbId}
-              hebrewPosterSrc={movie.hebrewPosterSrc}
-              hebrewPosterSrcSet={movie.hebrewPosterSrcSet}
-              imageSrc={movie.imageSrc}
-              imageSrcSet={movie.imageSrcSet}
-              imageSizes="(max-width: 700px) 30vw, 216px"
-              alt={localizedMovieTitle}
-              className={posterClassName}
-              draggable={false}
-            />
-          </div>
+          {movie.imageSrc ? (
+            <div className="details-poster-shell">
+              <MoviePosterArtwork
+                ref={posterRef}
+                title={localizedMovieTitle}
+                tmdbId={movie.tmdbId}
+                hebrewPosterSrc={movie.hebrewPosterSrc}
+                hebrewPosterSrcSet={movie.hebrewPosterSrcSet}
+                imageSrc={movie.imageSrc}
+                imageSrcSet={movie.imageSrcSet}
+                imageSizes="(max-width: 700px) 30vw, 216px"
+                alt={localizedMovieTitle}
+                className={posterClassName}
+                draggable={false}
+              />
+            </div>
+          ) : null}
         </div>
 
         <div className="details-copy">
@@ -1451,6 +1479,21 @@ export function MovieDetailsContent({
           <TitleElement id={titleId} className="details-title" tabIndex={-1}>
             {localizedMovieTitle}
           </TitleElement>
+          {variant === "retained" &&
+          movie.hebrewTitle &&
+          movie.title !== movie.hebrewTitle ? (
+            <p className="details-subtitle" dir="auto">
+              {localizedMovieTitle === movie.title
+                ? movie.hebrewTitle
+                : movie.title}
+            </p>
+          ) : null}
+          {variant === "retained" && movie.originalRelease ? (
+            <p className="details-release-date">
+              {language === "he" ? "יציאה מקורית" : "Original release"} ·{" "}
+              {formatReleaseDate(movie.originalRelease, language)}
+            </p>
+          ) : null}
           {metaParts.length > 0 ? (
             <div className="details-subtitle details-subtitle--meta-row">
               {metaParts.map((part) => (
@@ -1856,7 +1899,7 @@ export function MovieDetailsContent({
             )}
           </div>
         )
-      ) : (
+      ) : variant === "retained" ? null : (
         <section
           className="details-showtimes details-showtimes--trailer"
           data-movie-scroller-swipe-ignore="true"

@@ -332,10 +332,25 @@ if (isStandalone) {
 
   const retainedBootstrap = makeBootstrap("/Ab1");
   retainedBootstrap.movieDetail.movie.noCurrentShowtimes = true;
+  Object.assign(retainedBootstrap.movieDetail.movie, {
+    originalRelease: "1975-09-21",
+    trailerKey: "abcdefghijk",
+    imdbVotes: 12345,
+    imdbRating: 8,
+    imdbId: "tt1234567",
+  });
   const retainedMarkup = await renderPublicApplication(retainedBootstrap);
   assert.ok(retainedMarkup.includes("No current showtimes"));
   assert.ok(retainedMarkup.includes("SSR Test Movie"));
   assert.ok(!retainedMarkup.includes("Choose showtime day"));
+  assert.ok(
+    retainedMarkup.includes("Original release") &&
+      retainedMarkup.includes("details-trailer-launch"),
+  );
+  assert.ok(!retainedMarkup.includes("details-showtimes"));
+  retainedBootstrap.movieDetail.movie.imageSrc = "";
+  const sparse = await renderPublicApplication(retainedBootstrap);
+  assert.ok(!sparse.includes('src=""'));
 
   const privateHomeMarkup = await renderPublicApplication(
     makeBootstrap("/"),

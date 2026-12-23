@@ -272,6 +272,59 @@ describe("recyclable movie URLs", () => {
     }
   });
 
+  it("projects only cached public details for a legacy retained page", async () => {
+    const id = 9900136;
+    try {
+      await adminDatabase.pool.query(
+        `INSERT INTO public.tmdb_movie_details_cache(tmdb_id,response_profile,payload,cache_format_version,fetched_at)
+        VALUES ($1,'en-US:external_ids,credits,videos:v1',$2,1,now())`,
+        [
+          id,
+          JSON.stringify({
+            id,
+            title: "Old",
+            original_title: "Old",
+            external_ids: { imdb_id: "tt1234567" },
+            credits: { crew: [] },
+            genres: [{ name: "Drama" }],
+            runtime: 91,
+            videos: {
+              results: [
+                { site: "YouTube", type: "Trailer", key: "abcdefghijk" },
+              ],
+            },
+            private_data: "never return",
+          }),
+        ],
+      );
+      await adminDatabase.pool.query(
+        "INSERT INTO public.retained_movie_pages(tmdb_id,title,inactive_since) VALUES ($1,'Old',now())",
+        [id],
+      );
+      const row = await runtimeRepository.findRetainedMovieById(String(id));
+      expect(row?.details).toEqual({
+        runtime: 91,
+        genres: ["Drama"],
+        imdb_id: "tt1234567",
+        en_trailer: "abcdefghijk",
+      });
+      await expect(
+        runtimeDatabase.pool.query(
+          "SELECT payload FROM public.tmdb_movie_details_cache",
+        ),
+      ).rejects.toMatchObject({ code: "42501" });
+    } finally {
+      await adminDatabase.pool.query(
+        "DELETE FROM public.retained_movie_pages WHERE tmdb_id=$1",
+        [id],
+      );
+      await adminDatabase.pool.query(
+        "DELETE FROM public.tmdb_movie_details_cache WHERE tmdb_id=$1",
+        [id],
+      );
+    }
+  });
+
   it("serializes competing allocations and hides a reserved owner from public lookups", async () => {
     const first = await adminDatabase.pool.connect();
     const second = await adminDatabase.pool.connect();
@@ -319,8 +372,8 @@ describe("recyclable movie URLs", () => {
     try {
       await client.query("BEGIN");
       await client.query(
-        `INSERT INTO public."finalMovies" (tmdb_id, english_title)
-         VALUES ($1, 'Retained film')`,
+        `INSERT INTO public."finalMovies" (tmdb_id, english_title, runtime, backdrop, en_trailer, genres)
+         VALUES ($1, 'Retained film',111,'/backdrop','abcdefghijk',ARRAY['Drama'])`,
         [oldId],
       );
       await client.query(
@@ -338,6 +391,17 @@ describe("recyclable movie URLs", () => {
         [oldId],
       );
       await client.query("SELECT public.refresh_movie_url_retention()");
+      expect(
+        (
+          await client.query(
+            "SELECT public.retained_movie_extras($1) AS details, backdrop_path FROM public.retained_movie_pages WHERE tmdb_id=$1",
+            [oldId],
+          )
+        ).rows[0],
+      ).toMatchObject({
+        details: { runtime: 111, en_trailer: "abcdefghijk", genres: ["Drama"] },
+        backdrop_path: "/backdrop",
+      });
       const retained = await client.query(
         "SELECT title, inactive_since FROM public.retained_movie_pages WHERE tmdb_id = $1",
         [oldId],
@@ -394,11 +458,17 @@ describe("recyclable movie URLs", () => {
       expect(
         (
           await client.query(
-            "SELECT title,poster_path FROM public.retained_movie_pages WHERE tmdb_id=$1",
+            "SELECT title,poster_path,details,backdrop_path,public.retained_movie_extras(tmdb_id) AS extras FROM public.retained_movie_pages WHERE tmdb_id=$1",
             [oldId],
           )
         ).rows[0],
-      ).toEqual({ title: null, poster_path: null });
+      ).toEqual({
+        title: null,
+        poster_path: null,
+        details: null,
+        backdrop_path: null,
+        extras: null,
+      });
       for (const statement of [
         `INSERT INTO public."movieCodes"(tmdb_id,movie_code) VALUES (${newId},'Zq7')`,
         `DELETE FROM public."movieCodes" WHERE tmdb_id=${oldId}`,

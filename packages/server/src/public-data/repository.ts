@@ -68,6 +68,9 @@ export interface PublicDataRepository extends CatalogRepository {
     title: string | null;
     hebrewTitle: string | null;
     posterPath: string | null;
+    hePosterPath?: string | null;
+    backdropPath?: string | null;
+    details?: unknown;
     releaseYear: number | null;
     inactiveSince: Date | null;
   } | null>;

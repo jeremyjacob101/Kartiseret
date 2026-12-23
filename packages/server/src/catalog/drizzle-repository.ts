@@ -698,7 +698,16 @@ select city,cinema,bool_or(listed and day<=${cityEnd}) active,bool_or(art or tmd
 
   async findRetainedMovieById(tmdbId: string) {
     const [row] = await this.db
-      .select()
+      .select({
+        title: retainedMoviePages.title,
+        hebrewTitle: retainedMoviePages.hebrewTitle,
+        releaseYear: retainedMoviePages.releaseYear,
+        posterPath: retainedMoviePages.posterPath,
+        hePosterPath: retainedMoviePages.hePosterPath,
+        backdropPath: retainedMoviePages.backdropPath,
+        inactiveSince: retainedMoviePages.inactiveSince,
+        details: sql<unknown>`case when ${retainedMoviePages.inactiveSince} is not null then public.retained_movie_extras(${retainedMoviePages.tmdbId}) end`,
+      })
       .from(retainedMoviePages)
       .where(eq(retainedMoviePages.tmdbId, BigInt(tmdbId)))
       .limit(1);
