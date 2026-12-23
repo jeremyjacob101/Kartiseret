@@ -1,4 +1,4 @@
-import { APP_TIME_ZONE, getNextShowtimePrefetchDayCount, INITIAL_SHOWTIME_WINDOW_DAY_COUNT, loadAdditionalShowtimeDays, loadShowtimesAroundDate, selectMovieShowtimeDays, showtimeCityQueryOptions, SHOWTIME_PREFETCH_CHUNK_DAY_COUNT, SHOWTIME_WINDOW_DAY_COUNT, type Movie, type MovieShowtimeDay } from "../../data/movieCatalog";
+import { APP_TIME_ZONE, getNextShowtimePrefetchDayCount, INITIAL_SHOWTIME_WINDOW_DAY_COUNT, loadInitialMovieShowtimes, loadAdditionalShowtimeDays, loadShowtimesAroundDate, selectMovieShowtimeDays, showtimeCityQueryOptions, SHOWTIME_PREFETCH_CHUNK_DAY_COUNT, SHOWTIME_WINDOW_DAY_COUNT, type Movie, type MovieShowtimeDay } from "../../data/movieCatalog";
 import { buildShowtimeFilterSelections, filterTheatersBySelections, getShowtimeFilterOptions, updateShowtimeFilterState, type ShowtimeFilterOptions, type ShowtimeFilterSelections, type ShowtimeFilterState } from "../showtimes/showtimeFilters";
 import { cinemaIdForLocation, findCinemaIdentityForScreening, getCinemaIdentitiesForCity } from "@kartiseret/contracts/cinema-identities";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type Ref } from "react";
@@ -723,6 +723,9 @@ export function MovieDetailsContent({
     showtimeDays.length > 0;
   const hasLoadedCompleteShowtimeWindow =
     !exactDateShowtimeQueries &&
+    (!targetShowtimeQueries ||
+      (showtimeCityData?.targetedLoadedDayCountByTmdbId[movie.tmdbId] ?? 0) >=
+        SHOWTIME_WINDOW_DAY_COUNT) &&
     hasLoadedShowtimeWindow &&
     showtimeDays.length >= SHOWTIME_WINDOW_DAY_COUNT;
   const firstCityShowtimeDate = hasLoadedShowtimeWindow
@@ -1297,12 +1300,13 @@ export function MovieDetailsContent({
   );
 
   useEffect(() => {
-    if (!targetShowtimeQueries) return;
+    if (!targetShowtimeQueries || showtimeDateLoading || showtimeDateError)
+      return;
 
-    void loadAdditionalShowtimeDays(
+    void loadInitialMovieShowtimes(
       location,
-      SHOWTIME_WINDOW_DAY_COUNT,
       movie.tmdbId,
+      preferredShowtimeDate ?? cinemaDate,
     ).catch((error: unknown) => {
       console.error("Could not load the movie's showtime window.", error);
     });
@@ -1311,6 +1315,9 @@ export function MovieDetailsContent({
     location,
     movie.tmdbId,
     publicationRevision,
+    preferredShowtimeDate,
+    showtimeDateLoading,
+    showtimeDateError,
     targetShowtimeQueries,
   ]);
 

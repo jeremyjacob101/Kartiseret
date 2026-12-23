@@ -1,4 +1,4 @@
-import { directMoviePageKey, adminMovieEditMutationOptions, loadComingSoonMovies, loadNowPlayingMovies, loadShowtimes, movieCollectionQueryOptions, reloadComingSoonMovies, reloadNowPlayingMovies, showtimeCityQueryOptions, type Movie } from "./data/movieCatalog";
+import { directMovieForCode, adminMovieEditMutationOptions, loadComingSoonMovies, loadNowPlayingMovies, loadShowtimes, movieCollectionQueryOptions, reloadComingSoonMovies, reloadNowPlayingMovies, showtimeCityQueryOptions, type Movie } from "./data/movieCatalog";
 import { loadAllShowtimesPageModule, loadCinemaPageModule, loadCinemathequesPageModule, loadMoviePageModule, loadPosterGridPageModule, loadUserPreferencesPageModule } from "./routing/publicRouteModuleLoaders.js";
 import { homepageAdminQueryOptions, homepageHighlightMutationOptions, removeHomepageHighlightMutationOptions, homepageFeaturedQueryOptions, type HomepageMovieHighlight } from "./data/homepageFeatured";
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEventHandler, type ReactNode } from "react";
@@ -789,11 +789,10 @@ function MainApplication() {
     },
     [removeHomepageHighlight],
   );
-  const directMovieReady =
-    isPotentialStandaloneMoviePath(pathname) &&
-    queryClient.getQueryData(
-      directMoviePageKey(pathname.slice(1, 4), publicationRevision),
-    ) !== undefined;
+  const directMovie = isPotentialStandaloneMoviePath(pathname)
+    ? directMovieForCode(pathname.slice(1, 4), queryClient)
+    : null;
+  const directMovieReady = directMovie !== null;
   const shouldLoadCatalog =
     pathname !== "/user" &&
     !informationPage &&
@@ -1062,12 +1061,8 @@ function MainApplication() {
 
   useEffect(() => {
     if (
-      isShowtimesPage ||
-      pathname === "/cinematheques" ||
-      pathname === "/user" ||
-      informationPage ||
-      pathname === PASSWORD_RESET_PATH ||
-      isPotentialStandaloneMoviePath(pathname) ||
+      // Only these surfaces expose a poster that opens inline showtimes.
+      !["/", "/movies", "/soons"].includes(pathname) ||
       !nowPlayingReady ||
       !comingSoonReady ||
       showtimesReady
@@ -1114,13 +1109,10 @@ function MainApplication() {
       }
     };
   }, [
-    informationPage,
     comingSoonReady,
     nowPlayingReady,
     pathname,
-    selectedCity,
     showtimesDataCity,
-    isShowtimesPage,
     showtimesReady,
   ]);
 
@@ -1353,16 +1345,33 @@ function MainApplication() {
     });
   }, [navigate, pathname]);
 
+  // A known title can be selected while the full search library is loading.
+  // Never write the partial result into a collection or bypass display rules.
+  const directSearchMovies =
+    !catalogReady && directMovie && !directMovie.movie.noCurrentShowtimes
+      ? applyMovieDisplayPreferences(
+          [directMovie.movie],
+          displayPreferences.preferencesById,
+        )
+      : [];
   const searchCollections = [
     {
       mode: "nowPlaying" as const,
       label: "Now Playing",
-      movies: catalogReady ? nowPlayingMovies : [],
+      movies: nowPlayingReady
+        ? nowPlayingMovies
+        : directMovie?.mode === "nowPlaying"
+          ? directSearchMovies
+          : [],
     },
     {
       mode: "comingSoon" as const,
       label: "Coming Soon",
-      movies: catalogReady ? comingSoonMovies : [],
+      movies: comingSoonReady
+        ? comingSoonMovies
+        : directMovie?.mode === "comingSoon"
+          ? directSearchMovies
+          : [],
     },
     {
       mode: "cinematheque" as const,
@@ -1403,6 +1412,11 @@ function MainApplication() {
           searchCollections={searchCollections}
           onHomeClick={handleHomeClick}
           onMoviesNavClick={handleMoviesNavClick}
+          onSearchIntent={
+            directMovieReady && !catalogReady
+              ? handleCatalogLoadRequest
+              : undefined
+          }
           onSearchOpen={handleSearchOpen}
           onSelectResult={handleMovieSearchSelect}
           onSoonsNavClick={handleSoonsNavClick}

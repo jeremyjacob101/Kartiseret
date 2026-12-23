@@ -19,7 +19,8 @@ let bootstrap: ReturnType<typeof parsePublicPageBootstrap> = null;
 if (bootstrapElement?.textContent) {
   try {
     bootstrap = parsePublicPageBootstrap(
-      JSON.parse(bootstrapElement.textContent),
+      window.__KARTISERET_BOOTSTRAP__ ??
+        JSON.parse(bootstrapElement.textContent),
     );
   } catch {
     bootstrap = null;
@@ -91,14 +92,16 @@ async function startClientApplication() {
     try {
       const initialLanguage =
         bootstrap.language ?? getRouteLanguage(bootstrap.pathname);
-      const initialHebrewTranslator =
+      const [publicRouteComponents, dictionary] = await Promise.all([
+        preloadPublicRouteModules(
+          bootstrap.resolvedRoute?.renderPath ??
+            stripHebrewRoutePrefix(window.location.pathname),
+        ),
         initialLanguage === "he" || display?.preferences.language === "he"
-          ? (await import("./i18n/hebrewDictionary")).translateHebrewText
-          : undefined;
-      const publicRouteComponents = await preloadPublicRouteModules(
-        bootstrap.resolvedRoute?.renderPath ??
-          stripHebrewRoutePrefix(window.location.pathname),
-      );
+          ? import("./i18n/hebrewDictionary")
+          : undefined,
+      ]);
+      const initialHebrewTranslator = dictionary?.translateHebrewText;
       const publicPreferenceSnapshot =
         preparePublicPagePreferenceState(display);
       seedPublicPageQueries(queryClient, bootstrap);

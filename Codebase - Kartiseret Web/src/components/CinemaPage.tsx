@@ -1,9 +1,11 @@
 import { getCinemaIdentityById, getCinemaIdentityFromPath } from "@kartiseret/contracts/cinema-identities";
+import { publicCinemaKey, refreshPublicationCollections } from "../data/publicationRevision";
 import { publicCinemaPageResponseSchema } from "@kartiseret/contracts/public-data";
+import { getPublicationResponse, ApiRequestError } from "../data/apiClient";
+import { usePublicationRevision } from "../hooks/usePublicationRevision";
 import { ShowtimesCityLink } from "../routing/ShowtimesCityLink";
 import { setSeoMetadata } from "../routing/seoMetadata";
 import { AllShowtimesPage } from "./AllShowtimesPage";
-import { getApiResponse } from "../data/apiClient";
 import { cinemaSeo } from "../routing/publicSeo";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
@@ -12,17 +14,28 @@ import { useEffect } from "react";
 import "./CinemaPage.css";
 
 function useCinemaPage(cinemaId: string | undefined) {
+  const revision = usePublicationRevision();
   return useQuery({
-    queryKey: ["publicCinema", cinemaId],
+    queryKey: publicCinemaKey(cinemaId, revision),
     enabled: cinemaId !== undefined,
     staleTime: 90_000,
     queryFn: async ({ signal }) => {
-      const result = await getApiResponse(
-        `/api/v1/cinemas/${encodeURIComponent(cinemaId!)}`,
-        publicCinemaPageResponseSchema,
-        signal,
-      );
-      return result.data;
+      try {
+        const { response } = await getPublicationResponse(
+          `/api/v1/cinemas/${encodeURIComponent(cinemaId!)}`,
+          publicCinemaPageResponseSchema,
+          signal,
+          revision,
+        );
+        return response.data;
+      } catch (error) {
+        if (
+          error instanceof ApiRequestError &&
+          error.code === "publication_changed"
+        )
+          await refreshPublicationCollections();
+        throw error;
+      }
     },
   });
 }

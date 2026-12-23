@@ -136,9 +136,9 @@ describe("MovieDetailsContent", () => {
     ).toHaveAttribute("src", "/logos/rtCriticBad.webp");
   });
 
-  it("loads the full targeted window for the active movie and city", () => {
+  it("loads the initial targeted window for the active movie and city", () => {
     const loadWindow = vi
-      .spyOn(movieCatalog, "loadAdditionalShowtimeDays")
+      .spyOn(movieCatalog, "loadInitialMovieShowtimes")
       .mockResolvedValue(undefined);
     try {
       const TestDetails = ({
@@ -167,9 +167,9 @@ describe("MovieDetailsContent", () => {
       rerender(<TestDetails city="Haifa" tmdbId="102" />);
 
       expect(loadWindow.mock.calls).toEqual([
-        ["Jerusalem", 180, "101"],
-        ["Haifa", 180, "101"],
-        ["Haifa", 180, "102"],
+        ["Jerusalem", "101", expect.any(String)],
+        ["Haifa", "101", expect.any(String)],
+        ["Haifa", "102", expect.any(String)],
       ]);
     } finally {
       loadWindow.mockRestore();

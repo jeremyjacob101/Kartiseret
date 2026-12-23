@@ -348,13 +348,79 @@ try {
   ).toHaveAttribute("href", "https://seret.site/Ab1");
   await personalizedMovie.close();
 
+  // Hold both imports until both requests start. A serial waterfall deadlocks
+  // this barrier and fails the polling assertion.
+  for (const first of ["hebrewDictionary", "MoviePage"]) {
+    for (const fail of [false, true]) {
+      const startup = await browser.newPage();
+      const pending = new Map();
+      const errors = [];
+      startup.on("pageerror", (error) => errors.push(error.message));
+      await startup.route(/\/(hebrewDictionary|MoviePage)-[^/]+\.js$/, (
+        route,
+      ) => {
+        pending.set(
+          route.request().url().includes("MoviePage-")
+            ? "MoviePage"
+            : "hebrewDictionary",
+          route,
+        );
+      });
+      await startup.goto(baseUrl + "/he/Ab1", { waitUntil: "commit" });
+      await expect.poll(() => pending.size).toBe(2);
+      const heading = startup.locator("h1");
+      const original = await heading.textContent();
+      assert.ok(original);
+      const second = first === "MoviePage" ? "hebrewDictionary" : "MoviePage";
+      if (fail) await pending.get(first).abort();
+      else await pending.get(first).continue();
+      assert.equal(await heading.textContent(), original);
+      await pending.get(second).continue();
+      if (fail) {
+        await expect(
+          startup.locator("[data-route-load-error] button"),
+        ).toHaveCount(1);
+      } else {
+        await startup.waitForFunction(() =>
+          Array.from(document.querySelectorAll("main *")).some((node) =>
+            Object.keys(node).some((key) => key.startsWith("__reactFiber"))));
+        await expect(startup.locator("[data-route-load-error]")).toHaveCount(0);
+      }
+      await expect(startup.locator("#root")).toHaveCount(1);
+      await expect(heading).toHaveCount(1);
+      await expect(heading).toHaveText(original);
+      assert.deepEqual(errors, []);
+      await startup.close();
+    }
+  }
   const defaultMovie = await browser.newPage();
+  const englishScripts = [];
+  defaultMovie.on("request", (request) => englishScripts.push(request.url()));
   await defaultMovie.goto(baseUrl + "/Ab1");
   await expect(defaultMovie.locator('link[rel="canonical"]')).toHaveAttribute(
     "href",
     "https://seret.site/Ab1",
   );
   await expect(defaultMovie).toHaveURL(baseUrl + "/Ab1");
+  assert.ok(!englishScripts.some((url) => url.includes("hebrewDictionary-")));
+  await expect
+    .poll(() =>
+      englishScripts.some((url) => url.includes("/api/v1/showtimes?")))
+    .toBe(true);
+  assert.ok(!englishScripts.some((url) => url.includes("/api/v1/catalog/")));
+  const pendingCatalogs = [];
+  await defaultMovie.route("**/api/v1/catalog/*", (route) => {
+    pendingCatalogs.push(route);
+  });
+  await defaultMovie.locator(".movie-search-trigger").focus();
+  await expect.poll(() => pendingCatalogs.length).toBe(2);
+  await defaultMovie.locator(".movie-search-trigger").click();
+  await defaultMovie.getByRole("searchbox").fill("SSR Test Movie");
+  await expect(defaultMovie.locator(".movie-search-result")).toHaveCount(1);
+  for (const route of pendingCatalogs) await route.abort();
+  await expect
+    .poll(() => englishScripts.some((url) => url.includes("/api/v1/catalog/")))
+    .toBe(true);
   await defaultMovie.close();
 
   const hebrewPage = await browser.newPage({
@@ -1449,6 +1515,13 @@ try {
       ? addCalendarDays(showtimeCity.endDate, 1)
       : null;
     const routeHydrationErrors = [];
+    const venueRequests = [];
+    if (pathname.startsWith("/cinemas/")) {
+      hydratedPage.on("request", (request) => {
+        if (/\/api\/v1\/(cinemas\/|showtimes\?)/.test(request.url()))
+          venueRequests.push(request.url());
+      });
+    }
     hydratedPage.on("pageerror", (error) =>
       routeHydrationErrors.push(error.message));
     hydratedPage.on("console", (message) => {
@@ -1606,6 +1679,11 @@ try {
       routeHydrationErrors,
       [],
       `${pathname} hydrates from the same public route component tree`,
+    );
+    assert.deepEqual(
+      venueRequests,
+      [],
+      "fresh venue needs neither a second venue request nor the default city schedule",
     );
     await hydratedPage.close();
   }

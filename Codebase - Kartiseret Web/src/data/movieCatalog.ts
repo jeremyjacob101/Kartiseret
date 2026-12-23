@@ -1,7 +1,7 @@
 import { movieCatalogResponseSchema, publicShowtimeRangeResponseSchema, type MovieCodesStatus as ApiMovieCodesStatus, type MovieCatalogMode, type PublicShowtime } from "@kartiseret/contracts/public-data";
 import { createShowtimeInclusionPredicate, getCinemaDayDate, getShowtimeSortValue, shouldIncludeShowtime as shouldIncludeShowtimeAtInstant, SHOWTIME_TIME_ZONE } from "@kartiseret/contracts/showtime-day";
 import { assertPublication, currentPublicationRevision, publicationOf, refreshPublicationCollections, tagPublication } from "./publicationRevision.js";
-import { addCalendarDays, getJerusalemCinemaDate, getTargetedShowtimePrefetchRange } from "@kartiseret/contracts/showtime-links";
+import { addCalendarDays, getTargetedShowtimePrefetchRange } from "@kartiseret/contracts/showtime-links";
 import { ALL_LOCATIONS, DEFAULT_LOCATION, type AppLocation } from "../prefs/definitions/locations.js";
 import { mutationOptions, queryOptions, type QueryClient } from "@tanstack/react-query";
 import { movieAltOptionSchema, type Movie } from "@kartiseret/contracts/movies";
@@ -544,6 +544,40 @@ export function directMoviePageKey(
   return ["directMoviePage", movieCode, revision] as const;
 }
 
+// Direct pages are partial. Keep them separate from the searchable lists,
+// and never let one override a known owner from this publication.
+export function directMovieForCode(
+  movieCode: string,
+  client: QueryClient = queryClient,
+): MovieRouteMatch | null {
+  const revision = currentPublicationRevision(client);
+  if (
+    !revision ||
+    !/^(0|[1-9][0-9]{0,18})$/.test(revision) ||
+    !isValidMovieCode(movieCode)
+  )
+    return null;
+  const match = client.getQueryData<MovieRouteMatch>(
+    directMoviePageKey(movieCode, revision),
+  );
+  if (
+    !match ||
+    match.movie.movieCode !== movieCode ||
+    (match.mode !== "nowPlaying" && match.mode !== "comingSoon")
+  )
+    return null;
+  for (const mode of ["nowPlaying", "comingSoon"] as const) {
+    const data = client.getQueryData<MovieCollectionData>(
+      movieCatalogQueryKeys.collection(mode),
+    );
+    if (data?.publicationRevision !== revision) continue;
+    const owner = data.moviesByCode[movieCode];
+    if (owner && (owner.tmdbId !== match.movie.tmdbId || mode !== match.mode))
+      return null;
+  }
+  return match;
+}
+
 export function findMovieByCode(
   movieCode: string,
   client: QueryClient = queryClient,
@@ -566,9 +600,7 @@ export function findMovieByCode(
 
   return comingSoonMovie
     ? { movie: comingSoonMovie, mode: "comingSoon" }
-    : (client.getQueryData<MovieRouteMatch>(
-        directMoviePageKey(movieCode, currentPublicationRevision(client)),
-      ) ?? null);
+    : directMovieForCode(movieCode, client);
 }
 
 async function fetchShowtimeRowsForDateRange(
@@ -611,6 +643,83 @@ async function fetchShowtimeRowsForDateRange(
   }
 }
 
+// TanStack shares identical keys. A selected day may also sit inside a
+// wider speculative request. Share the transport until its last reader leaves.
+type PendingDays = {
+  controller: AbortController;
+  readers: number;
+  rows: Promise<ShowtimeRow[]>;
+};
+const pendingDays = new WeakMap<QueryClient, Map<string, PendingDays>>();
+
+async function fetchMovieDays(
+  client: QueryClient,
+  range: ShowtimeRange,
+  signal: AbortSignal,
+) {
+  const { city, startDate, endDate, tmdbId, publicationRevision } = range;
+  const pending = pendingDays.get(client) ?? new Map<string, PendingDays>();
+  pendingDays.set(client, pending);
+  const days = buildDateRange(startDate, endDate);
+  const keys = days.map((day) =>
+    JSON.stringify([publicationRevision, city, tmdbId, day]));
+  const reads = new Set<PendingDays>();
+  for (let i = 0; i < days.length;) {
+    const existing = pending.get(keys[i]);
+    if (existing) {
+      reads.add(existing);
+      i++;
+      continue;
+    }
+    const first = i++;
+    while (i < days.length && !pending.has(keys[i])) i++;
+    const part = keys.slice(first, i);
+    const controller = new AbortController();
+    const flight: PendingDays = {
+      controller,
+      readers: 0,
+      rows: fetchShowtimeRowsForDateRange(
+        city,
+        days[first],
+        days[i - 1],
+        tmdbId,
+        controller.signal,
+        publicationRevision,
+      ).finally(() => {
+        for (const k of part) if (pending.get(k) === flight) pending.delete(k);
+      }),
+    };
+    for (const k of part) pending.set(k, flight);
+    reads.add(flight);
+  }
+  for (const read of reads) read.readers++;
+  const release = () => {
+    for (const read of reads)
+      if (--read.readers === 0) {
+        for (const [key, value] of pending)
+          if (value === read) pending.delete(key);
+        if (signal.aborted) read.controller.abort();
+      }
+  };
+  signal.addEventListener("abort", release, { once: true });
+  try {
+    const results = await Promise.all([...reads].map((read) => read.rows));
+    const revision = publicationOf(results[0] ?? []);
+    for (const rows of results) assertPublication(rows, revision);
+    const selected = results
+      .flat()
+      .filter(
+        (row) => row.dateOfShowing >= startDate && row.dateOfShowing <= endDate,
+      );
+    return revision === undefined
+      ? selected
+      : tagPublication(selected, revision);
+  } finally {
+    signal.removeEventListener("abort", release);
+    if (!signal.aborted) release();
+  }
+}
+
 export function showtimeRangeQueryOptions(range: ShowtimeRange) {
   const normalizedRange = {
     ...range,
@@ -621,15 +730,18 @@ export function showtimeRangeQueryOptions(range: ShowtimeRange) {
 
   return queryOptions({
     queryKey: movieCatalogQueryKeys.showtimeRange(normalizedRange),
-    queryFn: ({ signal }) =>
-      fetchShowtimeRowsForDateRange(
-        normalizedRange.city,
-        normalizedRange.startDate,
-        normalizedRange.endDate,
-        normalizedRange.tmdbId,
-        signal,
-        normalizedRange.publicationRevision,
-      ),
+    queryFn: ({ signal, client }) =>
+      normalizedRange.tmdbId
+        ? fetchMovieDays(client, normalizedRange, signal)
+        : fetchShowtimeRowsForDateRange(
+            normalizedRange.city,
+            normalizedRange.startDate,
+            normalizedRange.endDate,
+            normalizedRange.tmdbId,
+            signal,
+            normalizedRange.publicationRevision,
+          ),
+    structuralSharing: false,
     retry: (count, error) =>
       !(
         error instanceof ApiRequestError && error.code === "publication_changed"
@@ -660,7 +772,7 @@ function sortedUnique(values: Iterable<string>): string[] {
   return [...new Set(values)].sort();
 }
 
-function getContiguousBroadDayCount(
+function getContiguousDayCount(
   fetchedDates: readonly string[],
   todayDate = fixedAppDateString,
 ): number {
@@ -730,7 +842,12 @@ export function mergeShowtimeCityData(
       ...merge.dates,
     ]);
 
-    if (merge.targetedLoadedDayCount !== undefined) {
+    if (merge.targetedLoadedDayCount === undefined) {
+      targetedLoadedDayCountByTmdbId[tmdbId] = getContiguousDayCount(
+        [...broadFetchedDates, ...targetedFetchedDatesByTmdbId[tmdbId]],
+        merge.todayDate,
+      );
+    } else {
       targetedLoadedDayCountByTmdbId[tmdbId] = Math.max(
         targetedLoadedDayCountByTmdbId[tmdbId] ?? 0,
         merge.targetedLoadedDayCount > 0
@@ -740,7 +857,7 @@ export function mergeShowtimeCityData(
     }
   }
 
-  const broadLoadedDayCount = getContiguousBroadDayCount(
+  const broadLoadedDayCount = getContiguousDayCount(
     broadFetchedDates,
     merge.todayDate,
   );
@@ -794,11 +911,25 @@ function getCachedMovieCollections(): MovieCollectionData[] {
       movieCatalogQueryKeys.collection(mode),
     );
 
-    return collection ? [collection] : [];
+    return collection &&
+      collection.publicationRevision === currentPublicationRevision()
+      ? [collection]
+      : [];
   });
 }
 
 function getCachedMovieByTmdbId(tmdbId: string): Movie | null {
+  for (const [key, detail] of queryClient.getQueriesData<MovieRouteMatch>({
+    queryKey: ["directMoviePage"],
+  })) {
+    if (
+      detail?.movie.tmdbId === tmdbId &&
+      !detail.movie.noCurrentShowtimes &&
+      typeof key[1] === "string" &&
+      directMovieForCode(key[1]) === detail
+    )
+      return detail.movie;
+  }
   for (const collection of getCachedMovieCollections()) {
     const movie = collection.movies.find(
       (candidate) => candidate.tmdbId === tmdbId,
@@ -840,6 +971,17 @@ async function ensureMovieByTmdbId(tmdbId: string): Promise<Movie | null> {
 }
 
 function mergeShowtimeCache(merge: ShowtimeCacheMerge): ShowtimeCityData {
+  if (
+    merge.publicationRevision !== undefined &&
+    currentPublicationRevision() !== undefined &&
+    merge.publicationRevision !== currentPublicationRevision()
+  ) {
+    throw new ApiRequestError(
+      409,
+      "publication_changed",
+      "Published data changed. Reload the catalog.",
+    );
+  }
   assertPublication(merge.rows);
   assertPublication(merge.movies);
   const rowsRevision = publicationOf(merge.rows);
@@ -1078,9 +1220,26 @@ async function loadTargetedMovieShowtimeDateRange(
   startDateString: string,
   endDateString: string,
 ): Promise<void> {
+  const revision = currentPublicationRevision();
+  const cached = queryClient.getQueryData<ShowtimeCityData>(
+    movieCatalogQueryKeys.showtimeCity(city),
+  );
+  if (
+    cached &&
+    !getMissingMovieShowtimeDateRanges(
+      cached,
+      tmdbId,
+      startDateString,
+      endDateString,
+    ).length
+  )
+    return;
   const movie = await ensureMovieByTmdbId(tmdbId);
 
-  if (!movie) {
+  if (
+    !movie ||
+    (revision !== undefined && revision !== currentPublicationRevision())
+  ) {
     return;
   }
 
@@ -1107,6 +1266,7 @@ async function loadTargetedMovieShowtimeDateRange(
         },
         {
           movies: [movie],
+          publicationRevision: currentPublicationRevision(),
           scope: { tmdbId },
           visibleDayCount,
         },
@@ -1119,41 +1279,46 @@ async function ensureMovieShowtimeWindowLoaded(
   tmdbId: string,
   dayCount: number,
 ): Promise<void> {
-  const targetDayCount = clampShowtimeWindowDayCount(dayCount);
-  const current =
-    queryClient.getQueryData<ShowtimeCityData>(
-      movieCatalogQueryKeys.showtimeCity(city),
-    ) ?? createEmptyShowtimeCityData(city);
-  const coveredDayCount = Math.max(
-    current.broadLoadedDayCount,
-    current.targetedLoadedDayCountByTmdbId[tmdbId] ?? 0,
+  await loadTargetedMovieShowtimeDateRange(
+    city,
+    tmdbId,
+    fixedAppDateString,
+    getShowtimeWindowEndDateString(clampShowtimeWindowDayCount(dayCount)),
   );
+}
 
-  if (coveredDayCount >= targetDayCount) {
-    return;
-  }
-
-  const movie = await ensureMovieByTmdbId(tmdbId);
-
-  if (!movie) {
-    return;
-  }
-
-  const startDate =
-    coveredDayCount > 0
-      ? addDaysToIsoDate(fixedAppDateString, coveredDayCount)
-      : fixedAppDateString;
-  const endDate = getShowtimeWindowEndDateString(targetDayCount);
-
-  await fetchAndMergeShowtimeRange(
-    { city, startDate, endDate, tmdbId },
-    {
-      movies: [movie],
-      scope: { tmdbId },
-      targetedLoadedDayCount: targetDayCount,
-      visibleDayCount: targetDayCount,
-    },
+export async function loadInitialMovieShowtimes(
+  city: AppLocation,
+  tmdbId: string,
+  selectedDate: string,
+) {
+  const revision = currentPublicationRevision();
+  const weekEnd = getShowtimeWindowEndDateString(7);
+  await loadTargetedMovieShowtimeDateRange(
+    city,
+    tmdbId,
+    fixedAppDateString,
+    weekEnd,
   );
+  if (revision !== undefined && revision !== currentPublicationRevision())
+    return;
+  const data = queryClient.getQueryData<ShowtimeCityData>(
+    movieCatalogQueryKeys.showtimeCity(city),
+  );
+  if (!data) return;
+  // The skip button needs the true earliest screening, even on a deep link.
+  const hasWeek = selectMovieShowtimeDays(data, tmdbId).some(
+    (day) => day.date <= weekEnd && day.theaters.length > 0,
+  );
+  if (!hasWeek) {
+    await ensureMovieShowtimeWindowLoaded(
+      city,
+      tmdbId,
+      SHOWTIME_WINDOW_DAY_COUNT,
+    );
+  } else if (selectedDate > fixedAppDateString) {
+    await prefetchMovieShowtimesAfterDate(city, tmdbId, selectedDate);
+  }
 }
 
 async function ensureShowtimeWindowLoaded(
@@ -1278,7 +1443,7 @@ export async function prefetchMovieShowtimesAfterDate(
     queryClient.getQueryData<ShowtimeCityData>(
       movieCatalogQueryKeys.showtimeCity(city),
     ) ?? createEmptyShowtimeCityData(city);
-  const windowStartDate = getJerusalemCinemaDate();
+  const windowStartDate = fixedAppDateString;
   const windowEndDate = addCalendarDays(
     windowStartDate,
     SHOWTIME_WINDOW_DAY_COUNT - 1,
@@ -1316,14 +1481,7 @@ export async function loadShowtimesAroundDate(
   const focusedDayCount = getShowtimeWindowDayCountForDate(dateString);
 
   if (tmdbId) {
-    await ensureMovieShowtimeWindowLoaded(
-      city,
-      tmdbId,
-      Math.min(
-        focusedDayCount + SHOWTIME_PREFETCH_CHUNK_DAY_COUNT,
-        SHOWTIME_WINDOW_DAY_COUNT,
-      ),
-    );
+    await prefetchMovieShowtimesAfterDate(city, tmdbId, dateString);
     return;
   }
 
