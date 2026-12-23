@@ -92,9 +92,9 @@ const comingSoonProjection = {
   soloUpdate: finalSoons.soloUpdate,
 };
 
-const showtimeProjection = {
-  tmdbId: finalShowtimes.tmdbId,
-  screeningCity: finalShowtimes.screeningCity,
+// Each commercial caller fixes either the city or the integer movie ID by
+// exact equality. Restore that constant once per row at the repository edge.
+const screeningFields = {
   dateOfShowing: finalShowtimes.dateOfShowing,
   cinema: finalShowtimes.cinema,
   showtime: finalShowtimes.showtime,
@@ -149,6 +149,52 @@ const cinemathequeShowtimeProjection = {
   dubLanguage: finalTheques.dubLanguage,
 };
 
+// Match String.trim() at findTheaterByCinemaId, including Unicode spaces.
+const locationTrimCharacters =
+  " \t\n\r\f\v\u00a0\ufeff\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000";
+
+type ProgramSession = [
+  city: string,
+  date: string,
+  cinema: string,
+  showtime: string,
+  englishHref: string | null,
+  hebrewHref: string | null,
+  tech: string | null,
+  type: string | null,
+  dub: string | null,
+];
+
+function cinemathequeFilter(range: PublicCinemathequeRange) {
+  return and(
+    gte(finalTheques.dateOfShowing, range.startDate),
+    eq(finalThequeMovies.soloUpdate, false),
+    range.cinemaNames
+      ? venue(finalTheques.cinema, range.cinemaNames)
+      : undefined,
+    range.city ? eq(finalTheques.screeningCity, range.city) : undefined,
+    range.endDate ? lte(finalTheques.dateOfShowing, range.endDate) : undefined,
+    range.tmdbId ? eq(finalTheques.tmdbId, Number(range.tmdbId)) : undefined,
+  );
+}
+
+// Date and movie ID precede these fields in the public order. Keep collation,
+// NULL ordering and UUID ties in PostgreSQL for both projections.
+const screeningOrder = [
+  asc(finalTheques.cinema),
+  asc(finalTheques.showtime),
+  asc(finalTheques.screeningTech),
+  asc(finalTheques.screeningType),
+  asc(finalTheques.dubLanguage),
+  asc(finalTheques.id),
+];
+
+function movieIds(ids: readonly string[]) {
+  return [...new Set(ids)]
+    .map(Number)
+    .filter((id) => Number.isSafeInteger(id) && id > 0 && id <= 2_147_483_647);
+}
+
 // Probe the transactional migration marker before constructing any SQL that
 // mentions new columns. A missing relation cannot be caught inside a snapshot.
 const extrasAvailable = sql`to_regprocedure('public.retained_movie_extras(bigint)') is not null`;
@@ -176,9 +222,14 @@ export class DrizzleCatalogRepository
       this.findShowtimeEligibilityCandidates,
     );
     this.findShowtimeRows = measureRead("showtimes", this.findShowtimeRows);
-    this.findCinemathequeRows = measureRead(
-      "program",
-      this.findCinemathequeRows,
+    this.findCinemathequeShowtimeRows = measureRead(
+      "showtimes",
+      this.findCinemathequeShowtimeRows,
+    );
+    this.programGroups = measureRead("program", this.programGroups);
+    this.findNowPlayingMoviesByIds = measureRead(
+      "playing",
+      this.findNowPlayingMoviesByIds,
     );
     this.futureVenueFilms = measureRead("program", this.futureVenueFilms);
     this.findMovieShowtimeRows = measureRead(
@@ -481,8 +532,9 @@ select city,cinema,bool_or(listed and day<=${cityEnd}) active,bool_or(art or tmd
     range: PublicShowtimeRange,
   ): Promise<readonly unknown[]> {
     try {
+      const city = range.city;
       const conditions = [
-        eq(finalShowtimes.screeningCity, range.city),
+        eq(finalShowtimes.screeningCity, city),
         gte(finalShowtimes.dateOfShowing, range.startDate),
         lte(finalShowtimes.dateOfShowing, range.endDate),
       ];
@@ -492,8 +544,8 @@ select city,cinema,bool_or(listed and day<=${cityEnd}) active,bool_or(art or tmd
         conditions.push(eq(finalShowtimes.tmdbId, Number(range.tmdbId)));
       }
 
-      return await this.db
-        .select(showtimeProjection)
+      const rows = await this.db
+        .select({ tmdbId: finalShowtimes.tmdbId, ...screeningFields })
         .from(finalShowtimes)
         .where(and(...conditions))
         .orderBy(
@@ -506,55 +558,99 @@ select city,cinema,bool_or(listed and day<=${cityEnd}) active,bool_or(art or tmd
           asc(finalShowtimes.dubLanguage),
           asc(finalShowtimes.id),
         );
+      return rows.map((row) => ({ ...row, screeningCity: city }));
     } catch (error) {
       throw new CatalogDatabaseError(error);
     }
   }
 
-  async findCinemathequeRows(
-    range: PublicCinemathequeRange,
-  ): Promise<readonly unknown[]> {
+  async findCinemathequeShowtimeRows(range: PublicCinemathequeRange) {
     try {
-      const conditions = [
-        gte(finalTheques.dateOfShowing, range.startDate),
-        eq(finalThequeMovies.soloUpdate, false),
-      ];
-      if (range.cinemaNames)
-        conditions.push(venue(finalTheques.cinema, range.cinemaNames));
-      if (range.city) {
-        conditions.push(eq(finalTheques.screeningCity, range.city));
-      }
-      if (range.endDate) {
-        conditions.push(lte(finalTheques.dateOfShowing, range.endDate));
-      }
-      if (range.tmdbId) {
-        conditions.push(eq(finalTheques.tmdbId, Number(range.tmdbId)));
-      }
+      return await this.db
+        .select(cinemathequeShowtimeProjection)
+        .from(finalTheques)
+        .innerJoin(
+          finalThequeMovies,
+          eq(finalTheques.tmdbId, finalThequeMovies.tmdbId),
+        )
+        .where(cinemathequeFilter(range))
+        .orderBy(
+          asc(finalTheques.dateOfShowing),
+          asc(finalTheques.tmdbId),
+          ...screeningOrder,
+        );
+    } catch (error) {
+      throw new CatalogDatabaseError(error);
+    }
+  }
 
+  private async programGroups(range: PublicCinemathequeRange) {
+    try {
       return await this.db
         .select({
           movie: cinemathequeMovieProjection,
-          showtime: cinemathequeShowtimeProjection,
+          // The PK determines the complete movie projection. Keep vote counts
+          // as text in that projection and aggregate only lossless text fields.
+          sessions: sql<ProgramSession[]>`json_agg(json_build_array(
+            ${finalTheques.screeningCity}, ${finalTheques.dateOfShowing},
+            ${finalTheques.cinema}, ${finalTheques.showtime},
+            ${finalTheques.englishHref}, ${finalTheques.hebrewHref},
+            ${finalTheques.screeningTech}, ${finalTheques.screeningType}, ${finalTheques.dubLanguage}
+          ) order by ${finalTheques.dateOfShowing}, ${sql.join(screeningOrder, sql`, `)})`,
         })
         .from(finalTheques)
         .innerJoin(
           finalThequeMovies,
           eq(finalTheques.tmdbId, finalThequeMovies.tmdbId),
         )
-        .where(and(...conditions))
-        .orderBy(
-          asc(finalTheques.dateOfShowing),
-          asc(finalTheques.tmdbId),
-          asc(finalTheques.cinema),
-          asc(finalTheques.showtime),
-          asc(finalTheques.screeningTech),
-          asc(finalTheques.screeningType),
-          asc(finalTheques.dubLanguage),
-          asc(finalTheques.id),
-        );
+        .where(cinemathequeFilter(range))
+        .groupBy(finalThequeMovies.tmdbId)
+        .orderBy(asc(finalThequeMovies.tmdbId));
     } catch (error) {
       throw new CatalogDatabaseError(error);
     }
+  }
+
+  async findCinemathequeRows(range: PublicCinemathequeRange) {
+    const groups = await this.programGroups(range);
+    const rows = groups.flatMap(({ movie, sessions }) =>
+      sessions.map(
+        ([
+          screeningCity,
+          dateOfShowing,
+          cinema,
+          showtime,
+          englishHref,
+          hebrewHref,
+          screeningTech,
+          screeningType,
+          dubLanguage,
+        ]) => ({
+          movie,
+          showtime: {
+            tmdbId: movie.tmdbId,
+            screeningCity,
+            dateOfShowing,
+            cinema,
+            showtime,
+            englishHref,
+            hebrewHref,
+            screeningTech,
+            screeningType,
+            dubLanguage,
+          },
+        }),
+      ),
+    );
+    // Stable sort on ISO date preserves the group's numeric TMDB order and
+    // PostgreSQL's ordering within each movie/day, including exact duplicates.
+    return rows.sort((a, b) =>
+      a.showtime.dateOfShowing < b.showtime.dateOfShowing
+        ? -1
+        : a.showtime.dateOfShowing > b.showtime.dateOfShowing
+          ? 1
+          : 0,
+    );
   }
 
   async findMovieShowtimeRows(
@@ -562,12 +658,16 @@ select city,cinema,bool_or(listed and day<=${cityEnd}) active,bool_or(art or tmd
     fromDate: string,
   ): Promise<readonly unknown[]> {
     try {
-      return await this.db
-        .select(showtimeProjection)
+      const id = Number(tmdbId);
+      const rows = await this.db
+        .select({
+          screeningCity: finalShowtimes.screeningCity,
+          ...screeningFields,
+        })
         .from(finalShowtimes)
         .where(
           and(
-            eq(finalShowtimes.tmdbId, Number(tmdbId)),
+            eq(finalShowtimes.tmdbId, id),
             gte(finalShowtimes.dateOfShowing, fromDate),
           ),
         )
@@ -578,12 +678,15 @@ select city,cinema,bool_or(listed and day<=${cityEnd}) active,bool_or(art or tmd
           asc(finalShowtimes.cinema),
           asc(finalShowtimes.id),
         );
+      return rows.map((row) => ({ ...row, tmdbId: id }));
     } catch (error) {
       throw new CatalogDatabaseError(error);
     }
   }
 
-  async findTheaterCityRows(): Promise<readonly unknown[]> {
+  async findTheaterCityRows(
+    locationKeys?: readonly string[],
+  ): Promise<readonly unknown[]> {
     try {
       return await this.db
         .select({
@@ -605,6 +708,14 @@ select city,cinema,bool_or(listed and day<=${cityEnd}) active,bool_or(art or tmd
         })
         .from(theaters)
         .fullJoin(cities, eq(theaters.cityName, cities.name))
+        .where(
+          locationKeys
+            ? inArray(
+                sql`btrim(${theaters.location}, ${locationTrimCharacters})`,
+                locationKeys,
+              )
+            : undefined,
+        )
         .orderBy(
           asc(cities.name),
           asc(theaters.chain),
@@ -789,14 +900,31 @@ select city,cinema,bool_or(listed and day<=${cityEnd}) active,bool_or(art or tmd
     }
   }
 
+  async findNowPlayingMoviesByIds(
+    tmdbIds: readonly string[],
+  ): Promise<readonly unknown[]> {
+    const ids = movieIds(tmdbIds);
+    if (!ids.length) return [];
+    try {
+      return await this.db
+        .select(nowPlayingProjection)
+        .from(finalMovies)
+        .where(
+          and(
+            sql`${finalMovies.tmdbId} = any(${sql.param(ids)}::integer[])`,
+            eq(finalMovies.soloUpdate, false),
+          ),
+        )
+        .orderBy(asc(finalMovies.tmdbId));
+    } catch (error) {
+      throw new CatalogDatabaseError(error);
+    }
+  }
+
   async findComingSoonMoviesByIds(
     tmdbIds: readonly string[],
   ): Promise<readonly unknown[]> {
-    const ids = [...new Set(tmdbIds)]
-      .map(Number)
-      .filter(
-        (id) => Number.isSafeInteger(id) && id > 0 && id <= 2_147_483_647,
-      );
+    const ids = movieIds(tmdbIds);
     if (ids.length === 0) return [];
     try {
       return await this.db
@@ -804,13 +932,15 @@ select city,cinema,bool_or(listed and day<=${cityEnd}) active,bool_or(art or tmd
         .from(finalSoons)
         .where(
           and(
-            inArray(finalSoons.tmdbId, ids),
+            sql`${finalSoons.tmdbId} = any(${sql.param(ids)}::integer[])`,
             eq(finalSoons.soloUpdate, false),
           ),
         )
         .orderBy(
           asc(finalSoons.releaseDate),
           sql`${finalSoons.popularity} DESC NULLS LAST`,
+          asc(finalSoons.englishTitle),
+          asc(finalSoons.tmdbId),
           asc(finalSoons.id),
         );
     } catch (error) {

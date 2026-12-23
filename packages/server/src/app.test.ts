@@ -935,6 +935,9 @@ describe("Express API composition", () => {
       }),
     ).get(`/api/v1/cinemas/${identity.id}`);
 
+    expect(repository.findTheaterCityRows).toHaveBeenCalledExactlyOnceWith(
+      identity.locationKeys,
+    );
     expect(response.status).toBe(200);
     expect(response.body.data).toMatchObject({
       id: identity.id,

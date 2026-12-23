@@ -978,6 +978,10 @@ describe("SEO request handler", () => {
     );
 
     expect(response.statusCode).toBe(200);
+    expect(mocks.getPublicTheaterData).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      cinemaTheater.locationKeys,
+    );
     expect(mocks.getCinemaPageData).toHaveBeenCalledWith(
       expect.anything(),
       cinemaTheater.id,

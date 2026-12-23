@@ -418,7 +418,7 @@ async function getCinemaPage(cinemaId: string, instant = new Date()) {
     const identity = getCinemaIdentityById(cinemaId);
     if (!identity) return null;
     const contextPromise: Promise<PublicCinemaPageContext> = Promise.all([
-      getPublicTheaterData(repository),
+      getPublicTheaterData(repository, identity.locationKeys),
       getMovieCatalog(repository, "nowPlaying"),
       getMovieCatalog(repository, "comingSoon"),
     ]).then(([theaterCatalog, nowPlaying, comingSoon]) => ({

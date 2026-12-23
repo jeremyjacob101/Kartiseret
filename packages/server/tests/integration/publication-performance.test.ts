@@ -388,11 +388,20 @@ describe("publication SQL performance and parity", () => {
           await client.query(
             "DELETE FROM public.\"finalShowtimes\" WHERE cinema LIKE 'Backlog scale %'",
           );
+          // Committing the fixture also created retained pages and ownership
+          // history. Remove only this synthetic range, in dependency order,
+          // so the P04B ownership guard stays enabled throughout the replay.
+          await client.query(
+            'DELETE FROM public."finalMovies" WHERE tmdb_id BETWEEN 1100001 AND 1100310',
+          );
+          await client.query(
+            "DELETE FROM public.retained_movie_pages WHERE tmdb_id BETWEEN 1100001 AND 1100310",
+          );
           await client.query(
             'DELETE FROM public."movieCodes" WHERE tmdb_id BETWEEN 1100001 AND 1100310',
           );
           await client.query(
-            'DELETE FROM public."finalMovies" WHERE tmdb_id BETWEEN 1100001 AND 1100310',
+            "DELETE FROM public.movie_code_assignments WHERE tmdb_id BETWEEN 1100001 AND 1100310",
           );
           await client.query(
             "DELETE FROM public.pipeline_scrape_snapshots WHERE cinema LIKE 'Backlog scale %'",
