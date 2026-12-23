@@ -937,7 +937,9 @@ describe("public theater service", () => {
 
 it.each([
   [59, true],
+  [60 - 1 / 86400000, true],
   [60, false],
+  [60 + 1 / 86400000, false],
   [61, false],
 ] as const)("handles retention after %i days", async (days, visible) => {
   const instant = new Date("2026-12-21T12:00Z");

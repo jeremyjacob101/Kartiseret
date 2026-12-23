@@ -272,6 +272,45 @@ describe("recyclable movie URLs", () => {
     }
   });
 
+  it("serializes competing allocations and hides a reserved owner from public lookups", async () => {
+    const first = await adminDatabase.pool.connect();
+    const second = await adminDatabase.pool.connect();
+    const insert =
+      "INSERT INTO public.\"movieCodes\"(tmdb_id,movie_code) VALUES ($1, 'Zq8')";
+    try {
+      await first.query("BEGIN");
+      await first.query(insert, [9900133]);
+      const loser = expect(
+        second.query(insert, [9900134]),
+      ).rejects.toMatchObject({ code: "23505" });
+      await first.query("COMMIT");
+      await loser;
+      expect(await runtimeRepository.findMovieCodeByCode("Zq8")).toBe(
+        "9900133",
+      );
+      await first.query(
+        "INSERT INTO public.retained_movie_pages(tmdb_id,inactive_since) VALUES (9900133,now()-interval '61 days')",
+      );
+      expect(await runtimeRepository.findMovieCodeByCode("Zq8")).toBeNull();
+      expect((await runtimeRepository.findMovieCodes(["9900133"])).size).toBe(
+        0,
+      );
+    } finally {
+      await first.query("ROLLBACK");
+      await first.query(
+        "DELETE FROM public.retained_movie_pages WHERE tmdb_id=9900133",
+      );
+      await first.query(
+        'DELETE FROM public."movieCodes" WHERE tmdb_id IN (9900133,9900134)',
+      );
+      await first.query(
+        "DELETE FROM public.movie_code_assignments WHERE tmdb_id IN (9900133,9900134)",
+      );
+      first.release();
+      second.release();
+    }
+  });
+
   it("keeps the page for 60 days, restarts the clock for new screenings, and records reuse", async () => {
     const client = await adminDatabase.pool.connect();
     const oldId = 9900131;
@@ -344,6 +383,69 @@ describe("recyclable movie URLs", () => {
         [oldId],
       );
       await client.query("SELECT public.refresh_movie_url_retention()");
+      const ownership = async () =>
+        (
+          await client.query(
+            'SELECT movie_code FROM public."movieCodes" WHERE tmdb_id=$1',
+            [oldId],
+          )
+        ).rows[0]?.movie_code;
+      expect(await ownership()).toBe(code);
+      expect(
+        (
+          await client.query(
+            "SELECT title,poster_path FROM public.retained_movie_pages WHERE tmdb_id=$1",
+            [oldId],
+          )
+        ).rows[0],
+      ).toEqual({ title: null, poster_path: null });
+      for (const statement of [
+        `INSERT INTO public."movieCodes"(tmdb_id,movie_code) VALUES (${newId},'Zq7')`,
+        `DELETE FROM public."movieCodes" WHERE tmdb_id=${oldId}`,
+        `UPDATE public."movieCodes" SET tmdb_id=${newId} WHERE tmdb_id=${oldId}`,
+      ]) {
+        await client.query("SAVEPOINT blocked");
+        await expect(client.query(statement)).rejects.toMatchObject({
+          code: expect.stringMatching(/^235(05|14)$/),
+        });
+        await client.query("ROLLBACK TO blocked");
+      }
+      await client.query(
+        `INSERT INTO public."finalShowtimes"(tmdb_id,date_of_showing,showtime) VALUES ($1,current_date+1,'19:00')`,
+        [oldId],
+      );
+      await client.query("SELECT public.refresh_movie_url_retention()");
+      expect(await ownership()).toBe(code);
+      expect(
+        (
+          await client.query(
+            "SELECT inactive_since FROM public.retained_movie_pages WHERE tmdb_id=$1",
+            [oldId],
+          )
+        ).rows[0].inactive_since,
+      ).toBeNull();
+      await client.query(
+        'DELETE FROM public."finalShowtimes" WHERE tmdb_id=$1',
+        [oldId],
+      );
+      await client.query("SELECT public.refresh_movie_url_retention()");
+      expect(
+        (
+          await client.query(
+            "SELECT inactive_since >= now() AS restarted FROM public.retained_movie_pages WHERE tmdb_id=$1",
+            [oldId],
+          )
+        ).rows[0].restarted,
+      ).toBe(true);
+      // A single statement fixes statement_timestamp for both clock and refresh.
+      for (const ms of [-1, 0, 1]) {
+        await client.query(`DO $$ BEGIN
+          UPDATE public.retained_movie_pages SET inactive_since=statement_timestamp() - interval '2160 hours' - (${ms}) * interval '1 millisecond'
+          WHERE tmdb_id=${oldId};
+          PERFORM public.refresh_movie_url_retention();
+        END $$`);
+        expect(await ownership()).toBe(ms < 0 ? code : undefined);
+      }
       expect(
         (
           await client.query(
@@ -357,6 +459,11 @@ describe("recyclable movie URLs", () => {
         `INSERT INTO public."movieCodes" (tmdb_id, movie_code) VALUES ($1, $2)`,
         [newId, code],
       );
+      await client.query(
+        'INSERT INTO public."movieCodes"(tmdb_id,movie_code) VALUES ($1,$2)',
+        [oldId, "Zq9"],
+      );
+      expect(await ownership()).toBe("Zq9");
       const history = await client.query(
         "SELECT tmdb_id FROM public.movie_code_assignments WHERE movie_code = $1 ORDER BY assigned_at",
         [code],
@@ -1952,6 +2059,19 @@ describe("PostgreSQL 17 integration", () => {
         [tmdbId],
       );
       const instant = rows[0]!.instant;
+      expect(
+        await runtimeRepository.futureVenueFilms(
+          ["Jerusalem"],
+          ["Development Cinematheque"],
+          "2000-01-01",
+        ),
+      ).toContainEqual(
+        expect.objectContaining({
+          id: String(tmdbId),
+          code,
+          title: "Dev Cinematheque Film",
+        }),
+      );
       await expect(
         runtimeRepository.listActiveCinemathequeMovieCodes(instant),
       ).resolves.toContain(code);

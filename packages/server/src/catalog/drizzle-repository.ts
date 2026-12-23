@@ -37,6 +37,11 @@ function venue(
     ),
   );
 }
+// The allocator still sees the pair during quarantine. Public readers must not.
+const publicOwner = sql`not exists (
+  select 1 from public.retained_movie_pages r where r.tmdb_id = ${movieCodes.tmdbId}
+  and r.inactive_since <= statement_timestamp() - interval '1440 hours'
+)`;
 const MOVIE_CODE_QUERY_CHUNK_SIZE = 500;
 
 const nowPlayingProjection = {
@@ -340,9 +345,12 @@ export class DrizzleCatalogRepository
           })
           .from(movieCodes)
           .where(
-            inArray(
-              movieCodes.tmdbId,
-              chunk.map((id) => BigInt(id)),
+            and(
+              publicOwner,
+              inArray(
+                movieCodes.tmdbId,
+                chunk.map((id) => BigInt(id)),
+              ),
             ),
           );
         for (const record of records) {
@@ -632,7 +640,9 @@ select city,cinema,bool_or(listed and day<=${cityEnd}) active,bool_or(art or tmd
       m.english_title as title, m.hebrew_title as hebrew, m.release_year::integer as year
     from future f join public."movieCodes" c using (tmdb_id)
     left join public."finalThequeMovies" m on f.art and m.tmdb_id=f.tmdb_id and not m.solo_update
-    where not f.art or m.tmdb_id is not null
+    where (not f.art or m.tmdb_id is not null)
+      and not exists (select from public.retained_movie_pages r where r.tmdb_id=f.tmdb_id
+                      and r.inactive_since <= statement_timestamp() - interval '1440 hours')
     order by f.tmdb_id, f.art desc`);
     return rows.rows;
   }
@@ -700,7 +710,7 @@ select city,cinema,bool_or(listed and day<=${cityEnd}) active,bool_or(art or tmd
       const result = await this.db
         .select({ tmdbId: movieCodes.tmdbId })
         .from(movieCodes)
-        .where(eq(movieCodes.movieCode, movieCode))
+        .where(and(eq(movieCodes.movieCode, movieCode), publicOwner))
         .limit(1);
       return result[0]?.tmdbId.toString() ?? null;
     } catch (error) {
