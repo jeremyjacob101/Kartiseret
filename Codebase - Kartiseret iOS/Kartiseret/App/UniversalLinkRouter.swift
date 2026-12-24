@@ -2,7 +2,6 @@ import Foundation
 
 enum UniversalLinkDestination: Equatable, Sendable {
     case discover
-    case giveaway(GiveawayRoute)
     case catalog(CatalogMode)
     case showtimes
     case city(slug: String)
@@ -78,7 +77,7 @@ enum UniversalLinkDestination: Equatable, Sendable {
         }
         guard segments.count == 1, let route = segments.first else { return nil }
         switch route {
-        case "giveaway": return .giveaway(GiveawayRoute(isHebrew: isHebrew))
+        case "giveaway": return .discover
         case "movies": return .catalog(.nowPlaying)
         case "soons": return .catalog(.comingSoon)
         case "showtimes": return .showtimes

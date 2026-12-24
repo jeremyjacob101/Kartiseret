@@ -35,24 +35,15 @@ final class KartiseretUITests: XCTestCase {
         }
     }
 
-    func testActiveGiveawayAcceptsAnEntryFromTheNativeHebrewPage() {
+    func testRetiredHebrewCampaignOpensDiscoverWithoutAnEntryForm() {
         let app = XCUIApplication()
-        app.launchArguments += ["-FixtureMode", "-ResetPreferences", "-FixtureActiveGiveaway", "-kartiseret.guest.language", "he"]
+        app.launchArguments += ["-FixtureMode", "-ResetPreferences"]
+        app.launchEnvironment["FIXTURE_INCOMING_URL"] = "https://seret.site/he/giveaway/"
         app.launch()
-
-        let announcement = app.buttons["discover.giveaway"]
-        XCTAssertTrue(announcement.waitForExistence(timeout: 5))
-        XCTAssertTrue(announcement.label.contains("הגרלת ההשקה"))
-        announcement.tap()
-        let email = app.textFields["giveaway.email"]
-        XCTAssertTrue(email.waitForExistence(timeout: 5))
-        email.tap()
-        email.typeText("test@example.com")
-        app.buttons["giveaway.submit"].tap()
-        let status = app.staticTexts["giveaway.status"]
-        XCTAssertTrue(status.waitForExistence(timeout: 5))
-        XCTAssertEqual(status.label, "ההרשמה התקבלה. בהצלחה!")
-        XCTAssertFalse(email.exists)
+        XCTAssertTrue(app.tabBars.buttons["גילוי"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["discover.search"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["discover.giveaway"].exists)
+        XCTAssertFalse(app.textFields["giveaway.email"].exists)
     }
 
     func testDiscoverSearchAlignmentAndDismissal() {

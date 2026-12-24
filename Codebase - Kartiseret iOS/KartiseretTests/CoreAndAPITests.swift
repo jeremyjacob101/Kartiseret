@@ -6,14 +6,10 @@ import XCTest
 
 final class CoreAndAPITests: XCTestCase {
     @MainActor
-    func testScreeningGridAndGiveawayResources() {
+    func testScreeningGrid() {
         XCTAssertEqual(TicketAlertFilterGroup.allCases.map(\.rawValue), ["showType", "screeningTech", "screenFormat", "dubLanguage"])
         XCTAssertEqual(ScreeningGrid.toggling("VIP", in: ["Regular"]), ["Regular", "VIP"])
         XCTAssertEqual(ScreeningGrid.toggling("VIP", in: ["VIP", "Prime"]), ["Prime"])
-        XCTAssertEqual(GiveawayPage.termsURL(hebrew: true).lastPathComponent, "f2baa12df3f7ee1603417ec69448a23d")
-        XCTAssertEqual(GiveawayPage.termsURL(hebrew: false).lastPathComponent, "2400a18faa794145f98b2984a01590d3")
-        XCTAssertNotNil(UIImage(named: "Giveaway-en"))
-        XCTAssertNotNil(UIImage(named: "Giveaway-he"))
     }
 
     func testInlineTrailersUseOnlyValidatedYouTubeIDs() throws {
@@ -502,58 +498,11 @@ final class CoreAndAPITests: XCTestCase {
         }
     }
 
-    func testGiveawayCampaignLoadsRawStatusAndUsesServerTimeForDeadline() async throws {
-        let active = #"{"status":"active","endsAt":"2026-12-20T22:00:00.000Z","announcementEnabled":true,"serverNow":"2026-12-20T21:59:00Z"}"#
-        let upcoming = #"{"status":"upcoming","endsAt":null,"announcementEnabled":false,"serverNow":"2026-12-01T10:00:00.000Z"}"#
-        let transport = StubTransport(responses: [httpResponse(active), httpResponse(upcoming)])
-        let api = URLSessionKartiseretAPI(baseURL: URL(string: "https://seret.site")!, transport: transport)
-
-        let liveCampaign = try await api.loadGiveawayCampaign()
-        let futureCampaign = try await api.loadGiveawayCampaign()
-        XCTAssertEqual(liveCampaign?.announcementDuration, 60)
-        XCTAssertNil(futureCampaign?.announcementDuration)
-        let requests = await transport.capturedRequests()
-        XCTAssertEqual(requests.map { $0.url.path }, ["/api/v1/giveaway", "/api/v1/giveaway"])
-        XCTAssertTrue(requests.allSatisfy { $0.method == "GET" })
-    }
-
-    func testGiveawayAnnouncementRequiresAnOpenEnabledCampaign() {
-        let now = Date(timeIntervalSince1970: 100)
-        let end = now.addingTimeInterval(20)
-        for status: GiveawayCampaign.Status in [.upcoming, .closed, .completed] {
-            XCTAssertNil(GiveawayCampaign(status: status, endsAt: end, announcementEnabled: true, serverNow: now).announcementDuration)
-        }
-        XCTAssertNil(GiveawayCampaign(status: .active, endsAt: end, announcementEnabled: false, serverNow: now).announcementDuration)
-        XCTAssertNil(GiveawayCampaign(status: .active, endsAt: now, announcementEnabled: true, serverNow: now).announcementDuration)
-    }
-
-    func testGiveawayLinksOpenNativePageInTheRequestedLanguage() throws {
-        for (path, isHebrew) in [("/giveaway", false), ("/he/giveaway/", true)] {
+    func testRetiredCampaignLinksReturnToDiscover() throws {
+        for path in ["/giveaway", "/giveaway/", "/he/giveaway", "/he/giveaway/"] {
             let url = try XCTUnwrap(URL(string: "https://seret.site" + path))
-            XCTAssertEqual(UniversalLinkDestination.parse(url), .giveaway(GiveawayRoute(isHebrew: isHebrew)))
+            XCTAssertEqual(UniversalLinkDestination.parse(url), .discover)
         }
-    }
-
-    func testGiveawayEntryMapsSuccessValidationClosureAndRateLimiting() async throws {
-        let transport = StubTransport(responses: [
-            httpResponse(#"{"status":"accepted"}"#),
-            httpResponse(#"{"status":"invalid"}"#, statusCode: 400),
-            httpResponse(#"{"status":"closed"}"#, statusCode: 409),
-            httpResponse("", statusCode: 429),
-        ])
-        let api = URLSessionKartiseretAPI(baseURL: URL(string: "https://seret.site")!, transport: transport)
-
-        var results: [GiveawayEntryResult] = []
-        for _ in 0..<4 { results.append(try await api.enterGiveaway(email: "test@example.com")) }
-        XCTAssertEqual(results, [.accepted, .invalid, .unavailable(.closed), .limited])
-        let requests = await transport.capturedRequests()
-        let request = try XCTUnwrap(requests.first)
-        XCTAssertEqual(request.url.path, "/api/v1/giveaway/entries")
-        XCTAssertEqual(request.method, "POST")
-        XCTAssertEqual(request.headers["Content-Type"], "application/json")
-        XCTAssertNil(request.headers["Authorization"])
-        let payload = try JSONSerialization.jsonObject(with: XCTUnwrap(request.body)) as? [String: String]
-        XCTAssertEqual(payload, ["email": "test@example.com"])
     }
 
     func testHomepageFeaturedRanksMoviesWithoutWeeklyLineupAndInsertsPromotion() async throws {
