@@ -12,6 +12,9 @@ const requests = new AsyncLocalStorage<TimingContext>();
 type Stage =
   | "handler_load"
   | "ssr_load"
+  | "homepage_featured"
+  | "homepage_tickets"
+  | "homepage_recheck"
   | "row_mapping"
   | "runtime_init"
   | "db_checkout"

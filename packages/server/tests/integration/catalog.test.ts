@@ -635,6 +635,63 @@ describe("PostgreSQL 17 integration", () => {
     }
   });
 
+  it("keeps the latest valid presale minute across tied, malformed and nonstandard ticket links", async () => {
+    const featured = new HomepageFeaturedService(runtimeDatabase.db);
+    const ids = [9100291, 9100292, 9100293, 9100294, 9100295];
+    const ticket = "https://tickets.example.test/presale";
+    const slot = (
+      tmdbId: number,
+      showtime: string,
+      englishHref: string | null,
+      hebrewHref: string | null = null,
+    ) => ({
+      tmdbId,
+      dateOfShowing: "2026-11-22",
+      showtime,
+      englishHref,
+      hebrewHref,
+    });
+    try {
+      await adminDatabase.db
+        .insert(schema.movieReleaseDates)
+        .values(
+          ids.map((tmdbId) => ({ tmdbId, localReleaseDate: "2026-11-23" })),
+        );
+      await adminDatabase.db
+        .insert(schema.finalShowtimes)
+        .values([
+          slot(9100291, "00:45", ticket),
+          slot(9100291, "01:02", "invalid"),
+          slot(9100292, "01:02", "invalid"),
+          slot(9100292, "01:02", null, ticket),
+          slot(9100293, "01:02", "https://localhost:8443/t"),
+          slot(9100294, "01:02", null),
+          slot(9100294, "01:04", "not a ticket"),
+          slot(9100295, "00:45", ticket),
+          slot(9100295, "01:02", ticket),
+        ]);
+      const selected = async (instant: string) => {
+        const { data } = await featured.readPublic(new Date(instant));
+        return ids.filter((id) =>
+          data.ranking?.ticketedUpcomingIds.includes(String(id)),
+        );
+      };
+      expect(await selected("2026-11-22T23:00:59Z")).toEqual([
+        9100291, 9100292, 9100293, 9100295,
+      ]);
+      expect(await selected("2026-11-22T23:01:00Z")).toEqual([
+        9100292, 9100293, 9100295,
+      ]);
+    } finally {
+      await adminDatabase.db
+        .delete(schema.finalShowtimes)
+        .where(inArray(schema.finalShowtimes.tmdbId, ids));
+      await adminDatabase.db
+        .delete(schema.movieReleaseDates)
+        .where(inArray(schema.movieReleaseDates.tmdbId, ids));
+    }
+  });
+
   it("supplies homepage ranking dates and only counts current ticket-linked screenings", async () => {
     const featured = new HomepageFeaturedService(runtimeDatabase.db);
     const released = 9100280;

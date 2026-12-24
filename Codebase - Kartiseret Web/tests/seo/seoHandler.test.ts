@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   getProductionPublicDataRepository: vi.fn(),
   withPublicationSnapshot: vi.fn(),
   readHomepageFeatured: vi.fn(),
+  preloadPublicRenderer: vi.fn(),
   renderBuiltPublicApplication: vi.fn(),
   readProductionPagePreferences: vi.fn(),
   publicRouteRecords: new Map<
@@ -93,6 +94,7 @@ vi.mock("node:fs", async (importOriginal) => ({
     '<!doctype html><html lang="en"><head><!-- SEO_META_START --><title>base</title><!-- SEO_META_END --></head><body><div id="root"></div></body></html>',
 }));
 vi.mock("../../server/seo/renderer.js", () => ({
+  preloadPublicRenderer: mocks.preloadPublicRenderer,
   renderBuiltPublicApplication: mocks.renderBuiltPublicApplication,
 }));
 
@@ -290,6 +292,7 @@ describe("SEO request handler", () => {
       createRequest("/api/page", { path: "/third-party-licenses.txt" }),
       response,
     );
+    expect(mocks.preloadPublicRenderer).not.toHaveBeenCalled();
     expect(response.statusCode).toBe(200);
     expect(response.headers.get("content-type")).toBe(
       "text/plain; charset=utf-8",
@@ -388,6 +391,9 @@ describe("SEO request handler", () => {
       mixed as never,
     );
     expect(mixed.headers.get("cache-control")).toBe("no-store");
+    expect(mocks.preloadPublicRenderer).toHaveBeenCalledBefore(
+      mocks.readHomepageFeatured,
+    );
     expect(mocks.readHomepageFeatured).toHaveBeenCalledBefore(
       mocks.withPublicationSnapshot,
     );
