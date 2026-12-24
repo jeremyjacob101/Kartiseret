@@ -1,8 +1,8 @@
 import { ticketNavigation, selectUserTicketAlert, ticketTargetsQueryOptions, ticketAlertMutationOptions, ticketAlertPreferencesQueryOptions, ticketAlertQueryKeys, userTicketAlertSubscriptionsQueryOptions } from "../../data/ticketAlerts";
 import { DEFAULT_TICKET_ALERT_CRITERIA, resolveTicketAlertCriteria } from "@kartiseret/contracts/private-data";
+import { useIsHydratingPreferences, useUserPreferencesStore } from "../../stores/userPreferencesStore";
 import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
 import { usePublicationRevision } from "../../hooks/usePublicationRevision";
-import { useUserPreferencesStore } from "../../stores/userPreferencesStore";
 import { usePublicRenderClock } from "../../contexts/PublicRenderClock";
 import { normalizeTicketAlertTmdbId } from "../../domain/ticketAlerts";
 import { getShowtimeSelectionPath } from "../../data/publicRoutes.js";
@@ -29,12 +29,15 @@ function TicketAlertBellIcon({ checked }: { checked: boolean }) {
 
 export function TicketAlertControl({ movie }: TicketAlertControlProps) {
   usePublicationRevision();
-  const { userId, preferencesLoading } = useUserPreferencesStore(
+  const { userId, loading } = useUserPreferencesStore(
     useShallow((state) => ({
       userId: state.user?.id ?? null,
-      preferencesLoading: state.loading,
+      loading: state.loading,
     })),
   );
+
+  // A public snapshot can say "loaded" before the session and saved city are known.
+  const preferencesLoading = useIsHydratingPreferences() || loading;
 
   return (
     <TicketAlertControlContent

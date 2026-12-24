@@ -465,6 +465,11 @@ const userPreferencesStore = create<UserPreferencesStoreState>()(() => ({
 const publicPreferenceSnapshotContext =
   createContext<UserPreferencesStoreState | null>(null);
 
+/** The initial render uses a fixed snapshot until the live store can take over. */
+export function useIsHydratingPreferences(): boolean {
+  return useContext(publicPreferenceSnapshotContext) !== null;
+}
+
 type UserPreferencesSelector<Selected> = (
   state: UserPreferencesStoreState,
 ) => Selected;

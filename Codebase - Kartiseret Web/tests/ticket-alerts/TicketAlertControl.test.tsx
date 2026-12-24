@@ -1,13 +1,13 @@
+import { preparePublicPagePreferenceState, PublicPreferencesSnapshotProvider, useUserPreferencesStore } from "../../src/stores/userPreferencesStore";
 import { decodeStructuredShowtimeShareCode, getJerusalemCinemaDate } from "@kartiseret/contracts/showtime-links";
 import { ticketTargetsQueryOptions, ticketAlertQueryKeys } from "../../src/data/ticketAlerts";
 import { TicketAlertControl } from "../../src/components/scroller/TicketAlertControl";
 import { DEFAULT_TICKET_ALERT_CRITERIA } from "@kartiseret/contracts/private-data";
-import { useUserPreferencesStore } from "../../src/stores/userPreferencesStore";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translateHebrewText } from "../../src/i18n/hebrewDictionary";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { OPEN_AUTH_MENU_EVENT } from "../../src/lib/authMenu";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
 import { queryClient } from "../../src/lib/queryClient";
 import { LocaleProvider } from "../../src/i18n/locale";
 import userEvent from "@testing-library/user-event";
@@ -125,6 +125,61 @@ describe("TicketAlertControl", () => {
       screen.getByText("Checking ticket availability."),
     ).toBeInTheDocument();
   });
+
+  it.each(["guest", "account"])(
+    "waits through the public snapshot and pending %s session before requesting targets",
+    async (session) => {
+      useUserPreferencesStore.setState({ loading: true });
+      render(
+        <MemoryRouter>
+          <QueryClientProvider client={queryClient}>
+            <PublicPreferencesSnapshotProvider
+              snapshot={preparePublicPagePreferenceState()}
+            >
+              <TicketAlertControl movie={sampleMovie} />
+            </PublicPreferencesSnapshotProvider>
+          </QueryClientProvider>
+        </MemoryRouter>,
+      );
+
+      // The provider releases the server snapshot on the first animation frame.
+      await act(async () => {
+        await new Promise<void>((resolve) => {
+          window.requestAnimationFrame(() => resolve());
+        });
+      });
+      expect(discoveries).not.toHaveBeenCalled();
+      expect(
+        screen.getByRole("button", { name: /Checking tickets/ }),
+      ).toBeDisabled();
+
+      const user =
+        session === "account"
+          ? { id: "550e8400-e29b-41d4-a716-446655440000", email: null }
+          : null;
+      if (user) {
+        queryClient.setQueryData(ticketAlertQueryKeys.preferences(user.id), {
+          ...DEFAULT_TICKET_ALERT_CRITERIA,
+          cities: ["Haifa"],
+        });
+        queryClient.setQueryData(
+          ticketAlertQueryKeys.subscriptions(user.id),
+          [],
+        );
+      }
+      act(() => {
+        useUserPreferencesStore.setState((state) => ({
+          loading: false,
+          user,
+          preferences: { ...state.preferences, location: "Tel Aviv" },
+        }));
+      });
+      await waitFor(() => expect(discoveries).toHaveBeenCalledTimes(1));
+      expect(
+        JSON.parse(discoveries.mock.calls[0]![1].body).alert.cities,
+      ).toEqual([user ? "Haifa" : "Tel Aviv"]);
+    },
+  );
 
   it("sends only resolved criteria in the private body", async () => {
     renderControl();
