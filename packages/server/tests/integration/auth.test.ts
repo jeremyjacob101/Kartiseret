@@ -39,6 +39,7 @@ const secret = "integration-auth-secret-at-least-32-characters";
 const internalSecret = "integration-internal-secret-at-least-32-characters";
 const captured: AuthEmail[] = [];
 const appleKey = generateKeyPairSync("ec", { namedCurve: "P-256" });
+const idTokenKey = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const appleClientId = "com.example.kartiseret.web";
 const googleClientId = "kartiseret-integration.apps.googleusercontent.com";
 const authOptions: ApplicationAuthOptions = {
@@ -817,13 +818,13 @@ describe.sequential(
         email_verified: true,
         name: "Test member",
       })
-        .setProtectedHeader({ alg: "ES256", kid: "TESTKEY" })
+        .setProtectedHeader({ alg: "RS256", kid: "TESTKEY" })
         .setSubject("integration-google-subject")
         .setIssuer("https://accounts.google.com")
         .setAudience(googleClientId)
         .setIssuedAt()
         .setExpirationTime("5m")
-        .sign(appleKey.privateKey);
+        .sign(idTokenKey.privateKey);
       if (!appleProvider || !googleProvider) {
         throw new Error("Expected Apple and Google providers.");
       }
@@ -832,19 +833,19 @@ describe.sequential(
           throw new Error("Expected JWKS verification.");
         }
         vi.spyOn(provider.idToken, "jwks").mockResolvedValue(
-          appleKey.publicKey,
+          idTokenKey.publicKey,
         );
       }
       const tokens = await Promise.all(
         [address, "pr5-apple-relay@example.test"].map((email) =>
           new SignJWT({ email, email_verified: true })
-            .setProtectedHeader({ alg: "ES256", kid: "TESTKEY" })
+            .setProtectedHeader({ alg: "RS256", kid: "TESTKEY" })
             .setSubject(`apple-${email}`)
             .setIssuer("https://appleid.apple.com")
             .setAudience(appleClientId)
             .setIssuedAt()
             .setExpirationTime("5m")
-            .sign(appleKey.privateKey),
+            .sign(idTokenKey.privateKey),
         ),
       );
       const exchange = vi.spyOn(appleProvider, "validateAuthorizationCode");
@@ -853,13 +854,13 @@ describe.sequential(
         email: nativeAddress,
         email_verified: true,
       })
-        .setProtectedHeader({ alg: "ES256", kid: "TESTKEY" })
+        .setProtectedHeader({ alg: "RS256", kid: "TESTKEY" })
         .setSubject(`apple-${nativeAddress}`)
         .setIssuer("https://appleid.apple.com")
         .setAudience(appleClientId)
         .setIssuedAt()
         .setExpirationTime("5m")
-        .sign(appleKey.privateKey);
+        .sign(idTokenKey.privateKey);
       const nativeVerifier =
         "native-apple-sign-in-verifier-0123456789-ABCDEFGHIJK";
       const nativeChallenge = createHash("sha256")
@@ -1030,6 +1031,7 @@ describe.sequential(
         );
         const signOut = await post("/api/auth/sign-out", {}, secondSession);
         expect(signOut.status).toBe(200);
+        // Better Auth rejects revoked sessions before our session mismatch check.
         expect(
           (
             await finishLink(
@@ -1038,10 +1040,10 @@ describe.sequential(
               [secondSession, cookies(revokedStart)].join("; "),
             )
           ).get("error"),
-        ).toBe("link_session_changed");
+        ).toBe("unable_to_link_account");
         expect(
           (await finishLink(revokedAndroidState, relayToken)).get("error"),
-        ).toBe("link_session_changed");
+        ).toBe("unable_to_link_account");
 
         // A live Android bearer session may finish in a separate Custom Tab.
         const nativeState = stateOf(await startBearerLink(nativeToken));
@@ -1148,17 +1150,17 @@ describe.sequential(
       }
       const jwks = vi
         .spyOn(provider.idToken, "jwks")
-        .mockResolvedValue(appleKey.publicKey);
+        .mockResolvedValue(idTokenKey.publicKey);
       const email = "native-apple-deletion@example.test";
       const issueToken = (subject: string) =>
         new SignJWT({ email, email_verified: true })
-          .setProtectedHeader({ alg: "ES256", kid: "TESTKEY" })
+          .setProtectedHeader({ alg: "RS256", kid: "TESTKEY" })
           .setSubject(subject)
           .setIssuer("https://appleid.apple.com")
           .setAudience(bundleId)
           .setIssuedAt()
           .setExpirationTime("5m")
-          .sign(appleKey.privateKey);
+          .sign(idTokenKey.privateKey);
       const identityToken = await issueToken("native-apple-subject");
       const differentIdentityToken = await issueToken("different-subject");
       const send = (path: string, body: object, session?: string) =>
