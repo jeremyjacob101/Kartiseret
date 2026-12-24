@@ -21,7 +21,7 @@ export function privateIdentityChanged(userId: string | null): void {
       query.queryKey[0] === "letterboxdSources" ||
       query.queryKey[0] === "walletTickets" ||
       (query.queryKey[0] === "ticketAlerts" &&
-        query.queryKey[1] !== "availability"),
+        (query.queryKey[1] !== "availability" || query.queryKey.length > 3)),
   };
   void queryClient.cancelQueries(filter);
   queryClient.removeQueries(filter);

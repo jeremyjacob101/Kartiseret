@@ -11,7 +11,8 @@ import { normalizeTicketAlertTmdbId } from "../domain/ticketAlerts";
 const userIdSchema = applicationIdentitySchema.shape.id;
 import { privateApiResponse } from "./privateApi";
 import { queryClient } from "../lib/queryClient";
-import { getPublicationResponse, ApiRequestError } from "./apiClient";
+import { movieTargetsResponseSchema } from "@kartiseret/contracts/ticket-summary";
+import { getPublicationResponse, isUnsupportedRead, ApiRequestError } from "./apiClient";
 import { currentPublicationRevision, refreshPublicationCollections } from "./publicationRevision.js";
 import type { z } from "zod";
 
@@ -304,6 +305,119 @@ export function ticketAlertAvailabilityQueryOptions(
   });
 }
 
+type TicketTarget = { city: string; date: string; showtime: string };
+
+export function ticketTargetsQueryOptions(
+  movieId: string,
+  userId: string | null,
+  criteria: TicketAlertCriteria,
+  fromDate = getJerusalemCinemaDate(),
+  compact = true,
+) {
+  const tmdbId = normalizeTicketAlertTmdbId(movieId);
+  const revision = currentPublicationRevision();
+  const cities = criteria.cities ?? [];
+  return queryOptions({
+    queryKey: [
+      ...ticketAlertQueryKeys.availability(tmdbId, fromDate),
+      userId,
+      criteria,
+      compact,
+    ] as const,
+    queryFn: async ({ signal }): Promise<TicketTarget[]> => {
+      if (!cities.length) return [];
+      if (compact) {
+        try {
+          const { response } = await getPublicationResponse(
+            "/api/v2/ticket-availability/discover",
+            movieTargetsResponseSchema,
+            signal,
+            revision,
+            {
+              kind: "status",
+              client: "web",
+              tmdbId,
+              fromDate,
+              alert: criteria,
+            },
+          );
+          const { targets } = response.data;
+          if (
+            new Set(targets.map((x) => x.city)).size !== targets.length ||
+            targets.some(
+              (x) =>
+                !cities.some((city) => city === x.city) || x.date < fromDate,
+            )
+          )
+            throw new ApiRequestError(
+              502,
+              "invalid_response",
+              "Invalid ticket targets.",
+            );
+          return targets;
+        } catch (error) {
+          if (
+            error instanceof ApiRequestError &&
+            error.code === "publication_changed"
+          )
+            await refreshPublicationCollections();
+          if (!isUnsupportedRead(error)) throw error;
+          signal.throwIfAborted();
+        }
+      }
+      const rows = await fetchLinkedShowtimeRows(
+        tmdbId,
+        fromDate,
+        signal,
+        revision,
+      );
+      return cities.flatMap((city) => {
+        const row = selectTicketAlertShowtime(rows, {
+          ...criteria,
+          cities: [city],
+        });
+        return row ? [{ city, date: row.date, showtime: row.time }] : [];
+      });
+    },
+    retry: (count, error) =>
+      !(
+        error instanceof ApiRequestError && error.code === "publication_changed"
+      ) && count < 1,
+    staleTime: TICKET_ALERT_STALE_TIME,
+    gcTime: TICKET_ALERT_STALE_TIME,
+  });
+}
+
+// The control only consumes city and date. Cinema and URL ties within the
+// winning city produce the same share code.
+export function ticketNavigation(
+  targets: readonly TicketTarget[],
+  criteria: TicketAlertCriteria,
+  movieCode?: string,
+) {
+  const first = [...targets].sort(
+    (a, b) =>
+      a.date.localeCompare(b.date) ||
+      getShowtimeSortValue(a.showtime) - getShowtimeSortValue(b.showtime) ||
+      a.city.localeCompare(b.city),
+  )[0];
+  const code = movieCodeSchema.safeParse(movieCode);
+  return first
+    ? {
+        city: first.city,
+        shareState: code.success
+          ? {
+              movieCode: code.data,
+              city: first.city,
+              date: first.date,
+              filterMask: filterMaskFromUnchecked(criteria.filters),
+              excludedCinemaIds: [],
+            }
+          : null,
+      }
+    : null;
+}
+
 export function userTicketAlertSubscriptionsQueryOptions(
   userId: string | null,
 ) {
@@ -426,6 +540,11 @@ export function ticketAlertMutationOptions(
     mutationFn: (change: TicketAlertChange) =>
       changeTicketAlert(client, userId, id, change),
     onSuccess: async (result) => {
+      if (result.kind === "available") {
+        await client.invalidateQueries({
+          queryKey: ticketAlertQueryKeys.availabilities(),
+        });
+      }
       if (result.kind === "account" && userId) {
         const validatedUserId = parseBoundary(
           userIdSchema,

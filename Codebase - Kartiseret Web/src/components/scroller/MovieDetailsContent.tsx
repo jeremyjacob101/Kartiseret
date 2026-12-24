@@ -2,9 +2,11 @@ import { APP_TIME_ZONE, getNextShowtimePrefetchDayCount, INITIAL_SHOWTIME_WINDOW
 import { buildShowtimeFilterSelections, filterTheatersBySelections, getShowtimeFilterOptions, updateShowtimeFilterState, type ShowtimeFilterOptions, type ShowtimeFilterSelections, type ShowtimeFilterState } from "../showtimes/showtimeFilters";
 import { cinemaIdForLocation, findCinemaIdentityForScreening, getCinemaIdentitiesForCity } from "@kartiseret/contracts/cinema-identities";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type Ref } from "react";
+import { ApiRequestError, isUnsupportedRead, getPublicationResponse } from "../../data/apiClient";
 import { getDubBadge, getScreeningTypeBadgeLabel } from "../showtimes/showtimeUtils";
 import { useShowtimeViewPreferences } from "../showtimes/useShowtimeViewPreferences";
 import { ALL_LOCATIONS, type AppLocation } from "../../prefs/definitions/locations";
+import { refreshPublicationCollections } from "../../data/publicationRevision";
 import { usePublicationRevision } from "../../hooks/usePublicationRevision";
 import { useUserPreferencesStore } from "../../stores/userPreferencesStore";
 import { type RatingSource } from "../../prefs/definitions/ratingSources";
@@ -21,7 +23,6 @@ import { ShowtimesCityLink } from "../../routing/ShowtimesCityLink";
 import { ShowtimeDayPicker } from "../showtimes/ShowtimeDayPicker";
 import { CinemaRouteLink } from "../../routing/CinemaRouteLink";
 import { MovieTrailerModal } from "../showtimes/ShowtimeShared";
-import { getPublicationResponse } from "../../data/apiClient";
 import { ShowtimeBadges } from "../showtimes/ShowtimeBadges";
 import { TheaterMapDialog } from "../maps/TheaterMapDialog";
 import { getTheaterTheme } from "../showtimes/theaterTheme";
@@ -991,7 +992,7 @@ export function MovieDetailsContent({
     !showtimeDateError &&
     (shouldShowCityUnavailableState ||
       effectiveSelectedShowtimeDay?.theaters.length === 0);
-  const options = JSON.stringify({
+  const options = {
     id: movie.tmdbId,
     date,
     exclude: [...excludedCinemaIds],
@@ -1001,23 +1002,45 @@ export function MovieDetailsContent({
         [...values],
       ]),
     ),
-  });
+  };
   const nearby = useQuery({
     queryKey: ["nearby", publicationRevision, location, cinemaDate, options],
     enabled: needsNearby,
-    queryFn: async ({ signal }) =>
-      (
-        await getPublicationResponse(
-          "/api/v1/showtimes/nearby?options=" + encodeURIComponent(options),
-          z.object({
-            data: z.record(z.string(), z.string().date()),
-            error: z.null(),
-          }),
-          signal,
-          publicationRevision,
+    queryFn: async ({ signal }) => {
+      const path = "/api/v1/showtimes/nearby";
+      const schema = z.object({
+        data: z.record(z.string(), z.string().date()),
+        error: z.null(),
+      });
+      try {
+        return (
+          await getPublicationResponse(
+            path,
+            schema,
+            signal,
+            publicationRevision,
+            options,
+          )
+        ).response.data;
+      } catch (error) {
+        if (
+          error instanceof ApiRequestError &&
+          error.code === "publication_changed"
         )
-      ).response.data,
-    staleTime: 30000,
+          await refreshPublicationCollections();
+        if (!isUnsupportedRead(error)) throw error;
+        signal.throwIfAborted();
+        return (
+          await getPublicationResponse(
+            path + "?options=" + encodeURIComponent(JSON.stringify(options)),
+            schema,
+            signal,
+            publicationRevision,
+          )
+        ).response.data;
+      }
+    },
+    staleTime: 60000,
     refetchInterval: 60000,
   });
   const nearbyCityChoices: NearbyCityChoice[] =

@@ -1,8 +1,9 @@
-import { selectTicketAlertAvailability, selectUserTicketAlert, ticketAlertAvailabilityQueryOptions, ticketAlertMutationOptions, ticketAlertPreferencesQueryOptions, ticketAlertQueryKeys, userTicketAlertSubscriptionsQueryOptions } from "../../data/ticketAlerts";
+import { ticketNavigation, selectUserTicketAlert, ticketTargetsQueryOptions, ticketAlertMutationOptions, ticketAlertPreferencesQueryOptions, ticketAlertQueryKeys, userTicketAlertSubscriptionsQueryOptions } from "../../data/ticketAlerts";
 import { DEFAULT_TICKET_ALERT_CRITERIA, resolveTicketAlertCriteria } from "@kartiseret/contracts/private-data";
 import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
 import { usePublicationRevision } from "../../hooks/usePublicationRevision";
 import { useUserPreferencesStore } from "../../stores/userPreferencesStore";
+import { usePublicRenderClock } from "../../contexts/PublicRenderClock";
 import { normalizeTicketAlertTmdbId } from "../../domain/ticketAlerts";
 import { getShowtimeSelectionPath } from "../../data/publicRoutes.js";
 import { Bell, Check, LoaderCircle, Ticket } from "lucide-react";
@@ -10,8 +11,8 @@ import { localizePathname } from "../../i18n/localeRouting";
 import { requestAuthMenuOpen } from "../../lib/authMenu";
 import type { Movie } from "../../data/movieCatalog";
 import { useShallow } from "zustand/react/shallow";
+import { useEffect, type ReactNode } from "react";
 import { useLocale } from "../../i18n/locale";
-import type { ReactNode } from "react";
 
 type TicketAlertControlProps = {
   movie: Movie;
@@ -54,10 +55,6 @@ function TicketAlertControlContent({
   preferencesLoading: boolean;
 }) {
   const tmdbId = normalizeTicketAlertTmdbId(movie.tmdbId);
-  const availabilityQuery = useQuery({
-    ...ticketAlertAvailabilityQueryOptions(tmdbId),
-    enabled: !preferencesLoading,
-  });
   const subscriptionsQuery = useQuery({
     ...userTicketAlertSubscriptionsQueryOptions(userId),
     enabled: Boolean(userId) && !preferencesLoading,
@@ -84,12 +81,26 @@ function TicketAlertControlContent({
     preferredCity,
   );
   const completedCities = subscription?.completedCities ?? [];
-  const availableCities = (criteria.cities ?? []).filter((city) =>
-    selectTicketAlertAvailability(
-      availabilityQuery.data ?? [],
-      { ...criteria, cities: [city] },
-      movie.movieCode,
-    ));
+  const waitingOnAccount =
+    preferencesLoading ||
+    Boolean(userId && (!subscriptionsQuery.data || !preferencesQuery.data));
+  const outstanding =
+    subscription &&
+    criteria.notificationMode === "first_per_city" &&
+    (criteria.cities ?? []).some((city) => !completedCities.includes(city));
+  const needsTargets = !waitingOnAccount && !outstanding;
+  const { cinemaDate, include } = usePublicRenderClock();
+  const availabilityQuery = useQuery({
+    ...ticketTargetsQueryOptions(tmdbId, userId, criteria, cinemaDate),
+    enabled: needsTargets,
+  });
+  const targets = needsTargets ? (availabilityQuery.data ?? []) : [];
+  const expired = targets.some((row) => !include(row.date, row.showtime));
+  const refreshTargets = availabilityQuery.refetch;
+  useEffect(() => {
+    if (expired) void refreshTargets({ cancelRefetch: false });
+  }, [expired, refreshTargets]);
+  const availableCities = targets.map((x) => x.city);
   const hasCitiesLeft =
     criteria.notificationMode === "first_per_city" &&
     (criteria.cities ?? []).some(
@@ -101,20 +112,24 @@ function TicketAlertControlContent({
       ? Boolean(subscription && !hasCitiesLeft)
       : completedCities.length > 0 || Boolean(subscription?.notifiedAt);
   const loadFailed =
-    (availabilityQuery.isError && !availabilityQuery.data) ||
+    (needsTargets &&
+      availabilityQuery.isError &&
+      (!availabilityQuery.data || expired)) ||
+    expired ||
     (Boolean(userId) &&
       subscriptionsQuery.isError &&
       !subscriptionsQuery.data) ||
     (Boolean(userId) && preferencesQuery.isError && !preferencesQuery.data);
   const state = {
-    availability: selectTicketAlertAvailability(
-      availabilityQuery.data ?? [],
-      criteria,
-      movie.movieCode,
-    ),
+    availability:
+      hasCitiesLeft || expired
+        ? null
+        : ticketNavigation(targets, criteria, movie.movieCode),
     loading:
       preferencesLoading ||
-      availabilityQuery.isPending ||
+      (needsTargets &&
+        (availabilityQuery.isPending ||
+          (expired && availabilityQuery.isFetching))) ||
       (Boolean(userId) && subscriptionsQuery.isPending) ||
       (Boolean(userId) && preferencesQuery.isPending),
     pending,
@@ -122,7 +137,7 @@ function TicketAlertControlContent({
     notified: complete,
     error:
       mutation.error?.message ??
-      availabilityQuery.error?.message ??
+      (needsTargets ? availabilityQuery.error?.message : null) ??
       (userId
         ? (subscriptionsQuery.error?.message ?? preferencesQuery.error?.message)
         : null),
@@ -170,9 +185,10 @@ function TicketAlertControlContent({
         className="ticket-alert-button"
         type="button"
         onClick={() => {
-          void availabilityQuery.refetch();
+          if (needsTargets) void availabilityQuery.refetch();
           if (userId) {
-            void subscriptionsQuery.refetch();
+            if (subscriptionsQuery.isError) void subscriptionsQuery.refetch();
+            if (preferencesQuery.isError) void preferencesQuery.refetch();
           }
         }}
       >

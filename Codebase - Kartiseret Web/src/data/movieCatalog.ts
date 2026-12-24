@@ -3,11 +3,12 @@ import { createShowtimeInclusionPredicate, getCinemaDayDate, getShowtimeSortValu
 import { assertPublication, currentPublicationRevision, publicationOf, refreshPublicationCollections, tagPublication } from "./publicationRevision.js";
 import { addCalendarDays, getTargetedShowtimePrefetchRange } from "@kartiseret/contracts/showtime-links";
 import { ALL_LOCATIONS, DEFAULT_LOCATION, type AppLocation } from "../prefs/definitions/locations.js";
+import { isUnsupportedRead, getPublicationResponse, ApiRequestError } from "./apiClient";
 import { mutationOptions, queryOptions, type QueryClient } from "@tanstack/react-query";
+import { movieWindowResponseSchema } from "@kartiseret/contracts/ticket-summary";
 import { movieAltOptionSchema, type Movie } from "@kartiseret/contracts/movies";
 import { parseBoundary, movieCodeSchema } from "@kartiseret/contracts/runtime";
 import { correctionResponseSchema } from "@kartiseret/contracts/private-data";
-import { getPublicationResponse, ApiRequestError } from "./apiClient";
 import { adminMovieEditPayloadSchema } from "./externalSchemas";
 import { ticketAlertQueryKeys } from "./ticketAlerts";
 import { queryClient } from "../lib/queryClient.js";
@@ -1287,6 +1288,87 @@ async function ensureMovieShowtimeWindowLoaded(
   );
 }
 
+// After a fully covered, empty first week the skip button needs the first
+// actual day. Only certify the empty prefix and the returned week. Later
+// dates remain loadable through the regular focused range reader.
+async function discoverMovieWeek(
+  city: AppLocation,
+  tmdbId: string,
+  data: ShowtimeCityData,
+) {
+  const fromDate = fixedAppDateString;
+  const revision = currentPublicationRevision();
+  const start = addDaysToIsoDate(fromDate, 7);
+  const end = getShowtimeWindowEndDateString(SHOWTIME_WINDOW_DAY_COUNT);
+  const first = selectMovieShowtimeDays(data, tmdbId).find(
+    (day) => day.theaters.length,
+  )?.date;
+  if (
+    !getMissingMovieShowtimeDateRanges(data, tmdbId, start, first ?? end).length
+  )
+    return;
+  const movie = await ensureMovieByTmdbId(tmdbId);
+  if (!movie || revision !== currentPublicationRevision()) return;
+  try {
+    const result = await queryClient.fetchQuery({
+      queryKey: ["movieWindow", revision, city, tmdbId, fromDate],
+      staleTime: 60000,
+      retry: false,
+      queryFn: async ({ signal }) => {
+        const { response, revision: actual } = await getPublicationResponse(
+          "/api/v2/ticket-availability/discover",
+          movieWindowResponseSchema,
+          signal,
+          revision,
+          { kind: "window", tmdbId, city, fromDate },
+        );
+        const { through, showtimes } = response.data;
+        if (
+          through < start ||
+          through > end ||
+          (!showtimes.length && through !== end) ||
+          showtimes.some(
+            (row) =>
+              row.tmdbId !== tmdbId ||
+              row.screeningCity !== city ||
+              row.dateOfShowing < start ||
+              row.dateOfShowing > through,
+          )
+        )
+          throw new ApiRequestError(
+            502,
+            "invalid_response",
+            "Invalid movie window.",
+          );
+        return { through, showtimes, actual };
+      },
+    });
+    mergeMovieShowtimeRangeResult(
+      movie,
+      {
+        city,
+        tmdbId,
+        startDate: start,
+        endDate: result.through,
+        publicationRevision: result.actual,
+      },
+      tagPublication(result.showtimes, result.actual),
+    );
+  } catch (error) {
+    if (
+      error instanceof ApiRequestError &&
+      error.code === "publication_changed"
+    )
+      await refreshPublicationCollections();
+    if (!isUnsupportedRead(error)) throw error;
+    await ensureMovieShowtimeWindowLoaded(
+      city,
+      tmdbId,
+      SHOWTIME_WINDOW_DAY_COUNT,
+    );
+  }
+}
+
 export async function loadInitialMovieShowtimes(
   city: AppLocation,
   tmdbId: string,
@@ -1310,13 +1392,11 @@ export async function loadInitialMovieShowtimes(
   const hasWeek = selectMovieShowtimeDays(data, tmdbId).some(
     (day) => day.date <= weekEnd && day.theaters.length > 0,
   );
-  if (!hasWeek) {
-    await ensureMovieShowtimeWindowLoaded(
-      city,
-      tmdbId,
-      SHOWTIME_WINDOW_DAY_COUNT,
-    );
-  } else if (selectedDate > fixedAppDateString) {
+  if (!hasWeek) await discoverMovieWeek(city, tmdbId, data);
+  if (
+    selectedDate > fixedAppDateString &&
+    revision === currentPublicationRevision()
+  ) {
     await prefetchMovieShowtimesAfterDate(city, tmdbId, selectedDate);
   }
 }

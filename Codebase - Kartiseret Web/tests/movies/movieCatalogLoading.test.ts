@@ -465,7 +465,25 @@ describe("targeted movie days", () => {
     "preserves availability at offset %i, respecting the exclusive limit",
     async (offset) => {
       const calls: string[][] = [];
-      const fetch = installFetch((input) => {
+      const fetch = installFetch((input, init) => {
+        if (init?.method === "POST") {
+          expect(JSON.parse(String(init.body))).toEqual({
+            kind: "window",
+            tmdbId: "101",
+            fromDate: day(0),
+            city: "Jerusalem",
+          });
+          const through = day(Math.min(179, offset + 6));
+          calls.push([day(7), through]);
+          return response({
+            data: {
+              version: 2,
+              through,
+              showtimes: offset < 180 ? [row(day(offset))] : [],
+            },
+            error: null,
+          });
+        }
         const params = new URL(String(input), "https://example.test")
           .searchParams;
         const start = params.get("startDate")!,
@@ -495,15 +513,22 @@ describe("targeted movie days", () => {
           ? [[day(1), day(6)]]
           : [
               [day(1), day(6)],
-              [day(7), day(179)],
+              [day(7), day(Math.min(179, offset + 6))],
             ],
       );
       expect(
-        fetch.mock.calls.every(([url]) => String(url).includes("tmdbId=101")),
+        fetch.mock.calls.every(
+          ([url, init]) =>
+            init?.method === "POST" || String(url).includes("tmdbId=101"),
+        ),
       ).toBe(true);
       expect(isMovieShowtimeDateLoaded("Jerusalem", "101", day(180))).toBe(
         false,
       );
+      if (offset === 90)
+        expect(isMovieShowtimeDateLoaded("Jerusalem", "101", day(97))).toBe(
+          false,
+        );
       const visible = getMovieShowtimeDays("101", "Jerusalem").filter(
         (x) => x.theaters.length,
       );
@@ -512,13 +537,24 @@ describe("targeted movie days", () => {
       );
     },
   );
-  it("keeps a deep linked day and only requests its missing neighbors", async () => {
+  it("keeps a deep linked day and only requests its missing neighbors on a legacy router", async () => {
     const calls: string[][] = [];
     queryClient.setQueryData(movieCatalogQueryKeys.showtimeCity("Jerusalem"), {
       ...createEmptyShowtimeCityData("Jerusalem"),
       targetedFetchedDatesByTmdbId: { "101": [day(90)] },
     });
-    installFetch((input) => {
+    installFetch((input, init) => {
+      if (init?.method === "POST")
+        return new Response(
+          JSON.stringify({
+            data: null,
+            error: {
+              code: "not_found",
+              message: "The requested API route was not found.",
+            },
+          }),
+          { status: 404 },
+        );
       const params = new URL(String(input), "https://example.test")
         .searchParams;
       calls.push([params.get("startDate")!, params.get("endDate")!]);

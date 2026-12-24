@@ -13,6 +13,16 @@ export class ApiRequestError extends Error {
   }
 }
 
+export function isUnsupportedRead(error: unknown) {
+  return (
+    error instanceof ApiRequestError &&
+    ((error.status === 501 && error.code === "unsupported_version") ||
+      (error.status === 404 &&
+        error.code === "not_found" &&
+        error.message === "The requested API route was not found."))
+  );
+}
+
 export async function getApiResponse<Schema extends z.ZodType>(
   path: string,
   schema: Schema,
@@ -35,7 +45,7 @@ export async function requestApiResponse<Schema extends z.ZodType>(
     (await fetch(path, {
       ...options,
       headers: { Accept: "application/json", ...options.headers },
-      credentials: "same-origin",
+      credentials: options.credentials ?? "same-origin",
     }));
 
   let body: unknown;
@@ -77,19 +87,37 @@ export async function getPublicationResponse<Schema extends z.ZodType>(
   schema: Schema,
   signal?: AbortSignal,
   expectedRevision?: string,
+  privateBody?: unknown,
 ): Promise<{ response: z.output<Schema>; revision: string }> {
+  // A freshly mounted observer can be replaced in the same turn. Let
+  // cancellation win before opening a second private transport.
+  if (privateBody !== undefined) {
+    await Promise.resolve();
+    signal?.throwIfAborted();
+  }
   let revision: string | undefined;
   const response = await requestApiResponse(
     path,
     schema,
     {
-      method: "GET",
       signal,
       cache: "no-store",
-      headers:
-        expectedRevision === undefined
+      ...(privateBody === undefined
+        ? { method: "GET" }
+        : {
+            method: "POST",
+            credentials: "omit",
+            redirect: "error",
+            body: JSON.stringify(privateBody),
+          }),
+      headers: {
+        ...(privateBody === undefined
           ? {}
-          : { [PUBLICATION_REVISION_HEADER]: expectedRevision },
+          : { "Content-Type": "application/json" }),
+        ...(expectedRevision === undefined
+          ? {}
+          : { [PUBLICATION_REVISION_HEADER]: expectedRevision }),
+      },
     },
     (httpResponse) => {
       const value = httpResponse.headers.get(PUBLICATION_REVISION_HEADER);
