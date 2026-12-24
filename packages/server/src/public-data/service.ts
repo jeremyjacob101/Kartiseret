@@ -218,7 +218,7 @@ const databaseCinemathequeRowSchema = z.object({
   showtime: databaseShowtimeRowSchema,
 });
 
-function normalizeLocalTime(value: string | null): string | null {
+export function normalizeLocalTime(value: string | null): string | null {
   if (value === null) {
     return null;
   }
@@ -231,7 +231,7 @@ function normalizeLocalTime(value: string | null): string | null {
   return `${match[1]!.padStart(2, "0")}:${match[2]}`;
 }
 
-function normalizeHttpUrl(value: string | null): string | null {
+export function normalizeHttpUrl(value: string | null): string | null {
   if (value === null) {
     return null;
   }
@@ -294,6 +294,12 @@ export async function getShowtimeRange(
     repository.findShowtimeRows(range),
     commercialOnly ? [] : programScreenings(repository, range),
   ]);
+  return normalizeScheduleRows(rows, cinemathequeRows);
+}
+function normalizeScheduleRows(
+  rows: readonly unknown[],
+  cinemathequeRows: readonly unknown[],
+) {
   const completeRows = (values: readonly unknown[]) =>
     values.filter((value) => {
       const tmdbId = readField(value, "tmdbId");
@@ -690,6 +696,9 @@ export async function getTicketAvailabilityShowtimes(
   fromDate: string,
 ): Promise<TicketAvailabilityShowtime[]> {
   const rows = await repository.findMovieShowtimeRows(tmdbId, fromDate);
+  return normalizeTicketRows(rows);
+}
+function normalizeTicketRows(rows: readonly unknown[]) {
   return rows.flatMap((row) => {
     const parsedRow = databaseShowtimeRowSchema.safeParse(row);
     if (!parsedRow.success) {
@@ -714,6 +723,58 @@ export async function getTicketAvailabilityShowtimes(
     }
     return [normalized.data];
   });
+}
+
+export async function getMovieDay(
+  repository: PublicDataRepository,
+  id: string,
+  city: string,
+  date: string,
+  from: string,
+  commercialOnly: boolean,
+) {
+  if (!repository.movieDayRows) throw new Error("Missing movie day reader");
+  const [rows, program] = await Promise.all([
+    repository.movieDayRows(id, city, date),
+    commercialOnly
+      ? []
+      : programScreenings(repository, {
+          city,
+          startDate: date,
+          endDate: date,
+          tmdbId: id,
+        }),
+  ]);
+  const tickets = date >= from ? normalizeTicketRows(rows) : [];
+  if (commercialOnly) return { showtimes: [], supplement: tickets };
+  const showtimes = normalizeScheduleRows(
+    rows
+      .filter((r) => r.screeningCity === city)
+      .sort((a, b) => a.scheduleOrder - b.scheduleOrder),
+    program,
+  ).map(({ tmdbId: _id, ...row }) => row);
+  // The client merges in its programme cache before the raw ticket
+  // aliases. Retain that precedence and every distinct language/URL pair.
+  const key = (r: TicketAvailabilityShowtime) =>
+    JSON.stringify([
+      r.screeningCity,
+      r.dateOfShowing,
+      r.cinema,
+      r.showtime,
+      r.englishHref,
+      r.hebrewHref,
+      r.screeningTech,
+      r.screeningType,
+      r.dubLanguage,
+    ]);
+  const seen = new Set(showtimes.map(key));
+  const supplement = tickets.filter((r) => {
+    const k = key(r);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  return { showtimes, supplement };
 }
 
 export async function getMovieShowtimes(

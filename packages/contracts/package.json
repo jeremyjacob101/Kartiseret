@@ -53,6 +53,11 @@
       "import": "./dist/showtime-preferences.js",
       "default": "./dist/showtime-preferences.js"
     },
+    "./ticket-summary": {
+      "types": "./dist/ticket-summary.d.ts",
+      "import": "./dist/ticket-summary.js",
+      "default": "./dist/ticket-summary.js"
+    },
     "./public-data": {
       "types": "./dist/public-data.d.ts",
       "import": "./dist/public-data.js",

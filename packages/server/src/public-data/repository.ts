@@ -16,7 +16,49 @@ export type PublicCinemathequeRange = Omit<
   endDate?: string;
 };
 
+export type TicketScope =
+  | { cities: string[]; page: { offset: number; limit: number } }
+  | { cities: string[]; today: string }
+  | { city: string; date: string; today: string };
+export type TicketCandidate = {
+  screeningCity: string | null;
+  dateOfShowing: string | null;
+  cinema: string | null;
+  showtime: string | null;
+  screeningTech: string | null;
+  screeningType: string | null;
+  dubLanguage: string | null;
+  // null only for a proven bookable row outside the selected schedule.
+  links: (string | null)[] | null;
+};
+export type DiscoveryScope = {
+  civilDate: string;
+  minute: number;
+} & ({ cities: string[] } | { city: string; date: string; schedules: boolean });
 export interface PublicDataRepository extends CatalogRepository {
+  nextMovieDate?(
+    id: string,
+    city: string,
+    start: string,
+    end: string,
+  ): Promise<string | null>;
+  discoveryRows?(
+    id: string,
+    from: string,
+    scope: DiscoveryScope,
+  ): Promise<readonly TicketCandidate[]>;
+  movieDayRows?(
+    id: string,
+    city: string,
+    date: string,
+  ): Promise<
+    readonly { screeningCity: string | null; scheduleOrder: number }[]
+  >;
+  ticketCandidates?(
+    id: string,
+    fromDate: string,
+    scope: TicketScope,
+  ): Promise<readonly TicketCandidate[]>;
   nearbyRows?(
     id: number,
     start: string,

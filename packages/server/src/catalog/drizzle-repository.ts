@@ -23,6 +23,9 @@ import type { CatalogRepository } from "./service.js";
 import type {
   PublicDataRepository,
   PublicShowtimeRange,
+  TicketScope,
+  DiscoveryScope,
+  TicketCandidate,
   PublicCinemathequeRange,
 } from "../public-data/repository.js";
 
@@ -150,6 +153,8 @@ const cinemathequeShowtimeProjection = {
 };
 
 // Match String.trim() at findTheaterByCinemaId, including Unicode spaces.
+// A positive proof only. All unusual links still go through v1 validation.
+const simpleBookingUrl = "^https?://[a-z0-9]+([.][a-z0-9]+)*[.][a-z]+/";
 const locationTrimCharacters =
   " \t\n\r\f\v\u00a0\ufeff\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000";
 
@@ -232,6 +237,10 @@ export class DrizzleCatalogRepository
       this.findNowPlayingMoviesByIds,
     );
     this.futureVenueFilms = measureRead("program", this.futureVenueFilms);
+    this.ticketCandidates = measureRead(
+      "movie_sessions",
+      this.ticketCandidates,
+    );
     this.findMovieShowtimeRows = measureRead(
       "movie_sessions",
       this.findMovieShowtimeRows,
@@ -651,6 +660,204 @@ select city,cinema,bool_or(listed and day<=${cityEnd}) active,bool_or(art or tmd
           ? 1
           : 0,
     );
+  }
+
+  // Only called for the future tail after a fully covered first week.
+  async nextMovieDate(id: string, city: string, start: string, end: string) {
+    try {
+      const answer = await this.db.execute<{ first: string | null }>(sql`
+        select min(date_of_showing)::text as first from (
+          select date_of_showing,cinema,showtime from public."finalShowtimes"
+            where tmdb_id=${Number(id)} and screening_city=${city}
+          union all
+          select t.date_of_showing,t.cinema,t.showtime from public."finalTheques" t
+            join public."finalThequeMovies" m using(tmdb_id)
+            where t.tmdb_id=${Number(id)} and t.screening_city=${city} and m.solo_update=false
+        ) sessions where date_of_showing between ${start} and ${end}
+          and btrim(cinema,${locationTrimCharacters})<>'' and showtime is not null`);
+      return answer.rows[0]?.first ?? null;
+    } catch (error) {
+      throw new CatalogDatabaseError(error);
+    }
+  }
+
+  async movieDayRows(id: string, city: string, date: string) {
+    const t = finalShowtimes;
+    // v1 schedule uses exact city and a metadata sort. v1 availability
+    // trims the city and orders ties by UUID. Keep both orders in one read.
+    try {
+      const rows = await this.db
+        .select({
+          ...screeningFields,
+          screeningCity: t.screeningCity,
+          scheduleOrder: sql<number>`(row_number() over (order by ${t.cinema}, ${t.showtime}, ${t.screeningTech}, ${t.screeningType}, ${t.dubLanguage}, ${t.id}))::int`,
+        })
+        .from(t)
+        .where(
+          and(
+            eq(t.tmdbId, Number(id)),
+            eq(t.dateOfShowing, date),
+            eq(sql`btrim(${t.screeningCity}, ${locationTrimCharacters})`, city),
+          ),
+        )
+        .orderBy(t.showtime, t.screeningCity, t.cinema, t.id);
+      return rows.map((row) => ({ ...row, tmdbId: Number(id) }));
+    } catch (error) {
+      throw new CatalogDatabaseError(error);
+    }
+  }
+
+  async discoveryRows(
+    id: string,
+    from: string,
+    scope: DiscoveryScope,
+  ): Promise<TicketCandidate[]> {
+    const alternatives = "city" in scope;
+    if (!alternatives && !scope.cities.length) return [];
+    const schedule = alternatives && scope.schedules;
+    // iOS alternatives use the schedule (including unlinked programmes).
+    // All other discovery reads require a booking. A row with an unproven
+    // URL must survive independently until service-side URL validation.
+    const source = schedule
+      ? sql`
+      select screening_city,date_of_showing,cinema,showtime,screening_tech,screening_type,dub_language,null::text[] links
+      from public."finalShowtimes" where tmdb_id=${Number(id)}
+      union all
+      select t.screening_city,t.date_of_showing,t.cinema,t.showtime,t.screening_tech,t.screening_type,t.dub_language,null::text[]
+      from public."finalTheques" t join public."finalThequeMovies" m using(tmdb_id)
+      where t.tmdb_id=${Number(id)} and m.solo_update=false`
+      : sql`
+      select screening_city,date_of_showing,cinema,showtime,screening_tech,screening_type,dub_language,
+        case when english_href collate "C" ~ ${simpleBookingUrl} or hebrew_href collate "C" ~ ${simpleBookingUrl}
+          then null else array[english_href,hebrew_href] end links
+      from public."finalShowtimes" where tmdb_id=${Number(id)}
+      and (english_href is not null or hebrew_href is not null)
+      ${alternatives ? sql`` : sql`and btrim(screening_city, ${locationTrimCharacters})=any(${sql.param(scope.cities)}::text[])`}`;
+    // Push the inclusive clock test before selecting a representative.
+    // Split preferred dates and carryover time bands. The first raw row
+    // determines Android city order, whereas eligibility uses cinema time.
+    const when = alternatives
+      ? sql`and date_of_showing <= ${from}::date+179
+       and (btrim(screening_city,${locationTrimCharacters})<>${scope.city} or date_of_showing>${scope.date}::date)`
+      : sql``;
+    const preferred = alternatives
+      ? sql`(date_of_showing=${scope.date}::date)`
+      : sql`false`;
+    try {
+      const result = await this.db.execute<TicketCandidate>(sql`
+       with source as (${source}), ranked as (
+        select *, row_number() over (
+          partition by screening_city,cinema,screening_tech,screening_type,dub_language,
+            (showtime < time '01:05'), ${preferred}, links
+          order by date_of_showing,showtime
+        ) as pos from source
+        where date_of_showing>=${from} and showtime < time '24:00'
+        and btrim(cinema,${locationTrimCharacters})<>'' and btrim(screening_city,${locationTrimCharacters})<>''
+        and (date_of_showing+(showtime<time '01:05')::int,
+          extract(hour from showtime)*60+extract(minute from showtime)) >= (${scope.civilDate}::date,${scope.minute}::int)
+        ${when}
+       )
+       select screening_city "screeningCity", date_of_showing::text "dateOfShowing", cinema, showtime::text showtime,
+        screening_tech "screeningTech",screening_type "screeningType",dub_language "dubLanguage",links
+       from ranked where pos=1 order by date_of_showing,showtime,screening_city,cinema`);
+      return result.rows;
+    } catch (error) {
+      throw new CatalogDatabaseError(error);
+    }
+  }
+
+  async ticketCandidates(id: string, fromDate: string, scope: TicketScope) {
+    const t = finalShowtimes;
+    const city = sql`btrim(${t.screeningCity}, ${locationTrimCharacters})`;
+    const page = "page" in scope ? scope.page : undefined;
+    const selected =
+      "city" in scope
+        ? and(eq(t.dateOfShowing, scope.date), eq(city, scope.city))
+        : sql`false`;
+    // A deliberately narrow positive test, never a rejection rule. A plain
+    // ASCII DNS host followed by "/" has no credentials or port. All other
+    // links go through the same URL checks as v1, including invalid pairs.
+    const plain = simpleBookingUrl;
+    const proven = sql`(${t.englishHref} COLLATE "C" ~ ${plain} OR ${t.hebrewHref} COLLATE "C" ~ ${plain})`;
+    try {
+      const fields = {
+        screeningCity: t.screeningCity,
+        dateOfShowing: t.dateOfShowing,
+        cinema: t.cinema,
+        showtime: t.showtime,
+        screeningTech: t.screeningTech,
+        screeningType: t.screeningType,
+        dubLanguage: t.dubLanguage,
+        links: sql<
+          (string | null)[] | null
+        >`case when not (${page ? sql`true` : selected}) and ${proven} then null else array[${t.englishHref},${t.hebrewHref}] end`.as(
+          "booking_links",
+        ),
+      };
+      const where = and(
+        eq(t.tmdbId, Number(id)),
+        gte(t.dateOfShowing, fromDate),
+        sql`(${t.englishHref} is not null or ${t.hebrewHref} is not null)`,
+        "cities" in scope ? inArray(city, scope.cities) : undefined,
+      );
+      if ("page" in scope) {
+        // Keep every matching booking in native cinema-day order.
+        return await this.db
+          .select(fields)
+          .from(t)
+          .where(where)
+          .orderBy(
+            asc(t.dateOfShowing),
+            sql`(${t.showtime} < time '01:05') asc`,
+            asc(t.showtime),
+            asc(t.screeningCity),
+            asc(t.cinema),
+            asc(t.id),
+          )
+          .limit(scope.page.limit)
+          .offset(scope.page.offset);
+      }
+
+      // Only future, proven, nonselected bookings can share a representative.
+      // Same city, venue and all filter fields imply identical eligibility.
+      // Retain the first raw clock in EACH band to preserve both Android's
+      // insertion-order ties and the cinema-day minimum. Today still needs
+      // the full grace-period check. Selected rows, including duplicates,
+      // and every unproven URL pair always keep their individual identity.
+      const c = this.db
+        .select({ ...fields, id: t.id })
+        .from(t)
+        .where(where)
+        .as("candidates");
+      const identity = sql`case when ${c.dateOfShowing} > ${scope.today} and ${c.links} is null then null else ${c.id} end`;
+      const meta = {
+        screeningCity: c.screeningCity,
+        dateOfShowing: c.dateOfShowing,
+        cinema: c.cinema,
+        screeningTech: c.screeningTech,
+        screeningType: c.screeningType,
+        dubLanguage: c.dubLanguage,
+      };
+      const earliest = sql<string | null>`min(${c.showtime})`;
+      return await this.db
+        .select({ ...meta, showtime: earliest, links: c.links })
+        .from(c)
+        .groupBy(
+          ...Object.values(meta),
+          c.links,
+          identity,
+          sql`(${c.showtime} < time '01:05')`,
+        )
+        .orderBy(
+          asc(c.dateOfShowing),
+          earliest,
+          asc(c.screeningCity),
+          asc(c.cinema),
+          sql`min(${c.id}::text collate "C")`,
+        );
+    } catch (error) {
+      throw new CatalogDatabaseError(error);
+    }
   }
 
   async findMovieShowtimeRows(

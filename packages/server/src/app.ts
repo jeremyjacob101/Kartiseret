@@ -1,3 +1,14 @@
+import {
+  movieDiscoveryRequestSchema,
+  ticketMatchesRequestSchema,
+  ticketSummaryRequestSchema,
+} from "@kartiseret/contracts/ticket-summary";
+import {
+  discoverMovie,
+  discoveryClock,
+  getTicketMatches,
+  getTicketSummary,
+} from "./public-data/ticket-summary.js";
 import { androidAppLinkStatements } from "./android-app-links.js";
 import {
   getCinemaDayDate,
@@ -213,6 +224,14 @@ export function createApp({
     },
   );
   if (authHandler) app.all("/api/auth/{*path}", authHandler);
+  const summaryPath = "/api/v2/ticket-availability";
+  app.use(
+    [summaryPath, "/api/v1/showtimes/nearby"],
+    (_request, response, next) => {
+      response.setHeader("Cache-Control", "private, no-store");
+      next();
+    },
+  );
   app.use(express.json({ limit: "100kb" }));
   app.get(
     ["/.well-known/assetlinks.json", "/api/v1/android/assetlinks"],
@@ -706,89 +725,111 @@ export function createApp({
     }),
   );
 
-  app.get(
-    "/api/v1/showtimes/nearby",
-    publicationRead(async (request, response) => {
-      response.setHeader("Cache-Control", "private, no-store");
-      const list = z.array(z.string().max(120)).max(100);
-      const selection = list.transform((items) => new Set(items));
-      let input: unknown;
-      try {
-        input = JSON.parse(String(request.query.options));
-      } catch {
-        input = null;
-      }
-      const parsed = z
-        .object({
-          id: z.string().regex(/^[1-9][0-9]{0,8}$/),
-          date: z.string().date(),
-          exclude: list,
-          showType: selection,
-          screenFormat: selection,
-          screeningTech: selection,
-          dubLanguage: selection,
-        })
-        .strict()
-        .safeParse(input);
-      if (!parsed.success)
-        throw new HttpError(
-          400,
-          "invalid_request",
-          "Invalid availability request.",
-        );
-      if (!publicDataRepository?.nearbyRows)
-        throw new CatalogDatabaseError(
-          new Error("Missing availability reader"),
-        );
-      const instant = new Date(),
-        start = getCinemaDayDate(instant),
-        include = createShowtimeInclusionPredicate(instant);
-      const options = parsed.data;
+  const nearbyRead = publicationRead(async (request, response) => {
+    response.setHeader("Cache-Control", "private, no-store");
+    const list = z.array(z.string().max(120)).max(100);
+    const selection = list.transform((items) => new Set(items));
+    let input: unknown;
+    try {
+      input =
+        request.method === "POST"
+          ? request.body
+          : JSON.parse(String(request.query.options));
+    } catch {
+      input = null;
+    }
+    const parsed = z
+      .object({
+        id: z.string().regex(/^[1-9][0-9]{0,8}$/),
+        date: z.string().date(),
+        exclude: list,
+        showType: selection,
+        screenFormat: selection,
+        screeningTech: selection,
+        dubLanguage: selection,
+      })
+      .strict()
+      .safeParse(input);
+    if (!parsed.success)
+      throw new HttpError(
+        400,
+        "invalid_request",
+        "Invalid availability request.",
+      );
+    if (!publicDataRepository?.nearbyRows)
+      throw new CatalogDatabaseError(new Error("Missing availability reader"));
+    const instant = new Date(),
+      start = getCinemaDayDate(instant),
+      include = createShowtimeInclusionPredicate(instant);
+    const options = parsed.data;
+    if (
+      options.date < start ||
+      options.date > (addShowtimeCalendarDays(start, 179) ?? start)
+    )
+      throw new HttpError(
+        400,
+        "invalid_request",
+        "Date outside availability window.",
+      );
+    const choices = new Map<string, string>();
+    const candidates =
+      request.method === "POST" && publicDataRepository.discoveryRows
+        ? (
+            await publicDataRepository.discoveryRows(options.id, start, {
+              ...discoveryClock(instant),
+              city: "",
+              date: options.date,
+              schedules: true,
+            })
+          ).flatMap((row) =>
+            row.screeningCity && row.cinema && row.dateOfShowing && row.showtime
+              ? [
+                  {
+                    city: row.screeningCity,
+                    date: row.dateOfShowing,
+                    cinema: row.cinema,
+                    time: row.showtime,
+                    tech: row.screeningTech,
+                    kind: row.screeningType,
+                    dub: row.dubLanguage,
+                  },
+                ]
+              : [],
+          )
+        : await publicDataRepository.nearbyRows(Number(options.id), start);
+    for (const row of candidates) {
       if (
-        options.date < start ||
-        options.date > (addShowtimeCalendarDays(start, 179) ?? start)
+        choices.get(row.city) === options.date ||
+        !include(row.date, row.time)
       )
-        throw new HttpError(
-          400,
-          "invalid_request",
-          "Date outside availability window.",
-        );
-      const choices = new Map<string, string>();
-      for (const row of await publicDataRepository.nearbyRows(
-        Number(options.id),
-        start,
-      )) {
-        if (
-          choices.get(row.city) === options.date ||
-          !include(row.date, row.time)
-        )
-          continue;
-        const allowed = filterTheatersBySelections(
-          [
-            {
-              theater: row.cinema,
-              showtimes: [
-                {
-                  time: row.time,
-                  screeningTech: row.tech ?? "",
-                  screeningType: row.kind ?? "",
-                  dubLanguage: row.dub,
-                },
-              ],
-            },
-          ],
-          options,
-          { screeningCity: row.city, excludedCinemaIds: options.exclude },
-        );
-        if (
-          allowed.length &&
-          (!choices.has(row.city) || row.date === options.date)
-        )
-          choices.set(row.city, row.date);
-      }
-      response.json({ data: Object.fromEntries(choices), error: null });
-    }),
-  );
+        continue;
+      const allowed = filterTheatersBySelections(
+        [
+          {
+            theater: row.cinema,
+            showtimes: [
+              {
+                time: row.time,
+                screeningTech: row.tech ?? "",
+                screeningType: row.kind ?? "",
+                dubLanguage: row.dub,
+              },
+            ],
+          },
+        ],
+        options,
+        { screeningCity: row.city, excludedCinemaIds: options.exclude },
+      );
+      if (
+        allowed.length &&
+        (!choices.has(row.city) || row.date === options.date)
+      )
+        choices.set(row.city, row.date);
+    }
+    response.json({ data: Object.fromEntries(choices), error: null });
+  });
+  app.get("/api/v1/showtimes/nearby", nearbyRead);
+  app.post("/api/v1/showtimes/nearby", nearbyRead);
   app.get(
     "/api/v1/showtimes",
     publicationRead(async (request, response, next) => {
@@ -946,6 +987,89 @@ export function createApp({
       }
     }),
   );
+
+  app.post(summaryPath + "/discover", (request, response, next) => {
+    const parsed = movieDiscoveryRequestSchema.safeParse(request.body);
+    if (
+      !parsed.success ||
+      Object.keys(request.query).length ||
+      (parsed.data.kind === "schedule" &&
+        parsed.data.commercialOnly &&
+        parsed.data.ifEmpty) ||
+      ((parsed.data.kind === "matches" || parsed.data.kind === "bookings") &&
+        parsed.data.offset > 0 &&
+        !request.get(PUBLICATION_REVISION_HEADER)) ||
+      (parsed.data.kind === "bookings" &&
+        parsed.data.batch !== undefined &&
+        parsed.data.offset < parsed.data.batch)
+    ) {
+      next(
+        new HttpError(
+          400,
+          "invalid_request",
+          "Invalid movie discovery request.",
+        ),
+      );
+      return;
+    }
+    const input = parsed.data;
+    return publicationRead(async (_request, response) => {
+      if (!publicDataRepository)
+        throw new CatalogDatabaseError(new Error("Missing discovery reader"));
+      response.json({
+        data: await discoverMovie(publicDataRepository, input),
+        error: null,
+      });
+    })(request, response, next);
+  });
+  app.post(summaryPath + "/matches", (request, response, next) => {
+    const parsed = ticketMatchesRequestSchema.safeParse(request.body);
+    if (
+      !parsed.success ||
+      Object.keys(request.query).length ||
+      (parsed.data.offset > 0 && !request.get(PUBLICATION_REVISION_HEADER))
+    ) {
+      next(
+        new HttpError(
+          400,
+          "invalid_request",
+          "Invalid ticket matches request.",
+        ),
+      );
+      return;
+    }
+    const input = parsed.data;
+    return publicationRead(async (_request, response) => {
+      if (!publicDataRepository)
+        throw new CatalogDatabaseError(
+          new Error("Missing availability reader"),
+        );
+      const data = await getTicketMatches(publicDataRepository, input);
+      response.json({ data, error: null });
+    })(request, response, next);
+  });
+  app.post(summaryPath, (request, response, next) => {
+    const parsed = ticketSummaryRequestSchema.safeParse(request.body);
+    if (!parsed.success || Object.keys(request.query).length) {
+      next(
+        new HttpError(
+          400,
+          "invalid_request",
+          "Invalid ticket summary request.",
+        ),
+      );
+      return;
+    }
+    const input = parsed.data;
+    return publicationRead(async (_request, response) => {
+      if (!publicDataRepository)
+        throw new CatalogDatabaseError(
+          new Error("Missing availability reader"),
+        );
+      const data = await getTicketSummary(publicDataRepository, input);
+      response.json({ data, error: null });
+    })(request, response, next);
+  });
 
   app.get(
     "/api/v1/ticket-availability",
