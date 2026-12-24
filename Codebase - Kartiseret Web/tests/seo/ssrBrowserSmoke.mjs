@@ -708,14 +708,92 @@ try {
       await firstScroller.locator('[data-scroller-intro-phase="pre"]').count(),
       1,
     );
+    const fallbackLink = firstScroller.locator(".home-poster-row a").first();
+    await expect(fallbackLink).toBeVisible();
+    await expect(fallbackLink).toHaveAttribute("href", "/Ax0");
     releaseLastPoster();
     await firstScroller
       .locator('[data-scroller-intro-phase="animating"]')
       .waitFor();
     await firstScroller.locator('[data-scroller-intro-phase="done"]').waitFor();
+    await expect(fallbackLink).toHaveCount(0);
+
+    // Click the moving card once, without Playwright waiting for it to settle.
+    await introPage.goto(baseUrl + "/?five-posters=1", {
+      waitUntil: "domcontentloaded",
+    });
+    await firstScroller
+      .locator('[data-scroller-intro-phase="animating"]')
+      .waitFor();
+    const target = await introPage.waitForFunction(
+      () => {
+        const track = document.querySelector(
+          ".scroller-slot [data-scroller-intro-phase]",
+        );
+        if (
+          !track ||
+          track.getAttribute("data-scroller-intro-phase") !== "animating"
+        )
+          return null;
+        const rect = track.getBoundingClientRect();
+        const x = rect.left + rect.width / 2,
+          y = rect.top + rect.height / 2;
+        const card = document
+          .elementFromPoint(x, y)
+          ?.closest("a.movie-scroller-card");
+        if (card && Number(getComputedStyle(card).opacity) > 0.5)
+          return { x, y };
+        return null;
+      },
+      undefined,
+      { timeout: 3000 },
+    );
+    const { x, y } = await target.jsonValue();
+    await introPage.mouse.click(x, y);
+    await expect(
+      firstScroller.locator(".movie-scroller-shell.is-open"),
+    ).toHaveCount(1);
+    await expect(
+      firstScroller.locator("[data-scroller-intro-phase]"),
+    ).toHaveAttribute("data-scroller-intro-phase", "done");
   } finally {
     releaseLastPoster();
     await introPage.close();
+  }
+
+  const focusPage = await browser.newPage({ reducedMotion: "reduce" });
+  let releaseEntry;
+  const entry = new Promise((resolve) => {
+    releaseEntry = resolve;
+  });
+  try {
+    await focusPage.route("https://images.example.test/**", (route) =>
+      route.fulfill({ contentType: "image/svg+xml", body: posterFixture }));
+    await focusPage.route("**/assets/index-*.js", async (route) => {
+      await entry;
+      await route.continue();
+    });
+    await focusPage.goto(baseUrl + "/he?five-posters=1", {
+      waitUntil: "commit",
+    });
+    const first = focusPage.locator(".scroller-slot").first();
+    const link = first.locator(".home-poster-row a").first();
+    await expect(link).toHaveAttribute("href", "/he/Ax0");
+    await link.focus();
+    releaseEntry();
+    await first
+      .locator('[data-scroller-intro-phase="done"]')
+      .waitFor({ state: "attached" });
+    await expect(link).toBeFocused();
+    await link.blur();
+    await expect(link).toHaveCount(0);
+    await expect(first.locator(".home-scroller-mount")).not.toHaveAttribute(
+      "inert",
+      "",
+    );
+  } finally {
+    releaseEntry();
+    await focusPage.close();
   }
 
   const noScriptPage = await browser.newPage({ javaScriptEnabled: false });
@@ -855,8 +933,8 @@ try {
       .locator(".home-poster-row")
       .first()
       .evaluate((row) => getComputedStyle(row).visibility),
-    "hidden",
-    "the settled fallback does not flash before the scroller flies in",
+    "visible",
+    "the server links are available while the application script loads",
   );
   const desktopBeforeHydration = await delayedHomePage.evaluate(() => {
     const slot = document.querySelector(".scroller-slot");

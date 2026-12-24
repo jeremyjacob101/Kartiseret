@@ -64,6 +64,19 @@ Object.entries(navbarColors).forEach(function(entry) { root.style.setProperty(en
         },
       },
     ],
+    // Keep React's Node renderer external. Bundle tree-shakable ESM dependencies
+    // once in the SSR output so a cold page does not resolve hundreds of files.
+    ssr: {
+      noExternal: [
+        /^@tanstack\//,
+        /^@better-auth\//,
+        "better-auth",
+        "lucide-react",
+        "react-router",
+        "zustand",
+        "zod",
+      ],
+    },
     build: {
       license: { fileName: "third-party-licenses.txt" },
       // Public pages share one CSS file so route-chunk styles are present in

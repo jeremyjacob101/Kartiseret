@@ -1,3 +1,4 @@
+import { timeSampledStage } from "../catalog-timing.js";
 import type { ApplicationDatabase } from "../db/client.js";
 import {
   finalMovies,
@@ -63,6 +64,13 @@ export class HomepageFeaturedService {
     // decide all other forms (ports, IP literals, international domains).
     const ordinary =
       "^https?://((?!xn--)[a-z0-9-]+[.])+[a-z]{2,63}(/[^[:space:]]*)?$";
+    const earliest = Math.max(
+      nowMinute - SHOWTIME_GRACE_PERIOD_MINUTES,
+      clock.date === today ? 0 : 1440,
+    );
+    // One ordinary link at the latest eligible minute proves the final answer.
+    // For ambiguous hosts or malformed links, retain every candidate for that
+    // film and apply the original bilingual URL validation and grouping.
     const { rows } = await this.db.execute<{
       tmdb_id: number;
       last_minute: number;
@@ -72,21 +80,34 @@ export class HomepageFeaturedService {
       WITH candidates AS (
         SELECT t.tmdb_id, t.english_href, t.hebrew_href,
           (t.date_of_showing - ${today}::date)*1440 +
-          extract(hour from t.showtime)::int*60 + extract(minute from t.showtime)::int AS m,
-          t.english_href ~* ${ordinary} OR t.hebrew_href ~* ${ordinary} AS ordinary
+          extract(hour from t.showtime)::int*60 + extract(minute from t.showtime)::int AS m
         FROM public."finalShowtimes" t
         JOIN public.movie_release_dates r ON r.tmdb_id=t.tmdb_id
         WHERE r.local_release_date >= ${today}::date AND t.date_of_showing >= ${today}::date
           AND t.showtime < time '24:00' AND (t.english_href IS NOT NULL OR t.hebrew_href IS NOT NULL)
-      ), screenings AS (
-        SELECT tmdb_id, m + CASE WHEN m % 1440 < ${SHOWTIME_DAY_CUTOFF_MINUTES} THEN 1440 ELSE 0 END AS starts,
-          CASE WHEN NOT coalesce(ordinary,false) THEN english_href END AS en,
-          CASE WHEN NOT coalesce(ordinary,false) THEN hebrew_href END AS he
+      ), screenings AS MATERIALIZED (
+        SELECT tmdb_id, english_href, hebrew_href,
+          m + CASE WHEN m % 1440 < ${SHOWTIME_DAY_CUTOFF_MINUTES} THEN 1440 ELSE 0 END AS starts
         FROM candidates
+      ), last_slot AS (
+        SELECT DISTINCT ON (tmdb_id) * FROM screenings
+        WHERE starts >= ${earliest}
+        ORDER BY tmdb_id, starts DESC
+      ), confirmed AS MATERIALIZED (
+        SELECT tmdb_id, starts FROM last_slot
+        WHERE english_href ~* ${ordinary} OR hebrew_href ~* ${ordinary}
+      ), remaining AS (
+        SELECT s.*, s.english_href ~* ${ordinary} OR s.hebrew_href ~* ${ordinary} AS ordinary
+        FROM screenings s
+        WHERE starts >= ${earliest}
+          AND NOT EXISTS (SELECT FROM confirmed c WHERE c.tmdb_id = s.tmdb_id)
       )
-      SELECT tmdb_id, max(starts) AS last_minute, en, he FROM screenings
-      WHERE starts >= ${Math.max(nowMinute - SHOWTIME_GRACE_PERIOD_MINUTES, clock.date === today ? 0 : 1440)}
-      GROUP BY tmdb_id,en,he
+      SELECT tmdb_id, starts AS last_minute, NULL::text AS en, NULL::text AS he FROM confirmed
+      UNION ALL
+      SELECT tmdb_id, max(starts) AS last_minute,
+        CASE WHEN NOT coalesce(ordinary,false) THEN english_href END AS en,
+        CASE WHEN NOT coalesce(ordinary,false) THEN hebrew_href END AS he
+      FROM remaining GROUP BY 1, 3, 4
     `);
     const latest = new Map<string, number>();
     for (const row of rows) {
@@ -193,7 +214,9 @@ export class HomepageFeaturedService {
           eq(movieReleaseDates.tmdbId, finalMovies.tmdbId),
         )
         .where(eq(finalMovies.soloUpdate, false)),
-      this.ticketAvailability(today, instant),
+      timeSampledStage("homepage_tickets", () =>
+        this.ticketAvailability(today, instant),
+      ),
     ]);
     const lineup = lineupRows[0]
       ? {

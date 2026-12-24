@@ -184,7 +184,11 @@ describe("MovieScrollerBase virtualization and interaction", () => {
       await vi.advanceTimersByTimeAsync(100);
     });
     expect(warm).not.toHaveBeenCalled();
-    expect(container.querySelector("section")).toHaveStyle({
+    expect(container.querySelector("section")).toHaveAttribute(
+      "data-scroller-intro-phase",
+      "animating",
+    );
+    expect(container.querySelector("section")).not.toHaveStyle({
       pointerEvents: "none",
     });
     await act(async () => {
@@ -196,6 +200,70 @@ describe("MovieScrollerBase virtualization and interaction", () => {
     });
     unmount();
     expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it.each([0, 100, 600, 1199, 1600])(
+    "opens exactly once on first input at %i ms, even with a stalled image",
+    async (ms) => {
+      configureReducedMotion(false);
+      vi.useFakeTimers();
+      vi.stubGlobal(
+        "Image",
+        class {
+          complete = false;
+          src = "";
+        },
+      );
+      const onSelectMovie = vi.fn();
+      const { container } = render(
+        <MovieScrollerBase
+          movieItems={[{ ...sampleMovie, movieCode: "Ab1" }]}
+          onSelectMovie={onSelectMovie}
+        />,
+      );
+      await act(async () => vi.advanceTimersByTimeAsync(ms).then(() => {}));
+      const link =
+        container.querySelector<HTMLAnchorElement>('a[tabindex="0"]')!;
+      expect(link).toHaveAttribute("href", "/Ab1");
+      fireEvent.pointerDown(link, { isPrimary: true, pointerId: 1, button: 0 });
+      fireEvent.click(link, { detail: 1 });
+      expect(container.querySelector("section")).toHaveAttribute(
+        "data-scroller-intro-phase",
+        "done",
+      );
+      await act(async () => vi.advanceTimersByTimeAsync(3000).then(() => {}));
+      expect(container.querySelector("section")).toHaveAttribute(
+        "data-scroller-intro-phase",
+        "done",
+      );
+      expect(onSelectMovie).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("accepts keyboard focus during the entrance and preserves modified links", () => {
+    configureReducedMotion(false);
+    const onSelectMovie = vi.fn();
+    const { container } = render(
+      <MovieScrollerBase
+        movieItems={[{ ...sampleMovie, movieCode: "Ab1" }]}
+        onSelectMovie={onSelectMovie}
+      />,
+    );
+    const link = container.querySelector<HTMLAnchorElement>('a[tabindex="0"]')!;
+    act(() => link.focus());
+    expect(link).toHaveFocus();
+    expect(container.querySelector("section")).toHaveAttribute(
+      "data-scroller-intro-phase",
+      "done",
+    );
+    const nativeClick = vi.fn((event: Event) => {
+      expect(event.defaultPrevented).toBe(false);
+      event.preventDefault();
+    });
+    document.addEventListener("click", nativeClick, { once: true });
+    fireEvent.click(link, { ctrlKey: true });
+    expect(nativeClick).toHaveBeenCalledOnce();
+    expect(onSelectMovie).not.toHaveBeenCalled();
   });
 
   it("registers critical poster readiness even when the entrance image timeout fires", async () => {

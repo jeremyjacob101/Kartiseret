@@ -53,8 +53,17 @@ assert.ok(
   "short links must continue to reach the dispatcher",
 );
 
-const { default: htmlHandler } = await import("../server/og/handler.ts");
-const { default: imageHandler } = await import("../server/og/imageHandler.ts");
+// Exercise the same split graph included in the Vercel function.
+const { default: htmlHandler } =
+  await import("../../packages/server/dist/site/og.js");
+const { default: imageHandler } =
+  await import("../../packages/server/dist/site/image.js");
+const { createProductionApp } =
+  await import("../../packages/server/dist/site/production.js");
+assert.equal(typeof createProductionApp, "function");
+assert.ok(
+  existsSync(resolve(repositoryRoot, "packages/server/dist/site/seo.js")),
+);
 
 const previewData = {
   routeCode: "Ab1",
@@ -283,6 +292,7 @@ assert.equal(htmlResponse.statusCode, 404);
 assert.match(htmlResponse.headers.get("content-type"), /^text\/html/);
 assert.match(htmlResponse.body, /<h1>Page not found<\/h1>/);
 
+process.env.VERCEL = "1";
 const { default: dispatch } = await import("../../api/dispatch.ts");
 const dispatchedResponse = createResponse();
 await dispatch(

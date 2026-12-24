@@ -3,12 +3,12 @@ import { loadAllShowtimesPageModule, loadCinemaPageModule, loadCinemathequesPage
 import { homepageAdminQueryOptions, homepageHighlightMutationOptions, removeHomepageHighlightMutationOptions, homepageFeaturedQueryOptions, type HomepageMovieHighlight } from "./data/homepageFeatured";
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEventHandler, type ReactNode } from "react";
 import { filterMoviesByReleaseCategory, getMovieReleaseCategory, MOVIE_RELEASE_CATEGORY_LABELS, type MovieReleaseCategory } from "./domain/movieRelease";
+import { MovieScroller, type MovieScrollerProps, type MovieScrollerJumpRequest } from "./components/scroller/MovieScroller";
 import { getPublicRouteRenderPath, isReservedRouteSegment, publicRouteSchema } from "@kartiseret/contracts/public-routes";
 import { INTRO_LEADING_CARD_COUNT, INTRO_TARGET_CARD_COUNT } from "./components/scroller/MovieScrollerBase";
 import { getCinemathequeDateRange, nationwideCinemathequeQueryOptions } from "./data/cinemathequeCatalog";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router";
 import { getShowtimesCityFromPath, getShowtimesCityPath } from "@kartiseret/contracts/showtime-routes";
-import { MovieScroller, type MovieScrollerJumpRequest } from "./components/scroller/MovieScroller";
 import type { HomepageFeaturedResponse } from "@kartiseret/contracts/homepage-featured";
 import { SecureEmailVerificationPage } from "./components/SecureEmailVerificationPage";
 import { useMovieDisplayPreferences } from "./contexts/MovieDisplayPreferencesContext";
@@ -147,20 +147,16 @@ function getServerHydrationState() {
   return false;
 }
 
-function ClientMounted({
-  children,
-  fallback = null,
-}: {
-  children: ReactNode;
-  fallback?: ReactNode;
-}) {
-  const isMounted = useSyncExternalStore(
+function useClientMounted() {
+  return useSyncExternalStore(
     subscribeToHydrationState,
     getClientHydrationState,
     getServerHydrationState,
   );
+}
 
-  return isMounted ? children : fallback;
+function ClientMounted({ children }: { children: ReactNode }) {
+  return useClientMounted() ? children : null;
 }
 
 function isPotentialStandaloneMoviePath(pathname: string): boolean {
@@ -402,16 +398,18 @@ export function CatalogRoute({
 }
 
 function HomePosterRow({
+  row,
   movies,
   prioritize = false,
 }: {
+  row: React.RefObject<HTMLUListElement | null>;
   movies: readonly Movie[];
   prioritize?: boolean;
 }) {
   const { language, movieTitle } = useLocale();
 
   return (
-    <ul className="home-poster-row">
+    <ul ref={row} className="home-poster-row">
       {movies.map((movie, index) => {
         // The looping scroller opens with one card before the centered
         // first movie and four cards beginning at the center.
@@ -456,6 +454,66 @@ function HomePosterRow({
         );
       })}
     </ul>
+  );
+}
+
+function HomeScroller({
+  movieItems,
+  prioritize,
+  ...props
+}: MovieScrollerProps & {
+  movieItems: readonly Movie[];
+  prioritize?: boolean;
+}) {
+  const row = useRef<HTMLUListElement>(null);
+  const [ready, setReady] = useState(false);
+  const mounted = useClientMounted();
+  const [showLinks, setShowLinks] = useState(!mounted);
+  const onIntroReady = useCallback(() => setReady(true), []);
+
+  // Preserve the actual server links through decode and hydration. If someone
+  // is already using one, let the browser finish the gesture or move focus.
+  useLayoutEffect(() => {
+    const list = row.current;
+    if (!ready || !list) return;
+    const handOff = () => {
+      if (!list.matches(":focus-within, :active")) setShowLinks(false);
+    };
+    let frame = 0;
+    const afterInput = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(handOff);
+    };
+    handOff();
+    list.addEventListener("focusout", afterInput);
+    window.addEventListener("pointerup", afterInput);
+    window.addEventListener("pointercancel", afterInput);
+    return () => {
+      cancelAnimationFrame(frame);
+      list.removeEventListener("focusout", afterInput);
+      window.removeEventListener("pointerup", afterInput);
+      window.removeEventListener("pointercancel", afterInput);
+    };
+  }, [ready, showLinks]);
+
+  return (
+    <>
+      {showLinks && (
+        <HomePosterRow row={row} movies={movieItems} prioritize={prioritize} />
+      )}
+      {mounted && (
+        <div className="home-scroller-mount" inert={showLinks}>
+          <MovieScroller
+            {...props}
+            movieItems={movieItems}
+            showScrollArrows
+            findableTitles
+            maxWidth={SCROLLER_MAX_WIDTH}
+            onIntroReady={showLinks ? onIntroReady : undefined}
+          />
+        </div>
+      )}
+    </>
   );
 }
 
@@ -506,21 +564,15 @@ export function HomeRoute({
         style={{ minHeight: scrollerSlotMinHeight }}
       >
         {nowPlayingReady && nowPlayingMovies.length > 0 ? (
-          <ClientMounted
-            fallback={<HomePosterRow movies={nowPlayingMovies} prioritize />}
-          >
-            <MovieScroller
-              skipIntro={skipLateIntro}
-              mode="nowPlaying"
-              movieItems={nowPlayingMovies}
-              showScrollArrows
-              findableTitles
-              cardWidth={cardWidth}
-              cardHeight={cardHeight}
-              gap={gap}
-              maxWidth={SCROLLER_MAX_WIDTH}
-            />
-          </ClientMounted>
+          <HomeScroller
+            prioritize
+            skipIntro={skipLateIntro}
+            mode="nowPlaying"
+            movieItems={nowPlayingMovies}
+            cardWidth={cardWidth}
+            cardHeight={cardHeight}
+            gap={gap}
+          />
         ) : nowPlayingReady ? (
           <p className="app-inline-note" role="status">
             {t("No new releases are currently available.")}
@@ -536,19 +588,14 @@ export function HomeRoute({
         style={{ minHeight: scrollerSlotMinHeight }}
       >
         {comingSoonReady && comingSoonMovies.length > 0 ? (
-          <ClientMounted fallback={<HomePosterRow movies={comingSoonMovies} />}>
-            <MovieScroller
-              skipIntro={skipLateIntro}
-              mode="comingSoon"
-              movieItems={comingSoonMovies}
-              showScrollArrows
-              findableTitles
-              cardWidth={cardWidth}
-              cardHeight={cardHeight}
-              gap={gap}
-              maxWidth={SCROLLER_MAX_WIDTH}
-            />
-          </ClientMounted>
+          <HomeScroller
+            skipIntro={skipLateIntro}
+            mode="comingSoon"
+            movieItems={comingSoonMovies}
+            cardWidth={cardWidth}
+            cardHeight={cardHeight}
+            gap={gap}
+          />
         ) : comingSoonReady ? (
           <p className="app-inline-note" role="status">
             {t("No new releases are currently available.")}
@@ -568,21 +615,14 @@ export function HomeRoute({
             style={{ minHeight: scrollerSlotMinHeight }}
           >
             {nowPlayingReady && nowPlayingReReleaseMovies.length > 0 ? (
-              <ClientMounted
-                fallback={<HomePosterRow movies={nowPlayingReReleaseMovies} />}
-              >
-                <MovieScroller
-                  skipIntro={skipLateIntro}
-                  mode="nowPlaying"
-                  movieItems={nowPlayingReReleaseMovies}
-                  showScrollArrows
-                  findableTitles
-                  cardWidth={cardWidth}
-                  cardHeight={cardHeight}
-                  gap={gap}
-                  maxWidth={SCROLLER_MAX_WIDTH}
-                />
-              </ClientMounted>
+              <HomeScroller
+                skipIntro={skipLateIntro}
+                mode="nowPlaying"
+                movieItems={nowPlayingReReleaseMovies}
+                cardWidth={cardWidth}
+                cardHeight={cardHeight}
+                gap={gap}
+              />
             ) : nowPlayingReady ? (
               <p className="app-inline-note" role="status">
                 {t("No movies are currently back in theaters.")}

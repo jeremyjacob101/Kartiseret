@@ -580,6 +580,7 @@ export function MovieScroller({
 function MovieScrollerContent({
   movieItems,
   skipIntro,
+  onIntroReady,
   detailVariant,
   detailEyebrow,
   jumpRequest,
@@ -2431,6 +2432,7 @@ function MovieScrollerContent({
         <MovieScrollerBase
           movieItems={movieItems}
           skipIntro={skipIntro}
+          onIntroReady={onIntroReady}
           cardWidth={cardWidth}
           cardHeight={cardHeight}
           gap={gap}

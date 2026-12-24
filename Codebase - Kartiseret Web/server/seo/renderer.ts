@@ -13,11 +13,7 @@ type PublicRendererModule = {
 
 let publicRendererPromise: Promise<PublicRendererModule> | null = null;
 
-export function renderBuiltPublicApplication(
-  bootstrap: PublicPageBootstrap,
-  timeoutMs?: number,
-  display?: PrivatePageDisplay,
-): Promise<string> {
+function loadPublicRenderer() {
   if (!publicRendererPromise) {
     const entryPath = resolve(
       process.cwd(),
@@ -33,6 +29,20 @@ export function renderBuiltPublicApplication(
         throw error;
       });
   }
-  return publicRendererPromise.then((renderer) =>
+  return publicRendererPromise;
+}
+
+// A page can still resolve to a 404 or time out before it needs the renderer.
+// Observe an early rejection and let the normal render path retry the import.
+export function preloadPublicRenderer(): void {
+  void loadPublicRenderer().catch(() => undefined);
+}
+
+export function renderBuiltPublicApplication(
+  bootstrap: PublicPageBootstrap,
+  timeoutMs?: number,
+  display?: PrivatePageDisplay,
+): Promise<string> {
+  return loadPublicRenderer().then((renderer) =>
     renderer.renderPublicApplication(bootstrap, timeoutMs, display));
 }

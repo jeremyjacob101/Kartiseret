@@ -3,7 +3,6 @@ import { ipKeyGenerator, rateLimit, type Store } from "express-rate-limit";
 import { isIP } from "node:net";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import QRCode from "qrcode";
 import {
   EXPECTED_ACCOUNT_HEADER,
   correctionSchema,
@@ -39,12 +38,19 @@ import {
 import { HttpError } from "../http-errors.js";
 import type { IdentityVerifier, VerifiedIdentity } from "./identity.js";
 import type { ProtectedWorkflowService } from "./service.js";
-import {
-  generateWalletPass,
-  generateWalletPassBundle,
-} from "../wallet/pass.js";
-
 import { googleWalletSaveUrl } from "../wallet/google-pass.js";
+
+// Signed-in page rendering shares the API runtime. Load the image and pass
+// generators only for an authenticated request that actually needs them.
+async function ticketSvg(message: string) {
+  const { default: QRCode } = await import("qrcode");
+  return QRCode.toString(message, {
+    type: "svg",
+    errorCorrectionLevel: "M",
+    margin: 1,
+    width: 512,
+  });
+}
 
 export const PROTECTED_RATE_LIMIT = 600;
 export const PROTECTED_RATE_LIMIT_WINDOW_MS = 60_000;
@@ -583,12 +589,7 @@ export function createProtectedRouter(
       identity(response.locals.identity),
       ticketId,
     );
-    const svg = await QRCode.toString(ticket.qrMessage, {
-      type: "svg",
-      errorCorrectionLevel: "M",
-      margin: 1,
-      width: 512,
-    });
+    const svg = await ticketSvg(ticket.qrMessage);
     response.setHeader("Content-Type", "image/svg+xml; charset=utf-8");
     response.setHeader("X-Content-Type-Options", "nosniff");
     response.setHeader(
@@ -606,6 +607,7 @@ export function createProtectedRouter(
         identity(response.locals.identity),
         ticketId,
       );
+      const { generateWalletPassBundle } = await import("../wallet/pass.js");
       const bundle = await generateWalletPassBundle(ticket);
       response.setHeader("Content-Type", "application/vnd.apple.pkpasses");
       response.setHeader(
@@ -634,6 +636,7 @@ export function createProtectedRouter(
           "ticket_qr_code_not_found",
           "Ticket QR code not found.",
         );
+      const { generateWalletPass } = await import("../wallet/pass.js");
       const pass = await generateWalletPass(ticket, process.env, qrCode, index);
       response.setHeader("Content-Type", "application/vnd.apple.pkpass");
       response.setHeader(
@@ -661,12 +664,7 @@ export function createProtectedRouter(
           "ticket_qr_code_not_found",
           "Ticket QR code not found.",
         );
-      const svg = await QRCode.toString(qrCode.qrMessage, {
-        type: "svg",
-        errorCorrectionLevel: "M",
-        margin: 1,
-        width: 512,
-      });
+      const svg = await ticketSvg(qrCode.qrMessage);
       response.setHeader("Content-Type", "image/svg+xml; charset=utf-8");
       response.setHeader("X-Content-Type-Options", "nosniff");
       response.setHeader(
@@ -685,6 +683,7 @@ export function createProtectedRouter(
         identity(response.locals.identity),
         ticketId,
       );
+      const { generateWalletPass } = await import("../wallet/pass.js");
       const pass = await generateWalletPass(ticket);
       response.setHeader("Content-Type", "application/vnd.apple.pkpass");
       response.setHeader(

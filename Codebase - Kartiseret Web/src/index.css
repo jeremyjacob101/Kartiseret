@@ -44,10 +44,6 @@ html[data-reduce-motion] *::after {
   scroll-behavior: auto !important;
 }
 
-html[data-reduce-motion][data-home-intro="pending"] .home-poster-row {
-  visibility: visible;
-}
-
 html[data-high-contrast] {
   color: #fff;
   background-color: #000;
@@ -654,14 +650,20 @@ html[data-device-type="mobile"] .scroller-slot {
   min-width: 0;
 }
 
-html[data-home-intro="pending"] .home-poster-row {
-  visibility: hidden;
+.scroller-slot:has(> .home-poster-row) {
+  position: relative;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  html[data-home-intro="pending"] .home-poster-row {
-    visibility: visible;
-  }
+.home-scroller-mount {
+  display: contents;
+}
+
+.home-scroller-mount[inert] {
+  display: block;
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  overflow: hidden;
 }
 
 .home-poster-row img,
