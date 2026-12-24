@@ -20,7 +20,6 @@ import { HomepageFeaturedService } from "@kartiseret/server/homepage-featured";
 import { homepageCachePolicy } from "@kartiseret/contracts/homepage-featured";
 import { socialPreviewImageUrl } from "@kartiseret/contracts/social-preview";
 import type { VercelRequest, VercelResponse } from "../og/vercelTypes.js";
-import { giveawayMetadata } from "../../src/routing/giveawayMetadata.js";
 import type { PublicShowtime } from "@kartiseret/contracts/public-data";
 import type { PublicRoute } from "@kartiseret/contracts/public-routes";
 import { ALL_LOCATIONS } from "@kartiseret/contracts/preferences";
@@ -1142,25 +1141,18 @@ export default async function handler(
       }
       return;
     }
-    if (route === "page" && normalizedPagePath === "/giveaway") {
-      const page = injectSeoPage(html, {
-        ...giveawayMetadata(localizedRoute ? "he" : "en"),
-        noindex: true,
-      });
+    if (route === "page" && /^\/giveaway\/?$/.test(normalizedPagePath)) {
       response
-        .status(200)
-        .setHeader("Content-Type", "text/html; charset=utf-8")
+        .status(308)
+        .setHeader(
+          "Location",
+          localizePathname("/", localizedRoute ? "he" : "en"),
+        )
         .setHeader(
           "Cache-Control",
-          privateRoute
-            ? PRIVATE_PAGE_CACHE
-            : "public, max-age=60, s-maxage=300",
+          privateRoute ? PRIVATE_PAGE_CACHE : "public, max-age=300",
         )
-        .send(
-          localizedRoute
-            ? page.replace('<html lang="en"', '<html lang="he" dir="rtl"')
-            : page,
-        );
+        .send("");
       return;
     }
     const homeCallback =

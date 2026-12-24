@@ -76,14 +76,6 @@ const FIXED_APP_PATHS = new Set([
   "/confirm-account-deletion",
   "/unsubscribe/letterboxd",
 ]);
-const GiveawayAnnouncement = lazy(() =>
-  import("./GiveawayAnnouncement").then(({ GiveawayAnnouncement }) => ({
-    default: GiveawayAnnouncement,
-  })));
-const GiveawayPage = lazy(() =>
-  import("./GiveawayPage").then(({ GiveawayPage }) => ({
-    default: GiveawayPage,
-  })));
 const SiteInformation = lazy(
   () => import("./components/legal/SiteInformation"),
 );
@@ -206,7 +198,6 @@ type CatalogRouteProps = {
 };
 
 type HomeRouteProps = {
-  announcement?: ReactNode;
   catalogError: string | null;
   cardHeight: number;
   cardWidth: number;
@@ -518,7 +509,6 @@ function HomeScroller({
 }
 
 export function HomeRoute({
-  announcement,
   catalogError,
   cardHeight,
   cardWidth,
@@ -544,7 +534,6 @@ export function HomeRoute({
   return (
     <section className="scroller-panel" aria-label={t("Movie releases")}>
       <CatalogErrorNote message={catalogError} />
-      {announcement}
       <HomepageFeaturedCarousel
         config={homepageFeaturedConfig}
         nowPlayingMovies={nowPlayingMovies}
@@ -1481,24 +1470,12 @@ function MainApplication() {
                 </p>
               }
             />
-            <Route
-              path="/giveaway"
-              element={
-                <Suspense fallback={null}>
-                  <GiveawayPage />
-                </Suspense>
-              }
-            />
+            <Route path="/giveaway" element={<Navigate to="/" replace />} />
             <Route path="/__route-not-found" element={<NotFoundRoute />} />
             <Route
               path="/"
               element={
                 <HomeRoute
-                  announcement={
-                    <Suspense fallback={null}>
-                      <GiveawayAnnouncement />
-                    </Suspense>
-                  }
                   catalogError={catalogError}
                   cardHeight={scrollerCardHeight}
                   cardWidth={scrollerCardWidth}

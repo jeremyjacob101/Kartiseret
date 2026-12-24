@@ -217,21 +217,21 @@ beforeEach(() => {
 
 describe("SEO request handler", () => {
   it.each([
-    ["/api/page", "/giveaway", "en_IL"],
-    ["/api/localized-page", "/he/giveaway", "he_IL"],
-    ["/api/private-localized-page", "/he/giveaway", "he_IL"],
-  ])("serves %s %s directly with localized previews", async (
+    ["/api/page", "/giveaway", "/"],
+    ["/api/localized-page", "/he/giveaway", "/he"],
+    ["/api/private-localized-page", "/he/giveaway", "/he"],
+  ])("redirects retired links on %s %s to the localized home", async (
     route,
     path,
-    locale,
+    target,
   ) => {
     const response = createResponse();
     await seoHandler(createRequest(route, { path }), response);
-
-    expect(response.statusCode).toBe(200);
-    expect(response.headers.get("location")).toBeUndefined();
-    expect(response.body).toContain(`https://seret.site${path}`);
-    expect(response.body).toContain(`property="og:locale" content="${locale}"`);
+    expect(response.statusCode).toBe(308);
+    expect(response.headers.get("location")).toBe(target);
+    expect(mocks.renderBuiltPublicApplication).not.toHaveBeenCalled();
+    if (route.includes("private"))
+      expect(response.headers.get("cache-control")).toContain("private");
   });
 
   it.each([

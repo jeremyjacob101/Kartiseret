@@ -27,13 +27,14 @@ it("only proxies public reads", () => {
     "catalog/now-playing",
     "showtimes?date=today",
     "cinemas/1",
-    "giveaway",
   ]) {
     expect(isPublicRead("GET", "/api/v1/" + path)).toBe(true);
     for (const method of ["POST", "PATCH", "DELETE", "PUT"])
       expect(isPublicRead(method, "/api/v1/" + path)).toBe(false);
   }
   for (const path of [
+    "v1/giveaway",
+    "v1/giveaway/entries",
     "auth/get-session",
     "v1/account",
     "v1/tmdb/search?query=test",

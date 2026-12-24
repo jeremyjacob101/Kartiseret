@@ -12,7 +12,7 @@ const repoRoot = resolve(appRoot, "..");
 export function isPublicRead(method?: string, url = "") {
   return (
     (method === "GET" || method === "HEAD") &&
-    /^\/api\/(?:v1\/(?:catalog\/(?:now-playing|coming-soon)|showtimes(?:\/nearby)?|cinematheques|cinemas\/[\w-]+|theaters|ticket-availability|giveaway|homepage\/featured)|images\/(?:[\w-]+\/)+[\w.-]+)$/.test(
+    /^\/api\/(?:v1\/(?:catalog\/(?:now-playing|coming-soon)|showtimes(?:\/nearby)?|cinematheques|cinemas\/[\w-]+|theaters|ticket-availability|homepage\/featured)|images\/(?:[\w-]+\/)+[\w.-]+)$/.test(
       url.split("?")[0],
     )
   );
