@@ -13,7 +13,7 @@ import org.junit.Test
 class StartupNavigationTest {
     @get:Rule val ui = createEmptyComposeRule()
 
-    @Test fun openingUpcomingFilmAndReturningRestoresDiscoverAndItsAnnouncement() {
+    @Test fun openingUpcomingFilmAndReturningRestoresDiscover() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val guest = context.getSharedPreferences("kartiseret_guest", 0)
         val saved = guest.getString("preferences", null)
@@ -37,10 +37,12 @@ class StartupNavigationTest {
                 }
                 ui.onAllNodesWithText("The Blue Orchard").onFirst().assertIsDisplayed()
                 ui.onNode(back).performClick()
-                val announcement = hasText("Win 2 movie tickets! Enter our launch giveaway") and hasClickAction()
-                ui.waitUntil(8_000) { ui.onAllNodes(announcement).fetchSemanticsNodes().isNotEmpty() }
-                ui.onNode(announcement).performScrollTo().assertIsDisplayed()
-                ui.onAllNodesWithText("Now Playing").onFirst().assertHasClickAction()
+                val restored = hasText("Now Playing") and hasClickAction()
+                ui.waitUntil(8_000) { ui.onAllNodes(back).fetchSemanticsNodes().isEmpty() &&
+                    ui.onAllNodes(restored).fetchSemanticsNodes().isNotEmpty() }
+                ui.onNode(restored).assertIsDisplayed()
+                ui.onAllNodesWithText("Win 2 movie tickets! Enter our launch giveaway").assertCountEquals(0)
+                ui.onNode(hasText("Coming Soon") and hasClickAction()).assertIsDisplayed()
             }
         } finally {
             guest.edit().putString("preferences", saved).commit()

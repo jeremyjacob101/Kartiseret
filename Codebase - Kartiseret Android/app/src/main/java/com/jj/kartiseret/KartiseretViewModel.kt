@@ -881,9 +881,6 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         MoviePush.updateSession(getApplication<Application>(), token, next)
     }
 
-    suspend fun giveaway() = api.giveaway()
-    suspend fun enterGiveaway(email: String) = api.enterGiveaway(email)
-
     fun applyLink(route: IncomingRoute) {
         when (route) {
             is IncomingRoute.Tab -> selectTab(route.tab)
@@ -892,7 +889,7 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
                 // Opening a friend's selection must never change saved city or filters.
                 mutableState.update { it.copy(incomingMovie = route, pendingMovieCode = route.movieCode, pendingMovieLinkError = null) }
             }
-            is IncomingRoute.Account, is IncomingRoute.PublicCode, is IncomingRoute.Giveaway, IncomingRoute.Tickets -> Unit
+            is IncomingRoute.Account, is IncomingRoute.PublicCode, IncomingRoute.Tickets -> Unit
             is IncomingRoute.CityShowtimes -> {
                 mutableState.update { it.copy(selectedCity = route.city) }
                 selectTab(AppTab.SHOWTIMES)

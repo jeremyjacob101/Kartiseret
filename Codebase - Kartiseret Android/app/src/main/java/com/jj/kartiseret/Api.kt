@@ -70,26 +70,6 @@ class KartiseretApi(private val base: String = BuildConfig.API_BASE_URL) {
         return data<PublicRouteResolution>("/api/v1/public-routes/$code").first.renderPath
     }
 
-    suspend fun giveaway(): GiveawayCampaign {
-        if (BuildConfig.FLAVOR == "fixture") return GiveawayCampaign("active", endsAt = java.time.Instant.now().plusSeconds(86400).toString(), announcementEnabled = true)
-        return json.decodeFromString(request("/api/v1/giveaway").body)
-    }
-
-    suspend fun enterGiveaway(email: String): String {
-        if (BuildConfig.FLAVOR == "fixture") return if ('@' in email) "accepted" else "invalid"
-        return try {
-            request("/api/v1/giveaway/entries", method = "POST", body = "{\"email\":${quote(email.trim())}}")
-            "accepted"
-        } catch (failure: ApiException) {
-            when (failure.status) {
-                400 -> "invalid"
-                409 -> "closed"
-                429 -> "limited"
-                else -> throw failure
-            }
-        }
-    }
-
     internal suspend fun shareShowtimes(selection: ShareRequest, hebrew: Boolean): String {
         val result = data<ShareResponse>("/api/v1/public-routes/shares", method = "POST",
             body = json.encodeToString(selection)).first

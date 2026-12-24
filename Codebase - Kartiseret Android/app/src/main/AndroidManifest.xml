@@ -34,7 +34,6 @@
                 <data android:path="/cinematheques" />
                 <data android:path="/movies" />
                 <data android:path="/soons" />
-                <data android:path="/giveaway" />
                 <data android:path="/user" />
                 <data android:path="/confirm-account-deletion" />
                 <data android:pathPrefix="/cinemas/" />
@@ -52,7 +51,6 @@
                 <data android:path="/he/cinematheques" />
                 <data android:path="/he/movies" />
                 <data android:path="/he/soons" />
-                <data android:path="/he/giveaway" />
                 <data android:path="/he/user" />
                 <data android:pathPrefix="/he/c/" />
                 <data android:pathPrefix="/he/__cinema/" />

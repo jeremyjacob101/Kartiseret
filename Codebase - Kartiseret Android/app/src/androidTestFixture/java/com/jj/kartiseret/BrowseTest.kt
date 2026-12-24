@@ -132,11 +132,11 @@ class BrowseTest {
         text("Haifa Cinematheque").performScrollTo().assertIsDisplayed()
     }
 
-    @Test fun guestCanSubmitFixtureGiveaway() {
-        text("Win 2 movie tickets! Enter our launch giveaway").performScrollTo().performClick()
-        ui.onNode(hasSetTextAction()).performScrollTo().performTextInput("fixture@example.org")
-        text("Enter giveaway").performScrollTo().performClick()
-        text("You’re entered. Good luck!").performScrollTo().assertIsDisplayed()
+    @Test fun discoverSkipsTheRetiredCampaign() {
+        text("Now Playing").assertHasClickAction()
+        text("Coming Soon").assertHasClickAction()
+        ui.onAllNodesWithText("Win 2 movie tickets! Enter our launch giveaway").assertCountEquals(0)
+        ui.onAllNodesWithText("Enter giveaway").assertCountEquals(0)
     }
 
     @Test fun missingFilmLinkCanBeDismissedWithoutLeavingTheFixture() {

@@ -18,15 +18,11 @@
     <string name="copy_edit_screening">Edit screening</string>
     <string name="copy_email">Email</string>
     <string name="copy_email_address">Email address</string>
-    <string name="copy_enter_a_valid_email_address">Enter a valid email address.</string>
-    <string name="copy_entries_are_closed">Entries are closed.</string>
-    <string name="copy_entries_will_open_soon">Entries will open soon.</string>
     <string name="copy_film">Film</string>
     <string name="copy_find_screenings">Find screenings</string>
     <string name="copy_forgot_password">Forgot password?</string>
     <string name="copy_hide_re_releases">Hide Re-Releases</string>
     <string name="copy_israeli_cinema_all_in_one_place">ISRAELI CINEMA, ALL IN ONE PLACE</string>
-    <string name="copy_launch_giveaway">Launch giveaway</string>
     <string name="open_in_google_maps">Open in Google Maps</string>
     <string name="open_city_cinemas_in_maps">Open cinemas in %1$s in Google Maps</string>
     <string name="copy_matching_showtimes">Matching showtimes</string>
@@ -87,7 +83,6 @@
     <string name="copy_continue_with_apple_on_the_website">Continue with Apple</string>
     <string name="copy_continue_with_google">Continue with Google</string>
     <string name="copy_could_not_refresh_kartiseret">Could not refresh Kartiseret</string>
-    <string name="copy_could_not_submit_your_entry_try_again">Could not submit your entry. Try again.</string>
     <string name="copy_date_yyyy_mm_dd">Date (YYYY-MM-DD)</string>
     <string name="copy_default_alert_cities">Default alert cities</string>
     <string name="copy_delete_permanently">Delete permanently</string>
@@ -126,7 +121,6 @@
     <string name="copy_this_removes_your_account_profile_saved_preferences_ticket_alerts_coming_soon_watches_and_letterboxd_sources_it_will_not_cancel_any_cinema_bookings_made_with_a_cinema">This removes your account profile, saved preferences, ticket alerts, Coming Soon watches, and Letterboxd sources. It will not cancel any cinema bookings made with a cinema.</string>
     <string name="copy_ticket_alert_active_edit_settings">Ticket alert active · Edit settings</string>
     <string name="copy_time_hh_mm">Time (HH:MM)</string>
-    <string name="copy_too_many_attempts_try_again_later">Too many attempts. Try again later.</string>
     <string name="copy_unlink_this_sign_in_method">Unlink this sign-in method?</string>
     <string name="copy_update_email_sent">Update email sent</string>
     <string name="copy_use_a_public_letterboxd_watchlist_or_list_url">Use a public Letterboxd watchlist or list URL.</string>
@@ -157,8 +151,6 @@
     <string name="copy_create_account">Create account</string>
     <string name="copy_sign_in">Sign in</string>
     <string name="copy_already_registered">Already have an account? Sign in</string>
-    <string name="copy_submitting">Submitting…</string>
-    <string name="copy_enter_giveaway">Enter giveaway</string>
     <string name="copy_remind_me_15_minutes_before">Remind me 15 minutes before</string>
     <string name="copy_one_notification_opens_this_booking">One notification will open this booking and all its admission QR codes.</string>
     <string name="copy_reminder_time_passed">The 15 minute reminder time has already passed for this screening.</string>
