@@ -59,7 +59,7 @@
     "@kartiseret/contracts": "^1.0.0",
     "@tanstack/react-query": "^5.101.4",
     "@vercel/analytics": "^2.0.1",
-    "better-auth": "1.7.11",
+    "better-auth": "1.7.32",
     "jsqr": "^1.4.0",
     "lucide-react": "^1.23.0",
     "maplibre-gl": "^6.10.0",
