@@ -25,6 +25,7 @@ export type MovieScrollerScrollRequest = {
 export type MovieScrollerBaseProps = {
   movieItems?: readonly Movie[];
   skipIntro?: boolean;
+  onIntroReady?: () => void;
   cardWidth?: number;
   cardHeight?: number;
   gap?: number;
@@ -165,6 +166,7 @@ function getCenteredScrollLeft(
 export function MovieScrollerBase({
   movieItems,
   skipIntro = false,
+  onIntroReady,
   cardWidth = 240,
   cardHeight = 360,
   gap = 16,
@@ -435,6 +437,25 @@ export function MovieScrollerBase({
     }
   }, []);
 
+  // Input takes precedence over pending decodes, both frames and the stagger.
+  // Keep the native event and target; replaying a click would break modifiers.
+  const interruptIntro = () => {
+    if (introPhase === "done") return;
+    shouldPlayIntroRef.current = false;
+    clearScheduledIntro();
+    setIntroPhase("done");
+  };
+  const pressed = useRef<{
+    id: number;
+    x: number;
+    y: number;
+    dragged: boolean;
+  } | null>(null);
+
+  useLayoutEffect(() => {
+    if (introPhase !== "pre") onIntroReady?.();
+  }, [introPhase, onIntroReady]);
+
   const preloadImageSource = useCallback(
     (src: string): Promise<void> =>
       backdropPreloader.requestPosterNow(src, posterOptions(src)),
@@ -680,7 +701,6 @@ export function MovieScrollerBase({
   const waveRadius = Math.max(itemSpan * 1.8, cardWidth * 1.55);
   const hasIntroPhase = introPhase !== "done" && selectedItemIndex === null;
   const isIntroPre = introPhase === "pre" && selectedItemIndex === null;
-  const introInteractive = introPhase === "done";
   const introAnimatedStart = clamp(
     centeredAnchorIndex - INTRO_LEADING_CARD_COUNT,
     0,
@@ -850,9 +870,7 @@ export function MovieScrollerBase({
           const cardClassName = getCardClassName?.(cardState);
           const cardStyle = getCardStyle?.(cardState);
           const isKeyboardInteractive =
-            Boolean(onSelectMovie) &&
-            introInteractive &&
-            selectedItemIndex === null;
+            Boolean(onSelectMovie) && selectedItemIndex === null;
           const isAccessibleCard = accessibleCards.get(movie.tmdbId) === i;
           const isTabbable =
             isKeyboardInteractive &&
@@ -923,12 +941,7 @@ export function MovieScrollerBase({
             overflow: "hidden",
             opacity: introOpacity,
             background: "transparent",
-            cursor:
-              onSelectMovie && introInteractive
-                ? "pointer"
-                : introInteractive
-                  ? "grab"
-                  : "default",
+            cursor: onSelectMovie ? "pointer" : "grab",
             WebkitTapHighlightColor: "transparent",
             transform:
               `translateZ(0) ` +
@@ -1017,6 +1030,7 @@ export function MovieScrollerBase({
         });
 
   const scrollByPoster = (step: -1 | 1) => {
+    interruptIntro();
     const element = scrollerRef.current;
     if (!element) return;
     element.scrollBy({
@@ -1029,12 +1043,58 @@ export function MovieScrollerBase({
     <section
       ref={scrollerRef}
       dir={direction}
-      tabIndex={
-        introInteractive && movieCount > 1 && !showDesktopArrows ? 0 : -1
-      }
+      tabIndex={movieCount > 1 && !showDesktopArrows ? 0 : -1}
+      onFocusCapture={interruptIntro}
+      onKeyDownCapture={interruptIntro}
+      onWheelCapture={interruptIntro}
+      onPointerDownCapture={(event) => {
+        if (!event.isPrimary) return;
+        pressed.current = null;
+        if (introPhase === "done") return;
+        // The card can move between down and up as the fly-in finishes.
+        // Capture on the original link without disabling native touch scroll.
+        const card = (event.target as Element).closest<HTMLElement>(
+          ".movie-scroller-card",
+        );
+        if (card && event.button === 0) {
+          card.setPointerCapture?.(event.pointerId);
+          pressed.current = {
+            id: event.pointerId,
+            x: event.clientX,
+            y: event.clientY,
+            dragged: false,
+          };
+        }
+        interruptIntro();
+      }}
+      onPointerMoveCapture={(event) => {
+        const down = pressed.current;
+        if (
+          down &&
+          event.pointerId === down.id &&
+          Math.hypot(event.clientX - down.x, event.clientY - down.y) > 8
+        )
+          down.dragged = true;
+      }}
+      onPointerCancelCapture={() => {
+        pressed.current = null;
+      }}
+      onClickCapture={(event) => {
+        interruptIntro();
+        const down = pressed.current;
+        pressed.current = null;
+        if (
+          event.detail > 0 &&
+          down &&
+          (down.dragged ||
+            Math.hypot(event.clientX - down.x, event.clientY - down.y) > 8)
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
       onKeyDown={(event) => {
         if (
-          !introInteractive ||
           event.defaultPrevented ||
           event.altKey ||
           event.ctrlKey ||
@@ -1061,7 +1121,6 @@ export function MovieScrollerBase({
         WebkitOverflowScrolling: "touch",
         scrollbarWidth: "none",
         msOverflowStyle: "none",
-        pointerEvents: introInteractive ? undefined : "none",
       }}
     >
       <div
@@ -1097,7 +1156,7 @@ export function MovieScrollerBase({
     return scroller;
   }
 
-  const arrowDisabled = !introInteractive || movieCount < 2;
+  const arrowDisabled = movieCount < 2;
 
   return (
     <div className="movie-scroller-arrow-row" style={{ maxWidth }}>

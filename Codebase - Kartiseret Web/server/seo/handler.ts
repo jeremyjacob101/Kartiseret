@@ -3,8 +3,8 @@ import { getZonedDateTimeParts, SHOWTIME_GRACE_PERIOD_MINUTES, createShowtimeInc
 import { getPublicRouteRenderPath, isSecureEmailActionPath, isNamedPagePath, isIndexableNamedPagePath, isReservedRouteSegment } from "@kartiseret/contracts/public-routes";
 import { privatePageDisplaySchema, publicPageBootstrapSchema, type PrivatePageDisplay, type PublicPageBootstrap } from "@kartiseret/contracts/public-render";
 import { injectRenderedApplication, injectSeoPage, SITE_ORIGIN, buildSitemapXml, safeHttpUrl, getRequestOrigin } from "./renderHtml.js";
+import { recordEligibility, timeCatalogStage, timeCatalogStageSync, timeSampledStage } from "@kartiseret/server/catalog-timing";
 import { CINEMA_IDENTITIES, getCinemaIdentityFromPath, getCinemaPath } from "@kartiseret/contracts/cinema-identities";
-import { recordEligibility, timeCatalogStage, timeCatalogStageSync } from "@kartiseret/server/catalog-timing";
 import { cinemaIdForLocation, findCinemaIdentityForScreening, getCinemaIdentityById } from "./identities.js";
 import { PostgresPublicRouteRegistry, resolveLegacyPublicRoute } from "@kartiseret/server/page-routes";
 import { getShowtimesCityFromPath, getShowtimesCityPath } from "@kartiseret/contracts/showtime-routes";
@@ -13,6 +13,7 @@ import { localizePathname, stripHebrewRoutePrefix } from "../../src/i18n/localeR
 import { getProductionPublicDataRepository } from "@kartiseret/server/public-production";
 import { filterShowtimeRows, resolvePreviewRouteSelection } from "../og/previewData.js";
 import { DEFAULT_LOCATION, type AppLocation } from "@kartiseret/contracts/preferences";
+import { preloadPublicRenderer, renderBuiltPublicApplication } from "./renderer.js";
 import { getProductionDataRuntime } from "@kartiseret/server/public-production";
 import { listingSeo, cinemaSeo, filmSeo } from "../../src/routing/publicSeo.js";
 import { HomepageFeaturedService } from "@kartiseret/server/homepage-featured";
@@ -23,7 +24,6 @@ import { giveawayMetadata } from "../../src/routing/giveawayMetadata.js";
 import type { PublicShowtime } from "@kartiseret/contracts/public-data";
 import type { PublicRoute } from "@kartiseret/contracts/public-routes";
 import { ALL_LOCATIONS } from "@kartiseret/contracts/preferences";
-import { renderBuiltPublicApplication } from "./renderer.js";
 import { logErrorSafely } from "@kartiseret/server/logging";
 import { filmInventory } from "./inventory.js";
 import { createHash } from "node:crypto";
@@ -698,19 +698,17 @@ async function getListingPage(
   // the snapshot pins the connection in the serverless pool.
   const featuredData =
     path === "/"
-      ? await Promise.resolve()
-          .then(() =>
-            new HomepageFeaturedService(
-              getProductionDataRuntime().database.db,
-            ).readPublic(instant))
-          .catch((error: unknown) => {
-            logErrorSafely(
-              "homepage_featured_unavailable",
-              error,
-              "Homepage featured content could not be loaded.",
-            );
-            return undefined;
-          })
+      ? await timeSampledStage("homepage_featured", async () =>
+          new HomepageFeaturedService(
+            getProductionDataRuntime().database.db,
+          ).readPublic(instant)).catch((error: unknown) => {
+          logErrorSafely(
+            "homepage_featured_unavailable",
+            error,
+            "Homepage featured content could not be loaded.",
+          );
+          return undefined;
+        })
       : undefined;
   return withPublicationSnapshot(repository, async (publicationRevision) => {
     const city = getShowtimesCityFromPath(path) ?? preferredCity;
@@ -1233,6 +1231,8 @@ export default async function handler(
             PRIVATE_DISPLAY_BUDGET_MS,
           ).catch(() => null)
         : Promise.resolve(null);
+    // Start module loading while waiting for the first independent data read.
+    preloadPublicRenderer();
     const rendered = await withDeadline(async () => {
       const result = await timeCatalogStage("public_data", async () => {
         let pageResult: {
@@ -1466,9 +1466,10 @@ export default async function handler(
           ? homepageCachePolicy(
               ranking &&
                 ranking.revision === result.bootstrap.publicationRevision &&
-                (await new HomepageFeaturedService(
-                  getProductionDataRuntime().database.db,
-                ).canCache(ranking.revision))
+                (await timeSampledStage("homepage_recheck", () =>
+                  new HomepageFeaturedService(
+                    getProductionDataRuntime().database.db,
+                  ).canCache(ranking.revision)))
                 ? ranking.refreshAt
                 : undefined,
             )
