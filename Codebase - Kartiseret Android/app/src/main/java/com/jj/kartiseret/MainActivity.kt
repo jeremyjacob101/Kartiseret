@@ -180,7 +180,13 @@ private fun KartiseretNavigation(incoming: IncomingLinkIntent?, vm: KartiseretVi
         currentRoute.startsWith("you") || currentRoute.startsWith("account/") -> AppTab.YOU
         else -> AppTab.DISCOVER
     }
-    LaunchedEffect(incoming?.sequence) {
+    // Scaffold composes NavHost during layout. A locally resolved link can
+    // arrive before that first layout, including after activity recreation.
+    suspend fun awaitNavigation() {
+        if (nav.currentBackStackEntry == null) nav.currentBackStackEntryFlow.first()
+    }
+
+    suspend fun routeIncoming() {
         val authCode = incoming?.appleAuthCode
         if (authCode != null) {
             try {
@@ -191,30 +197,30 @@ private fun KartiseretNavigation(incoming: IncomingLinkIntent?, vm: KartiseretVi
             } catch (failure: Exception) {
                 android.widget.Toast.makeText(context, localizedCopy(context, failure.message ?: "Apple sign-in could not be completed. Start again."), android.widget.Toast.LENGTH_LONG).show()
             }
-            return@LaunchedEffect
+            return
         }
         val reminderTicketId = incoming?.ticketReminderId
         if (reminderTicketId != null && runCatching { java.util.UUID.fromString(reminderTicketId) }.isSuccess) {
             nav.navigate("account/tickets/${Uri.encode(reminderTicketId)}") { launchSingleTop = true }
-            return@LaunchedEffect
+            return
         }
-        val uri = incoming?.uri ?: return@LaunchedEffect
-        val link = runCatching { java.net.URI(uri.toString()) }.getOrNull() ?: return@LaunchedEffect
+        val uri = incoming?.uri ?: return
+        val link = runCatching { java.net.URI(uri.toString()) }.getOrNull() ?: return
         if (link.scheme == "https" && link.host == BuildConfig.APP_LINK_HOST && link.userInfo == null && link.port == -1) {
             vm.consumePendingMovieLink()
             siteInformationUrl(link)?.let {
                 openExternal(context, it)
-                return@LaunchedEffect
+                return
             }
             val callback = uri
             if (callback.path == "/user" && callback.getQueryParameter("linked") == "android") {
                 nav.navigate("account/security") { launchSingleTop = true }
-                return@LaunchedEffect
+                return
             }
             if (callback.path == "/user" && callback.getQueryParameter("linkError") == "android") {
                 nav.navigate("account/security") { launchSingleTop = true }
                 android.widget.Toast.makeText(context, localizedCopy(context, "Your Apple account could not be connected."), android.widget.Toast.LENGTH_LONG).show()
-                return@LaunchedEffect
+                return
             }
             vm.state.first { !it.accountLoading }
             val route = vm.resolveLink(link)
@@ -253,9 +259,22 @@ private fun KartiseretNavigation(incoming: IncomingLinkIntent?, vm: KartiseretVi
         }
     }
 
-    LaunchedEffect(state.pendingMovieCode, state.allMovies, state.catalogLoaded, state.programmeLoading) {
+    // Discover can be composed behind a deep link. Don't request its banner
+    // until we know the user is actually landing there.
+    val hasLink = incoming?.uri != null || incoming?.ticketReminderId != null
+    var routing by remember(incoming?.sequence) { mutableStateOf(hasLink) }
+    LaunchedEffect(incoming?.sequence) {
+        if (hasLink) {
+            awaitNavigation()
+            try { routeIncoming() } finally { routing = false }
+        }
+    }
+
+    val linkedMovies = if (state.pendingMovieCode == null) emptyList() else state.allMovies
+    LaunchedEffect(state.pendingMovieCode, linkedMovies, state.catalogLoaded, state.programmeLoading) {
         val code = state.pendingMovieCode ?: return@LaunchedEffect
-        val item = state.allMovies.firstOrNull { it.movieCode == code }
+        awaitNavigation()
+        val item = linkedMovies.firstOrNull { it.movieCode == code }
         if (item != null) {
             vm.consumePendingMovieLink()
             nav.navigate("movie/${item.tmdbId}?shared=true") { launchSingleTop = true }
@@ -318,7 +337,13 @@ private fun KartiseretNavigation(incoming: IncomingLinkIntent?, vm: KartiseretVi
                 )
             }
         }
-        composable("discover") { DiscoverScreen(state, vm, openMovie = { nav.navigate("movie/${it.tmdbId}") }, openCatalog = { nav.navigate("catalog/$it") }, openGiveaway = { giveawayLanguageOverride = null; nav.navigate("giveaway") }) }
+        composable("discover") { entry ->
+                    val resolvingMovie = state.pendingMovieCode != null && state.pendingMovieLinkError == null
+                    DiscoverScreen(state, vm, showBanner = !routing && !resolvingMovie && backStack == entry,
+                        openMovie = { nav.navigate("movie/${it.tmdbId}") },
+                        openCatalog = { nav.navigate("catalog/$it") },
+                        openGiveaway = { giveawayLanguageOverride = null; nav.navigate("giveaway") })
+                }
                 composable("catalog/{mode}", arguments = listOf(navArgument("mode") { type = NavType.StringType })) { entry ->
                     CatalogScreen(entry.arguments?.getString("mode"), state, vm, { nav.popBackStack() }) { nav.navigate("movie/${it.tmdbId}") }
                 }
@@ -506,9 +531,11 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun DiscoverScreen(state: KartiseretState, vm: KartiseretViewModel, openMovie: (Movie) -> Unit, openCatalog: (String) -> Unit, openGiveaway: () -> Unit) {
+@Composable private fun DiscoverScreen(state: KartiseretState, vm: KartiseretViewModel, showBanner: Boolean, openMovie: (Movie) -> Unit, openCatalog: (String) -> Unit, openGiveaway: () -> Unit) {
+    val bannerAllowed by rememberUpdatedState(showBanner)
     val campaign by produceState<GiveawayCampaign?>(null, vm) {
         while (true) {
+            if (!bannerAllowed) snapshotFlow { bannerAllowed }.first { it }
             val loaded = screenRequestOrNull { vm.giveaway() }
             val remaining = (giveawayDeadlineMillis(loaded?.endsAt) ?: 0L) - System.currentTimeMillis()
             value = loaded?.takeIf { remaining > 0 }
@@ -522,6 +549,7 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     val filteredSoon = vm.visibleMovies(true)
     val year = KartiseretApi.cinemaDay().year
     val searchMatches = remember(query, state.nowPlaying, state.comingSoon, state.scheduleMovies, state.searchResults, state.displayRules, state.preferences.hideReReleases) {
+        if (query.isBlank()) return@remember emptyList<Movie>()
         rankedSearch((filteredNow + filteredSoon + state.scheduleMovies + state.searchResults.map { it.asMovie() })
             .filter(vm::isMovieVisible), query)
     }

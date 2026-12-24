@@ -203,26 +203,15 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
             mutableState.update { it.copy(nowPlaying = FixtureData.movies.filter { movie -> movie.tmdbId != "9100003" }, comingSoon = FixtureData.movies.filter { movie -> movie.tmdbId == "9100003" }, cities = FixtureData.cities, theaters = emptyList(), featured = FixtureData.featured(), catalogLoading = false, catalogLoaded = true) }
             return@launch
         }
-        val now = async { runCatching { api.catalog(false) }.onSuccess { result ->
-            nowRevision = result.publicationRevision
-            mutableState.update { it.copy(nowPlaying = result.data.movies, catalogPublication = result.publicationRevision) }
-        } }
-        val soon = async { runCatching { api.catalog(true) }.onSuccess { result ->
-            mutableState.update { it.copy(comingSoon = result.data.movies) }
-        } }
-        val theaters = async { runCatching { api.theaters() } }
-        val featured = async { runCatching { api.featured() } }
-        val nowResult = now.await(); val soonResult = soon.await(); val cities = theaters.await(); val hero = featured.await()
-        nowResult.getOrNull()?.let { nowRevision = it.publicationRevision }
-        mutableState.update { current -> current.copy(
-            nowPlaying = nowResult.getOrNull()?.data?.movies ?: current.nowPlaying,
-            comingSoon = soonResult.getOrNull()?.data?.movies ?: current.comingSoon,
-            cities = cities.getOrNull()?.cities ?: current.cities,
-            theaters = cities.getOrNull()?.theaters ?: current.theaters,
-            featured = hero.getOrNull() ?: current.featured, catalogLoading = false,
-            error = listOfNotNull(nowResult.exceptionOrNull(), soonResult.exceptionOrNull(), cities.exceptionOrNull()).firstOrNull()?.message,
-            catalogLoaded = true
-        ) }
+        mutableState.loadPublicContent(api::theaters, api::featured) { soon ->
+            val result = api.catalog(soon)
+            if (soon) {
+                mutableState.update { it.copy(comingSoon = result.data.movies) }
+            } else {
+                nowRevision = result.publicationRevision
+                mutableState.update { it.copy(nowPlaying = result.data.movies, catalogPublication = result.publicationRevision) }
+            }
+        }
     }
 
     private var scheduleJob: Job? = null
