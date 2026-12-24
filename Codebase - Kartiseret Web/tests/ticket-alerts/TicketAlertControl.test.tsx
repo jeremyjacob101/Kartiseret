@@ -1,13 +1,13 @@
+import { preparePublicPagePreferenceState, PublicPreferencesSnapshotProvider, useUserPreferencesStore } from "../../src/stores/userPreferencesStore";
 import { decodeStructuredShowtimeShareCode, getJerusalemCinemaDate } from "@kartiseret/contracts/showtime-links";
+import { ticketTargetsQueryOptions, ticketAlertQueryKeys } from "../../src/data/ticketAlerts";
 import { TicketAlertControl } from "../../src/components/scroller/TicketAlertControl";
 import { DEFAULT_TICKET_ALERT_CRITERIA } from "@kartiseret/contracts/private-data";
-import { useUserPreferencesStore } from "../../src/stores/userPreferencesStore";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { translateHebrewText } from "../../src/i18n/hebrewDictionary";
-import { ticketAlertQueryKeys } from "../../src/data/ticketAlerts";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { OPEN_AUTH_MENU_EVENT } from "../../src/lib/authMenu";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
 import { queryClient } from "../../src/lib/queryClient";
 import { LocaleProvider } from "../../src/i18n/locale";
 import userEvent from "@testing-library/user-event";
@@ -41,7 +41,11 @@ function renderControl() {
   );
 }
 
+let targets: { city: string; date: string; showtime: string }[];
+const discoveries = vi.fn();
 beforeEach(() => {
+  targets = [];
+  discoveries.mockClear();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-09-16T12:00:00.000Z"));
   queryClient.clear();
@@ -69,27 +73,30 @@ beforeEach(() => {
     init?: RequestInit,
   ) => {
     const pathname = new URL(String(input), "https://kartiseret.test").pathname;
-    const data = pathname.endsWith("/public-routes/shares")
-      ? { path: "/wxyz9876" }
-      : pathname.endsWith("/public-routes/legacy")
-        ? { path: "/share1234" }
-        : pathname.endsWith("/ticket-alerts/preferences")
-          ? { preferences: DEFAULT_TICKET_ALERT_CRITERIA }
-          : pathname.includes("/ticket-alerts")
-            ? init?.method === "POST"
-              ? {
-                  kind: "account",
-                  subscription: {
-                    tmdbId: "101",
-                    createdAt: "2026-09-16T12:00:00Z",
-                    notifiedAt: null,
-                    deliveryTitle: null,
-                    deliveryDate: null,
-                    criteriaOverrides: {},
-                  },
-                }
-              : { subscriptions: [], nextOffset: null }
-            : { showtimes: [] };
+    if (pathname.endsWith("/discover")) discoveries(input, init);
+    const data = pathname.endsWith("/discover")
+      ? { version: 2, targets }
+      : pathname.endsWith("/public-routes/shares")
+        ? { path: "/wxyz9876" }
+        : pathname.endsWith("/public-routes/legacy")
+          ? { path: "/share1234" }
+          : pathname.endsWith("/ticket-alerts/preferences")
+            ? { preferences: DEFAULT_TICKET_ALERT_CRITERIA }
+            : pathname.includes("/ticket-alerts")
+              ? init?.method === "POST"
+                ? {
+                    kind: "account",
+                    subscription: {
+                      tmdbId: "101",
+                      createdAt: "2026-09-16T12:00:00Z",
+                      notifiedAt: null,
+                      deliveryTitle: null,
+                      deliveryDate: null,
+                      criteriaOverrides: {},
+                    },
+                  }
+                : { subscriptions: [], nextOffset: null }
+              : { showtimes: [] };
     return new Response(JSON.stringify({ data, error: null }), {
       status: 200,
       headers: {
@@ -119,17 +126,199 @@ describe("TicketAlertControl", () => {
     ).toBeInTheDocument();
   });
 
+  it.each(["guest", "account"])(
+    "waits through the public snapshot and pending %s session before requesting targets",
+    async (session) => {
+      useUserPreferencesStore.setState({ loading: true });
+      render(
+        <MemoryRouter>
+          <QueryClientProvider client={queryClient}>
+            <PublicPreferencesSnapshotProvider
+              snapshot={preparePublicPagePreferenceState()}
+            >
+              <TicketAlertControl movie={sampleMovie} />
+            </PublicPreferencesSnapshotProvider>
+          </QueryClientProvider>
+        </MemoryRouter>,
+      );
+
+      // The provider releases the server snapshot on the first animation frame.
+      await act(async () => {
+        await new Promise<void>((resolve) => {
+          window.requestAnimationFrame(() => resolve());
+        });
+      });
+      expect(discoveries).not.toHaveBeenCalled();
+      expect(
+        screen.getByRole("button", { name: /Checking tickets/ }),
+      ).toBeDisabled();
+
+      const user =
+        session === "account"
+          ? { id: "550e8400-e29b-41d4-a716-446655440000", email: null }
+          : null;
+      if (user) {
+        queryClient.setQueryData(ticketAlertQueryKeys.preferences(user.id), {
+          ...DEFAULT_TICKET_ALERT_CRITERIA,
+          cities: ["Haifa"],
+        });
+        queryClient.setQueryData(
+          ticketAlertQueryKeys.subscriptions(user.id),
+          [],
+        );
+      }
+      act(() => {
+        useUserPreferencesStore.setState((state) => ({
+          loading: false,
+          user,
+          preferences: { ...state.preferences, location: "Tel Aviv" },
+        }));
+      });
+      await waitFor(() => expect(discoveries).toHaveBeenCalledTimes(1));
+      expect(
+        JSON.parse(discoveries.mock.calls[0]![1].body).alert.cities,
+      ).toEqual([user ? "Haifa" : "Tel Aviv"]);
+    },
+  );
+
+  it("sends only resolved criteria in the private body", async () => {
+    renderControl();
+    await screen.findByRole("button", { name: /Create an account/ });
+    expect(discoveries).toHaveBeenCalledTimes(1);
+    const [path, init] = discoveries.mock.calls[0]!;
+    expect(path).toBe("/api/v2/ticket-availability/discover");
+    expect(init).toMatchObject({
+      method: "POST",
+      credentials: "omit",
+      cache: "no-store",
+      redirect: "error",
+    });
+    expect(JSON.parse(init.body)).toEqual({
+      kind: "status",
+      client: "web",
+      tmdbId: "101",
+      fromDate: getJerusalemCinemaDate(),
+      alert: { ...DEFAULT_TICKET_ALERT_CRITERIA, cities: ["Jerusalem"] },
+    });
+  });
+  it.each([false, true])(
+    "uses completed cities instead of current availability for a saved per-city alert (%s)",
+    async (complete) => {
+      const id = "550e8400-e29b-41d4-a716-446655440000";
+      useUserPreferencesStore.setState({ user: { id } as never });
+      const cities = ["Jerusalem", "Haifa"];
+      queryClient.setQueryData(
+        ticketAlertQueryKeys.preferences(id),
+        DEFAULT_TICKET_ALERT_CRITERIA,
+      );
+      queryClient.setQueryData(ticketAlertQueryKeys.subscriptions(id), [
+        {
+          tmdbId: "101",
+          createdAt: "2026-09-01T12:00:00Z",
+          notifiedAt: null,
+          criteriaOverrides: { cities, notificationMode: "first_per_city" },
+          completedCities: complete ? cities : ["Jerusalem"],
+        },
+      ]);
+      targets = [
+        { city: "Haifa", date: getJerusalemCinemaDate(), showtime: "22:10" },
+      ];
+      renderControl();
+      if (complete) {
+        expect(
+          await screen.findByRole("link", { name: "View showtimes" }),
+        ).toBeInTheDocument();
+        expect(
+          JSON.parse(discoveries.mock.calls[0]![1].body).alert.cities,
+        ).toEqual(cities);
+      } else {
+        expect(
+          await screen.findByRole("button", { name: /Cancel ticket alert/ }),
+        ).toBeInTheDocument();
+        expect(discoveries).not.toHaveBeenCalled();
+      }
+    },
+  );
+  it.each([false, true])(
+    "requires every requested city before creating an unsaved per-city link (%s)",
+    async (complete) => {
+      const id = "550e8400-e29b-41d4-a716-446655440000";
+      useUserPreferencesStore.setState({ user: { id } as never });
+      queryClient.setQueryData(ticketAlertQueryKeys.preferences(id), {
+        ...DEFAULT_TICKET_ALERT_CRITERIA,
+        notificationMode: "first_per_city",
+        cities: ["Haifa", "Jerusalem"],
+      });
+      queryClient.setQueryData(ticketAlertQueryKeys.subscriptions(id), []);
+      targets = [
+        {
+          city: "Jerusalem",
+          date: getJerusalemCinemaDate(),
+          showtime: "23:59",
+        },
+      ];
+      if (complete) targets.push({ ...targets[0]!, city: "Haifa" });
+      renderControl();
+      if (complete) {
+        const link = await screen.findByRole("link", {
+          name: "View showtimes",
+        });
+        expect(
+          decodeStructuredShowtimeShareCode(link.getAttribute("href")!.slice(1))
+            ?.city,
+        ).toBe("Haifa");
+      } else
+        expect(
+          await screen.findByRole("button", { name: /Notify me/ }),
+        ).toBeInTheDocument();
+    },
+  );
+  it.each([404, 429, 500, 200, 501])(
+    "only falls back for an explicitly unsupported version (%i)",
+    async (status) => {
+      const criteria = {
+        ...DEFAULT_TICKET_ALERT_CRITERIA,
+        cities: ["Jerusalem" as const],
+      };
+      const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              data: null,
+              error: {
+                code: status === 501 ? "unsupported_version" : "not_found",
+                message: "Missing film",
+              },
+            }),
+            { status },
+          ),
+        )
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({ data: { showtimes: [] }, error: null }),
+            { headers: { "X-Kartiseret-Publication": "0" } },
+          ),
+        );
+      vi.stubGlobal("fetch", fetch);
+      const operation = queryClient.fetchQuery({
+        ...ticketTargetsQueryOptions("101", null, criteria),
+        retry: false,
+      });
+      if (status === 501) {
+        await expect(operation).resolves.toEqual([]);
+        expect(fetch.mock.calls[1]![0]).toContain(
+          "/api/v1/ticket-availability?",
+        );
+      } else {
+        await expect(operation).rejects.toBeDefined();
+        expect(fetch).toHaveBeenCalledTimes(1);
+      }
+    },
+  );
   it("prioritizes live ticket availability over alert controls", async () => {
     const date = getJerusalemCinemaDate();
-    queryClient.setQueryData(ticketAlertQueryKeys.availability("101", date), [
-      {
-        screening_city: "Jerusalem",
-        date_of_showing: date,
-        showtime: "23:59",
-        cinema: "Cinema City",
-        english_href: "https://tickets.example.test/101",
-      },
-    ]);
+    targets = [{ city: "Jerusalem", date, showtime: "23:59" }];
     renderControl();
 
     const link = await screen.findByRole("link", { name: "View showtimes" });
@@ -151,15 +340,7 @@ describe("TicketAlertControl", () => {
 
   it("localizes the available-ticket action and uses the Hebrew city and URL", async () => {
     const date = getJerusalemCinemaDate();
-    queryClient.setQueryData(ticketAlertQueryKeys.availability("101", date), [
-      {
-        screening_city: "Jerusalem",
-        date_of_showing: date,
-        showtime: "23:59",
-        cinema: "Cinema City",
-        english_href: "https://tickets.example.test/101",
-      },
-    ]);
+    targets = [{ city: "Jerusalem", date, showtime: "23:59" }];
     const { unmount } = render(
       <LocaleProvider
         initialLanguage="he"
@@ -207,16 +388,12 @@ describe("TicketAlertControl", () => {
     }
   });
 
-  it("renders already-notified account alerts as terminal and disabled", () => {
+  it("renders already-notified account alerts as terminal and disabled", async () => {
     const userId = "550e8400-e29b-41d4-a716-446655440000";
     useUserPreferencesStore.setState({
       user: { id: userId } as never,
     });
     const date = getJerusalemCinemaDate();
-    queryClient.setQueryData(
-      ticketAlertQueryKeys.availability("101", date),
-      [],
-    );
     queryClient.setQueryData(ticketAlertQueryKeys.subscriptions(userId), [
       {
         tmdbId: "101",
@@ -233,7 +410,9 @@ describe("TicketAlertControl", () => {
     );
     renderControl();
 
-    expect(screen.getByRole("button", { name: "Alert sent" })).toBeDisabled();
+    expect(
+      await screen.findByRole("button", { name: "Alert sent" }),
+    ).toBeDisabled();
     expect(
       screen.getByText(
         "Your selected ticket availability alerts are complete.",
