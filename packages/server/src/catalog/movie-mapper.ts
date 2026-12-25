@@ -12,7 +12,7 @@ import {
 } from "../artwork/delivery.js";
 import { createSocialPreviewFingerprint } from "../social-preview.js";
 import { stripEdgeDoubleQuotes } from "../text.js";
-import { z } from "zod";
+import * as z from "zod";
 import { CatalogDataIntegrityError } from "./errors.js";
 
 const sourceMovieSchema = z.object({

@@ -25,7 +25,7 @@ import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { and, eq, gt, like, lt } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { Pool } from "pg";
-import { z } from "zod";
+import * as z from "zod";
 import {
   account,
   authSchema,

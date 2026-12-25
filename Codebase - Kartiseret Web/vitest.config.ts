@@ -23,6 +23,7 @@ const nodeOnlyTestFiles = [
   "tests/seo/ogHandler.test.ts",
   "tests/seo/previewHtml.test.ts",
   "tests/seo/seoHandler.test.ts",
+  "tests/seo/rendererPreload.test.ts",
   "tests/seo/seoRendering.test.ts",
   "tests/showtimes/showtimeDay.boundaries.test.ts",
   "tests/showtimes/showtimeDay.test.ts",

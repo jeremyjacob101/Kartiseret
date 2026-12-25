@@ -41,6 +41,7 @@ type Operation =
   | "eligibility"
   | "showtimes"
   | "program"
+  | "movie_sources"
   | "movie_sessions"
   | "directory"
   | "retained"

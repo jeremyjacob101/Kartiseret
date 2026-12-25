@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import { ServerConfigurationError } from "../env.js";
 
 export type SocialProviderId = "google" | "apple";

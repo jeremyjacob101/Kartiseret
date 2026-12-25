@@ -47,6 +47,29 @@ const publicOwner = sql`not exists (
 )`;
 const MOVIE_CODE_QUERY_CHUNK_SIZE = 500;
 
+function retainedProjection(extras: boolean) {
+  return {
+    title: retainedMoviePages.title,
+    hebrewTitle: retainedMoviePages.hebrewTitle,
+    releaseYear: retainedMoviePages.releaseYear,
+    posterPath: retainedMoviePages.posterPath,
+    hePosterPath: extras ? retainedMoviePages.hePosterPath : sql<null>`null`,
+    backdropPath: extras ? retainedMoviePages.backdropPath : sql<null>`null`,
+    inactiveSince: retainedMoviePages.inactiveSince,
+    details: !extras
+      ? sql<null>`null`
+      : sql<unknown>`case when ${retainedMoviePages.inactiveSince} is not null then public.retained_movie_extras(${retainedMoviePages.tmdbId}) end`,
+  };
+}
+
+function comingSoonOrder() {
+  return [
+    asc(finalSoons.releaseDate),
+    sql`${finalSoons.popularity} DESC NULLS LAST`,
+    asc(finalSoons.id),
+  ];
+}
+
 const nowPlayingProjection = {
   tmdbId: finalMovies.tmdbId,
   englishTitle: finalMovies.englishTitle,
@@ -260,6 +283,10 @@ export class DrizzleCatalogRepository
     this.findRetainedMovieById = measureRead(
       "retained",
       this.findRetainedMovieById,
+    );
+    this.findMovieSourcesByCode = measureRead(
+      "movie_sources",
+      this.findMovieSourcesByCode,
     );
     this.findMovieCodeByCode = measureRead("codes", this.findMovieCodeByCode);
     this.findNowPlayingMovieById = measureRead(
@@ -1022,35 +1049,71 @@ select city,cinema,bool_or(listed and day<=${cityEnd}) active,bool_or(art or tmd
       .where(isNotNull(retainedMoviePages.inactiveSince));
   }
 
-  async findRetainedMovieById(tmdbId: string) {
-    const extras =
+  private async retainedExtrasAvailable() {
+    return (
       this.snapshots.getStore()?.extras ??
       (
         await this.db.execute<{ enabled: boolean }>(
           sql`select ${extrasAvailable} as enabled`,
         )
-      ).rows[0]?.enabled;
+      ).rows[0]?.enabled
+    );
+  }
+
+  async findRetainedMovieById(tmdbId: string) {
+    const extras = await this.retainedExtrasAvailable();
     const [row] = await this.db
-      .select({
-        title: retainedMoviePages.title,
-        hebrewTitle: retainedMoviePages.hebrewTitle,
-        releaseYear: retainedMoviePages.releaseYear,
-        posterPath: retainedMoviePages.posterPath,
-        hePosterPath: extras
-          ? retainedMoviePages.hePosterPath
-          : sql<null>`null`,
-        backdropPath: extras
-          ? retainedMoviePages.backdropPath
-          : sql<null>`null`,
-        inactiveSince: retainedMoviePages.inactiveSince,
-        details: !extras
-          ? sql<null>`null`
-          : sql<unknown>`case when ${retainedMoviePages.inactiveSince} is not null then public.retained_movie_extras(${retainedMoviePages.tmdbId}) end`,
-      })
+      .select(retainedProjection(extras))
       .from(retainedMoviePages)
       .where(eq(retainedMoviePages.tmdbId, BigInt(tmdbId)))
       .limit(1);
     return row ?? null;
+  }
+
+  // A snapshot uses a single PostgreSQL client. Joining here avoids queuing
+  // the code lookup and three independent metadata reads on that client.
+  async findMovieSourcesByCode(movieCode: string) {
+    try {
+      const extras = await this.retainedExtrasAvailable();
+      const [row] = await this.db
+        .select({
+          tmdbId: movieCodes.tmdbId,
+          nowPlaying: nowPlayingProjection,
+          comingSoon: comingSoonProjection,
+          // Drizzle uses the first column to recognize an absent left join.
+          // A real retention record can have a null title.
+          retained: {
+            tmdbId: retainedMoviePages.tmdbId,
+            ...retainedProjection(extras),
+          },
+        })
+        .from(movieCodes)
+        .leftJoin(
+          finalMovies,
+          and(
+            eq(finalMovies.tmdbId, movieCodes.tmdbId),
+            eq(finalMovies.soloUpdate, false),
+          ),
+        )
+        .leftJoin(
+          finalSoons,
+          and(
+            eq(finalSoons.tmdbId, movieCodes.tmdbId),
+            eq(finalSoons.soloUpdate, false),
+          ),
+        )
+        .leftJoin(
+          retainedMoviePages,
+          eq(retainedMoviePages.tmdbId, movieCodes.tmdbId),
+        )
+        .where(and(eq(movieCodes.movieCode, movieCode), publicOwner))
+        .orderBy(...comingSoonOrder())
+        .limit(1);
+      if (!row) return null;
+      return { ...row, tmdbId: row.tmdbId.toString() };
+    } catch (error) {
+      throw new CatalogDatabaseError(error);
+    }
   }
 
   async findMovieCodeByCode(movieCode: string): Promise<string | null> {
@@ -1095,11 +1158,7 @@ select city,cinema,bool_or(listed and day<=${cityEnd}) active,bool_or(art or tmd
             eq(finalSoons.soloUpdate, false),
           ),
         )
-        .orderBy(
-          asc(finalSoons.releaseDate),
-          sql`${finalSoons.popularity} DESC NULLS LAST`,
-          asc(finalSoons.id),
-        )
+        .orderBy(...comingSoonOrder())
         .limit(1);
       return result[0] ?? null;
     } catch (error) {

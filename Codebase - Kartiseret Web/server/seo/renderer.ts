@@ -13,7 +13,13 @@ type PublicRendererModule = {
 
 let publicRendererPromise: Promise<PublicRendererModule> | null = null;
 
+let queued: NodeJS.Immediate | undefined;
+
 function loadPublicRenderer() {
+  if (queued) {
+    clearImmediate(queued);
+    queued = undefined;
+  }
   if (!publicRendererPromise) {
     const entryPath = resolve(
       process.cwd(),
@@ -35,7 +41,13 @@ function loadPublicRenderer() {
 // A page can still resolve to a 404 or time out before it needs the renderer.
 // Observe an early rejection and let the normal render path retry the import.
 export function preloadPublicRenderer(): void {
-  void loadPublicRenderer().catch(() => undefined);
+  if (publicRendererPromise || queued) return;
+  // Let the first database operation start before the synchronous work of
+  // loading SSR. A render that gets here first can start the import directly.
+  queued = setImmediate(() => {
+    queued = undefined;
+    void loadPublicRenderer().catch(() => undefined);
+  });
 }
 
 export function renderBuiltPublicApplication(

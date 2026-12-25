@@ -5,7 +5,7 @@ import {
   tmdbIdSchema,
 } from "./runtime.js";
 import { socialPreviewFingerprintSchema } from "./social-preview.js";
-import { z } from "zod";
+import * as z from "zod";
 
 /**
  * Application-model contracts are the source of inferred internal types and

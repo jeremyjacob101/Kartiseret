@@ -6,7 +6,7 @@ import sharp, { type OverlayOptions } from "sharp";
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { z } from "zod";
+import * as z from "zod";
 
 export { formatPreviewReleaseDate } from "./previewFormat.js";
 

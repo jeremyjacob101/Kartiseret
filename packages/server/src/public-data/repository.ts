@@ -35,6 +35,17 @@ export type DiscoveryScope = {
   civilDate: string;
   minute: number;
 } & ({ cities: string[] } | { city: string; date: string; schedules: boolean });
+type RetainedMovieRow = {
+  title: string | null;
+  hebrewTitle: string | null;
+  posterPath: string | null;
+  hePosterPath?: string | null;
+  backdropPath?: string | null;
+  details?: unknown;
+  releaseYear: number | null;
+  inactiveSince: Date | null;
+};
+
 export interface PublicDataRepository extends CatalogRepository {
   nextMovieDate?(
     id: string,
@@ -112,15 +123,12 @@ export interface PublicDataRepository extends CatalogRepository {
       hasCommercialScreening: boolean;
     }[]
   >;
-  findRetainedMovieById?(tmdbId: string): Promise<{
-    title: string | null;
-    hebrewTitle: string | null;
-    posterPath: string | null;
-    hePosterPath?: string | null;
-    backdropPath?: string | null;
-    details?: unknown;
-    releaseYear: number | null;
-    inactiveSince: Date | null;
+  findRetainedMovieById?(tmdbId: string): Promise<RetainedMovieRow | null>;
+  findMovieSourcesByCode?(movieCode: string): Promise<{
+    tmdbId: string;
+    nowPlaying: unknown | null;
+    comingSoon: unknown | null;
+    retained: RetainedMovieRow | null;
   } | null>;
   findMovieCodeByCode(movieCode: string): Promise<string | null>;
   findNowPlayingMovieById(tmdbId: string): Promise<unknown | null>;

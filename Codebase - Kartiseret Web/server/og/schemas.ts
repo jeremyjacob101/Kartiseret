@@ -1,6 +1,6 @@
 import { socialPreviewCardDataSchema, socialPreviewFingerprintSchema } from "@kartiseret/contracts/social-preview";
 import { isoDateStringSchema, movieCodeSchema, nonEmptyTrimmedStringSchema } from "@kartiseret/contracts/runtime";
-import { z } from "zod";
+import * as z from "zod";
 
 const nullableNumberishSchema = z.union([
   z.number().finite(),

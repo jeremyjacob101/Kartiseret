@@ -7,7 +7,7 @@ import {
   showtimeStringSchema,
   tmdbIdSchema,
 } from "./runtime.js";
-import { z } from "zod";
+import * as z from "zod";
 
 export const apiErrorSchema = z.object({
   code: nonEmptyTrimmedStringSchema,

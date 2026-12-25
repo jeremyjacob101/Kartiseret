@@ -1,5 +1,5 @@
 import { isoDateStringSchema, tmdbIdSchema } from "./runtime.js";
-import { z } from "zod";
+import * as z from "zod";
 
 const envelope = <Schema extends z.ZodType>(data: Schema) =>
   z.object({ data, error: z.null() });

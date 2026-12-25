@@ -8,7 +8,7 @@ import {
 } from "./runtime.js";
 import { getCinemaDayDate, SHOWTIME_TIME_ZONE } from "./showtime-day.js";
 import { CINEMA_IDENTITIES } from "./cinema-identities.js";
-import { z } from "zod";
+import * as z from "zod";
 
 export const URL_ALPHABET =
   "1iljIt23457fkrsvxyzFJLT0689abcdeghnopquABCDEGHKNOPQRSUVXYZmwMW";
