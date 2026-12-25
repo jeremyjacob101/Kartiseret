@@ -31,8 +31,22 @@ describe("deployment performance boundaries", () => {
 
   it("redirects trailing slashes to the existing slashless routes", () => {
     expect(config.trailingSlash).toBe(false);
-    for (const source of ["/he", "/movies", "/giveaway"]) {
+    for (const source of ["/he", "/movies"]) {
       expect(config.rewrites).toContainEqual(
+        expect.objectContaining({ source }),
+      );
+    }
+  });
+
+  it("redirects old campaign links before page rendering in both languages", () => {
+    for (const prefix of ["", "/he"]) {
+      const source = prefix + "/giveaway";
+      expect(config.redirects).toContainEqual({
+        source,
+        destination: prefix || "/",
+        permanent: true,
+      });
+      expect(config.rewrites).not.toContainEqual(
         expect.objectContaining({ source }),
       );
     }
@@ -110,11 +124,11 @@ describe("deployment performance boundaries", () => {
       "/he/giveaway",
       "/he/giveaway/",
     ]) {
-      const giveawayRoute = components.findIndex(
-        (component) => component["/"] === path && component.exclude !== true,
+      const retiredExclusion = components.findIndex(
+        (component) => component["/"] === path && component.exclude === true,
       );
-      expect(giveawayRoute).toBeGreaterThanOrEqual(0);
-      expect(giveawayRoute).toBeLessThan(opaqueRoute);
+      expect(retiredExclusion).toBeGreaterThanOrEqual(0);
+      expect(retiredExclusion).toBeLessThan(opaqueRoute);
     }
     for (const path of ["/user", "/he/user"]) {
       expect(

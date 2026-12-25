@@ -120,6 +120,16 @@
   ],
   "redirects": [
     {
+      "source": "/giveaway",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/he/giveaway",
+      "destination": "/he",
+      "permanent": true
+    },
+    {
       "source": "/ios",
       "destination": "https://apps.apple.com/il/app/kartiseret/id6830696212?l=en",
       "permanent": false
@@ -336,10 +346,6 @@
     {
       "source": "/attribution",
       "destination": "/api/dispatch?__vercel_route=page&path=/attribution"
-    },
-    {
-      "source": "/giveaway",
-      "destination": "/api/dispatch?__vercel_route=page&path=/giveaway"
     },
     {
       "source": "/support",

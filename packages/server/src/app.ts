@@ -103,7 +103,6 @@ export interface AppDependencies {
   identityVerifier?: IdentityVerifier;
   protectedWorkflows?: ProtectedWorkflowService;
   authHandler?: RequestHandler;
-  giveawayRouter?: Router;
   recipientRouter?: Router;
   notificationUnsubscribeRouter?: Router;
   trustedOrigins?: readonly string[];
@@ -184,7 +183,6 @@ export function createApp({
   identityVerifier,
   protectedWorkflows,
   authHandler,
-  giveawayRouter,
   recipientRouter,
   notificationUnsubscribeRouter,
   trustedOrigins = [],
@@ -232,6 +230,20 @@ export function createApp({
       next();
     },
   );
+  // Older app versions still poll this path. Never read entries or parse a submission.
+  app.get("/api/v1/giveaway", (_request, response) => {
+    response.setHeader("Cache-Control", "no-store");
+    response.json({
+      status: "completed",
+      endsAt: null,
+      announcementEnabled: false,
+      serverNow: new Date().toISOString(),
+    });
+  });
+  app.post("/api/v1/giveaway/entries", (_request, response) => {
+    response.setHeader("Cache-Control", "no-store");
+    response.status(409).json({ status: "completed" });
+  });
   app.use(express.json({ limit: "100kb" }));
   app.get(
     ["/.well-known/assetlinks.json", "/api/v1/android/assetlinks"],
@@ -247,7 +259,6 @@ export function createApp({
   app.get("/api/v1/auth/providers", (_request, response) => {
     response.json({ data: { providers: [...socialProviderIds] }, error: null });
   });
-  if (giveawayRouter) app.use("/api/v1/giveaway", giveawayRouter);
   if (publicRoutes) {
     const publicRouteShareLimiter = rateLimit({
       windowMs: 60_000,
