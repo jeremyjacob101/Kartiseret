@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { spawnSync } from "node:child_process";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -580,6 +580,98 @@ describe("PostgreSQL 17 integration", () => {
 
   afterAll(async () => {
     await Promise.all([runtimeDatabase.close(), adminDatabase.close()]);
+  });
+
+  it("reads featured data in two statements and rechecks publication separately", async () => {
+    const svc = new HomepageFeaturedService(runtimeDatabase.db);
+    const highlights = [9100305, 9100306, 9100307, 9100308, 9100309];
+    const ids = [
+      "00000000-0000-4000-8000-000000000295",
+      "00000000-0000-4000-8000-000000000296",
+    ];
+    const today = "2026-12-04";
+    try {
+      await adminDatabase.db.insert(schema.homepageMovieHighlights).values(
+        highlights.map((tmdbId, i) => ({
+          tmdbId,
+          priority: i === 2 ? 9 : 5,
+          label: i === 1 ? "kids" : null,
+          startsOn: "2026-12-03",
+          endsOn: i === 4 ? "2026-12-03" : today,
+          enabled: i !== 3,
+          createdAt: new Date(Date.UTC(2026, 11, 2, 10, 5 - i)),
+        })),
+      );
+      await adminDatabase.db.insert(schema.homepagePromotions).values(
+        ids.map((id, i) => ({
+          id,
+          title: "הקרנה",
+          body: "Movie & festival",
+          startsOn: today,
+          endsOn: today,
+          priority: i === 0 ? -10 : 1,
+          ctaLabel: i === 0 ? null : "Read",
+          ctaHref: i === 0 ? null : "/he/movies",
+        })),
+      );
+      const queries = vi.spyOn(runtimeDatabase.pool, "query");
+      try {
+        const { data } = await svc.readPublic(new Date("2026-12-04T10:00:00Z"));
+        expect(queries).toHaveBeenCalledTimes(2);
+        const chosen = data.highlights.filter((x) =>
+          highlights.includes(Number(x.tmdbId)),
+        );
+        expect(chosen.map((x) => x.tmdbId)).toEqual([
+          "9100307",
+          "9100306",
+          "9100305",
+        ]);
+        expect(chosen[1]).toMatchObject({
+          label: "kids",
+          priority: 5,
+          endsOn: today,
+        });
+        expect(chosen[2].label).toBeNull();
+        expect(data.promotions.filter((x) => ids.includes(x.id))).toEqual([
+          {
+            id: ids[1],
+            title: "הקרנה",
+            body: "Movie & festival",
+            startsOn: today,
+            endsOn: today,
+            enabled: true,
+            priority: 1,
+            ctaLabel: "Read",
+            ctaHref: "/he/movies",
+          },
+          {
+            id: ids[0],
+            title: "הקרנה",
+            body: "Movie & festival",
+            startsOn: today,
+            endsOn: today,
+            enabled: true,
+            priority: -10,
+            ctaLabel: null,
+            ctaHref: null,
+          },
+        ]);
+        expect(data.ranking?.revision).toBeTruthy();
+        expect(await svc.canCache(data.ranking?.revision)).toBe(true);
+        expect(queries).toHaveBeenCalledTimes(3);
+        expect(await svc.canCache("different-publication")).toBe(false);
+        expect(await svc.canCache(undefined)).toBe(false);
+      } finally {
+        queries.mockRestore();
+      }
+    } finally {
+      await adminDatabase.db
+        .delete(schema.homepagePromotions)
+        .where(inArray(schema.homepagePromotions.id, ids));
+      await adminDatabase.db
+        .delete(schema.homepageMovieHighlights)
+        .where(inArray(schema.homepageMovieHighlights.tmdbId, highlights));
+    }
   });
 
   it("keeps the last featured lineup and follows the cinema-day cutoff for offers", async () => {

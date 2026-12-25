@@ -14,6 +14,9 @@ type Stage =
   | "ssr_load"
   | "homepage_featured"
   | "homepage_tickets"
+  | "homepage_initial"
+  | "db_callback_checkout"
+  | "db_callback_connect"
   | "homepage_recheck"
   | "row_mapping"
   | "runtime_init"
@@ -55,6 +58,7 @@ export function recordEligibility(reason: EligibilityReason) {
   if (detail) detail.eligibility = reason;
 }
 interface Detail {
+  firstCallbackPool?: "idle" | "at_limit" | "can_grow";
   eligibility?: EligibilityReason;
   started: number;
   failureStage?: Stage | Operation;
@@ -104,6 +108,7 @@ export function recordCatalogTiming(
   stage: Stage,
   ms: number,
   failed = false,
+  endedAt?: number,
 ): void {
   const context = requests.getStore();
   if (!context) return;
@@ -127,7 +132,7 @@ export function recordCatalogTiming(
     if (context.detail) context.detail.failureStage ??= stage;
   }
   if (context.detail && context.detail.spans.length < 32) {
-    const endMs = performance.now() - context.detail.started;
+    const endMs = (endedAt ?? performance.now()) - context.detail.started;
     context.detail.spans.push({
       stage,
       startMs: Math.max(0, endMs - ms),
@@ -149,6 +154,38 @@ export function startCatalogTiming(stage: Stage) {
       recordCatalogTiming(stage, performance.now() - span.started, failed),
     );
     context.active.delete(span);
+  };
+}
+
+// pool.query uses the callback overload. Its first checkout may open a
+// connection before a snapshot ever reaches the promise overload. Bound
+// detail to that first callback and attribute a queued wake-up to its caller.
+export function startSampledCallbackCheckout(pool: {
+  idleCount: number;
+  totalCount: number;
+  options: { max: number };
+}) {
+  const context = requests.getStore();
+  if (!context?.detail || context.detail.firstCallbackPool) return;
+  context.detail.firstCallbackPool = pool.idleCount
+    ? "idle"
+    : pool.totalCount >= pool.options.max
+      ? "at_limit"
+      : "can_grow";
+  const started = performance.now();
+  const finish = startCatalogTiming("db_callback_checkout");
+  return (failed: boolean, connection?: { started: number; ms: number }) => {
+    if (!failed && connection && connection.started >= started) {
+      requests.run(context, () =>
+        recordCatalogTiming(
+          "db_callback_connect",
+          connection.ms,
+          false,
+          connection.started + connection.ms,
+        ),
+      );
+    }
+    finish(failed);
   };
 }
 
@@ -314,6 +351,7 @@ function observe<T>(
             ...labels,
             release: /^[a-f0-9]{40}$/.test(sha) ? sha.slice(0, 12) : "local",
             platformStart: "unknown",
+            firstCallbackPool: detail.firstCallbackPool,
             failureStage:
               detail.failureStage ??
               (context.active.size && response.statusCode >= 500
