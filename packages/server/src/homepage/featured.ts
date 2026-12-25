@@ -1,18 +1,11 @@
 import { timeSampledStage } from "../catalog-timing.js";
 import type { ApplicationDatabase } from "../db/client.js";
 import {
-  finalMovies,
-  homepageFeaturedWeeklyLineups,
-  homepageMovieHighlights,
-  homepagePromotions,
-  movieReleaseDates,
-} from "../db/schema.js";
-import {
   HOMEPAGE_TTL_MS,
   homepageFeaturedResponseSchema,
 } from "@kartiseret/contracts/homepage-featured";
 import { httpUrlSchema } from "@kartiseret/contracts/runtime";
-import { and, asc, desc, eq, gte, lte, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import {
   getZonedDateTimeParts,
   SHOWTIME_DAY_CUTOFF_MINUTES,
@@ -26,31 +19,6 @@ export function homepageWeekStart(date: string): string {
   const daysSinceThursday = (parsed.getUTCDay() + 3) % 7;
   parsed.setUTCDate(parsed.getUTCDate() - daysSinceThursday);
   return parsed.toISOString().slice(0, 10);
-}
-
-function serializeHighlight(row: typeof homepageMovieHighlights.$inferSelect) {
-  return {
-    tmdbId: String(row.tmdbId),
-    startsOn: row.startsOn,
-    endsOn: row.endsOn,
-    priority: row.priority,
-    label: row.label,
-    enabled: row.enabled,
-  };
-}
-
-function serializePromotion(row: typeof homepagePromotions.$inferSelect) {
-  return {
-    id: row.id,
-    title: row.title,
-    body: row.body,
-    startsOn: row.startsOn,
-    endsOn: row.endsOn,
-    priority: row.priority,
-    ctaLabel: row.ctaLabel,
-    ctaHref: row.ctaHref,
-    enabled: row.enabled,
-  };
 }
 
 export class HomepageFeaturedService {
@@ -158,87 +126,65 @@ export class HomepageFeaturedService {
     }
   }
 
+  // One statement gives the initial revision and public editorial data the
+  // same snapshot. Scalar subqueries avoid cartesian products and preserve
+  // the response when the current lineup or revision is missing.
+  private async readInitial(today: string) {
+    const { rows } = await this.db.execute<{
+      revision: string | null;
+      lineup: unknown;
+      highlights: unknown;
+      promotions: unknown;
+      releases: unknown;
+    }>(sql`
+      SELECT
+        (SELECT revision::text FROM public.pipeline_catalog_revision WHERE singleton) AS revision,
+        (SELECT json_build_object(
+            'weekStart', week_start, 'nowPlayingIds', now_playing_ids::text[],
+            'comingSoonIds', coming_soon_ids::text[])
+          FROM public.homepage_featured_weekly_lineups
+          WHERE week_start <= ${homepageWeekStart(today)}::date
+          ORDER BY week_start DESC LIMIT 1) AS lineup,
+        (SELECT json_agg(json_build_object(
+            'tmdbId', tmdb_id::text, 'startsOn', starts_on, 'endsOn', ends_on,
+            'priority', priority, 'label', label, 'enabled', enabled)
+            ORDER BY priority DESC, created_at ASC)
+          FROM public.homepage_movie_highlights
+          WHERE enabled AND ${today}::date BETWEEN starts_on AND ends_on) AS highlights,
+        (SELECT json_agg(json_build_object(
+            'id', id, 'title', title, 'body', body, 'startsOn', starts_on,
+            'endsOn', ends_on, 'priority', priority, 'ctaLabel', cta_label,
+            'ctaHref', cta_href, 'enabled', enabled)
+            ORDER BY priority DESC, created_at ASC)
+          FROM public.homepage_promotions
+          WHERE enabled AND ${today}::date BETWEEN starts_on AND ends_on) AS promotions,
+        (SELECT json_object_agg(r.tmdb_id, r.local_release_date)
+          FROM public.movie_release_dates r
+          JOIN public."finalMovies" m ON m.tmdb_id = r.tmdb_id
+          WHERE m.solo_update = false) AS releases
+    `);
+    return rows[0];
+  }
+
   async readPublic(instant = new Date()) {
-    const revision = await this.readRevision();
     const today = getCinemaDayDate(instant, SHOWTIME_TIME_ZONE);
-    const weekStart = homepageWeekStart(today);
-    const [
-      lineupRows,
-      highlightRows,
-      promotionRows,
-      releaseRows,
-      showtimeRows,
-    ] = await Promise.all([
-      this.db
-        .select()
-        .from(homepageFeaturedWeeklyLineups)
-        .where(lte(homepageFeaturedWeeklyLineups.weekStart, weekStart))
-        .orderBy(desc(homepageFeaturedWeeklyLineups.weekStart))
-        .limit(1),
-      this.db
-        .select()
-        .from(homepageMovieHighlights)
-        .where(
-          and(
-            eq(homepageMovieHighlights.enabled, true),
-            lte(homepageMovieHighlights.startsOn, today),
-            gte(homepageMovieHighlights.endsOn, today),
-          ),
-        )
-        .orderBy(
-          desc(homepageMovieHighlights.priority),
-          asc(homepageMovieHighlights.createdAt),
-        ),
-      this.db
-        .select()
-        .from(homepagePromotions)
-        .where(
-          and(
-            eq(homepagePromotions.enabled, true),
-            lte(homepagePromotions.startsOn, today),
-            gte(homepagePromotions.endsOn, today),
-          ),
-        )
-        .orderBy(
-          desc(homepagePromotions.priority),
-          asc(homepagePromotions.createdAt),
-        ),
-      this.db
-        .select({
-          tmdbId: movieReleaseDates.tmdbId,
-          releaseDate: movieReleaseDates.localReleaseDate,
-        })
-        .from(movieReleaseDates)
-        .innerJoin(
-          finalMovies,
-          eq(movieReleaseDates.tmdbId, finalMovies.tmdbId),
-        )
-        .where(eq(finalMovies.soloUpdate, false)),
-      timeSampledStage("homepage_tickets", () =>
-        this.ticketAvailability(today, instant),
-      ),
-    ]);
-    const lineup = lineupRows[0]
-      ? {
-          weekStart: lineupRows[0].weekStart,
-          nowPlayingIds: lineupRows[0].nowPlayingIds.map(String),
-          comingSoonIds: lineupRows[0].comingSoonIds.map(String),
-        }
-      : null;
+    const initial = await timeSampledStage("homepage_initial", () =>
+      this.readInitial(today),
+    );
+    // Keep ticket validation in the existing narrow row format. The cache
+    // guard must still recheck publication after both reads and rendering.
+    const showtimeRows = await timeSampledStage("homepage_tickets", () =>
+      this.ticketAvailability(today, instant),
+    );
     return homepageFeaturedResponseSchema.parse({
       data: {
-        lineup,
-        highlights: highlightRows.map(serializeHighlight),
-        promotions: promotionRows.map(serializePromotion),
+        lineup: initial.lineup,
+        highlights: initial.highlights ?? [],
+        promotions: initial.promotions ?? [],
         ranking: {
           asOf: today,
-          revision,
-          localReleaseDates: Object.fromEntries(
-            releaseRows.map(({ tmdbId, releaseDate }) => [
-              String(tmdbId),
-              releaseDate,
-            ]),
-          ),
+          revision: initial.revision ?? undefined,
+          localReleaseDates: initial.releases ?? {},
           ticketedUpcomingIds: showtimeRows.ids,
           refreshAt: showtimeRows.refreshAt,
         },
