@@ -1497,3 +1497,159 @@ private func makeShowtime(
         dubLanguage: nil
     )
 }
+
+extension CoreAndAPITests {
+    private func statusInput(_ revision: String? = "7") throws -> TicketStatusRequest {
+        let instant = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-11-06T08:00:00Z"))
+        var defaults = TicketAlertPreferences()
+        defaults.filters.screenFormat = ["3D"]
+        return TicketStatusRequest(movieID: "101", day: .current(at: instant), revision: revision,
+                                   defaults: defaults, preferredCity: "Jerusalem", instant: instant)
+    }
+
+    func testPrivateTicketSummaryUsesResolvedCityAndNoNationwideRequest() async throws {
+        let transport = StubTransport(responses: [httpResponse(
+            #"{"data":{"version":2,"covered":true,"first":{"city":"Jerusalem","date":"2027-12-31","showtime":"00:35","cinema":"Cinema City"},"showtimes":[],"alternatives":[]},"error":null}"#,
+            headers: ["x-kartiseret-publication":"7"])])
+        let api = URLSessionKartiseretAPI(baseURL: URL(string: "https://example.test")!, transport: transport)
+        let status = try await api.loadTicketStatus(statusInput())
+        guard case .available(let target?) = status else { return XCTFail("Expected a ticket target") }
+        XCTAssertEqual(target.day.isoDate, "2027-12-31")
+        XCTAssertEqual(target.city, "Jerusalem")
+        XCTAssertEqual(target.filterState.unchecked.screenFormat, ["3D"])
+        let calls = await transport.capturedRequests()
+        XCTAssertEqual(calls.count, 1)
+        let call = try XCTUnwrap(calls.first)
+        XCTAssertEqual(call.url.path, "/api/v2/ticket-availability")
+        XCTAssertNil(call.url.query)
+        XCTAssertNil(call.headers["Authorization"])
+        XCTAssertEqual(call.headers["Cache-Control"], "no-store")
+        XCTAssertEqual(call.headers["X-Kartiseret-Publication"], "7")
+        XCTAssertEqual(call.method, "POST")
+        let body = try JSONSerialization.jsonObject(with: XCTUnwrap(call.body)) as? [String: Any]
+        let alert = try XCTUnwrap(body?["alert"] as? [String: Any])
+        XCTAssertEqual(alert["cities"] as? [String], ["Jerusalem"])
+        XCTAssertEqual(body?["client"] as? String, "ios")
+    }
+
+    func testMovieAlternativesAreOnePrivatePinnedRequestWithLocalRanking() async throws {
+        let first = try XCTUnwrap(CinemaDay(isoDate: "2026-11-06"))
+        let request = ShowtimeRequest(mode: .nowPlaying, city: "Jerusalem", day: first,
+                                      movieID: "101", publicationRevision: "7")
+        var options = AccountPreferences.Showtime()
+        options.excludedCinemaIds = ["hidden"]
+        options.screeningFilters.unchecked.showType = ["VIP"]
+        let input = MovieAlternativesRequest(request: request, today: first, preferences: options)
+        let transport = StubTransport(responses: [httpResponse(
+            #"{"data":{"version":2,"alternatives":[{"city":"Jerusalem","date":"2026-11-07"},{"city":"A","date":"2026-11-06"},{"city":"B","date":"2026-11-08"}]},"error":null}"#,
+            headers: ["X-Kartiseret-Publication":"7"])])
+        let api = URLSessionKartiseretAPI(baseURL: URL(string: "https://example.test")!, transport: transport)
+        let result = try await api.movieAlternatives(input)
+        let choices = try XCTUnwrap(result)
+        XCTAssertEqual(choices["Jerusalem"], first.addingDays(1))
+        XCTAssertEqual(input.ranked(choices, neighbors: ["B"], others: ["A"]).map { $0.0 }, ["B"])
+        XCTAssertEqual(input.ranked(choices, neighbors: ["Missing"], others: ["B","A"]).map { $0.0 }, ["B","A"])
+        let calls = await transport.capturedRequests()
+        XCTAssertEqual(calls.count, 1)
+        XCTAssertNil(calls[0].url.query)
+        XCTAssertEqual(calls[0].method, "POST")
+        XCTAssertEqual(calls[0].headers["X-Kartiseret-Publication"], "7")
+        let body = String(decoding: try XCTUnwrap(calls[0].body), as: UTF8.self)
+        XCTAssertTrue(body.contains("hidden") && body.contains("VIP"))
+    }
+
+    func testAlternativeEmptyUnsupportedMismatchAndRetryAreDistinct() async throws {
+        let day = try XCTUnwrap(CinemaDay(isoDate: "2026-11-06"))
+        let input = MovieAlternativesRequest(request: .init(mode: .comingSoon, city: "Haifa", day: day,
+                                                           movieID: "101", publicationRevision: "7"), today: day, preferences: .init())
+        let body = #"{"data":{"version":2,"alternatives":[]},"error":null}"#
+        let transport = StubTransport(responses: [
+            httpResponse("busy", statusCode: 429),
+            httpResponse(body, headers: ["X-Kartiseret-Publication":"8"]),
+            httpResponse(body, headers: ["X-Kartiseret-Publication":"7"]),
+            httpResponse(#"{"data":null,"error":{"code":"not_found","message":"The requested API route was not found."}}"#, statusCode: 404)
+        ])
+        let api = URLSessionKartiseretAPI(baseURL: URL(string: "https://example.test")!, transport: transport)
+        for _ in 0..<2 {
+            do { _ = try await api.movieAlternatives(input); XCTFail("expected retryable error") }
+            catch { }
+        }
+        let empty = try await api.movieAlternatives(input)
+        let legacy = try await api.movieAlternatives(input)
+        XCTAssertEqual(empty, [:])
+        XCTAssertNil(legacy)
+    }
+
+    func testExistingSubscriptionNeedsNoAvailabilityRequest() async throws {
+        let transport = StubTransport(responses: [])
+        let api = URLSessionKartiseretAPI(baseURL: URL(string: "https://example.test")!, transport: transport)
+        let subscription = TicketAlertSubscription(
+            tmdbId: "101", createdAt: "2026-11-01", notifiedAt: nil,
+            deliveryTitle: nil, deliveryDate: nil, completedCities: []
+        )
+        let status = try await statusInput().status(subscription: subscription, api: api)
+        XCTAssertEqual(status, .watching)
+        let calls = await transport.capturedRequests()
+        XCTAssertTrue(calls.isEmpty)
+    }
+
+    func testCancelledSummaryDropsEvenALateLegacyRouterResponse() async throws {
+        actor CancellingTransport: APITransport {
+            private(set) var calls = 0
+            func send(_ request: APIHTTPRequest) async throws -> APIHTTPResponse {
+                calls += 1
+                withUnsafeCurrentTask { $0?.cancel() }
+                let body = #"{"data":null,"error":{"code":"not_found","message":"The requested API route was not found."}}"#
+                return APIHTTPResponse(statusCode: 404, headers: [:], body: Data(body.utf8))
+            }
+        }
+        let transport = CancellingTransport()
+        let api = URLSessionKartiseretAPI(baseURL: URL(string: "https://example.test")!, transport: transport)
+        let input = try statusInput()
+        let task = Task { try await api.loadTicketStatus(input) }
+        do { _ = try await task.value; XCTFail("A cancelled result must be ignored") }
+        catch is CancellationError { }
+        let calls = await transport.calls
+        XCTAssertEqual(calls, 1)
+    }
+
+    func testLegacyFallbackIsExplicitAndRevisionBound() async throws {
+        for mode in ["legacy", "unsupported", "disabled"] {
+            var responses: [APIHTTPResponse] = []
+            if mode == "legacy" {
+                responses.append(httpResponse(#"{"data":null,"error":{"code":"not_found","message":"The requested API route was not found."}}"#, statusCode:404))
+            } else if mode == "unsupported" {
+                responses.append(httpResponse(#"{"data":null,"error":{"code":"unsupported_version","message":"Unsupported"}}"#, statusCode:501))
+            }
+            responses.append(httpResponse(#"{"data":{"showtimes":[]},"error":null}"#, headers:["X-Kartiseret-Publication":"7"]))
+            let transport = StubTransport(responses:responses)
+            let api = URLSessionKartiseretAPI(baseURL: URL(string:"https://example.test")!, transport: transport,
+                                              useTicketSummary: mode != "disabled")
+            let status = try await api.loadTicketStatus(statusInput())
+            XCTAssertEqual(status, .eligible)
+            let calls = await transport.capturedRequests()
+            XCTAssertEqual(calls.count, mode == "disabled" ? 1 : 2)
+            XCTAssertEqual(calls.last?.url.path, "/api/v1/ticket-availability")
+            XCTAssertEqual(calls.last?.headers["X-Kartiseret-Publication"], "7")
+        }
+    }
+
+    func testSummaryErrorsDoNotOfferAnAlertOrRetryNationwide() async throws {
+        let empty = #"{"data":{"version":2,"covered":false,"first":null},"error":null}"#
+        for failure in [
+            httpResponse(empty, headers:["X-Kartiseret-Publication":"8"]),
+            httpResponse(empty),
+            httpResponse(#"{"data":{"version":2,"covered":true,"first":null},"error":null}"#, headers:["X-Kartiseret-Publication":"7"]),
+            httpResponse(#"{"data":null,"error":{"code":"not_found","message":"Unknown movie"}}"#, statusCode:404),
+            httpResponse(#"{"data":null,"error":{"code":"publication_changed","message":"reload"}}"#, statusCode:409),
+            httpResponse("offline",statusCode:503), httpResponse("limited",statusCode:429), httpResponse("invalid")
+        ] {
+            let transport = StubTransport(responses:[failure])
+            let api = URLSessionKartiseretAPI(baseURL: URL(string:"https://example.test")!, transport:transport)
+            do { _ = try await api.loadTicketStatus(statusInput()); XCTFail("Expected a failure") }
+            catch { if failure.statusCode == 409 { XCTAssertEqual((error as? APIClientError)?.code,"publication_changed") } }
+            let calls = await transport.capturedRequests()
+            XCTAssertEqual(calls.count,1)
+        }
+    }
+}

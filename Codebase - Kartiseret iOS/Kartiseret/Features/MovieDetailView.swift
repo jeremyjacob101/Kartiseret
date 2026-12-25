@@ -72,6 +72,7 @@ private struct MovieTicketAlertLookup: Hashable {
     let movieID: String
     let preferredCity: String
     let day: CinemaDay
+    let revision: String?
     let reload: Int
 }
 
@@ -134,7 +135,7 @@ struct MovieDetailView: View {
         let accountID = account.state == .signedIn ? account.identity?.id : nil
         return MovieTicketAlertLookup(accountID: accountID, movieID: route.movieID,
                                       preferredCity: accountID == nil ? store.selectedCity : account.preferences.location,
-                                      day: store.today, reload: ticketAlertReload)
+                                      day: store.today, revision: request.publicationRevision, reload: ticketAlertReload)
     }
 
     private var currentTicketAlertStatus: TicketAlertMovieStatus? {
@@ -518,20 +519,21 @@ struct MovieDetailView: View {
                 subscription = nil
                 defaults = TicketAlertPreferences()
             }
-            let screenings: [Showtime]
-            if subscription == nil {
-                screenings = try await store.api.loadTicketAvailability(movieID: lookup.movieID, from: lookup.day)
-            } else {
-                screenings = []
-            }
             guard !Task.isCancelled, ticketAlertLookup == lookup else { return }
-            let status = TicketAlertMovieStatus.resolve(
-                subscription: subscription, defaults: defaults, preferredCity: lookup.preferredCity,
-                screenings: screenings, at: store.currentInstant
+            let input = TicketStatusRequest(
+                movieID: lookup.movieID, day: lookup.day, revision: lookup.revision,
+                defaults: defaults, preferredCity: lookup.preferredCity, instant: store.currentInstant
             )
+            let status = try await input.status(subscription: subscription, api: store.api)
+            guard !Task.isCancelled, ticketAlertLookup == lookup else { return }
             ticketAlertStatus = (lookup, status)
         } catch {
             guard !Task.isCancelled, ticketAlertLookup == lookup else { return }
+            if (error as? APIClientError)?.code == "publication_changed" {
+                // A new revision changes the task key. Never retry on the old snapshot.
+                await store.loadCatalog(route.mode, forceRefresh: true)
+                guard !Task.isCancelled, ticketAlertLookup == lookup else { return }
+            }
             ticketAlertLookupFailed = true
         }
     }
