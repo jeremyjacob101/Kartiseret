@@ -1,5 +1,5 @@
 import { isoDateStringSchema, tmdbIdSchema } from "./runtime.js";
-import { z } from "zod";
+import * as z from "zod";
 
 export const SOCIAL_PREVIEW_VERSION = "v1";
 

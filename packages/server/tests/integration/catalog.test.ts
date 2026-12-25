@@ -12,6 +12,7 @@ import { HomepageFeaturedService } from "../../src/homepage/featured.js";
 import { CatalogDatabaseError } from "../../src/catalog/errors.js";
 import { DrizzleCatalogRepository } from "../../src/catalog/drizzle-repository.js";
 import { DrizzleTicketLinkClickWriter } from "../../src/analytics/ticket-link-clicks.js";
+import { TimingClient } from "../../src/db/timing-pool.js";
 import { createDatabase } from "../../src/db/client.js";
 import * as schema from "../../src/db/schema.js";
 import {
@@ -225,6 +226,146 @@ describe("recyclable movie URLs", () => {
       false,
       false,
     ]);
+  });
+
+  it("resolves one code in one statement with publication isolation and stable movie ordering", async () => {
+    const id = 198754311;
+    const code = "Nq7";
+    try {
+      await adminDatabase.pool.query(
+        'INSERT INTO public."movieCodes" (tmdb_id,movie_code) VALUES ($1,$2)',
+        [id, code],
+      );
+      await adminDatabase.db.insert(schema.finalMovies).values({
+        tmdbId: id,
+        englishTitle: "Current",
+        releaseYear: 2027n,
+        genres: ["Drama"],
+        soloUpdate: false,
+      });
+      const soon = {
+        tmdbId: id,
+        hebrewTitle: "ראשון",
+        releaseDate: "2032-01-02",
+        popularity: 10,
+        soloUpdate: false,
+      };
+      await adminDatabase.db.insert(schema.finalSoons).values([
+        {
+          ...soon,
+          englishTitle: "Hidden",
+          releaseDate: "2032-01-01",
+          soloUpdate: true,
+        },
+        {
+          ...soon,
+          englishTitle: "Later",
+          releaseDate: "2032-01-03",
+          popularity: 100,
+        },
+        { ...soon, englishTitle: "Unranked", popularity: null },
+        {
+          ...soon,
+          englishTitle: "Same rank",
+          id: "00000000-0000-0000-0000-000019875435",
+        },
+        {
+          ...soon,
+          englishTitle: "Winner",
+          id: "00000000-0000-0000-0000-000019875434",
+        },
+      ]);
+      const read = () => runtimeRepository.findMovieSourcesByCode(code);
+      await runtimeRepository.readSnapshot(async () => {
+        const calls = vi.spyOn(TimingClient.prototype, "query");
+        const result = await read().finally(() => {
+          const count = calls.mock.calls.length;
+          calls.mockRestore();
+          expect(count).toBe(1);
+        });
+        expect(result?.tmdbId).toBe(String(id));
+        expect(result?.nowPlaying).toEqual(
+          await runtimeRepository.findNowPlayingMovieById(String(id)),
+        );
+        expect(result?.comingSoon).toEqual(
+          await runtimeRepository.findComingSoonMovieById(String(id)),
+        );
+        expect(result?.comingSoon).toMatchObject({
+          englishTitle: "Winner",
+          hebrewTitle: "ראשון",
+        });
+        expect(result?.retained).toBeNull();
+        await expect(
+          getMovieByPermanentCode(runtimeRepository, code),
+        ).resolves.toMatchObject({
+          isComingSoon: false,
+          movie: { tmdbId: String(id), title: "Current" },
+        });
+        await adminDatabase.pool.query(
+          'UPDATE public."finalMovies" SET solo_update=true WHERE tmdb_id=$1',
+          [id],
+        );
+        expect((await read())?.nowPlaying).toEqual(result?.nowPlaying);
+      });
+      await expect(
+        runtimeRepository.readSnapshot(() =>
+          getMovieByPermanentCode(runtimeRepository, code),
+        ),
+      ).resolves.toMatchObject({
+        isComingSoon: true,
+        movie: { tmdbId: String(id), title: "Winner" },
+      });
+      await adminDatabase.pool.query(
+        'UPDATE public."finalSoons" SET solo_update=true WHERE tmdb_id=$1',
+        [id],
+      );
+      await adminDatabase.pool.query(
+        "INSERT INTO public.retained_movie_pages(tmdb_id,title,inactive_since) VALUES ($1,null,now()-interval '59 days') ON CONFLICT (tmdb_id) DO UPDATE SET title=null, inactive_since=excluded.inactive_since",
+        [id],
+      );
+      const inactive = await runtimeRepository.readSnapshot(read);
+      expect(inactive).toMatchObject({
+        nowPlaying: null,
+        comingSoon: null,
+        retained: { title: null, inactiveSince: expect.any(Date) },
+      });
+      await adminDatabase.pool.query(
+        "UPDATE public.retained_movie_pages SET title='Retained',release_year=2026 WHERE tmdb_id=$1",
+        [id],
+      );
+      await expect(
+        getMovieByPermanentCode(runtimeRepository, code),
+      ).resolves.toMatchObject({
+        isComingSoon: false,
+        movie: { title: "Retained", noCurrentShowtimes: true },
+      });
+      await adminDatabase.pool.query(
+        "UPDATE public.retained_movie_pages SET inactive_since=now()-interval '60 days' WHERE tmdb_id=$1",
+        [id],
+      );
+      await expect(runtimeRepository.readSnapshot(read)).resolves.toBeNull();
+    } finally {
+      await adminDatabase.pool.query(
+        'DELETE FROM public."finalMovies" WHERE tmdb_id=$1',
+        [id],
+      );
+      await adminDatabase.pool.query(
+        'DELETE FROM public."finalSoons" WHERE tmdb_id=$1',
+        [id],
+      );
+      await adminDatabase.pool.query(
+        "DELETE FROM public.retained_movie_pages WHERE tmdb_id=$1",
+        [id],
+      );
+      await adminDatabase.pool.query(
+        'DELETE FROM public."movieCodes" WHERE tmdb_id=$1',
+        [id],
+      );
+      await adminDatabase.pool.query(
+        "DELETE FROM public.movie_code_assignments WHERE tmdb_id=$1",
+        [id],
+      );
+    }
   });
 
   it("bounds sitemap retention to useful, unexpired owners", async () => {

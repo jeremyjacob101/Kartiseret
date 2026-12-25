@@ -31,7 +31,7 @@ import express, {
   type Router,
 } from "express";
 import type { Logger } from "pino";
-import { z } from "zod";
+import * as z from "zod";
 import { createHash } from "node:crypto";
 import { getPublicRouteRenderPath } from "@kartiseret/contracts/public-routes";
 import { ipKeyGenerator, rateLimit, type Store } from "express-rate-limit";

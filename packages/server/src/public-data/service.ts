@@ -52,7 +52,7 @@ import {
   getCinemaDayDate,
   shouldIncludeShowtime,
 } from "@kartiseret/contracts/showtime-day";
-import { z } from "zod";
+import * as z from "zod";
 
 function readField(value: unknown, field: string): unknown {
   return typeof value === "object" && value !== null
@@ -955,7 +955,11 @@ export async function getMovieByPermanentCode(
   instant = new Date(),
 ): Promise<{ movie: Movie; isComingSoon: boolean } | null> {
   const parsedCode = parseBoundary(movieCodeSchema, movieCode, "movie code");
-  const tmdbId = await repository.findMovieCodeByCode(parsedCode);
+  const sources = await repository.findMovieSourcesByCode?.(parsedCode);
+  const tmdbId =
+    sources === undefined
+      ? await repository.findMovieCodeByCode(parsedCode)
+      : (sources?.tmdbId ?? null);
   if (tmdbId === null) {
     return null;
   }
@@ -967,11 +971,13 @@ export async function getMovieByPermanentCode(
   if (BigInt(parsedId) > 2_147_483_647n) {
     return null;
   }
-  const [nowPlayingRow, comingSoonRow, retained] = await Promise.all([
-    repository.findNowPlayingMovieById(parsedId),
-    repository.findComingSoonMovieById(parsedId),
-    repository.findRetainedMovieById?.(parsedId),
-  ]);
+  const [nowPlayingRow, comingSoonRow, retained] = sources
+    ? ([sources.nowPlaying, sources.comingSoon, sources.retained] as const)
+    : await Promise.all([
+        repository.findNowPlayingMovieById(parsedId),
+        repository.findComingSoonMovieById(parsedId),
+        repository.findRetainedMovieById?.(parsedId),
+      ]);
   const today = getCinemaDayDate(instant);
   if (nowPlayingRow !== null && !retained?.inactiveSince) {
     return {

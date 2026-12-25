@@ -2,7 +2,7 @@ import { Router, type ErrorRequestHandler, type Request } from "express";
 import { ipKeyGenerator, rateLimit, type Store } from "express-rate-limit";
 import { isIP } from "node:net";
 import { randomUUID } from "node:crypto";
-import { z } from "zod";
+import * as z from "zod";
 import {
   EXPECTED_ACCOUNT_HEADER,
   correctionSchema,

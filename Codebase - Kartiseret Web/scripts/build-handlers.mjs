@@ -73,6 +73,14 @@ function checkGuestChunk(chunk) {
   if (visited.has(chunk)) return;
   visited.add(chunk);
   const { inputs, imports } = result.metafile.outputs[chunk];
+  // The named { z } namespace keeps the entire locale registry in esbuild's
+  // shared server chunk. Use import * as z so static accesses can be pruned.
+  // The site translations are independent of Zod's validation messages.
+  if (
+    Object.keys(inputs).some((p) =>
+      /\/zod\/v4\/locales\/(?!en\.js$|he\.js$)/.test(p))
+  )
+    throw new Error("Guest pages must not load the full Zod locale registry.");
   if (
     Object.keys(inputs).some((p) =>
       /(?:better-auth|packages\/server\/dist\/(?:production\.js|auth\/auth\.js))/.test(

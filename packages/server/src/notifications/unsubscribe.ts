@@ -3,7 +3,7 @@ import { isIP } from "node:net";
 import express, { Router, type Request, type Response } from "express";
 import { ipKeyGenerator, rateLimit, type Store } from "express-rate-limit";
 import type { Pool } from "pg";
-import { z } from "zod";
+import * as z from "zod";
 
 export interface LetterboxdUnsubscribeSource {
   id: string;

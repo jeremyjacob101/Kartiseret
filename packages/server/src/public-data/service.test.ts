@@ -239,6 +239,45 @@ describe("public movie catalog service", () => {
     expect(result.movies[0]?.releaseDate).toBe("2027-04-12");
   });
 
+  it("uses a single code lookup while preserving the original movie choice", async () => {
+    const findMovieSourcesByCode = vi.fn(async () => ({
+      tmdbId: "9100001",
+      nowPlaying,
+      comingSoon,
+      retained: null,
+    }));
+    const repo = createRepository({ findMovieSourcesByCode });
+    await expect(getMovieByPermanentCode(repo, "Ab1")).resolves.toEqual(
+      await getMovieByPermanentCode(createRepository(), "Ab1"),
+    );
+    expect(findMovieSourcesByCode).toHaveBeenCalledExactlyOnceWith("Ab1");
+    expect(repo.findMovieCodeByCode).not.toHaveBeenCalled();
+    expect(repo.findNowPlayingMovieById).not.toHaveBeenCalled();
+    expect(repo.findComingSoonMovieById).not.toHaveBeenCalled();
+    expect(repo.findCinemathequeRows).not.toHaveBeenCalled();
+  });
+
+  it("does not fall back to another owner on a miss, an out-of-range ID or an error", async () => {
+    const read = vi
+      .fn<NonNullable<PublicDataRepository["findMovieSourcesByCode"]>>()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        tmdbId: "9007199254740993",
+        nowPlaying,
+        comingSoon,
+        retained: null,
+      })
+      .mockRejectedValueOnce(new Error("offline"));
+    const repo = createRepository({ findMovieSourcesByCode: read });
+    await expect(getMovieByPermanentCode(repo, "Ab1")).resolves.toBeNull();
+    await expect(getMovieByPermanentCode(repo, "Ab1")).resolves.toBeNull();
+    await expect(getMovieByPermanentCode(repo, "Ab1")).rejects.toThrow(
+      "offline",
+    );
+    expect(repo.findMovieCodeByCode).not.toHaveBeenCalled();
+    expect(repo.findCinemathequeRows).not.toHaveBeenCalled();
+  });
+
   it("prefers a now-playing row when a permanent code exists in both catalogs", async () => {
     const repository = createRepository();
     await expect(

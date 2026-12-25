@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import { CINEMA_IDENTITIES } from "./cinema-identities.js";
 import {
   migrateShowtimeFilterState,

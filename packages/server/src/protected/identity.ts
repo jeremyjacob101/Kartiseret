@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import type { ApplicationIdentity } from "@kartiseret/contracts/private-data";
 import type { ApplicationAuth } from "../auth/auth.js";
 import { HttpError } from "../http-errors.js";

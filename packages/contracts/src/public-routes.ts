@@ -6,7 +6,7 @@ import {
   getShowtimesCityFromPath,
   getShowtimesCityPath,
 } from "./showtime-routes.js";
-import { z } from "zod";
+import * as z from "zod";
 
 export const PUBLIC_ROUTE_CODE_LENGTH = 8;
 export const PUBLIC_ROUTE_ALPHABET_SIZE = 36;

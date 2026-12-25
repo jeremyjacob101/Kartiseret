@@ -1,5 +1,5 @@
 import { decodeJwt, importPKCS8, SignJWT } from "jose";
-import { z } from "zod";
+import * as z from "zod";
 
 export interface AppleClientSecretOptions {
   clientId: string;

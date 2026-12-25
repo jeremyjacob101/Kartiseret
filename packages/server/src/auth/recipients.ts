@@ -5,7 +5,7 @@ import { ipKeyGenerator, rateLimit, type Store } from "express-rate-limit";
 import { and, inArray, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { Pool } from "pg";
-import { z } from "zod";
+import * as z from "zod";
 import { user } from "./schema.js";
 import { movieCodes } from "../db/schema.js";
 import type { PublicRouteInput, PublicRouteRegistry } from "../page-routes.js";

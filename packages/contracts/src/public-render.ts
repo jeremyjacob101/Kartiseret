@@ -8,7 +8,7 @@ import {
 import { movieSchema } from "./movies.js";
 import { appLanguageSchema, appLocationSchema } from "./preferences.js";
 import { isoDateStringSchema } from "./runtime.js";
-import { z } from "zod";
+import * as z from "zod";
 import {
   movieDisplayPreferenceSchema,
   preferencesSchema,
