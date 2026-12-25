@@ -1,5 +1,6 @@
 package com.jj.kartiseret
 
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
@@ -15,12 +16,15 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.concurrent.TimeUnit
 
-class KartiseretApi(private val base: String = BuildConfig.API_BASE_URL) {
-    private val origin = java.net.URI(base).let { "${it.scheme}://${it.authority}" }
-    private val client = OkHttpClient.Builder()
+class KartiseretApi(
+    private val base: String = BuildConfig.API_BASE_URL,
+    private val useTicketSummary: Boolean = true,
+    private val client: OkHttpClient = OkHttpClient.Builder()
         .followRedirects(false).followSslRedirects(false)
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS)
         .build()
+) {
+    private val origin = java.net.URI(base).let { "${it.scheme}://${it.authority}" }
     val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; explicitNulls = false }
 
     private data class RawResponse(val body: String, val headers: Map<String, String>, val status: Int)
@@ -40,6 +44,7 @@ class KartiseretApi(private val base: String = BuildConfig.API_BASE_URL) {
         accountId?.let { builder.header("X-Kartiseret-Account-Id", it) }
         revision?.let { builder.header("X-Kartiseret-Publication", it) }
         if (body != null) builder.header("Content-Type", "application/json")
+        if (path.startsWith("/api/v2/ticket-availability")) builder.header("Cache-Control", "no-store")
         builder.method(method, body?.toRequestBody("application/json; charset=utf-8".toMediaType()))
         client.newCall(builder.build()).execute().use { response ->
             val text = response.body?.string().orEmpty()
@@ -56,14 +61,15 @@ class KartiseretApi(private val base: String = BuildConfig.API_BASE_URL) {
 
     private suspend inline fun <reified T> data(path: String, token: String? = null, accountId: String? = null, method: String = "GET", body: String? = null, revision: String? = null): Pair<T, RawResponse> {
         val result = request(path, token, accountId, method, body, revision)
-        val envelope = json.decodeFromString(Envelope.serializer(serializer<T>()), result.body)
+        val decoder = if (path == discoveryPath) accountJson else json
+        val envelope = decoder.decodeFromString(Envelope.serializer(serializer<T>()), result.body)
         envelope.error?.let { throw ApiException(result.status, it.message, it.code) }
         return (envelope.data ?: throw ApiException(result.status, "The server returned an empty response.")) to result
     }
 
     suspend fun catalog(soon: Boolean): CatalogResult {
         val (payload, response) = data<Catalog>(if (soon) "/api/v1/catalog/coming-soon" else "/api/v1/catalog/now-playing")
-        return CatalogResult(payload, header(response, "X-Kartiseret-Publication"))
+        return CatalogResult(payload, publication(response, null))
     }
     suspend fun resolvePublicRoute(code: String): String {
         require(code.matches(Regex("[a-z0-9]{8}")))
@@ -83,10 +89,85 @@ class KartiseretApi(private val base: String = BuildConfig.API_BASE_URL) {
         val (payload, response) = data<Showtimes>("/api/v1/showtimes?$query", revision = revision)
         return payload to response.headers.entries.firstOrNull { it.key.equals("X-Kartiseret-Publication", true) }?.value
     }
-    suspend fun cinematheques(start: String, end: String, revision: String? = null) =
-        data<CinemathequeData>("/api/v1/cinematheques?startDate=${enc(start)}&endDate=${enc(end)}", revision = revision).first
+    suspend fun cinematheques(start: String, end: String, revision: String? = null): Pair<CinemathequeData, String> {
+        val (payload, response) = data<CinemathequeData>(
+            "/api/v1/cinematheques?startDate=${enc(start)}&endDate=${enc(end)}", revision = revision)
+        return payload to publication(response, revision)
+    }
     suspend fun cinema(id: String, revision: String? = null) = data<CinemaPage>("/api/v1/cinemas/${encPath(id)}", revision = revision).first
-    suspend fun ticketAvailability(movieId: String, from: String) = data<Availability>("/api/v1/ticket-availability?tmdbId=${enc(movieId)}&fromDate=${enc(from)}").first.forMovie(movieId)
+    suspend fun ticketAvailability(movieId: String, from: String, revision: String? = null): List<Screening> {
+        val (payload, response) = data<Availability>(
+            "/api/v1/ticket-availability?tmdbId=${enc(movieId)}&fromDate=${enc(from)}", revision = revision)
+        if (revision != null) publication(response, revision)
+        return payload.forMovie(movieId)
+    }
+
+    private fun publication(response: RawResponse, expected: String?): String {
+        val value = header(response, "X-Kartiseret-Publication")
+        require(value != null && value.matches(Regex("0|[1-9][0-9]{0,18}")))
+        if (expected != null && expected != value) throw ApiException(409, "Stale response", "publication_changed")
+        return value
+    }
+
+    // A timeout, blocked request, bad payload or stale revision is a retryable
+    // error. Only a known legacy router or explicit unsupported version may
+    // issue the nationwide GET.
+    private suspend fun <T> ticketRead(legacy: suspend () -> T, compact: suspend () -> T): T {
+        if (useTicketSummary) {
+            try { return compact() } catch (failure: ApiException) {
+                if (!failure.isLegacyTicketRoute()) throw failure
+            }
+        }
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        return legacy()
+    }
+
+    private val discoveryPath = "/api/v2/ticket-availability/discover"
+
+    internal suspend fun ticketSummary(query: TicketLookup, revision: String,
+        legacy: suspend () -> List<Screening> = { ticketAvailability(query.id, query.today.toString(), revision) }
+    ): MovieAvailability = ticketRead(legacy = { query.legacy(legacy().filter(::isUpcoming)) }) {
+        val (payload, response) = data<TicketStatus>(discoveryPath,
+            method = "POST", body = query.body(), revision = revision)
+        publication(response, revision)
+        payload.forLookup(query)
+    }
+
+    internal suspend fun movieDay(input: DayRequest, revision: String, legacy: suspend () -> MovieDay): MovieDay =
+        ticketRead(legacy) {
+            val (payload, response) = data<MovieSchedule>(discoveryPath, method = "POST",
+                body = input.body(), revision = revision)
+            publication(response, revision)
+            payload.forRequest(input)
+        }
+
+    internal suspend fun movieChoices(input: ChoicesRequest, revision: String,
+        legacy: suspend () -> Map<String, List<java.time.LocalDate>>
+    ) = ticketRead(legacy) {
+        val (payload, response) = data<MovieChoices>(discoveryPath, method = "POST",
+            body = accountJson.encodeToString(ChoicesRequest.serializer(), input), revision = revision)
+        publication(response, revision)
+        payload.dates(input)
+    }
+
+    internal suspend fun ticketMatches(input: MatchesRequest, revision: String?,
+        legacy: suspend () -> List<Screening> = { ticketAvailability(input.tmdbId, input.fromDate, revision) }
+    ): MatchingPage {
+        val compact: suspend () -> MatchingPage = {
+            val (payload, response) = data<MatchingTickets>(discoveryPath,
+                method = "POST", body = input.body(), revision = revision)
+            payload.page(input, publication(response, revision))
+        }
+        // Never append a legacy list to an existing v2 page.
+        if (input.offset != 0) {
+            require(revision != null)
+            return compact()
+        }
+        return ticketRead(legacy = {
+            val rows = legacy()
+            legacyMatches(rows, input.alert)
+        }, compact = compact)
+    }
     suspend fun search(query: String) = data<TmdbSearchData>("/api/v1/tmdb/search?query=${enc(query)}").first.titles
     suspend fun providers() = data<ProviderData>("/api/v1/auth/providers").first.providers
 
@@ -193,7 +274,7 @@ class KartiseretApi(private val base: String = BuildConfig.API_BASE_URL) {
         fun sortShowtime(value: String) = minuteOf(value)?.let { if (it < 65) it + 1440 else it } ?: Int.MAX_VALUE
     }
 }
-data class CatalogResult(val data: Catalog, val publicationRevision: String?)
+data class CatalogResult(val data: Catalog, val publicationRevision: String)
 class ApiException(val status: Int, override val message: String, val code: String = ""): Exception(message)
 
 internal fun validateAppleAuthorizationUrl(value: String): String {

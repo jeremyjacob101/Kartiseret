@@ -65,6 +65,7 @@ import androidx.navigation.navArgument
 import androidx.browser.customtabs.CustomTabsIntent
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import java.security.SecureRandom
 import java.time.LocalDate
@@ -91,6 +92,12 @@ private fun appleAuthCode(intent: Intent?): String? {
 class MainActivity : ComponentActivity() {
     private val incoming = androidx.compose.runtime.mutableStateOf<IncomingLinkIntent?>(null)
     private var incomingSequence = 0L
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+            androidx.lifecycle.ViewModelProvider(this)[KartiseretViewModel::class.java].clearMovieReads()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -1169,7 +1176,7 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
 
 @Composable private fun TicketAlertsScreen(state: KartiseretState, vm: KartiseretViewModel, onBack: () -> Unit) {
     var criteria by remember(state.ticketAlertPreferences) { mutableStateOf(state.ticketAlertPreferences) }
-    var selectedAlert by remember { mutableStateOf<TicketAlert?>(null) }
+    var selectedAlert by remember(state.user?.id) { mutableStateOf<TicketAlert?>(null) }
     var editing by remember { mutableStateOf<TicketAlert?>(null) }
     var expanded by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
@@ -1214,11 +1221,13 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
         TicketAlertOverrideDialog(alert.criteriaOverrides, state.ticketAlertPreferences, state.preferences.location,
             { editing = null }) { vm.saveTicketAlertCriteria(alert.tmdbId, it); editing = null }
     }
-    selectedAlert?.let { alert ->
+    state.ticketAlerts.find { it.tmdbId == selectedAlert?.tmdbId }?.let { alert ->
         val defaults = state.ticketAlertPreferences
         val overrides = alert.criteriaOverrides
         val effective = overrides.resolve(defaults, state.preferences.location)
-        MatchingAlertDialog(vm, alert.tmdbId, effective, state.theaters) { selectedAlert = null }
+        key(state.user?.id, alert.tmdbId, effective, state.cinemaDay, state.catalogPublication) {
+            MatchingAlertDialog(vm::matchingAlertScreenings, alert.tmdbId, effective, state.cinemaDay.toString(), state.theaters) { selectedAlert = null }
+        }
     }
 }
 
@@ -1271,32 +1280,59 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     }
 }
 
-@Composable private fun MatchingAlertDialog(
-    vm: KartiseretViewModel, movieId: String, criteria: AlertCriteria, theaters: List<Theater>, close: () -> Unit
+@Composable internal fun MatchingAlertDialog(
+    loadPage: suspend (MatchesRequest, String?) -> MatchingPage,
+    movieId: String, criteria: AlertCriteria, fromDate: String,
+    theaters: List<Theater>, close: () -> Unit
 ) {
     val context = LocalContext.current
-    var retry by remember { mutableIntStateOf(0) }
-    var loading by remember { mutableStateOf(true) }
-    var screenings by remember { mutableStateOf<List<Screening>?>(null) }
-    LaunchedEffect(movieId, criteria, retry) {
-        loading = true
-        screenings = screenRequestOrNull { vm.matchingAlertScreenings(movieId, criteria) }
-            ?.filter(::isUpcoming)
-            ?.sortedWith(compareBy(Screening::dateOfShowing, { KartiseretApi.sortShowtime(it.showtime) }))
-        loading = false
-    }
+    var rows by remember { mutableStateOf<List<Screening>>(emptyList()) }
+    var revision by remember { mutableStateOf<String?>(null) }
+    var offset by remember { mutableStateOf<Int?>(0) }
+    var failed by remember { mutableStateOf(false) }
+    var restarted by remember { mutableStateOf(false) }
     AlertDialog(onDismissRequest = close, title = { Text(stringResource(R.string.copy_matching_showtimes)) },
         confirmButton = { TextButton(onClick = close) { Text(stringResource(R.string.copy_close)) } },
         text = {
-            val rows = screenings
-            when {
-                loading -> CircularProgressIndicator()
-                rows == null -> TextButton(onClick = { retry++ }) { Text(stringResource(R.string.copy_could_not_load_screenings_retry)) }
-                rows.isEmpty() -> Text(stringResource(R.string.copy_no_upcoming_screenings_match_this_alert))
-                else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                    items(rows) { row ->
-                        Text(localizedCopy("${row.screeningCity} · ${row.dateOfShowing}"))
-                        ScreeningCard(row, theaters) { url -> openExternal(context, url) }
+            LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                items(rows) { row ->
+                    Text(localizedCopy("${row.screeningCity} · ${row.dateOfShowing}"))
+                    ScreeningCard(row, theaters) { url -> openExternal(context, url) }
+                }
+                // Only fetch a continuation when the end of the loaded list is composed.
+                item {
+                    val current = offset
+                    when {
+                        failed -> TextButton(onClick = { failed = false; restarted = false }) {
+                            Text(stringResource(R.string.copy_could_not_load_screenings_retry))
+                        }
+                        current != null -> {
+                            CircularProgressIndicator()
+                            LaunchedEffect(current) {
+                                try {
+                                    val page = loadPage(
+                                        MatchesRequest(movieId, fromDate, criteria, current, loaded = rows.size), revision)
+                                    ensureActive()
+                                    rows = rows + page.rows
+                                    revision = page.revision
+                                    offset = page.nextOffset
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                    throw cancelled
+                                } catch (error: Exception) {
+                                    ensureActive()
+                                    // Never combine two publications or a partial v2 list with v1.
+                                    if (current > 0 && error is ApiException &&
+                                        (error.code == "publication_changed" || error.isLegacyTicketRoute())) {
+                                        rows = emptyList()
+                                        revision = null
+                                        offset = 0
+                                        failed = restarted
+                                        restarted = true
+                                    } else failed = true
+                                }
+                            }
+                        }
+                        rows.isEmpty() -> Text(stringResource(R.string.copy_no_upcoming_screenings_match_this_alert))
                     }
                 }
             }
