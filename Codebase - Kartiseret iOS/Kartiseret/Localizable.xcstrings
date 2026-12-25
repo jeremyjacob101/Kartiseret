@@ -1022,50 +1022,6 @@
         }
       }
     },
-    "Enter the giveaway" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "להרשמה להגרלה"
-          }
-        }
-      }
-    },
-    "Entries are closed." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ההרשמה להגרלה הסתיימה."
-          }
-        }
-      }
-    },
-    "Entries close %@ (Israel time)" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "מועד סיום ההרשמה %@ (שעון ישראל)"
-          }
-        }
-      }
-    },
-    "Entries open soon." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ההרשמה תיפתח בקרוב."
-          }
-        }
-      }
-    },
     "Even Yehuda" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1084,17 +1040,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "החרגת כולם"
-          }
-        }
-      }
-    },
-    "Explore Kartiseret" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "לקטלוג של קרטיסרט"
           }
         }
       }
@@ -1248,17 +1193,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "גבעתיים"
-          }
-        }
-      }
-    },
-    "Giveaway terms and privacy" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "תנאי ההגרלה ופרטיות"
           }
         }
       }
@@ -1556,17 +1490,6 @@
     },
     "Latest click" : {
 
-    },
-    "Launch giveaway" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "הגרלת ההשקה"
-          }
-        }
-      }
     },
     "Letterboxd" : {
       "extractionState" : "manual",
@@ -2912,30 +2835,8 @@
         }
       }
     },
-    "The launch giveaway has ended. Thanks for taking part!" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "הגרלת ההשקה הסתיימה. תודה שהשתתפתם!"
-          }
-        }
-      }
-    },
     "The QR contents will be saved privately with this booking so its Wallet passes can be recreated." : {
 
-    },
-    "The winner will be drawn at random after entries close and contacted by email. We use your email only to administer the giveaway." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "הזוכה ייבחר באקראי לאחר סגירת ההרשמה ויקבל הודעה באימייל. כתובת האימייל תשמש לניהול ההגרלה בלבד."
-          }
-        }
-      }
     },
     "This booking has the maximum of 10 ticket QR codes." : {
 
@@ -3034,17 +2935,6 @@
         }
       }
     },
-    "To celebrate Kartiseret’s launch, one winner will receive two movie tickets." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "לכבוד ההשקה של קרטיסרט, אחד המשתתפים יזכה בזוג כרטיסים לקולנוע."
-          }
-        }
-      }
-    },
     "To remove Kartiseret’s Apple access, open Settings → [your name] → Sign in with Apple, select Kartiseret, then tap Delete." : {
 
     },
@@ -3066,17 +2956,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "מחר"
-          }
-        }
-      }
-    },
-    "Too many attempts. Try again in a minute." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "יותר מדי ניסיונות. אפשר לנסות שוב בעוד דקה."
           }
         }
       }
@@ -3314,28 +3193,6 @@
         }
       }
     },
-    "Win 2 movie tickets! Enter our launch giveaway" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "זכו בזוג כרטיסים לקולנוע! הצטרפו להגרלת ההשקה"
-          }
-        }
-      }
-    },
-    "Win two movie tickets" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "זכו בזוג כרטיסים לקולנוע"
-          }
-        }
-      }
-    },
     "Yellow" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3365,17 +3222,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "האזור האישי"
-          }
-        }
-      }
-    },
-    "You’re entered. Good luck!" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ההרשמה התקבלה. בהצלחה!"
           }
         }
       }
