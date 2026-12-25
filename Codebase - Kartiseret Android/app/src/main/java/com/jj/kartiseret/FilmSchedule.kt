@@ -45,11 +45,19 @@ internal fun publicShareUrl(path: String, hebrew: Boolean): String {
 internal fun alternatives(
     available: List<Screening>, selection: FilmSelection, neighbors: List<String>, today: LocalDate
 ): List<Pair<String, LocalDate>> {
-    val dates = available.filter { matchesRowPreferences(it, selection.preferences) }
+    return rankedAlternatives(availableDates(available, selection, today), selection, neighbors)
+}
+
+internal fun availableDates(available: List<Screening>, selection: FilmSelection, today: LocalDate) =
+    available.filter { matchesRowPreferences(it, selection.preferences) }
         .groupBy(Screening::screeningCity).mapValues { (_, rows) ->
             rows.mapNotNull { runCatching { LocalDate.parse(it.dateOfShowing) }.getOrNull() }
                 .filter { it in today..today.plusDays(179) }.sorted()
         }
+
+internal fun rankedAlternatives(
+    dates: Map<String,List<LocalDate>>, selection: FilmSelection, neighbors: List<String>
+): List<Pair<String, LocalDate>> {
     val next = dates[selection.city]?.firstOrNull { it > selection.date }
     val nearby = neighbors.distinct().filter { it != selection.city && !dates[it].isNullOrEmpty() }
     val cities = nearby.ifEmpty { dates.keys.filter { it != selection.city && it in ALL_CITIES } }

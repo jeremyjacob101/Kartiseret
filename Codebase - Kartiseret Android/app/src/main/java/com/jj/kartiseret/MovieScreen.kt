@@ -27,13 +27,36 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.async
+import kotlinx.coroutines.ensureActive
+import androidx.lifecycle.repeatOnLifecycle
+
+private data class MovieRead<T>(val value: T?, val failed: Boolean, val retry: () -> Unit) {
+    val loading get() = value == null && !failed
+}
+
+@Composable
+private fun <T : Any> movieRead(vararg keys: Any?, load: suspend () -> T): MovieRead<T> {
+    var attempt by remember(*keys) { mutableIntStateOf(0) }
+    var value by remember(*keys, attempt) { mutableStateOf<T?>(null) }
+    var failed by remember(*keys, attempt) { mutableStateOf(false) }
+    LaunchedEffect(*keys, attempt) {
+        val answer = screenRequestOrNull { load() }
+        ensureActive()
+        value = answer
+        failed = answer == null
+    }
+    return MovieRead(value, failed) { attempt++ }
+}
 
 @Composable
 internal fun MovieScreen(
     state: KartiseretState, vm: KartiseretViewModel, movie: Movie?, link: IncomingRoute.Movie?,
     onBack: () -> Unit, openCinema: (String) -> Unit, openAccount: () -> Unit,
-    loadAvailability: suspend (String, LocalDate) -> List<Screening> = vm::availability,
-    loadSchedule: suspend (String, String, String) -> List<Screening> = { city, date, id -> vm.screenings(city, date, id) }
+    loadAvailability: suspend (TicketLookup) -> MovieAvailability = { vm.availability(it, checkNotNull(state.catalogPublication)) },
+    loadSchedule: suspend (DayRequest) -> MovieDay = { vm.movieDay(it, checkNotNull(state.catalogPublication)) },
+    loadChoices: suspend (String, LocalDate, FilmSelection) -> Map<String, List<LocalDate>> = { id, today, selection ->
+        vm.movieChoices(id, today, selection, checkNotNull(state.catalogPublication))
+    }
 ) {
     if (movie == null) {
         Column {
@@ -48,8 +71,8 @@ internal fun MovieScreen(
     val today = state.cinemaDay
     val shared = link?.selection()
     var usingShared by rememberSaveable(id, link) { mutableStateOf(shared != null) }
-    var ticketCity by rememberSaveable(id) { mutableStateOf<String?>(null) }
-    var ticketDay by rememberSaveable(id) { mutableStateOf<String?>(null) }
+    var ticketCity by rememberSaveable(id, state.user?.id, state.ticketAlertPreferences) { mutableStateOf<String?>(null) }
+    var ticketDay by rememberSaveable(id, state.user?.id, state.ticketAlertPreferences) { mutableStateOf<String?>(null) }
     val fromAlert = ticketCity?.let { selected ->
         FilmSelection(selected, LocalDate.parse(ticketDay ?: return@let null),
             ShowtimePreferences(FilterState(unchecked = state.ticketAlertPreferences.filters.toFilterGroups())))
@@ -71,24 +94,65 @@ internal fun MovieScreen(
     var filtering by rememberSaveable { mutableStateOf(false) }
     var pickingCity by rememberSaveable { mutableStateOf(false) }
     var pickingDate by rememberSaveable { mutableStateOf(false) }
-    var availabilityRetry by remember(id) { mutableIntStateOf(0) }
-    var scheduleRetry by remember(id) { mutableIntStateOf(0) }
-    var available by remember(id, availabilityRetry, today) { mutableStateOf<List<Screening>?>(null) }
-    var rows by remember(id, city, date, scheduleRetry, today, state.catalogPublication) { mutableStateOf<List<Screening>?>(null) }
-    var failed by remember(id, city, date, scheduleRetry, today, state.catalogPublication) { mutableStateOf(false) }
-    var availabilityFailed by remember(id, availabilityRetry, today) { mutableStateOf(false) }
-    LaunchedEffect(id, availabilityRetry, today) {
-        available = screenRequestOrNull { loadAvailability(id, today) }?.filter(::isUpcoming)
-        availabilityFailed = available == null
+    var minute by remember { mutableLongStateOf(System.currentTimeMillis() / 60_000) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            while (true) {
+                vm.refreshCinemaDay()
+                minute = System.currentTimeMillis() / 60_000
+                kotlinx.coroutines.delay(60_000 - System.currentTimeMillis() % 60_000)
+            }
+        }
     }
-    LaunchedEffect(id, city, date, scheduleRetry, today, state.catalogPublication) {
-        rows = screenRequestOrNull { loadSchedule(city, date, id) }
-        failed = rows == null
+    val revision = state.catalogPublication
+    val refresh = state.movieRefresh
+    val owner = state.user?.id
+    // A new movie or deliberate navigation gets its own recovery attempt.
+    // A publication change alone must not re-arm repeated conflict retries.
+    LaunchedEffect(id, owner, city, date) { vm.allowMovieRecovery() }
+    fun retryRead(read: MovieRead<*>) {
+        vm.allowMovieRecovery()
+        read.retry()
     }
-    val visible = (rows.orEmpty() + state.cinematheques + available.orEmpty())
+    val criteria = state.ticketAlertPreferences
+    val query = TicketLookup(id, today, criteria.copy(cities = criteria.cities ?: listOf(state.preferences.location)))
+    val ready = !state.accountLoading && !state.loadingAlerts
+    val status = if (revision != null && alert == null && ready && !state.alertsUnavailable)
+        movieRead(query, owner, revision, refresh) { loadAvailability(query) } else null
+    val expired = remember(status?.value, minute) { status?.value?.let { answer ->
+        answer.first != null && answer.firstTime != null &&
+            !KartiseretApi.shouldIncludeShowtime(LocalDate.parse(answer.first.date), answer.firstTime)
+    } == true }
+    LaunchedEffect(minute) { if (expired) status?.retry?.invoke() }
+    val available = status?.value?.takeUnless { expired }
+    val dayRequest = DayRequest(id, today.toString(), city, date)
+    val day = if (revision == null) {
+        MovieRead<MovieDay>(null, !state.catalogLoading) { vm.refreshPublic() }
+    } else movieRead(dayRequest, owner, revision, refresh) {
+        val prefs = selection.preferences
+        loadSchedule(dayRequest.copy(ifEmpty = DayPreferences(prefs.screeningFilters.unchecked, prefs.excludedCinemaIds)))
+    }
+    // A failing schedule must not hide bookable commercial rows. Old servers
+    // also need the separately cached availability list for venue aliases.
+    val recovery = if (revision != null && (day.failed || day.value?.needsLegacy == true))
+        movieRead(dayRequest, owner, revision, refresh) { loadSchedule(dayRequest.copy(commercialOnly = true)) } else null
+    val programmeRows = state.movieProgramme()
+    LaunchedEffect(revision, state.programmePublication) {
+        if (revision != null && state.programmePublication != revision && state.cinematheques.isNotEmpty()) vm.loadCinematheques(true)
+    }
+    val visible = (day.value?.rows.orEmpty() + programmeRows + day.value?.supplement.orEmpty() +
+        recovery?.value?.supplement.orEmpty())
         .filter { it.tmdbId == id && it.screeningCity == city && it.dateOfShowing == date &&
             isUpcoming(it) && matchesRowPreferences(it, selection.preferences) }
         .distinct().sortedBy { KartiseretApi.sortShowtime(it.showtime) }
+    val choices = if (revision != null && visible.isEmpty() && !day.loading && recovery?.loading != true)
+        movieRead(id, today, selection, owner, revision, refresh) { loadChoices(id, today, selection) } else null
+    // Only today's alternatives can expire within a cinema day. Raw rows
+    // above are always filtered against the current clock, even on resume.
+    LaunchedEffect(minute) {
+        if (choices?.value?.values?.any { today in it } == true) choices.retry()
+    }
     val accent = MaterialTheme.colorScheme.primary
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxSize()) {
@@ -114,8 +178,6 @@ internal fun MovieScreen(
                         Text(stringResource(R.string.copy_trailer))
                     }
                 }
-                val criteria = state.ticketAlertPreferences
-                val preferred = state.preferences.location
                 when {
                     alert != null -> {
                         TextButton(onClick = { editingAlert = true }) {
@@ -124,14 +186,18 @@ internal fun MovieScreen(
                         }
                         TextButton(onClick = { vm.removeTicketAlert(id) }) { Text(localizedCopy("Cancel ticket alert")) }
                     }
-                    availabilityFailed -> TextButton(onClick = { availabilityRetry++ }) { Text(localizedCopy("Retry loading ticket alert")) }
+                    !ready -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    state.alertsUnavailable -> TextButton(onClick = { vm.refreshAccount() }) { Text(localizedCopy("Retry loading ticket alert")) }
+                    revision == null && !state.catalogLoading -> TextButton(onClick = { vm.refreshPublic() }) {
+                        Text(localizedCopy("Retry loading ticket alert"))
+                    }
+                    status?.failed == true -> TextButton(onClick = { retryRead(status) }) { Text(localizedCopy("Retry loading ticket alert")) }
                     available == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                    criteria.coveredBy(available.orEmpty(), preferred) -> {
-                        val first = available.orEmpty().filter { criteria.matches(it, preferred) }
-                            .minWithOrNull(compareBy({ it.dateOfShowing }, { KartiseretApi.sortShowtime(it.showtime) }))
+                    available.covered -> {
+                        val first = available.first
                         if (first != null && visible.isEmpty()) {
-                            Button(onClick = { ticketCity = first.screeningCity; ticketDay = first.dateOfShowing }) {
-                                Text(localizedCopy("View showtimes") + " · " + localizedCityName(first.screeningCity, state.cities))
+                            Button(onClick = { ticketCity = first.city; ticketDay = first.date }) {
+                                Text(localizedCopy("View showtimes") + " · " + localizedCityName(first.city, state.cities))
                             }
                         }
                     }
@@ -144,7 +210,7 @@ internal fun MovieScreen(
                     Text(localizedCopy(if (state.isSignedIn) "Watch release date" else "Sign in to watch release date"))
                 }
                 AccountFeedback(state, vm)
-                val programme = state.cinematheques.filter { it.tmdbId == id && isUpcoming(it) &&
+                val programme = programmeRows.filter { it.tmdbId == id && isUpcoming(it) &&
                     matchesRowPreferences(it, selection.preferences) }
                 if (programme.isNotEmpty()) {
                     Text(stringResource(R.string.copy_cinematheques), style = MaterialTheme.typography.titleLarge)
@@ -182,20 +248,23 @@ internal fun MovieScreen(
                         Text(selection.date.format(formatter))
                     }
                 }
-                if (failed) TextButton(onClick = { scheduleRetry++ }) { Text(stringResource(R.string.copy_could_not_load_screenings_retry)) }
+                if (day.failed) TextButton(onClick = { retryRead(day) }) { Text(stringResource(R.string.copy_could_not_load_screenings_retry)) }
+                if (recovery?.failed == true) TextButton(onClick = { retryRead(recovery) }) { Text(localizedCopy("Retry")) }
                 when {
-                    rows == null && !failed && visible.isEmpty() -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    visible.isEmpty() && (day.loading || recovery?.loading == true || choices?.loading == true) ->
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
                     visible.isNotEmpty() -> visible.groupBy(Screening::cinema).forEach { (name, times) ->
                         val identity = CinemaIdentities.forScreening(city, name)
                         val title = localizedCinemaName(name, city, state.theaters)
                         CinemaHeading(title, times.first(), identity?.let { { openCinema(it.id) } })
                         FlowRowChips(times, context, title, movie.localizedTitle()) { vm.rememberTicketScreening(movie, it) }
                     }
-                    failed -> Unit
+                    choices?.failed == true -> TextButton(onClick = { retryRead(choices) }) { Text(localizedCopy("Retry")) }
                     else -> {
-                        Text(stringResource(R.string.copy_no_screenings_date, date), color = muted)
+                        if (!day.failed && recovery?.failed != true)
+                            Text(stringResource(R.string.copy_no_screenings_date, date), color = muted)
                         val neighbors = state.cities.find { it.name == city }?.neighboringCities.orEmpty()
-                        alternatives(available.orEmpty(), selection, neighbors, today).forEach { (other, day) ->
+                        rankedAlternatives(choices?.value.orEmpty(), selection, neighbors).forEach { (other, day) ->
                             OutlinedButton(onClick = { city = other; chosenDate = day.toString() }) {
                                 Text((if (other == city) localizedCopy("Next showing") else localizedCityName(other, state.cities)) +
                                     " · " + day.format(formatter))

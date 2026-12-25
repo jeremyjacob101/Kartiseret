@@ -24,6 +24,10 @@ import java.time.LocalDate
 
 data class KartiseretState(
     val catalogPublication: String? = null,
+    val programmePublication: String? = null,
+    val movieRefresh: Long = 0,
+    val loadingAlerts: Boolean = false,
+    val alertsUnavailable: Boolean = false,
     val nowPlaying: List<Movie> = emptyList(),
     val comingSoon: List<Movie> = emptyList(),
     val cities: List<City> = emptyList(),
@@ -80,7 +84,7 @@ internal fun KartiseretState.onCinemaDayChanged(today: LocalDate): KartiseretSta
 }
 
 internal fun KartiseretState.asGuest(guest: Preferences, message: String? = null) = copy(
-    user = null, isAdmin = false, accountBusy = false, accountLoading = false, accountNotice = null,
+    user = null, loadingAlerts = false, alertsUnavailable = false, isAdmin = false, accountBusy = false, accountLoading = false, accountNotice = null,
     pendingDeletionToken = null, pendingEmailAction = null, preferences = guest, selectedCity = guest.location,
     ticketAlertPreferences = AlertCriteria(), displayRules = emptyList(), ticketAlerts = emptyList(),
     watches = emptyList(), letterboxdSources = emptyList(), accountError = message
@@ -142,7 +146,20 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         preferences = guestPreferences()
     ))
     val state = mutableState.asStateFlow()
-    private var nowRevision: String? = null
+    private val publications = MoviePublications(mutableState, api::catalog)
+    internal fun allowMovieRecovery() = publications.allowRecovery()
+    private data class PublicKey<T>(val request: T, val revision: String?)
+    private data class TimedKey<T>(val request: PublicKey<T>, val minute: Long, val account: Int)
+    private val scheduleReads = MovieDayReads(viewModelScope)
+    private val offers = MovieReadCache<TimedKey<TicketLookup>, MovieAvailability>(viewModelScope, 12)
+    private val fallback = MovieReadCache<PublicKey<Pair<String, String>>, List<Screening>>(viewModelScope, 2)
+
+    internal fun clearMovieReads() {
+        scheduleReads.clear()
+        offers.clear()
+        fallback.clear()
+    }
+
     private var accountGeneration = 0
     private var searchJob: Job? = null
     private val alertPreferencesMutex = Mutex()
@@ -198,19 +215,16 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
 
     fun refreshPublic() = viewModelScope.launch {
         if (mutableState.value.catalogLoading) return@launch
-        mutableState.update { it.copy(catalogLoading = true, catalogLoaded = false, error = null) }
+        clearMovieReads()
+        publications.allowRecovery()
+        val startedAt = state.value.catalogPublication
+        mutableState.update { it.copy(movieRefresh = it.movieRefresh + 1, catalogLoading = true, catalogLoaded = false, error = null) }
         if (BuildConfig.FLAVOR == "fixture") {
-            mutableState.update { it.copy(nowPlaying = FixtureData.movies.filter { movie -> movie.tmdbId != "9100003" }, comingSoon = FixtureData.movies.filter { movie -> movie.tmdbId == "9100003" }, cities = FixtureData.cities, theaters = emptyList(), featured = FixtureData.featured(), catalogLoading = false, catalogLoaded = true) }
+            mutableState.update { it.copy(catalogPublication = "0", nowPlaying = FixtureData.movies.filter { movie -> movie.tmdbId != "9100003" }, comingSoon = FixtureData.movies.filter { movie -> movie.tmdbId == "9100003" }, cities = FixtureData.cities, theaters = emptyList(), featured = FixtureData.featured(), catalogLoading = false, catalogLoaded = true) }
             return@launch
         }
         mutableState.loadPublicContent(api::theaters, api::featured) { soon ->
-            val result = api.catalog(soon)
-            if (soon) {
-                mutableState.update { it.copy(comingSoon = result.data.movies) }
-            } else {
-                nowRevision = result.publicationRevision
-                mutableState.update { it.copy(nowPlaying = result.data.movies, catalogPublication = result.publicationRevision) }
-            }
+            publications.load(soon, startedAt)
         }
     }
 
@@ -219,15 +233,13 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
     private var cinemaJob: Job? = null
 
     private suspend fun <T> withPublication(fetch: suspend (String?) -> T): T {
-        val revision = nowRevision
+        val revision = state.value.catalogPublication
         return try {
             fetch(revision)
         } catch (error: ApiException) {
             if (error.code != "publication_changed") throw error
-            val fresh = api.catalog(false)
-            nowRevision = fresh.publicationRevision
-            mutableState.update { it.copy(nowPlaying = fresh.data.movies, catalogPublication = fresh.publicationRevision) }
-            fetch(nowRevision)
+            publications.refresh(revision, movie = false)
+            fetch(state.value.catalogPublication)
         }
     }
 
@@ -237,10 +249,51 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         return withPublication { api.showtimes(city, date, date, id, it).first.showtimes }
     }
 
-    internal suspend fun availability(id: String, today: LocalDate): List<Screening> {
-        if (BuildConfig.FLAVOR != "fixture") return api.ticketAvailability(id, today.toString())
-        return ALL_CITIES.flatMap { FixtureData.cinematheques(it, today, 179).showtimes }
-            .filter { it.tmdbId == id }
+    private fun fixtureAvailability(id: String, today: LocalDate) =
+        ALL_CITIES.flatMap { FixtureData.cinematheques(it, today, 179).showtimes }.filter { it.tmdbId == id }
+
+    private suspend fun legacyMovie(id: String, from: String, revision: String?) =
+        fallback.get(PublicKey(id to from, revision)) {
+            if (BuildConfig.FLAVOR == "fixture") fixtureAvailability(id, LocalDate.parse(from))
+            else api.ticketAvailability(id, from, revision)
+        }
+
+    internal suspend fun availability(query: TicketLookup, pin: String) = publications.read(pin) { revision ->
+        offers.get(TimedKey(PublicKey(query, revision), System.currentTimeMillis() / 60_000, accountGeneration)) {
+            suspend fun legacy() = legacyMovie(query.id, query.today.toString(), revision)
+            if (BuildConfig.FLAVOR == "fixture") query.legacy(legacy().filter(::isUpcoming))
+            else api.ticketSummary(query, revision, ::legacy)
+        }
+    }
+
+    internal suspend fun movieDay(input: DayRequest, pin: String) = publications.read(pin) { revision ->
+        scheduleReads.day(input, revision, accountGeneration) {
+            suspend fun legacy(): MovieDay {
+                if (input.commercialOnly) {
+                    val rows = legacyMovie(input.tmdbId, input.fromDate, revision)
+                    return MovieDay(emptyList(), rows.filter {
+                        it.screeningCity == input.city && it.dateOfShowing == input.date
+                    })
+                }
+                val rows = if (BuildConfig.FLAVOR == "fixture") screenings(input.city, input.date, input.tmdbId)
+                else {
+                    val (payload, publication) = api.showtimes(input.city, input.date, input.date, input.tmdbId, revision)
+                    if (revision != publication) throw ApiException(409, "Stale schedule", "publication_changed")
+                    payload.showtimes
+                }
+                return MovieDay(rows, needsLegacy = true)
+            }
+            if (BuildConfig.FLAVOR == "fixture") legacy() else api.movieDay(input, revision, ::legacy)
+        }
+    }
+
+    internal suspend fun movieChoices(id: String, today: LocalDate, selection: FilmSelection, pin: String) = publications.read(pin) { revision ->
+        val request = ChoicesRequest(id, today.toString(), selection.city, selection.date.toString(),
+            selection.preferences.screeningFilters.unchecked, selection.preferences.excludedCinemaIds)
+        scheduleReads.alternatives(request, revision, accountGeneration) {
+            suspend fun legacy() = availableDates(legacyMovie(id, request.fromDate, revision).filter(::isUpcoming), selection, today)
+            if (BuildConfig.FLAVOR == "fixture") legacy() else api.movieChoices(request, revision, ::legacy)
+        }
     }
 
     fun loadShowtimes() {
@@ -270,11 +323,12 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
             val today = KartiseretApi.cinemaDay()
             mutableState.update { it.copy(programmeLoading = true, programmeError = null) }
             try {
-                val data = if (BuildConfig.FLAVOR == "fixture") FixtureData.nationalProgramme(today)
+                val (data, revision) = if (BuildConfig.FLAVOR == "fixture") FixtureData.nationalProgramme(today) to "0"
                     else withPublication { api.cinematheques(today.toString(), today.plusDays(13).toString(), it) }
                 programmeDay = today
                 programmeLoadedAt = android.os.SystemClock.elapsedRealtime()
-                mutableState.update { it.copy(cinematheques = data.showtimes, scheduleMovies = data.movies, programmeLoading = false) }
+                mutableState.update { it.copy(catalogPublication = it.catalogPublication ?: revision,
+                    programmePublication = revision, cinematheques = data.showtimes, scheduleMovies = data.movies, programmeLoading = false) }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -305,12 +359,13 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         if (BuildConfig.FLAVOR == "fixture") { mutableState.update { it.copy(accountLoading = false) }; return }
         if (token == null) { mutableState.update { it.copy(accountLoading = false) }; return }
         val generation = ++accountGeneration
+        offers.clear()
         runCatching {
             val account = api.account(token)
             val prefs = api.initializePreferences(token, mutableState.value.selectedCity, account.user.id)
             account to prefs
         }.onSuccess { (account, prefs) ->
-            if (generation == accountGeneration) mutableState.update { it.copy(user = account.user, isAdmin = account.isAdmin, preferences = prefs, selectedCity = prefs.location, accountLoading = false) }
+            if (generation == accountGeneration) mutableState.update { it.copy(user = account.user, isAdmin = account.isAdmin, preferences = prefs, selectedCity = prefs.location, accountLoading = false, loadingAlerts = true) }
             if (generation == accountGeneration) {
                 loadAccountFeatures(token, account.user.id)
                 val context = getApplication<Application>()
@@ -370,6 +425,7 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         val prefs = api.initializePreferences(token, mutableState.value.selectedCity, account.user.id)
         check(generation == accountGeneration) { "Your account changed." }
         val previous = sessions.read()
+        clearMovieReads()
         sessions.save(token)
         if (previous != null && previous != token) {
             offlineTickets.clear()
@@ -377,10 +433,13 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
             MoviePush.clear(getApplication<Application>())
         }
         mutableState.update { it.copy(user = account.user, isAdmin = account.isAdmin, preferences = prefs,
-            selectedCity = prefs.location, accountError = null, accountNotice = null, accountLoading = false,
+            selectedCity = prefs.location, accountError = null, accountNotice = null, accountLoading = false, loadingAlerts = true,
             accountBusy = false, displayRules = emptyList(), ticketAlerts = emptyList(),
             ticketAlertPreferences = AlertCriteria(), watches = emptyList(), letterboxdSources = emptyList()) }
-        loadProviders(); loadAccountFeatures(token, account.user.id)
+        kotlinx.coroutines.coroutineScope {
+            launch { loadProviders() }
+            loadAccountFeatures(token, account.user.id)
+        }
     }
     private suspend fun loadProviders() {
         if (BuildConfig.FLAVOR == "fixture") return
@@ -399,6 +458,7 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
             null
         }
         val old = mutableState.value
+        if (old.alertsUnavailable) mutableState.update { it.copy(loadingAlerts = true) }
         val rules = async { attempt { allDisplayRules { after ->
             val suffix = after?.let { "?after=$it" }.orEmpty()
             api.privateData("/api/v1/preferences/movie-display$suffix", token, userId, DisplayRulePage.serializer())
@@ -409,15 +469,19 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         val defaults = async { attempt { api.privateData("/api/v1/ticket-alerts/preferences", token, userId, TicketAlertPreferencesData.serializer()) } }
         val watches = async { attempt { api.privateData("/api/v1/coming-soon-watches", token, userId, ComingSoonWatchPage.serializer()) } }
         val sources = async { attempt { api.privateData("/api/v1/letterboxd-sources", token, userId, LetterboxdSourcePage.serializer()) } }
-        val display = rules.await()
         val subscriptions = alerts.await()
         val settings = defaults.await()?.preferences
+        if (current()) mutableState.update { state -> state.copy(
+            loadingAlerts = false, alertsUnavailable = subscriptions == null || settings == null,
+            ticketAlerts = subscriptions?.takeIf { state.ticketAlerts === old.ticketAlerts } ?: state.ticketAlerts,
+            ticketAlertPreferences = settings?.takeIf { state.ticketAlertPreferences == old.ticketAlertPreferences }
+                ?: state.ticketAlertPreferences
+        ) }
+        val display = rules.await()
         val watchList = watches.await()?.watches
         val lists = sources.await()?.sources
         if (current()) mutableState.update { state -> state.copy(
-            displayRules = display?.takeIf { state.displayRules === old.displayRules } ?: state.displayRules, ticketAlerts = subscriptions?.takeIf { state.ticketAlerts === old.ticketAlerts } ?: state.ticketAlerts,
-            ticketAlertPreferences = settings?.takeIf { state.ticketAlertPreferences == old.ticketAlertPreferences }
-                ?: state.ticketAlertPreferences,
+            displayRules = display?.takeIf { state.displayRules === old.displayRules } ?: state.displayRules,
             watches = watchList?.takeIf { state.watches === old.watches } ?: state.watches, letterboxdSources = lists?.takeIf { state.letterboxdSources === old.letterboxdSources } ?: state.letterboxdSources
         ) }
     }
@@ -602,6 +666,7 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     private fun clearLocalAccount(message: String? = null) {
+        clearMovieReads()
         accountGeneration++
         sessions.clear()
         pendingAppleAuth.clear()
@@ -690,11 +755,11 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         return result
     }
 
-    internal suspend fun matchingAlertScreenings(movieId: String, criteria: AlertCriteria): List<Screening> {
-        val today = KartiseretApi.cinemaDay()
-        val cities = criteria.cities ?: listOf(mutableState.value.preferences.location)
-        if (cities.isEmpty()) return emptyList()
-        return availability(movieId, today).filter { criteria.matches(it, mutableState.value.preferences.location) }
+    internal suspend fun matchingAlertScreenings(input: MatchesRequest, revision: String?): MatchingPage {
+        if (input.alert.cities.isNullOrEmpty()) return MatchingPage(emptyList(), null, null)
+        if (BuildConfig.FLAVOR == "fixture") return legacyMatches(
+            fixtureAvailability(input.tmdbId, LocalDate.parse(input.fromDate)), input.alert)
+        return api.ticketMatches(input, revision) { legacyMovie(input.tmdbId, input.fromDate, revision) }
     }
 
     internal fun rememberTicketScreening(movie: Movie?, row: Screening) {
