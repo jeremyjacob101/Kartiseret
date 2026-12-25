@@ -79,7 +79,6 @@ private val englishToHebrew = mapOf(
     "Stop watching release date" to "הפסקת מעקב אחר תאריך היציאה",
     "Retry loading ticket alert" to "טעינה חוזרת של התראת הכרטיסים",
 
-    "Win 2 movie tickets! Enter our launch giveaway" to "זכו בזוג כרטיסים לקולנוע! השתתפו בהגרלת ההשקה",
     "Sci-Fi" to "מדע בדיוני",
     "Kids" to "ילדים",
     "Marvel" to "מארוול",

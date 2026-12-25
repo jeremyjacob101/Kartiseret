@@ -15,7 +15,7 @@ class CatalogEditingTest {
         assertEquals(JsonNull, payload["ctaHref"])
         assertNull(draft.copy(linkText = "Open").command(null))
         assertNull(draft.copy(linkText = "Open", link = "//external.example").command(null))
-        assertNotNull(draft.copy(linkText = "Open", link = "/giveaway").command(null))
+        assertNotNull(draft.copy(linkText = "Open", link = "/movies").command(null))
         assertNull(draft.copy(end = "2025-01-01").command(null))
     }
 

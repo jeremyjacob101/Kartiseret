@@ -28,7 +28,6 @@ The web and iOS apps in this repository provide the reference for these flows. T
 | Sharing | Public codes, structured and legacy dates, filter masks and cinema exclusions. Shared choices stay separate from saved defaults | Check cold and warm app opens, expired selections and links in both languages |
 | Account | Guest and signed-in preferences, appearance, security, artwork rules, hidden titles, alerts, release watches and Letterboxd | Verify account changes, alert delivery and revocation on staging |
 | Tickets | Multiple QR codes, offline snapshot, editing, reminders and Google Wallet | Test a real pass on a device with a test issuer account |
-| Giveaway | Localized campaign artwork, deadline, terms and entry | Check active and ended campaigns on staging |
 | Catalog administration | Role-gated corrections, highlights and promotions | Check admin permissions and saved changes on staging |
 
 Help and legal pages open in the browser. If a film has left both the public catalogs and the programme, Android offers to open the original film page on the website. Web-only retained pages have no dedicated mobile detail endpoint. Android uses native platform controls, Google Wallet and Firebase messaging. No widgets are included.
@@ -48,7 +47,7 @@ Run these commands from this folder:
 
 For opt-in screenshots of the English and Hebrew fixture screens, run the connected test with `-Pandroid.testInstrumentationRunnerArguments.kartiseretPreviews=true`. The Android test runner writes the PNGs to `app/build/outputs/connected_android_test_additional_output/`. These previews use fictional films and placeholder artwork.
 
-The offline UI suite exercises schedule navigation, large-text ticket buttons, unavailable showtimes, Hebrew filters, catalog browsing, film city selection, the two-week programme, nationwide search, giveaway entry, unavailable film links and language switching. Unit tests cover featured ranking, account request contracts, admin edits, availability, shared showtime-link vectors, link parsing, canonical cinema identity matching, nearest-city location selection, offline fixture data, and the Jerusalem cinema-day/carryover rules. The link-vector test reads `packages/contracts/test-data/showtime-link-vectors.json` from the repository root.
+The offline UI suite exercises schedule navigation, large-text ticket buttons, unavailable showtimes, Hebrew filters, catalog browsing, film city selection, the two-week programme, nationwide search, unavailable film links and language switching. Unit tests cover featured ranking, account request contracts, admin edits, availability, shared showtime-link vectors, link parsing, canonical cinema identity matching, nearest-city location selection, offline fixture data, and the Jerusalem cinema-day/carryover rules. The link-vector test reads `packages/contracts/test-data/showtime-link-vectors.json` from the repository root.
 
 ## Android configuration checklist
 
@@ -138,9 +137,9 @@ Choose English or Hebrew in Kartiseret Preferences. Guests can change it from th
 - Google credentials are obtained with Credential Manager. Email signup/sign-in use the Better Auth endpoints. Password reset requests, social-account password setup links, password changes, and email verification use native screens. Apple sign-in and provider linking use a Custom Tab with a PKCE-bound, single-use native session handoff.
 - Showtime sharing uses the same route-code, date, filter-mask, and cinema identity contract as the iOS/web app. The canonical cinema identity table is generated from `packages/contracts/src/cinema-identities.ts` with `tools/generate_cinema_identities.py`.
 
-### My Tickets and giveaway
+### My Tickets
 
-My Tickets uses the existing authenticated ticket-pass API. It can import up to ten images from Photos or Files, read multiple QR codes per image on-device, attach multiple admissions to a booking, display saved QR codes in the app, and schedule a local reminder fifteen minutes before a screening. Screening details are reviewed and entered in the app. Image files are not uploaded or saved. Android 13 and newer require notification permission. If notifications are disabled, the app links to system notification settings. Reminder metadata is encrypted with Android Keystore and restored after reboot. Verify these flows with a test account, test QR images, and notifications enabled on the configured staging server. The giveaway uses the same campaign and entry endpoints as iOS and needs no additional Android configuration.
+My Tickets uses the existing authenticated ticket-pass API. It can import up to ten images from Photos or Files, read multiple QR codes per image on-device, attach multiple admissions to a booking, display saved QR codes in the app, and schedule a local reminder fifteen minutes before a screening. Screening details are reviewed and entered in the app. Image files are not uploaded or saved. Android 13 and newer require notification permission. If notifications are disabled, the app links to system notification settings. Reminder metadata is encrypted with Android Keystore and restored after reboot. Verify these flows with a test account, test QR images, and notifications enabled on the configured staging server.
 
 Camera scanning uses Google Play services. Image import remains available if the scanner module or camera is unavailable. After My Tickets syncs, it keeps an encrypted, read-only snapshot for the current session. Signing out clears that snapshot.
 

@@ -171,7 +171,6 @@ private fun LocalizedKartiseret(language: String?, content: @Composable () -> Un
 private fun KartiseretNavigation(incoming: IncomingLinkIntent?, vm: KartiseretViewModel, state: KartiseretState) {
     val nav = rememberNavController()
     val context = LocalContext.current
-    var giveawayLanguageOverride by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val backStack by nav.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route.orEmpty()
     val tab = when {
@@ -180,7 +179,13 @@ private fun KartiseretNavigation(incoming: IncomingLinkIntent?, vm: KartiseretVi
         currentRoute.startsWith("you") || currentRoute.startsWith("account/") -> AppTab.YOU
         else -> AppTab.DISCOVER
     }
-    LaunchedEffect(incoming?.sequence) {
+    // Scaffold composes NavHost during layout. A locally resolved link can
+    // arrive before that first layout, including after activity recreation.
+    suspend fun awaitNavigation() {
+        if (nav.currentBackStackEntry == null) nav.currentBackStackEntryFlow.first()
+    }
+
+    suspend fun routeIncoming() {
         val authCode = incoming?.appleAuthCode
         if (authCode != null) {
             try {
@@ -191,30 +196,30 @@ private fun KartiseretNavigation(incoming: IncomingLinkIntent?, vm: KartiseretVi
             } catch (failure: Exception) {
                 android.widget.Toast.makeText(context, localizedCopy(context, failure.message ?: "Apple sign-in could not be completed. Start again."), android.widget.Toast.LENGTH_LONG).show()
             }
-            return@LaunchedEffect
+            return
         }
         val reminderTicketId = incoming?.ticketReminderId
         if (reminderTicketId != null && runCatching { java.util.UUID.fromString(reminderTicketId) }.isSuccess) {
             nav.navigate("account/tickets/${Uri.encode(reminderTicketId)}") { launchSingleTop = true }
-            return@LaunchedEffect
+            return
         }
-        val uri = incoming?.uri ?: return@LaunchedEffect
-        val link = runCatching { java.net.URI(uri.toString()) }.getOrNull() ?: return@LaunchedEffect
+        val uri = incoming?.uri ?: return
+        val link = runCatching { java.net.URI(uri.toString()) }.getOrNull() ?: return
         if (link.scheme == "https" && link.host == BuildConfig.APP_LINK_HOST && link.userInfo == null && link.port == -1) {
             vm.consumePendingMovieLink()
             siteInformationUrl(link)?.let {
                 openExternal(context, it)
-                return@LaunchedEffect
+                return
             }
             val callback = uri
             if (callback.path == "/user" && callback.getQueryParameter("linked") == "android") {
                 nav.navigate("account/security") { launchSingleTop = true }
-                return@LaunchedEffect
+                return
             }
             if (callback.path == "/user" && callback.getQueryParameter("linkError") == "android") {
                 nav.navigate("account/security") { launchSingleTop = true }
                 android.widget.Toast.makeText(context, localizedCopy(context, "Your Apple account could not be connected."), android.widget.Toast.LENGTH_LONG).show()
-                return@LaunchedEffect
+                return
             }
             vm.state.first { !it.accountLoading }
             val route = vm.resolveLink(link)
@@ -232,10 +237,6 @@ private fun KartiseretNavigation(incoming: IncomingLinkIntent?, vm: KartiseretVi
                     nav.navigate(destination) { launchSingleTop = true }
                 }
                 IncomingRoute.Tickets -> nav.navigate("account/tickets") { launchSingleTop = true }
-                is IncomingRoute.Giveaway -> {
-                    giveawayLanguageOverride = route.isHebrew
-                    nav.navigate("giveaway") { launchSingleTop = true }
-                }
                 is IncomingRoute.PublicCode -> Unit
                 is IncomingRoute.Cinema -> nav.navigate("cinema/${Uri.encode(route.id)}")
                 is IncomingRoute.EmailAction -> nav.navigate("account/email-action") { launchSingleTop = true }
@@ -253,9 +254,18 @@ private fun KartiseretNavigation(incoming: IncomingLinkIntent?, vm: KartiseretVi
         }
     }
 
-    LaunchedEffect(state.pendingMovieCode, state.allMovies, state.catalogLoaded, state.programmeLoading) {
+    LaunchedEffect(incoming?.sequence) {
+        if (incoming?.uri != null || incoming?.ticketReminderId != null) {
+            awaitNavigation()
+            routeIncoming()
+        }
+    }
+
+    val linkedMovies = if (state.pendingMovieCode == null) emptyList() else state.allMovies
+    LaunchedEffect(state.pendingMovieCode, linkedMovies, state.catalogLoaded, state.programmeLoading) {
         val code = state.pendingMovieCode ?: return@LaunchedEffect
-        val item = state.allMovies.firstOrNull { it.movieCode == code }
+        awaitNavigation()
+        val item = linkedMovies.firstOrNull { it.movieCode == code }
         if (item != null) {
             vm.consumePendingMovieLink()
             nav.navigate("movie/${item.tmdbId}?shared=true") { launchSingleTop = true }
@@ -308,17 +318,11 @@ private fun KartiseretNavigation(incoming: IncomingLinkIntent?, vm: KartiseretVi
             }
         ) { insets ->
             NavHost(navController = nav, startDestination = "discover", modifier = Modifier.padding(insets)) {
-        composable("giveaway") {
-            val giveawayIsHebrew = giveawayLanguageOverride ?: prefersHebrew()
-            LocalizedKartiseret(if (giveawayIsHebrew) "he" else "en") {
-                GiveawayScreen(
-                    vm = vm,
-                    isHebrew = giveawayIsHebrew,
-                    onBack = { nav.popBackStack() }
-                )
-            }
-        }
-        composable("discover") { DiscoverScreen(state, vm, openMovie = { nav.navigate("movie/${it.tmdbId}") }, openCatalog = { nav.navigate("catalog/$it") }, openGiveaway = { giveawayLanguageOverride = null; nav.navigate("giveaway") }) }
+                composable("discover") {
+                    DiscoverScreen(state, vm,
+                        openMovie = { nav.navigate("movie/${it.tmdbId}") },
+                        openCatalog = { nav.navigate("catalog/$it") })
+                }
                 composable("catalog/{mode}", arguments = listOf(navArgument("mode") { type = NavType.StringType })) { entry ->
                     CatalogScreen(entry.arguments?.getString("mode"), state, vm, { nav.popBackStack() }) { nav.navigate("movie/${it.tmdbId}") }
                 }
@@ -401,120 +405,8 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     null
 }
 
-@Composable private fun GiveawayScreen(
-    vm: KartiseretViewModel,
-    isHebrew: Boolean,
-    onBack: () -> Unit
-) {
-    val scope = rememberCoroutineScope()
-    var retry by remember { mutableIntStateOf(0) }
-    var loading by remember { mutableStateOf(true) }
-    var loadFailed by remember { mutableStateOf(false) }
-    var campaign by remember { mutableStateOf<GiveawayCampaign?>(null) }
-    var email by remember { mutableStateOf("") }
-    var submitting by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf<String?>(null) }
-    val context = LocalContext.current
-    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    val endsAtMillis = giveawayDeadlineMillis(campaign?.endsAt)
-    val acceptsEntries = !loadFailed && campaign?.status == "active" &&
-        endsAtMillis != null && endsAtMillis > nowMillis
-
-    LaunchedEffect(vm, retry) {
-        while (true) {
-            if (campaign == null) loading = true
-            val loaded = screenRequestOrNull { vm.giveaway() }
-            if (loaded == null) {
-                loadFailed = true
-            } else {
-                campaign = loaded
-                loadFailed = false
-            }
-            loading = false
-            val remaining = campaign?.endsAt?.let { giveawayDeadlineMillis(it)?.minus(System.currentTimeMillis()) }
-            val waitMillis = remaining?.takeIf { campaign?.status == "active" && it > 0 }
-                ?.coerceAtMost(30_000L) ?: 30_000L
-            kotlinx.coroutines.delay(waitMillis.coerceAtLeast(1L))
-            nowMillis = System.currentTimeMillis()
-        }
-    }
-
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ScreenHeader(
-            stringResource(R.string.copy_launch_giveaway),
-            back = onBack
-        )
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Image(
-                painter = androidx.compose.ui.res.painterResource(if (isHebrew) R.drawable.launch_he else R.drawable.launch_en),
-                contentDescription = localizedCopy("Win two movie tickets"),
-                modifier = Modifier.fillMaxWidth().aspectRatio(1734f / 907f).clip(RoundedCornerShape(16.dp))
-            )
-            Text(localizedCopy("To celebrate Kartiseret’s launch, one winner will receive two movie tickets."),
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            formatGiveawayDeadline(campaign?.endsAt, isHebrew)?.let { formatted ->
-                Text(if (isHebrew) "מועד סיום ההרשמה $formatted (שעון ישראל)" else "Entries close $formatted (IST)")
-            }
-            when {
-                loading && campaign == null -> CircularProgressIndicator()
-                loadFailed -> {
-                    Text(localizedCopy("Something went wrong. Please try again."), color = MaterialTheme.colorScheme.error)
-                    TextButton(onClick = { retry++ }) { Text(stringResource(R.string.copy_try_again)) }
-                }
-                campaign == null -> ErrorCard("Could not load the giveaway.") { retry++ }
-                result == "accepted" -> {
-                    Text(localizedCopy("You’re entered. Good luck!"), color = MaterialTheme.colorScheme.primary)
-                    Button(onClick = onBack) { Text(localizedCopy("Explore Kartiseret")) }
-                }
-                campaign?.status == "upcoming" -> Text(stringResource(R.string.copy_entries_will_open_soon))
-                campaign?.status == "completed" -> Text(localizedCopy("The launch giveaway has ended. Thanks for taking part!"))
-                campaign?.status == "closed" || result == "closed" || !acceptsEntries ->
-                    Text(stringResource(R.string.copy_entries_are_closed))
-                else -> {
-                    OutlinedTextField(
-                        email,
-                        { email = it.take(254); result = null },
-                        label = { Text(stringResource(R.string.copy_email_address)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                        singleLine = true,
-                        enabled = !submitting,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Button(enabled = email.isNotBlank() && !submitting, onClick = {
-                        submitting = true
-                        scope.launch {
-                            result = screenRequestOrNull { vm.enterGiveaway(email) } ?: "error"
-                            if (result == "accepted") email = ""
-                            submitting = false
-                        }
-                    }) {
-                        Text(stringResource(if (submitting) R.string.copy_submitting else R.string.copy_enter_giveaway))
-                    }
-                    when (result) {
-                        "invalid" -> Text(stringResource(R.string.copy_enter_a_valid_email_address), color = MaterialTheme.colorScheme.error)
-                        "limited" -> Text(stringResource(R.string.copy_too_many_attempts_try_again_later), color = MaterialTheme.colorScheme.error)
-                        "error" -> Text(stringResource(R.string.copy_could_not_submit_your_entry_try_again), color = MaterialTheme.colorScheme.error)
-                    }
-                }
-            }
-            TextButton(onClick = {
-                val id = if (isHebrew) "f2baa12df3f7ee1603417ec69448a23d" else "2400a18faa794145f98b2984a01590d3"
-                openExternal(context, "https://gist.github.com/jeremyjacob101/$id")
-            }) { Text(localizedCopy("Giveaway terms and privacy")) }
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun DiscoverScreen(state: KartiseretState, vm: KartiseretViewModel, openMovie: (Movie) -> Unit, openCatalog: (String) -> Unit, openGiveaway: () -> Unit) {
-    val campaign by produceState<GiveawayCampaign?>(null, vm) {
-        while (true) {
-            val loaded = screenRequestOrNull { vm.giveaway() }
-            val remaining = (giveawayDeadlineMillis(loaded?.endsAt) ?: 0L) - System.currentTimeMillis()
-            value = loaded?.takeIf { remaining > 0 }
-            kotlinx.coroutines.delay(if (remaining > 0) minOf(remaining, 30_000L) else 30_000L)
-        }
-    }
+@Composable private fun DiscoverScreen(state: KartiseretState, vm: KartiseretViewModel, openMovie: (Movie) -> Unit, openCatalog: (String) -> Unit) {
     var promotions by remember { mutableStateOf(false) }
     if (state.isAdmin && promotions) CatalogEditor(vm) { promotions = false }
     val query = state.query.trim()
@@ -522,6 +414,7 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
     val filteredSoon = vm.visibleMovies(true)
     val year = KartiseretApi.cinemaDay().year
     val searchMatches = remember(query, state.nowPlaying, state.comingSoon, state.scheduleMovies, state.searchResults, state.displayRules, state.preferences.hideReReleases) {
+        if (query.isBlank()) return@remember emptyList<Movie>()
         rankedSearch((filteredNow + filteredSoon + state.scheduleMovies + state.searchResults.map { it.asMovie() })
             .filter(vm::isMovieVisible), query)
     }
@@ -561,16 +454,6 @@ internal suspend fun <T> screenRequestOrNull(block: suspend () -> T): T? = try {
         if (state.isAdmin && query.isBlank()) item {
             TextButton(onClick = { promotions = true }, modifier = Modifier.padding(horizontal = 16.dp)) {
                 Text(localizedCopy("Homepage promotions"))
-            }
-        }
-        if (query.isBlank() && campaign?.status == "active" && campaign?.announcementEnabled == true) item {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
-                .clip(MaterialTheme.shapes.medium).background(surface).clickable(onClick = openGiveaway)
-                .padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.CardGiftcard, null, tint = violet)
-                Text(localizedCopy("Win 2 movie tickets! Enter our launch giveaway"), Modifier.weight(1f).padding(horizontal = 10.dp),
-                    fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = secondaryText)
             }
         }
         if (query.isBlank()) state.featured?.let { featured ->

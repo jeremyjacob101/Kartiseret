@@ -203,26 +203,15 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
             mutableState.update { it.copy(nowPlaying = FixtureData.movies.filter { movie -> movie.tmdbId != "9100003" }, comingSoon = FixtureData.movies.filter { movie -> movie.tmdbId == "9100003" }, cities = FixtureData.cities, theaters = emptyList(), featured = FixtureData.featured(), catalogLoading = false, catalogLoaded = true) }
             return@launch
         }
-        val now = async { runCatching { api.catalog(false) }.onSuccess { result ->
-            nowRevision = result.publicationRevision
-            mutableState.update { it.copy(nowPlaying = result.data.movies, catalogPublication = result.publicationRevision) }
-        } }
-        val soon = async { runCatching { api.catalog(true) }.onSuccess { result ->
-            mutableState.update { it.copy(comingSoon = result.data.movies) }
-        } }
-        val theaters = async { runCatching { api.theaters() } }
-        val featured = async { runCatching { api.featured() } }
-        val nowResult = now.await(); val soonResult = soon.await(); val cities = theaters.await(); val hero = featured.await()
-        nowResult.getOrNull()?.let { nowRevision = it.publicationRevision }
-        mutableState.update { current -> current.copy(
-            nowPlaying = nowResult.getOrNull()?.data?.movies ?: current.nowPlaying,
-            comingSoon = soonResult.getOrNull()?.data?.movies ?: current.comingSoon,
-            cities = cities.getOrNull()?.cities ?: current.cities,
-            theaters = cities.getOrNull()?.theaters ?: current.theaters,
-            featured = hero.getOrNull() ?: current.featured, catalogLoading = false,
-            error = listOfNotNull(nowResult.exceptionOrNull(), soonResult.exceptionOrNull(), cities.exceptionOrNull()).firstOrNull()?.message,
-            catalogLoaded = true
-        ) }
+        mutableState.loadPublicContent(api::theaters, api::featured) { soon ->
+            val result = api.catalog(soon)
+            if (soon) {
+                mutableState.update { it.copy(comingSoon = result.data.movies) }
+            } else {
+                nowRevision = result.publicationRevision
+                mutableState.update { it.copy(nowPlaying = result.data.movies, catalogPublication = result.publicationRevision) }
+            }
+        }
     }
 
     private var scheduleJob: Job? = null
@@ -892,9 +881,6 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
         MoviePush.updateSession(getApplication<Application>(), token, next)
     }
 
-    suspend fun giveaway() = api.giveaway()
-    suspend fun enterGiveaway(email: String) = api.enterGiveaway(email)
-
     fun applyLink(route: IncomingRoute) {
         when (route) {
             is IncomingRoute.Tab -> selectTab(route.tab)
@@ -903,7 +889,7 @@ class KartiseretViewModel(application: Application) : AndroidViewModel(applicati
                 // Opening a friend's selection must never change saved city or filters.
                 mutableState.update { it.copy(incomingMovie = route, pendingMovieCode = route.movieCode, pendingMovieLinkError = null) }
             }
-            is IncomingRoute.Account, is IncomingRoute.PublicCode, is IncomingRoute.Giveaway, IncomingRoute.Tickets -> Unit
+            is IncomingRoute.Account, is IncomingRoute.PublicCode, IncomingRoute.Tickets -> Unit
             is IncomingRoute.CityShowtimes -> {
                 mutableState.update { it.copy(selectedCity = route.city) }
                 selectTab(AppTab.SHOWTIMES)

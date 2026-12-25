@@ -85,9 +85,12 @@ class DeepLinkContractTest {
         assertNull(parseResolvedPublicLink("/confirm-account-deletion#token=abc", "Jerusalem"))
     }
 
-    @Test fun giveawayLinksOpenTheNativeDestination() {
-        assertEquals(IncomingRoute.Giveaway(isHebrew = false), parseIncomingLink(URI("https://${BuildConfig.APP_LINK_HOST}/giveaway"), "Jerusalem"))
-        assertEquals(IncomingRoute.Giveaway(isHebrew = true), parseIncomingLink(URI("https://${BuildConfig.APP_LINK_HOST}/he/giveaway"), "Jerusalem"))
+    @Test fun retiredCampaignLinksReturnToDiscover() {
+        val host = BuildConfig.APP_LINK_HOST
+        for (path in listOf("/giveaway", "/he/giveaway", "/giveaway/", "/he/giveaway/?ref=old")) {
+            assertEquals(IncomingRoute.Tab(AppTab.DISCOVER), parseIncomingLink(URI("https://$host$path"), "Jerusalem"))
+        }
+        assertNull(parseIncomingLink(URI("https://$host/giveaway?no_universal_links"), "Jerusalem"))
     }
 
     @Test fun secureEmailActionsRequireAnExactPathOnTheConfiguredHost() {

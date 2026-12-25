@@ -18,15 +18,11 @@
     <string name="copy_edit_screening">עריכת הקרנה</string>
     <string name="copy_email">דוא״ל</string>
     <string name="copy_email_address">כתובת אימייל</string>
-    <string name="copy_enter_a_valid_email_address">יש להזין כתובת אימייל תקינה.</string>
-    <string name="copy_entries_are_closed">ההרשמה להגרלה הסתיימה.</string>
-    <string name="copy_entries_will_open_soon">ההרשמה תיפתח בקרוב.</string>
     <string name="copy_film">סרט</string>
     <string name="copy_find_screenings">חיפוש הקרנות</string>
     <string name="copy_forgot_password">שכחת את הסיסמה?</string>
     <string name="copy_hide_re_releases">הסתרת סרטים שהופצו מחדש</string>
     <string name="copy_israeli_cinema_all_in_one_place">הקולנוע בישראל, במקום אחד</string>
-    <string name="copy_launch_giveaway">הגרלת ההשקה</string>
     <string name="open_in_google_maps">פתיחה במפות Google</string>
     <string name="open_city_cinemas_in_maps">פתיחת בתי קולנוע ב%1$s במפות Google</string>
     <string name="copy_matching_showtimes">הקרנות מתאימות</string>
@@ -87,7 +83,6 @@
     <string name="copy_continue_with_apple_on_the_website">המשך עם Apple</string>
     <string name="copy_continue_with_google">המשך עם Google</string>
     <string name="copy_could_not_refresh_kartiseret">לא ניתן לרענן את כרטיסרט</string>
-    <string name="copy_could_not_submit_your_entry_try_again">לא ניתן לשלוח את ההרשמה. נסו שוב.</string>
     <string name="copy_date_yyyy_mm_dd">תאריך (YYYY-MM-DD)</string>
     <string name="copy_default_alert_cities">ערי ברירת מחדל להתראות</string>
     <string name="copy_delete_permanently">מחיקה לצמיתות</string>
@@ -126,7 +121,6 @@
     <string name="copy_this_removes_your_account_profile_saved_preferences_ticket_alerts_coming_soon_watches_and_letterboxd_sources_it_will_not_cancel_any_cinema_bookings_made_with_a_cinema">פרופיל החשבון, ההעדפות, ההתראות, המעקבים ומקורות Letterboxd יימחקו. הזמנות שבוצעו מול בית הקולנוע יישארו בתוקף.</string>
     <string name="copy_ticket_alert_active_edit_settings">התראת כרטיסים פעילה · עריכת הגדרות</string>
     <string name="copy_time_hh_mm">שעה (HH:MM)</string>
-    <string name="copy_too_many_attempts_try_again_later">בוצעו יותר מדי ניסיונות. נסו שוב מאוחר יותר.</string>
     <string name="copy_unlink_this_sign_in_method">לנתק את שיטת הכניסה הזו?</string>
     <string name="copy_update_email_sent">נשלח עדכון בדוא״ל</string>
     <string name="copy_use_a_public_letterboxd_watchlist_or_list_url">השתמשו בכתובת של רשימה ציבורית ב-Letterboxd.</string>
@@ -157,8 +151,6 @@
     <string name="copy_create_account">יצירת חשבון</string>
     <string name="copy_sign_in">כניסה</string>
     <string name="copy_already_registered">כבר יש לכם חשבון? היכנסו</string>
-    <string name="copy_submitting">ההרשמה נשלחת…</string>
-    <string name="copy_enter_giveaway">הרשמה להגרלה</string>
     <string name="copy_remind_me_15_minutes_before">תזכורת 15 דקות לפני</string>
     <string name="copy_one_notification_opens_this_booking">התראה אחת תפתח את ההזמנה ואת כל קודי ה-QR לכניסה.</string>
     <string name="copy_reminder_time_passed">זמן התזכורת, 15 דקות לפני ההקרנה, כבר עבר.</string>
