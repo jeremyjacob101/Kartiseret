@@ -22,6 +22,16 @@ protocol APITransport: Sendable {
     func send(_ request: APIHTTPRequest) async throws -> APIHTTPResponse
 }
 
+// Do not forward a private ticket query body to a redirect destination.
+private final class TicketRequestDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest,
+                    completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
 actor URLSessionAPITransport: APITransport {
     private let session: URLSession
 
@@ -42,7 +52,11 @@ actor URLSessionAPITransport: APITransport {
         urlRequest.httpBody = request.body
 
         do {
-            let (data, response) = try await session.data(for: urlRequest)
+            let ticketQuery = request.url.path == "/api/v2/ticket-availability" || request.url.path == "/api/v2/ticket-availability/discover"
+            if ticketQuery { urlRequest.cachePolicy = .reloadIgnoringLocalCacheData }
+            let (data, response) = try await session.data(
+                for: urlRequest, delegate: ticketQuery ? TicketRequestDelegate() : nil
+            )
             guard let response = response as? HTTPURLResponse else {
                 throw APIClientError.invalidResponse
             }
@@ -169,7 +183,48 @@ struct HomepageFeaturedData: Decodable, Sendable {
     }
 }
 
+struct TicketStatusRequest: Sendable {
+    let movieID: String
+    let day: CinemaDay
+    let revision: String?
+    let defaults: TicketAlertPreferences
+    let preferredCity: String
+    let instant: Date
+
+    func status(subscription: TicketAlertSubscription?, api: any KartiseretAPI) async throws -> TicketAlertMovieStatus {
+        try Task.checkCancellation()
+        if let subscription {
+            return .resolve(subscription: subscription, defaults: defaults, preferredCity: preferredCity,
+                            screenings: [], at: instant)
+        }
+        return try await api.loadTicketStatus(self)
+    }
+
+    func resolve(_ screenings: [Showtime]) -> TicketAlertMovieStatus {
+        TicketAlertMovieStatus.resolve(subscription: nil, defaults: defaults, preferredCity: preferredCity,
+                                       screenings: screenings, at: instant)
+    }
+}
+
+struct MovieAlternativesRequest: Sendable {
+    let request: ShowtimeRequest
+    let today: CinemaDay
+    let preferences: AccountPreferences.Showtime
+
+    func ranked(_ choices: [String: CinemaDay], neighbors: [String], others: [String]) -> [(String, CinemaDay)] {
+        for group in [neighbors, others] {
+            let matches = group.compactMap { city in choices[city].map { (city, $0) } }
+            if !matches.isEmpty { return Array(matches.prefix(5)) }
+        }
+        return []
+    }
+}
+
 protocol KartiseretAPI: Sendable {
+    // nil means only the legacy range reader is supported. [:] is a successful empty result.
+    func movieAlternatives(_ input: MovieAlternativesRequest) async throws -> [String: CinemaDay]?
+    func legacyAlternatives(city: String, from: CinemaDay, through: CinemaDay, movieID: String, revision: String?) async throws -> [Showtime]
+    func loadTicketStatus(_ input: TicketStatusRequest) async throws -> TicketAlertMovieStatus
     func loadHomepageFeatured() async throws -> HomepageFeaturedData?
     func loadCatalog(_ mode: CatalogMode) async throws -> CatalogSnapshot
     func loadCities() async throws -> [City]
@@ -195,6 +250,16 @@ protocol KartiseretAPI: Sendable {
 }
 
 extension KartiseretAPI {
+    func legacyAlternatives(city: String, from: CinemaDay, through: CinemaDay, movieID: String, revision: String?) async throws -> [Showtime] {
+        try await loadShowtimeRange(city: city, from: from, through: through, movieID: movieID)
+    }
+    func movieAlternatives(_ input: MovieAlternativesRequest) async throws -> [String: CinemaDay]? { nil }
+    func loadTicketStatus(_ input: TicketStatusRequest) async throws -> TicketAlertMovieStatus {
+        let rows = try await loadTicketAvailability(movieID: input.movieID, from: input.day)
+        try Task.checkCancellation()
+        return input.resolve(rows)
+    }
+
 
     func loadTheaterData() async throws -> TheaterData {
         TheaterData(cities: try await loadCities())
@@ -271,8 +336,10 @@ struct TicketLinkClickRequest: Encodable, Sendable {
 struct URLSessionKartiseretAPI: KartiseretAPI {
     let baseURL: URL
     private let transport: any APITransport
+    private let useTicketSummary: Bool
 
-    init(baseURL: URL, transport: any APITransport = URLSessionAPITransport()) {
+    init(baseURL: URL, transport: any APITransport = URLSessionAPITransport(), useTicketSummary: Bool = true) {
+        self.useTicketSummary = useTicketSummary
         self.baseURL = baseURL
         self.transport = transport
     }
@@ -318,7 +385,141 @@ struct URLSessionKartiseretAPI: KartiseretAPI {
         return data.showtimes
     }
 
+    func legacyAlternatives(city: String, from: CinemaDay, through: CinemaDay, movieID: String, revision: String?) async throws -> [Showtime] {
+        let url = try Self.showtimesURL(baseURL: baseURL, city: city, day: from, movieID: movieID, through: through)
+        var headers: [String: String] = [:]
+        headers["X-Kartiseret-Publication"] = revision
+        let (data, response) = try await get(ShowtimesData.self, url: url, headers: headers)
+        if revision != nil { try validateTicketRevision(response, expected: revision) }
+        return data.showtimes
+    }
+
+    func movieAlternatives(_ input: MovieAlternativesRequest) async throws -> [String: CinemaDay]? {
+        struct Body: Encodable {
+            let client = "ios"
+            let kind = "alternatives"
+            let tmdbId, city, date, fromDate: String
+            let filters: AccountPreferences.FilterExclusions
+            let excludedCinemaIds: [String]
+        }
+        struct Choices: Decodable {
+            struct Choice: Decodable { let city, date: String }
+            let version: Int
+            let alternatives: [Choice]
+        }
+        guard useTicketSummary else { return nil }
+        try Task.checkCancellation()
+        let lookup = input.request
+        guard let id = lookup.movieID,
+              let url = URL(string: "/api/v2/ticket-availability/discover", relativeTo: baseURL)?.absoluteURL
+        else { throw APIClientError.invalidURL }
+        let body = Body(tmdbId: id, city: lookup.city, date: lookup.day.isoDate, fromDate: input.today.isoDate,
+                        filters: input.preferences.screeningFilters.unchecked, excludedCinemaIds: input.preferences.excludedCinemaIds)
+        var headers = ["Content-Type": "application/json", "Cache-Control": "no-store"]
+        headers["X-Kartiseret-Publication"] = lookup.publicationRevision
+        do {
+            let request = APIHTTPRequest(url: url, headers: headers, method: "POST", body: try JSONEncoder().encode(body))
+            let (reply, response) = try await send(Choices.self, request: request)
+            try Task.checkCancellation()
+            try validateTicketRevision(response, expected: lookup.publicationRevision)
+            guard reply.version == 2 else { throw APIClientError.invalidResponse }
+            var days: [String: CinemaDay] = [:]
+            for choice in reply.alternatives {
+                guard !choice.city.isEmpty, days[choice.city] == nil, let day = CinemaDay(isoDate: choice.date),
+                      day >= input.today, day <= input.today.addingDays(ShowtimeLogic.maximumDayOffset),
+                      choice.city != lookup.city || day > lookup.day else { throw APIClientError.invalidResponse }
+                days[choice.city] = day
+            }
+            return days
+        } catch APIClientError.remote(code: "not_found", message: "The requested API route was not found.", statusCode: 404) {
+            try Task.checkCancellation()
+            return nil
+        } catch APIClientError.remote(code: "unsupported_version", message: _, statusCode: 501) {
+            try Task.checkCancellation()
+            return nil
+        }
+    }
+
+    private func validateTicketRevision(_ response: APIHTTPResponse, expected: String?) throws {
+        guard let actual = response.header("X-Kartiseret-Publication"),
+              actual.range(of: #"^(0|[1-9][0-9]{0,18})$"#, options: .regularExpression) != nil,
+              expected == nil || expected == actual else { throw APIClientError.invalidResponse }
+    }
+
+    private struct TicketSummaryBody: Encodable {
+        let client = "ios"
+        let tmdbId: String
+        let fromDate: String
+        let alert: TicketAlertPreferences
+    }
+
+    private struct TicketSummary: Decodable {
+        struct Target: Decodable {
+            let city: String
+            let date: String
+            let showtime: String
+            let cinema: String
+        }
+
+        let version: Int
+        let covered: Bool
+        let first: Target?
+
+        func status(for input: TicketStatusRequest) throws -> TicketAlertMovieStatus {
+            guard version == 2 else { throw APIClientError.invalidResponse }
+            let cities = input.defaults.cities ?? [input.preferredCity]
+            guard covered else {
+                guard first == nil else { throw APIClientError.invalidResponse }
+                return .eligible
+            }
+            if cities.isEmpty && input.defaults.notificationMode == "first_per_city" && first == nil {
+                return .available(nil)
+            }
+            guard let first, cities.contains(first.city), let day = CinemaDay(isoDate: first.date),
+                  day >= input.day, !first.cinema.isEmpty,
+                  ShowtimeLogic.shouldInclude(time: first.showtime, for: day, at: input.instant)
+            else { throw APIClientError.invalidResponse }
+            return .available(SharedShowtimeLinkContext(
+                city: first.city, day: day,
+                filterMask: SharedShowtimeLinkContext.filterMask(from: .init(unchecked: input.defaults.filters)),
+                excludedCinemaIDs: []
+            ))
+        }
+    }
+
+    func loadTicketStatus(_ input: TicketStatusRequest) async throws -> TicketAlertMovieStatus {
+        try Task.checkCancellation()
+        if useTicketSummary {
+            guard let url = URL(string: "/api/v2/ticket-availability", relativeTo: baseURL)?.absoluteURL else {
+                throw APIClientError.invalidURL
+            }
+            var criteria = input.defaults
+            criteria.cities = criteria.cities ?? [input.preferredCity]
+            let payload = TicketSummaryBody(tmdbId: input.movieID, fromDate: input.day.isoDate, alert: criteria)
+            var headers = ["Content-Type": "application/json", "Cache-Control": "no-store"]
+            headers["X-Kartiseret-Publication"] = input.revision
+            let request = APIHTTPRequest(url: url, headers: headers, method: "POST", body: try JSONEncoder().encode(payload))
+            do {
+                let (summary, response) = try await send(TicketSummary.self, request: request)
+                try Task.checkCancellation()
+                try validateTicketRevision(response, expected: input.revision)
+                return try summary.status(for: input)
+            } catch APIClientError.remote(code: "not_found", message: "The requested API route was not found.", statusCode: 404) {
+                // Only the known legacy router or an explicit version error can fall back.
+            } catch APIClientError.remote(code: "unsupported_version", message: _, statusCode: 501) {
+            }
+        }
+        try Task.checkCancellation()
+        let rows = try await ticketRows(movieID: input.movieID, from: input.day, revision: input.revision)
+        try Task.checkCancellation()
+        return input.resolve(rows)
+    }
+
     func loadTicketAvailability(movieID: String, from day: CinemaDay) async throws -> [Showtime] {
+        try await ticketRows(movieID: movieID, from: day, revision: nil)
+    }
+
+    private func ticketRows(movieID: String, from day: CinemaDay, revision: String?) async throws -> [Showtime] {
         guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {
             throw APIClientError.invalidURL
         }
@@ -328,7 +529,10 @@ struct URLSessionKartiseretAPI: KartiseretAPI {
             URLQueryItem(name: "fromDate", value: day.isoDate),
         ]
         guard let url = components.url else { throw APIClientError.invalidURL }
-        let (data, _) = try await get(TicketAvailabilityData.self, url: url, headers: [:])
+        var headers: [String: String] = [:]
+        headers["X-Kartiseret-Publication"] = revision
+        let (data, response) = try await get(TicketAvailabilityData.self, url: url, headers: headers)
+        if let revision, response.header("X-Kartiseret-Publication") != revision { throw APIClientError.invalidResponse }
         return data.showtimes.map {
             Showtime(tmdbId: movieID, screeningCity: $0.screeningCity, dateOfShowing: $0.dateOfShowing,
                      cinema: $0.cinema, showtime: $0.showtime, englishHref: $0.englishHref, hebrewHref: $0.hebrewHref,
@@ -496,7 +700,13 @@ struct URLSessionKartiseretAPI: KartiseretAPI {
         url: URL,
         headers: [String: String]
     ) async throws -> (Response, APIHTTPResponse) {
-        let response = try await transport.send(APIHTTPRequest(url: url, headers: headers))
+        try await send(type, request: APIHTTPRequest(url: url, headers: headers))
+    }
+
+    private func send<Response: Decodable>(
+        _ type: Response.Type, request: APIHTTPRequest
+    ) async throws -> (Response, APIHTTPResponse) {
+        let response = try await transport.send(request)
         let decoder = JSONDecoder()
         guard (200..<300).contains(response.statusCode) else {
             if let envelope = try? decoder.decode(APIEnvelope<Response>.self, from: response.body),

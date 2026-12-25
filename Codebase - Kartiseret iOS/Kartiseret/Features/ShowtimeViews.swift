@@ -294,6 +294,8 @@ struct ShowtimeAlternatives: View {
     let onSelect: (String, CinemaDay) -> Void
     @State private var nearby: [Alternative] = []
     @State private var nextDay: CinemaDay?
+    @State private var retry = 0
+    @State private var lookupFailed = false
 
     private struct Alternative: Sendable {
         let city: String
@@ -308,6 +310,7 @@ struct ShowtimeAlternatives: View {
         let otherCities: [String]
         let firstDay: CinemaDay
         let lastDay: CinemaDay
+        let retry: Int
     }
 
     private var neighbors: [String] {
@@ -323,11 +326,17 @@ struct ShowtimeAlternatives: View {
         return Lookup(request: request, movies: movies.map(\.id), preferences: preferences,
                       neighbors: neighbors, otherCities: request.movieID == nil ? [] : store.cities.map(\.name).filter { !excluded.contains($0) },
                       firstDay: request.movieID == nil ? request.day : store.today,
-                      lastDay: request.movieID == nil ? request.day : store.lastSelectableDay)
+                      lastDay: request.movieID == nil ? request.day : store.lastSelectableDay, retry: retry)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if lookupFailed {
+                Button(locale.language.languageCode?.identifier == "he" ? "ניסיון נוסף למציאת הקרנות" : "Retry finding showtimes") {
+                    retry += 1
+                }
+                .accessibilityIdentifier("showtimes.retryAlternatives")
+            }
             if let nextDay {
                 Button {
                     onSelect(request.city, nextDay)
@@ -359,39 +368,59 @@ struct ShowtimeAlternatives: View {
         .task(id: lookup) {
             nearby = []
             nextDay = nil
+            lookupFailed = false
             let instant = store.currentInstant
             let api = store.api
             let lookup = lookup
             let ids = Set(lookup.movies)
             guard !ids.isEmpty else { return }
-            async let alternatives = Self.availableCities(lookup, ids: ids, instant: instant, api: api)
-            if request.movieID != nil, request.day < lookup.lastDay {
-                let next = await Self.firstScreening(
-                    in: request.city, from: max(lookup.firstDay, request.day.addingDays(1)), lookup: lookup, ids: ids, instant: instant, api: api
-                )
-                if !Task.isCancelled { nextDay = next?.day }
+            do {
+                if request.movieID != nil {
+                    let input = MovieAlternativesRequest(request: request, today: lookup.firstDay, preferences: preferences)
+                    if let choices = try await api.movieAlternatives(input) {
+                        try Task.checkCancellation()
+                        nextDay = choices[request.city]
+                        nearby = input.ranked(choices, neighbors: lookup.neighbors, others: lookup.otherCities)
+                            .map { Alternative(city: $0.0, day: $0.1) }
+                        return
+                    }
+                }
+                try Task.checkCancellation()
+                async let alternatives = Self.availableCities(lookup, ids: ids, instant: instant, api: api)
+                if request.movieID != nil, request.day < lookup.lastDay {
+                    let next = try await Self.firstScreening(
+                        in: request.city, from: max(lookup.firstDay, request.day.addingDays(1)), lookup: lookup, ids: ids, instant: instant, api: api
+                    )
+                    if !Task.isCancelled { nextDay = next?.day }
+                }
+                let available = try await alternatives
+                if !Task.isCancelled { nearby = available }
+            } catch {
+                guard !Task.isCancelled, request.movieID != nil else { return }
+                if (error as? APIClientError)?.code == "publication_changed" {
+                    await store.loadCatalog(request.mode, forceRefresh: true)
+                }
+                if !Task.isCancelled { lookupFailed = true }
             }
-            let available = await alternatives
-            if !Task.isCancelled { nearby = available }
         }
     }
 
     private nonisolated static func availableCities(
         _ lookup: Lookup, ids: Set<String>, instant: Date, api: any KartiseretAPI
-    ) async -> [Alternative] {
+    ) async throws -> [Alternative] {
         for cities in [lookup.neighbors, lookup.otherCities] {
             var available: [Alternative] = []
             for start in stride(from: 0, to: cities.count, by: 5) {
                 guard !Task.isCancelled else { return [] }
                 let batch = cities[start..<min(start + 5, cities.count)]
-                let matches = await withTaskGroup(of: Alternative?.self, returning: [String: Alternative].self) { group in
+                let matches = try await withThrowingTaskGroup(of: Alternative?.self, returning: [String: Alternative].self) { group in
                     for city in batch {
                         group.addTask {
-                            await firstScreening(in: city, from: lookup.firstDay, preferredDay: lookup.request.day, lookup: lookup, ids: ids, instant: instant, api: api)
+                            try await firstScreening(in: city, from: lookup.firstDay, preferredDay: lookup.request.day, lookup: lookup, ids: ids, instant: instant, api: api)
                         }
                     }
                     var result: [String: Alternative] = [:]
-                    for await match in group {
+                    for try await match in group {
                         if let match { result[match.city] = match }
                     }
                     return result
@@ -406,10 +435,19 @@ struct ShowtimeAlternatives: View {
 
     private nonisolated static func firstScreening(
         in city: String, from start: CinemaDay, preferredDay: CinemaDay? = nil, lookup: Lookup, ids: Set<String>, instant: Date, api: any KartiseretAPI
-    ) async -> Alternative? {
-        guard let rows = try? await api.loadShowtimeRange(
-            city: city, from: start, through: lookup.lastDay, movieID: lookup.request.movieID
-        ) else { return nil }
+    ) async throws -> Alternative? {
+        let rows: [Showtime]
+        do {
+            if let id = lookup.request.movieID {
+                rows = try await api.legacyAlternatives(city: city, from: start, through: lookup.lastDay,
+                                                        movieID: id, revision: lookup.request.publicationRevision)
+            } else {
+                rows = try await api.loadShowtimeRange(city: city, from: start, through: lookup.lastDay, movieID: nil)
+            }
+        } catch {
+            if lookup.request.movieID == nil { return nil }
+            throw error
+        }
         let days = rows.compactMap { row -> CinemaDay? in
             guard let day = CinemaDay(isoDate: row.dateOfShowing), day >= start, day <= lookup.lastDay,
                   matches(row, city: city, day: day, ids: ids, preferences: lookup.preferences, instant: instant)
