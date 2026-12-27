@@ -925,6 +925,85 @@ describe("PostgreSQL 17 integration", () => {
     }
   });
 
+  it("expires repeated bilingual ticket links by the last valid minute per film", async () => {
+    const featured = new HomepageFeaturedService(runtimeDatabase.db);
+    const ids = [9100311, 9100312, 9100313, 9100314, 9100315, 9100316, 9100317];
+    const port = "https://localhost:8443/book";
+    const ordinary = "https://tickets.example.test/book";
+    const slot = (
+      tmdbId: number,
+      showtime: string,
+      englishHref: string | null,
+      hebrewHref: string | null,
+      dateOfShowing = "2026-11-22",
+    ) => ({
+      tmdbId,
+      dateOfShowing,
+      showtime,
+      englishHref,
+      hebrewHref,
+    });
+    try {
+      await adminDatabase.db
+        .insert(schema.movieReleaseDates)
+        .values(
+          ids.map((tmdbId) => ({ tmdbId, localReleaseDate: "2026-11-23" })),
+        );
+      await adminDatabase.db
+        .insert(schema.finalShowtimes)
+        .values([
+          slot(9100311, "21:07", "bad", port),
+          slot(9100311, "21:10", "bad", port),
+          slot(9100311, "21:55", "bad", "bad"),
+          slot(9100312, "21:07", "bad", port),
+          slot(9100313, "21:09", port, null),
+          slot(9100313, "21:11", port, null),
+          slot(9100313, "21:55", "bad", null),
+          slot(9100314, "21:30", null, "bad"),
+          slot(9100314, "21:55", null, "bad"),
+          slot(9100315, "01:05", null, ordinary, "2026-11-23"),
+          slot(9100316, "21:07", ordinary, null),
+          slot(9100316, "19:30", "bad", null, "2026-11-23"),
+          slot(9100317, "24:00", ordinary, null, "2026-11-23"),
+        ]);
+
+      const check = async (
+        at: string,
+        expected: number[],
+        expires?: string,
+      ) => {
+        const { data } = await featured.readPublic(
+          new Date(`2026-11-22T${at}Z`),
+        );
+        expect(
+          ids.filter((id) =>
+            data.ranking?.ticketedUpcomingIds.includes(String(id)),
+          ),
+        ).toEqual(expected);
+        if (expires)
+          expect(data.ranking?.refreshAt).toBe(
+            Date.parse(`2026-11-22T${expires}Z`),
+          );
+      };
+      await check(
+        "19:22:59",
+        [9100311, 9100312, 9100313, 9100315, 9100316],
+        "19:23:00",
+      );
+      await check("19:23:00", [9100311, 9100313, 9100315], "19:26:00");
+      await check("19:26:00", [9100313, 9100315], "19:27:00");
+      await check("19:27:00", [9100315]);
+      await check("23:04:59", [9100315], "23:05:00");
+    } finally {
+      await adminDatabase.db
+        .delete(schema.finalShowtimes)
+        .where(inArray(schema.finalShowtimes.tmdbId, ids));
+      await adminDatabase.db
+        .delete(schema.movieReleaseDates)
+        .where(inArray(schema.movieReleaseDates.tmdbId, ids));
+    }
+  });
+
   it("supplies homepage ranking dates and only counts current ticket-linked screenings", async () => {
     const featured = new HomepageFeaturedService(runtimeDatabase.db);
     const released = 9100280;
