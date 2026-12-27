@@ -10,7 +10,6 @@ import "./AccountSecuritySettings.css";
 type AccountSecuritySettingsProps = { email: string | null };
 type LinkedAccount = { id: string; providerId: string };
 
-const authClient = getAuthClient();
 const socialProviderLabels: Record<SocialProvider, string> = {
   google: "Google",
   apple: "Apple",
@@ -32,7 +31,7 @@ export function AccountSecuritySettings({
   useEffect(() => {
     const controller = new AbortController();
     void loadSocialProviders(controller.signal).then(setProviders);
-    void authClient
+    void getAuthClient()
       .listAccounts()
       .then(({ data, error: resultError }) => {
         if (controller.signal.aborted) return;
@@ -67,7 +66,7 @@ export function AccountSecuritySettings({
     const errorCallback = new URL("/user?linkError=1", window.location.origin)
       .href;
     try {
-      const result = await authClient.linkSocial({
+      const result = await getAuthClient().linkSocial({
         provider,
         callbackURL: callback,
         errorCallbackURL: errorCallback,
@@ -92,7 +91,9 @@ export function AccountSecuritySettings({
     setError(null);
     setMessage(null);
     try {
-      const result = await authClient.unlinkAccount({ accountId: account.id });
+      const result = await getAuthClient().unlinkAccount({
+        accountId: account.id,
+      });
       if (result.error) {
         setError(
           result.error.code === "FAILED_TO_UNLINK_LAST_ACCOUNT"

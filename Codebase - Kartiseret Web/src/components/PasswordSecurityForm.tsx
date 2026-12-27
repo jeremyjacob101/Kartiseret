@@ -33,8 +33,6 @@ const passwordChangeSchema = z
     }
   });
 
-const authClient = getAuthClient();
-
 export function PasswordSecurityForm({
   description = "Choose a new password for your account.",
   requireCurrentPassword = true,
@@ -58,7 +56,7 @@ export function PasswordSecurityForm({
     setPending(true);
     setError(null);
     setMessage(null);
-    const result = await authClient.requestPasswordReset({
+    const result = await getAuthClient().requestPasswordReset({
       email: setupEmail,
       redirectTo: getPasswordResetRedirectUrl(),
     });
@@ -97,11 +95,11 @@ export function PasswordSecurityForm({
 
     setPending(true);
     const updateResult = resetToken
-      ? await authClient.resetPassword({
+      ? await getAuthClient().resetPassword({
           token: resetToken,
           newPassword: result.data.password,
         })
-      : await authClient.changePassword({
+      : await getAuthClient().changePassword({
           currentPassword: result.data.currentPassword ?? "",
           newPassword: result.data.password,
           revokeOtherSessions: true,
