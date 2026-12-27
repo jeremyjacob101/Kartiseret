@@ -161,6 +161,46 @@ describe("MovieScrollerBase virtualization and interaction", () => {
     expect(scheduledPoster?.getAttribute("fetchpriority")).toBe("low");
   });
 
+  it("starts the hydrated home entrance on image readiness without a timer or frame delay", async () => {
+    configureReducedMotion(false);
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "Image",
+      class {
+        complete = true;
+        src = "";
+        decoding = "";
+        fetchPriority = "";
+      },
+    );
+    const root = document.documentElement;
+    const prior = root.dataset.homeIntro;
+    root.dataset.homeIntro = "pending";
+    try {
+      const ready = vi.fn();
+      const { container } = render(
+        <MovieScrollerBase movieItems={[sampleMovie]} onIntroReady={ready} />,
+      );
+      const track = container.querySelector("section");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(ready).toHaveBeenCalledOnce();
+      expect(track).toHaveAttribute("data-scroller-intro-phase", "animating");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1439);
+      });
+      expect(track).toHaveAttribute("data-scroller-intro-phase", "animating");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(track).toHaveAttribute("data-scroller-intro-phase", "done");
+    } finally {
+      if (prior === undefined) delete root.dataset.homeIntro;
+      else root.dataset.homeIntro = prior;
+    }
+  });
+
   it("retains the entrance timing and warms backdrops only after it finishes", async () => {
     configureReducedMotion(false);
     vi.useFakeTimers();

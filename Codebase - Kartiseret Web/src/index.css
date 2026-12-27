@@ -635,6 +635,14 @@ html[data-device-type="mobile"] .scroller-slot {
   }
 }
 
+/* Keep the server row's space and image requests, without showing a
+   stationary copy before the fly-in. The HTML timeout restores the links. */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-home-intro="pending"]:not([data-reduce-motion]) .home-poster-row {
+    visibility: hidden;
+  }
+}
+
 .home-poster-row {
   display: flex;
   gap: 22px;
@@ -650,12 +658,27 @@ html[data-device-type="mobile"] .scroller-slot {
   min-width: 0;
 }
 
+/* If the 2.5s fallback wins while posters decode, discard the offscreen
+   starting styles. The eventual handoff must snap to the finished row. */
+html[data-home-intro="fallback"]
+  .home-scroller-mount[inert]
+  [data-scroller-intro-phase="pre"]
+  .movie-scroller-card {
+  display: none;
+}
+
 .scroller-slot:has(> .home-poster-row) {
   position: relative;
 }
 
 .home-scroller-mount {
   display: contents;
+}
+
+/* The global reduced-motion rule still creates a one-frame opacity
+   transition. Swap the wrapper immediately when the links are removed. */
+html[data-reduce-motion] .home-scroller-mount {
+  transition-property: none;
 }
 
 .home-scroller-mount[inert] {
