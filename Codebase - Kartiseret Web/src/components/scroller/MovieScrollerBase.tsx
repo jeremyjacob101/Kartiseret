@@ -472,21 +472,40 @@ export function MovieScrollerBase({
   );
 
   const startIntroAnimation = useCallback(() => {
+    const begin = () => {
+      setIntroPhase("animating");
+      introCompleteTimeoutRef.current = window.setTimeout(() => {
+        setIntroPhase("done");
+        introCompleteTimeoutRef.current = null;
+      }, INTRO_DURATION_MS + INTRO_MAX_STAGGER_MS);
+    };
+
+    // The home scroller has already been laid out behind the server row.
+    // Start as soon as the opening images settle. Never replay an entrance
+    // over links exposed by the HTML deadline during a slow decode.
+    if (onIntroReady) {
+      if (
+        document.documentElement.dataset.homeIntro !== "pending" ||
+        prefersReducedMotion()
+      ) {
+        setIntroPhase("done");
+        return;
+      }
+      begin();
+      return;
+    }
+
     introStartFrameRef.current = window.requestAnimationFrame(() => {
       introStartFrameRef.current = null;
       introCommitFrameRef.current = window.requestAnimationFrame(() => {
         introCommitFrameRef.current = null;
         introDelayTimeoutRef.current = window.setTimeout(() => {
-          setIntroPhase("animating");
           introDelayTimeoutRef.current = null;
-          introCompleteTimeoutRef.current = window.setTimeout(() => {
-            setIntroPhase("done");
-            introCompleteTimeoutRef.current = null;
-          }, INTRO_DURATION_MS + INTRO_MAX_STAGGER_MS);
+          begin();
         }, INTRO_START_DELAY_MS);
       });
     });
-  }, []);
+  }, [onIntroReady]);
 
   useLayoutEffect(() => {
     centerAnchorMovie();

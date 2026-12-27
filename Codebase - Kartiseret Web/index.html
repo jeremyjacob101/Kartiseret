@@ -21,9 +21,20 @@
           }
         }
         /* NAVBAR_PALETTE */
+        var home = location.pathname === "/" ||
+          root.dataset.homeIntroRoute === "true";
+        if (home) {
+          try {
+            if (window.localStorage.getItem("kartiseret:reduce-motion") === "true") {
+              root.setAttribute("data-reduce-motion", "");
+            }
+          } catch (_) {
+            // With storage disabled, respect the system setting.
+          }
+        }
         if (
-          (location.pathname === "/" ||
-            root.dataset.homeIntroRoute === "true") &&
+          home &&
+          !root.hasAttribute("data-reduce-motion") &&
           !window.matchMedia("(prefers-reduced-motion: reduce)").matches
         ) {
           root.dataset.homeIntro = "pending";

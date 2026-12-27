@@ -103,7 +103,7 @@ async function htmlFor(
     template = template.replace('<html lang="en"', '<html lang="he" dir="rtl"');
   }
   const homeIntroTemplate =
-    renderPath === "/"
+    renderPath === "/" || renderPath === "/he"
       ? template.replace(/<html\b/, '<html data-home-intro-route="true"')
       : template;
   const html = homeIntroTemplate
@@ -709,14 +709,40 @@ try {
       1,
     );
     const fallbackLink = firstScroller.locator(".home-poster-row a").first();
-    await expect(fallbackLink).toBeVisible();
+    await expect(fallbackLink).toBeAttached();
+    await expect(fallbackLink).toBeHidden();
+    await expect(firstScroller.locator(".home-scroller-mount")).toHaveAttribute(
+      "inert",
+      "",
+    );
     await expect(fallbackLink).toHaveAttribute("href", "/Ax0");
+    // A phase change alone does not prove the CSS entrance ran. Check
+    // actual transitions on all five cards, including the leading loop card.
+    await firstScroller.evaluate((slot) => {
+      window.openingDelays = [];
+      slot.addEventListener("transitionrun", (event) => {
+        if (
+          event.propertyName !== "transform" ||
+          !event.target.matches(".movie-scroller-card")
+        )
+          return;
+        const style = getComputedStyle(event.target);
+        if (style.transitionDuration === "1.12s, 0.54s") {
+          window.openingDelays.push(parseFloat(style.transitionDelay));
+        }
+      });
+    });
     releaseLastPoster();
     await firstScroller
       .locator('[data-scroller-intro-phase="animating"]')
       .waitFor();
     await firstScroller.locator('[data-scroller-intro-phase="done"]').waitFor();
     await expect(fallbackLink).toHaveCount(0);
+    assert.deepEqual(
+      await introPage.evaluate(() =>
+        window.openingDelays.sort((a, b) => a - b)),
+      [0, 0.072, 0.144, 0.216, 0.288],
+    );
 
     // Click the moving card once, without Playwright waiting for it to settle.
     await introPage.goto(baseUrl + "/?five-posters=1", {
@@ -761,39 +787,126 @@ try {
     await introPage.close();
   }
 
-  const focusPage = await browser.newPage({ reducedMotion: "reduce" });
-  let releaseEntry;
-  const entry = new Promise((resolve) => {
-    releaseEntry = resolve;
+  // Exercise the HTML deadline while a mounted scroller is still waiting
+  // for artwork. The first visible frame after handoff must be settled.
+  const latePage = await browser.newPage({ reducedMotion: "no-preference" });
+  let releaseArtwork;
+  const artwork = new Promise((resolve) => {
+    releaseArtwork = resolve;
   });
   try {
-    await focusPage.route("https://images.example.test/**", (route) =>
-      route.fulfill({ contentType: "image/svg+xml", body: posterFixture }));
-    await focusPage.route("**/assets/index-*.js", async (route) => {
-      await entry;
-      await route.continue();
+    await latePage.route("https://images.example.test/**", async (route) => {
+      if (route.request().url().endsWith("opening-4.svg")) await artwork;
+      await route.fulfill({
+        contentType: "image/svg+xml",
+        body: posterFixture,
+      });
     });
-    await focusPage.goto(baseUrl + "/he?five-posters=1", {
-      waitUntil: "commit",
+    await latePage.goto(baseUrl + "/he?five-posters=1", {
+      waitUntil: "domcontentloaded",
     });
-    const first = focusPage.locator(".scroller-slot").first();
-    const link = first.locator(".home-poster-row a").first();
+    const slot = latePage.locator(".scroller-slot").first();
+    await slot.locator('[data-scroller-intro-phase="pre"]').waitFor();
+    const link = slot.locator(".home-poster-row a").first();
+    await expect(link).toHaveCSS("visibility", "hidden");
+    await latePage.evaluate(() => {
+      document.documentElement.dataset.homeIntro = "fallback";
+    });
+    await expect(link).toBeVisible();
     await expect(link).toHaveAttribute("href", "/he/Ax0");
-    await link.focus();
-    releaseEntry();
-    await first
-      .locator('[data-scroller-intro-phase="done"]')
-      .waitFor({ state: "attached" });
-    await expect(link).toBeFocused();
-    await link.blur();
-    await expect(link).toHaveCount(0);
-    await expect(first.locator(".home-scroller-mount")).not.toHaveAttribute(
-      "inert",
-      "",
-    );
+    await slot.evaluate((element) => {
+      window.handoff = new Promise((resolve) => {
+        const sample = () => {
+          if (element.querySelector(".home-poster-row")) {
+            requestAnimationFrame(sample);
+            return;
+          }
+          const track = element.querySelector("[data-scroller-intro-phase]");
+          const rect = track.getBoundingClientRect();
+          resolve({
+            phase: track.dataset.scrollerIntroPhase,
+            visible: [...track.querySelectorAll(".movie-scroller-card")].some((
+              card,
+            ) => {
+              const bounds = card.getBoundingClientRect();
+              return (
+                bounds.right > rect.left &&
+                bounds.left < rect.right &&
+                Number(getComputedStyle(card).opacity) > 0.9
+              );
+            }),
+          });
+        };
+        requestAnimationFrame(sample);
+      });
+    });
+    releaseArtwork();
+    assert.deepEqual(await latePage.evaluate(() => window.handoff), {
+      phase: "done",
+      visible: true,
+    });
   } finally {
-    releaseEntry();
-    await focusPage.close();
+    releaseArtwork();
+    await latePage.close();
+  }
+
+  for (const savedMotion of [false, true]) {
+    const focusPage = await browser.newPage({
+      reducedMotion: savedMotion ? "no-preference" : "reduce",
+    });
+    if (savedMotion) {
+      await focusPage.addInitScript(() => {
+        localStorage.setItem("kartiseret:reduce-motion", "true");
+      });
+    }
+    let releaseEntry;
+    const entry = new Promise((resolve) => {
+      releaseEntry = resolve;
+    });
+    try {
+      await focusPage.route("https://images.example.test/**", (route) =>
+        route.fulfill({ contentType: "image/svg+xml", body: posterFixture }));
+      await focusPage.route("**/assets/index-*.js", async (route) => {
+        await entry;
+        await route.continue();
+      });
+      await focusPage.goto(baseUrl + "/he?five-posters=1", {
+        waitUntil: "commit",
+      });
+      const first = focusPage.locator(".scroller-slot").first();
+      const link = first.locator(".home-poster-row a").first();
+      await expect(link).toHaveAttribute("href", "/he/Ax0");
+      await expect(link).toBeVisible();
+      await link.focus();
+      releaseEntry();
+      await first
+        .locator('[data-scroller-intro-phase="done"]')
+        .waitFor({ state: "attached" });
+      await expect(link).toBeFocused();
+      await first.evaluate((slot) => {
+        window.handoffOpacity = new Promise((resolve) => {
+          const sample = () => {
+            const mount = slot.querySelector(".home-scroller-mount");
+            if (mount.inert) {
+              requestAnimationFrame(sample);
+              return;
+            }
+            resolve(getComputedStyle(mount).opacity);
+          };
+          requestAnimationFrame(sample);
+        });
+      });
+      await link.blur();
+      await expect(link).toHaveCount(0);
+      assert.equal(await focusPage.evaluate(() => window.handoffOpacity), "1");
+      await expect(first.locator(".home-scroller-mount")).not.toHaveAttribute(
+        "inert",
+        "",
+      );
+    } finally {
+      releaseEntry();
+      await focusPage.close();
+    }
   }
 
   const noScriptPage = await browser.newPage({ javaScriptEnabled: false });
@@ -824,6 +937,9 @@ try {
     viewport: { width: 1280, height: 900 },
   });
   await noScriptHomePage.goto(`${baseUrl}/`);
+  await expect(
+    noScriptHomePage.locator(".home-poster-row a").first(),
+  ).toBeVisible();
   assert.equal(
     await noScriptHomePage
       .getByRole("heading", { name: "New Releases" })
@@ -933,8 +1049,8 @@ try {
       .locator(".home-poster-row")
       .first()
       .evaluate((row) => getComputedStyle(row).visibility),
-    "visible",
-    "the server links are available while the application script loads",
+    "hidden",
+    "the server posters never flash while the application script loads",
   );
   const desktopBeforeHydration = await delayedHomePage.evaluate(() => {
     const slot = document.querySelector(".scroller-slot");
@@ -1064,6 +1180,10 @@ try {
       getComputedStyle(slot).minHeight === "300px"
     );
   });
+  await expect(mobileHomePage.locator(".home-poster-row").first()).toHaveCSS(
+    "visibility",
+    "hidden",
+  );
   const mobileBeforeHydration = await mobileHomePage.evaluate(() => {
     const slot = document.querySelector(".scroller-slot");
     const nextHeading = [...document.querySelectorAll(".section-heading")][1];
