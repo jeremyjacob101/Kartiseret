@@ -1,10 +1,11 @@
+import { rm, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { resolve, sep } from "node:path";
-import { rm } from "node:fs/promises";
 import { build } from "esbuild";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const server = resolve(root, "packages/server/dist");
+const ssr = resolve(root, "Codebase - Kartiseret Web/dist-ssr");
 const outdir = resolve(server, "site");
 
 // One graph gives HTML, Open Graph, private preferences and the API a single
@@ -14,6 +15,7 @@ await rm(outdir, { recursive: true, force: true });
 const result = await build({
   absWorkingDir: root,
   entryPoints: {
+    renderer: resolve(ssr, "server-input.js"),
     seo: "Codebase - Kartiseret Web/server/seo/handler.ts",
     og: "Codebase - Kartiseret Web/server/og/handler.ts",
     image: "Codebase - Kartiseret Web/server/og/imageHandler.ts",
@@ -22,6 +24,9 @@ const result = await build({
   outdir,
   bundle: true,
   splitting: true,
+  // Vite can retain empty imports for type-only dependencies. Their package
+  // explicitly declares sideEffects false. Keep all other diagnostics.
+  logOverride: { "ignored-bare-import": "silent" },
   platform: "node",
   target: "node24",
   format: "esm",
@@ -32,6 +37,16 @@ const result = await build({
     {
       name: "shared-server-modules",
       setup(builder) {
+        // Preserve tree shaking of the validation helpers. If Vite changes
+        // the import shape the guest dependency guard below fails the build.
+        builder.onLoad({ filter: /[\\/]dist-ssr[\\/].*\.js$/ }, async ({
+          path,
+        }) => ({
+          contents: (await readFile(path, "utf8")).replaceAll(
+            'import { z } from "zod";',
+            'import * as z from "zod";',
+          ),
+        }));
         builder.onResolve(
           {
             filter:
@@ -96,3 +111,50 @@ function checkGuestChunk(chunk) {
 const guest = Object.keys(result.metafile.outputs).find((path) =>
   path.endsWith("/site/seo.js"));
 checkGuestChunk(guest);
+const pageInputs = new Set(
+  [...visited].flatMap((k) => Object.keys(result.metafile.outputs[k].inputs)),
+);
+visited.clear();
+const renderer = Object.keys(result.metafile.outputs).find((p) =>
+  p.endsWith("/site/renderer.js"));
+checkGuestChunk(renderer);
+const renderInputs = [...visited].flatMap((k) =>
+  Object.keys(result.metafile.outputs[k].inputs));
+if (
+  renderInputs.some(
+    (p) => p.startsWith("packages/server/") || p.includes("/drizzle-orm/"),
+  )
+) {
+  throw new Error("The renderer must remain independent of the database.");
+}
+if ([...pageInputs].some((p) => p.includes("/dist-ssr/"))) {
+  throw new Error("Keep the renderer lazy on the page path.");
+}
+if (
+  !renderInputs.some(
+    (p) => p.startsWith("packages/contracts/") && pageInputs.has(p),
+  )
+) {
+  throw new Error(
+    "Expected SSR and page handlers to reuse the same contracts.",
+  );
+}
+if (
+  Object.keys(result.metafile.inputs).some(
+    (p) =>
+      p.includes("/dist-ssr/") &&
+      result.metafile.inputs[p].imports.some(
+        (i) =>
+          i.external &&
+          (i.path === "zod" || i.path.startsWith("@kartiseret/contracts/")),
+      ),
+  )
+) {
+  throw new Error("An SSR schema dependency escaped the shared server build.");
+}
+
+// Keep the entry used by runtime loading, fixtures and SSR hydration tests.
+await writeFile(
+  resolve(ssr, "entry-server.js"),
+  'export { renderPublicApplication } from "../../packages/server/dist/site/renderer.js";\n',
+);
