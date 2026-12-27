@@ -18,7 +18,7 @@ export function isPublicRead(method?: string, url = "") {
   );
 }
 
-export default defineConfig(({ mode, command, isPreview }) => {
+export default defineConfig(({ mode, command, isPreview, isSsrBuild }) => {
   const mock =
     command === "serve" &&
     !isPreview &&
@@ -78,6 +78,16 @@ Object.entries(navbarColors).forEach(function(entry) { root.style.setProperty(en
       ],
     },
     build: {
+      // For SSR the handler build links the common validation code once.
+      // Keep the browser build and the normal development server unchanged.
+      ...(isSsrBuild
+        ? {
+            rolldownOptions: {
+              external: [/^@kartiseret\/contracts\//, /^zod$/],
+              output: { entryFileNames: "server-input.js" },
+            },
+          }
+        : {}),
       license: { fileName: "third-party-licenses.txt" },
       // Public pages share one CSS file so route-chunk styles are present in
       // the HTML before client JavaScript loads.
