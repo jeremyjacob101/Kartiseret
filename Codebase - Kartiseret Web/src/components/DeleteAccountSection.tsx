@@ -3,8 +3,6 @@ import { getAuthClient } from "../lib/authClient";
 import { useLocale } from "../i18n/locale";
 import "./DeleteAccountSection.css";
 
-const authClient = getAuthClient();
-
 export function DeleteAccountSection() {
   const { t } = useLocale();
   const [isOpen, setIsOpen] = useState(false);
@@ -40,7 +38,7 @@ export function DeleteAccountSection() {
 
     setPending(true);
     try {
-      const result = await authClient.deleteUser();
+      const result = await getAuthClient().deleteUser();
       if (result.error) {
         setError(
           result.error.code === "SESSION_EXPIRED"

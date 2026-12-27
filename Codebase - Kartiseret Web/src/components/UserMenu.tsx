@@ -15,7 +15,6 @@ import { getAuthClient } from "../lib/authClient";
 import { useLocale } from "../i18n/locale";
 
 type AuthMode = "login" | "signup" | "forgotPassword";
-const authClient = getAuthClient();
 const emailSchema = z
   .string()
   .trim()
@@ -211,7 +210,7 @@ export function UserMenu() {
 
     if (authMode === "forgotPassword") {
       setAuthPending(true);
-      const { error } = await authClient.requestPasswordReset({
+      const { error } = await getAuthClient().requestPasswordReset({
         email: emailResult.data,
         redirectTo: getPasswordResetRedirectUrl(),
       });
@@ -252,7 +251,7 @@ export function UserMenu() {
       }
       const signupLocation = loadGuestLocation() ?? DEFAULT_LOCATION;
       setAuthPending(true);
-      const { error } = await authClient.signUp.email({
+      const { error } = await getAuthClient().signUp.email({
         name: trimmedName,
         email: trimmedEmail,
         password: validatedPassword,
@@ -271,7 +270,7 @@ export function UserMenu() {
     }
 
     setAuthPending(true);
-    const { error } = await authClient.signIn.email({
+    const { error } = await getAuthClient().signIn.email({
       email: trimmedEmail,
       password: validatedPassword,
     });
@@ -294,7 +293,7 @@ export function UserMenu() {
     const errorCallbackURL = new URL(callbackURL.href);
     errorCallbackURL.searchParams.set("authError", "1");
     try {
-      const result = await authClient.signIn.social({
+      const result = await getAuthClient().signIn.social({
         provider,
         callbackURL: callbackURL.href,
         errorCallbackURL: errorCallbackURL.href,

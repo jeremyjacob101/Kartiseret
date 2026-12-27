@@ -13,8 +13,6 @@ import { shouldRollbackOptimisticSave } from "./preferenceSavePolicy";
 import { getAuthClient } from "../lib/authClient";
 import { create } from "zustand";
 
-const authClient = getAuthClient();
-
 initializeSiteColorTheme();
 
 const preferenceDefinitions = {
@@ -649,7 +647,7 @@ export function initializeUserPreferencesStore(
 
   let receivedSession = false;
   let sessionGeneration = 0;
-  disposeAuthSubscription = authClient.useSession.subscribe(({
+  disposeAuthSubscription = getAuthClient().useSession.subscribe(({
     data,
     error,
     isPending,
