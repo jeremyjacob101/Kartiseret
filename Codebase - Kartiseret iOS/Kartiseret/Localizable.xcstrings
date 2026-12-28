@@ -1589,9 +1589,6 @@
         }
       }
     },
-    "Loading…" : {
-
-    },
     "Location is unavailable. You can still choose a city." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2338,6 +2335,9 @@
         }
       }
     },
+    "Retry finding showtimes" : {
+
+    },
     "Retry loading ticket alert" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2348,9 +2348,6 @@
           }
         }
       }
-    },
-    "Retry preparing showtime share link" : {
-
     },
     "Retry saving QR codes" : {
 
@@ -2610,9 +2607,6 @@
           }
         }
       }
-    },
-    "Share %@" : {
-
     },
     "Shared showtime link" : {
 
@@ -3271,7 +3265,10 @@
         }
       }
     },
-    "עברית" : {
+    "מכין קישור לשיתוף" : {
+
+    },
+    "ניסיון נוסף למציאת הקרנות" : {
 
     }
   },
