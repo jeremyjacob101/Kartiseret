@@ -36,8 +36,13 @@ class HERZtheque(BaseCinema):
             self.date_of_showings.append(date_part)
             self.showtimes.append(time_part)
 
+        skipped_404 = 0
         for idx, href in enumerate(self.hebrew_hrefs):
             self.driver.get(href)
+            if self.elements("body.error404"):
+                skipped_404 += 1
+                self._coverage["cards_skipped_404"] = skipped_404
+                continue
             self.waitForElement("//*[@data-elementor-type='single-post']//h1[contains(@class, 'elementor-heading-title')]")
             self.release_year, self.runtime = None, None
 
@@ -89,3 +94,5 @@ class HERZtheque(BaseCinema):
             self.screening_tech = "2D"
 
             self.appendToGatheringInfo()
+        if skipped_404 and skipped_404 == len(self.hebrew_hrefs):
+            raise ValueError("All Herzliya event pages returned 404")

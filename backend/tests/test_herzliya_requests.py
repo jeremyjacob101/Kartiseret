@@ -1,6 +1,8 @@
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
+import requests
+
 from backend.scraping.cinematheques.HERZtheque import HERZtheque
 from backend.scraping.utils.InitializeBaseCinema import InitializeBaseCinema
 
@@ -29,6 +31,49 @@ class HerzliyaRequestsTests(TestCase):
         self.assertEqual(self.scraper.gathering_info['english_title'], ['Film', 'Film'])
         self.assertEqual(self.scraper.gathering_info['runtime'], [95, 95])
         self.assertEqual(self.scraper.gathering_info['date_of_showing'], ['2026-11-01'] * 2)
+
+    def collect(self, cards, *responses):
+        session = Mock()
+        session.get.side_effect = [Mock(text=f'<div id="movie-screenings">{cards}</div>'), *responses]
+        with patch('backend.scraping.utils.HerzliyaRequests.requests.Session') as factory:
+            factory.return_value.__enter__.return_value = session
+            self.scraper.requests_logic()
+        return session
+
+    def test_stale_link_is_cached_and_later_screenings_survive(self):
+        missing = requests.HTTPError(response=Mock(status_code=404, text='<body class="rtl error404"></body>'))
+        valid = CARD.replace('/movie/1', '/movie/2').replace('18:30', '20:00')
+        session = self.collect(CARD + CARD + valid, missing, Mock(text=DETAIL))
+        self.assertEqual(session.get.call_count, 3)
+        self.assertEqual(self.scraper.gathering_info['showtime'], ['20:00'])
+        self.assertEqual(self.scraper._coverage, {
+            'cards_expected': 3, 'cards_completed': 3, 'cards_skipped_404': 2, 'distinct_pages': 2,
+        })
+
+    def test_all_stale_links_fail(self):
+        missing = requests.HTTPError(response=Mock(status_code=404, text='<body class="error404"></body>'))
+        with self.assertRaisesRegex(ValueError, 'All Herzliya'):
+            self.collect(CARD, missing)
+
+    def test_unconfirmed_404_and_server_errors_propagate(self):
+        for status, html in [(404, 'Not found'), (503, '<body class="error404"></body>')]:
+            with self.subTest(status=status), self.assertRaises(requests.HTTPError):
+                self.collect(CARD, requests.HTTPError(response=Mock(status_code=status, text=html)))
+
+    def test_browser_skips_wordpress_404_before_waiting_for_a_title(self):
+        scraper = self.scraper
+        scraper.driver = Mock()
+        scraper._coverage = {}
+        scraper.hebrew_hrefs = ['missing', 'valid']
+        scraper.date_of_showings = ['01/11/2026'] * 2
+        scraper.showtimes = ['18:30', '20:00']
+        scraper.waitForElement = Mock()
+        scraper.elements = Mock(side_effect=[[], [Mock()], [], [Mock(text='Film')]])
+        scraper.element = Mock(return_value=Mock(text='סרט'))
+        scraper.logic()
+        self.assertEqual(scraper.waitForElement.call_count, 2)
+        self.assertEqual(scraper.gathering_info['showtime'], ['20:00'])
+        self.assertEqual(scraper._coverage['cards_skipped_404'], 1)
 
     def test_missing_card_link_fails_closed(self):
         session = Mock()
