@@ -98,7 +98,10 @@ def collect_rav_hen(scraper):
             metadata[fid] = details
             scraper._coverage['film_details_completed'] += 1
 
-        languages = {'en': 'English', 'he': 'Hebrew', 'cs': 'צ׳כית', 'fr': 'French'}
+        languages = {
+            'en': 'English', 'he': 'Hebrew', 'cs': 'צ׳כית', 'fr': 'French',
+            'no': 'Norwegian', 'am': 'Amharic',
+        }
         for event, city in events:
             details = metadata[event['filmId']]
             attrs = event.get('attributeIds')
@@ -110,8 +113,9 @@ def collect_rav_hen(scraper):
             if dubbed and dubbed != ['he']:
                 raise ValueError('Rav-Hen screening has an unhandled dub language')
             original = details.get('languages', {}).get('original') or ['he']
-            if any(language not in languages for language in original):
-                raise ValueError('Rav-Hen film has an unhandled original language')
+            for language in original:
+                if language not in languages:
+                    raise ValueError(f"Rav-Hen film {details['id']} has an unhandled original language: {language!r}")
             restriction = details.get('ageRestrictionName')
             if restriction not in (None, 'other', 'all', '9-plus', '12-plus', '14-plus', '16-plus', '18-plus'):
                 raise ValueError('Rav-Hen film has an unhandled age restriction')

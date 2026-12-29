@@ -16,7 +16,7 @@ def _text(element):
 
 
 def collect_herzliya(scraper):
-    scraper._coverage = {'cards_expected': 0, 'cards_completed': 0, 'distinct_pages': 0}
+    scraper._coverage = {'cards_expected': 0, 'cards_completed': 0, 'distinct_pages': 0, 'cards_skipped_404': 0}
     with requests.Session() as session:
         configure_scrape_session(session, stats=getattr(scraper, '_http_stats', None))
         session.headers.update({'User-Agent': CHROME_USER_AGENT})
@@ -54,8 +54,21 @@ def collect_herzliya(scraper):
                 raise ValueError('Herzliya screening card is missing its link or date')
             href = urljoin(scraper.URL, link['href'])
             if href not in cache:
-                cache[href] = page(href)
+                try:
+                    cache[href] = page(href)
+                except requests.HTTPError as error:
+                    # The session response hook raises before get() returns.
+                    # Only a WordPress not-found page confirms a stale listing.
+                    response = error.response
+                    if (response is None or response.status_code != 404
+                            or not BeautifulSoup(response.text, 'html.parser').select_one('body.error404')):
+                        raise
+                    cache[href] = None
                 scraper._coverage['distinct_pages'] += 1
+            if cache[href] is None:
+                scraper._coverage['cards_skipped_404'] += 1
+                scraper._coverage['cards_completed'] += 1
+                continue
             post = cache[href].select_one('[data-elementor-type="single-post"]')
             if post is None:
                 raise ValueError(f'Herzliya event page is missing its content: {href}')
@@ -98,3 +111,5 @@ def collect_herzliya(scraper):
             scraper.screening_tech = '2D'
             scraper.appendToGatheringInfo()
             scraper._coverage['cards_completed'] += 1
+        if scraper._coverage['cards_skipped_404'] == len(cards):
+            raise ValueError('All Herzliya event pages returned 404')

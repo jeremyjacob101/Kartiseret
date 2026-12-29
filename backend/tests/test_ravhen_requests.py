@@ -101,6 +101,13 @@ class RavHenRequestsTests(TestCase):
         self.run_collector()
         self.assertEqual(self.scraper.gathering_info['original_language'], ['French', 'French'])
 
+    def test_norwegian_and_multilingual_films_keep_original_language_order(self):
+        self.films['film']['languages']['original'] = ['no']
+        self.films['other'] = dict(self.films['film'], id='other', languages={'original': ['am', 'he']})
+        self.events[1]['filmId'] = 'other'
+        self.run_collector()
+        self.assertEqual(self.scraper.gathering_info['original_language'], ['Norwegian', 'Amharic, Hebrew'])
+
     def test_unknown_original_language_still_fails_closed(self):
         respond = self.response
         def unknown(url, **kwargs):
@@ -109,7 +116,7 @@ class RavHenRequestsTests(TestCase):
                 response.json.return_value['body']['filmDetails']['languages']['original'] = ['unknown']
             return response
         self.response = unknown
-        with self.assertRaisesRegex(ValueError, 'original language'):
+        with self.assertRaisesRegex(ValueError, "film film .*original language: 'unknown'"):
             self.run_collector()
 
     def test_metadata_for_a_different_film_id_fails_closed(self):
