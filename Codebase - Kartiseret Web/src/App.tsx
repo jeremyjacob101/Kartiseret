@@ -727,7 +727,10 @@ export function App() {
 
 function MainApplication() {
   const { language, cityName, t } = useLocale();
-  const { cinemaPage: StaticCinemaPage } = usePublicRouteComponents();
+  const {
+    cinemaPage: StaticCinemaPage,
+    cinemathequesPage: StaticCinemathequesPage,
+  } = usePublicRouteComponents();
   const publicationRevision = usePublicationRevision();
   const displayPreferences = useMovieDisplayPreferences();
   const routeLocation = useLocation();
@@ -1589,9 +1592,13 @@ function MainApplication() {
               element={
                 <section className="page-panel">
                   <CatalogErrorNote message={catalogError} />
-                  <Suspense fallback={null}>
-                    <CinemathequesPage />
-                  </Suspense>
+                  {StaticCinemathequesPage ? (
+                    <StaticCinemathequesPage />
+                  ) : (
+                    <Suspense fallback={null}>
+                      <CinemathequesPage />
+                    </Suspense>
+                  )}
                 </section>
               }
             />

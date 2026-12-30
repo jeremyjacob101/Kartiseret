@@ -3,6 +3,7 @@ import { createContext, useContext, type ComponentType } from "react";
 export type PublicRouteComponents = {
   allShowtimesPage?: ComponentType;
   cinemaPage?: ComponentType;
+  cinemathequesPage?: ComponentType;
 };
 
 export const PublicRouteComponentsContext =

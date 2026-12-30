@@ -46,7 +46,11 @@ export async function preloadPublicRouteModules(
     );
   }
   if (pathname === "/cinematheques") {
-    loaders.push(loadCinemathequesPageModule());
+    loaders.push(
+      loadCinemathequesPageModule().then(({ CinemathequesPage }) => {
+        components.cinemathequesPage = CinemathequesPage;
+      }),
+    );
   }
   if (pathname.startsWith("/__cinema/") || pathname.startsWith("/cinemas/")) {
     loaders.push(

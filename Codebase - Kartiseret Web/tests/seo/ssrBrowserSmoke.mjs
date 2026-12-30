@@ -11,6 +11,7 @@ import { createServer } from "node:http";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 
+const programDays = 64;
 const nowPlayingHeading = "Now Playing in Israel";
 const distRoot = resolve("dist");
 const baseHtml = await readFile(resolve(distRoot, "index.html"), "utf8");
@@ -227,6 +228,23 @@ const server = createServer(async (request, response) => {
         imageSrcSet: undefined,
       }));
     }
+    if (logicalPath === "/cinematheques") {
+      const program = bootstrap.cinematheques.data;
+      if (url.searchParams.has("empty")) {
+        program.movies = [];
+        program.showtimes = [];
+      } else {
+        const row = program.showtimes[0];
+        // A tiny program fits inline even when a full schedule would
+        // stream into a hidden Suspense segment.
+        program.showtimes = Array.from({ length: programDays }, (_, day) => ({
+          ...row,
+          cinema: "Jerusalem Cinematheque",
+          dateOfShowing: addCalendarDays(row.dateOfShowing, day + 1),
+          hebrewHref: "https://tickets.example.test/he/booking",
+        }));
+      }
+    }
     let clientBootstrap = bootstrap;
     if (url.searchParams.get("stale") === "1") {
       clientBootstrap = {
@@ -294,6 +312,52 @@ const baseUrl = `http://127.0.0.1:${address.port}`;
 const browser = await chromium.launch({ headless: true });
 
 try {
+  // A streamed React segment can contain every link and still be hidden
+  // until a script moves it into the main region. Check actual visibility.
+  for (const prefix of ["", "/he"]) {
+    for (const width of [390, 1280]) {
+      const page = await browser.newPage({
+        javaScriptEnabled: false,
+        viewport: { width, height: 844 },
+      });
+      await page.route("**/*", (route) =>
+        route
+          .request()
+          .url()
+          .startsWith(baseUrl + "/")
+          ? route.continue()
+          : route.abort());
+      const hub = baseUrl + prefix + "/cinematheques";
+      const response = await page.goto(hub);
+      assert.equal(response?.status(), 200);
+      const main = page.locator("#main-content");
+      const films = main.locator("a.cinematheques-poster-button");
+      const film = films.first();
+      const booking = main.locator("a.details-showtime-card--link").first();
+      await expect(films).toHaveCount(programDays);
+      await expect(films.last()).toBeVisible();
+      await expect(main.locator(".cinematheques-date").first()).toBeVisible();
+      await expect(
+        main.locator(".cinematheques-cinema-title").first(),
+      ).toBeVisible();
+      await expect(film).toBeVisible();
+      await expect(film).toHaveAttribute("href", prefix + "/Ab1");
+      await expect(film).toHaveAccessibleName(/SSR Test Movie/);
+      await expect(booking).toBeVisible();
+      await expect(booking).toHaveAttribute(
+        "href",
+        "https://tickets.example.test" + prefix + "/booking",
+      );
+      await expect(booking).toHaveAccessibleName(/23:59/);
+      await film.focus();
+      await page.keyboard.press("Tab");
+      await expect(booking).toBeFocused();
+      await page.goto(hub + "?empty=1");
+      await expect(main.locator(".details-empty-state-title")).toBeVisible();
+      await expect(films).toHaveCount(0);
+      await page.close();
+    }
+  }
   for (const prefix of ["", "/he"]) {
     const page = await browser.newPage({ reducedMotion: "reduce" });
     const errors = [];
