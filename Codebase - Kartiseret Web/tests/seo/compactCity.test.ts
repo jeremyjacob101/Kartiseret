@@ -179,6 +179,59 @@ describe("compact city schedule", () => {
       setAppRenderInstant(new Date(before + "T10:00:00Z"));
     }
   });
+  it("loads a saved national city once alongside its catalog and never mixes film lists", async () => {
+    const before = fixedAppDateString;
+    const paths: string[] = [];
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (
+      input,
+    ) => {
+      const path = String(input);
+      paths.push(path);
+      return new Response(
+        JSON.stringify({
+          data: path.includes("catalog")
+            ? page().catalogs.nowPlaying
+            : { showtimes: [{ ...row, screeningCity: "Tel Aviv" }] },
+          error: null,
+        }),
+        {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json",
+            "X-Kartiseret-Publication": "9",
+          },
+        },
+      );
+    });
+    try {
+      setAppRenderInstant(new Date(renderedAt));
+      const national = compactCityDocument({
+        ...page(),
+        pathname: "/showtimes",
+      })!;
+      seedPublicPageQueries(queryClient, parsePublicPageBootstrap(national)!);
+      const result = await queryClient.fetchQuery({
+        ...showtimeCityQueryOptions("Tel Aviv", "9", true),
+        retry: false,
+      });
+      expect(result.city).toBe("Tel Aviv");
+      expect(result.cityProjection).toBeUndefined();
+      expect(result.broadLoadedDayCount).toBe(16);
+      await loadAdditionalShowtimeDays("Tel Aviv", 15);
+      expect(paths).toHaveLength(2);
+      expect(paths).toContain(
+        "/api/v1/showtimes?city=Tel+Aviv&startDate=2026-11-03&endDate=2026-11-18",
+      );
+      expect(paths).toContain("/api/v1/catalog/now-playing");
+      expect(
+        queryClient.getQueryData<ShowtimeCityData>(key)?.cityProjection?.movies,
+      ).toHaveLength(2);
+    } finally {
+      fetch.mockRestore();
+      queryClient.clear();
+      setAppRenderInstant(new Date(before + "T10:00:00Z"));
+    }
+  });
   it("falls back for inconsistent sources", () => {
     const input = page();
     input.showtimeCity!.city = "Tel Aviv";
@@ -190,6 +243,27 @@ describe("compact city schedule", () => {
     delete missing.theaters;
     expect(compactCityDocument(missing)).toBeNull();
   });
+  it.each(["/showtimes", "/he/showtimes"])(
+    "preserves %s with a saved non-default city",
+    (pathname) => {
+      const doc = compactCityDocument({ ...page(), pathname })!;
+      expect(doc.citySchedule.national).toBe(true);
+      const parsed = parsePublicPageBootstrap(JSON.parse(JSON.stringify(doc)));
+      expect(parsed?.pathname).toBe(pathname);
+      expect(parsed?.showtimeCity?.city).toBe("Netanya");
+      expect(parsed?.cityProjection?.showtimes).toHaveLength(2);
+      expect(
+        parsePublicPageBootstrap({ ...doc, pathname: pathname + "/netanya" }),
+      ).toBeNull();
+      expect(
+        parsePublicPageBootstrap({
+          ...doc,
+          citySchedule: { ...doc.citySchedule, city: "Unknown" },
+        }),
+      ).toBeNull();
+      expect(parsePublicPageBootstrap({ ...wire(), pathname })).toBeNull();
+    },
+  );
   it("rejects crossed city, window, language, revision, missing references and code collisions", () => {
     type Doc = ReturnType<typeof wire>;
     const corrupt: ((d: Doc) => void)[] = [

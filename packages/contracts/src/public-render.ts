@@ -285,6 +285,8 @@ export const compactCityBootstrapSchema = z
     renderedAt: publicPageBootstrapSchema.shape.renderedAt,
     theaters: publicTheaterDataSchema,
     citySchedule: z.strictObject({
+      // A national document can select a city without changing the URL.
+      national: z.literal(true).optional(),
       city: z.string().min(1),
       publicationRevision: publicationRevisionSchema,
       startDate: isoDateStringSchema,
@@ -312,7 +314,9 @@ export const compactCityBootstrapSchema = z
       const instant = new Date(renderedAt);
       if (
         !Number.isFinite(instant.getTime()) ||
-        pathname !== (language === "he" ? "/he" : "") + path ||
+        pathname !==
+          (language === "he" ? "/he" : "") +
+            (s.national ? "/showtimes" : path) ||
         getShowtimesCityFromPath(path) !== s.city ||
         s.publicationRevision !== publicationRevision ||
         s.startDate !== getCinemaDayDate(instant) ||

@@ -713,8 +713,23 @@ describe("SEO request handler", () => {
       `<link rel="canonical" href="https://seret.site${publicPath}" />`,
     );
     expect(bootstrap).toMatchObject({
+      version: 2,
       pathname: publicPath,
-      showtimeCity: { city: "Jerusalem" },
+      citySchedule: { national: true, city: "Jerusalem" },
+    });
+    expect(bootstrap).not.toHaveProperty("catalogs");
+    expect(mocks.getMovieCatalog).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      "nowPlaying",
+    );
+    expect(parsePublicPageBootstrap(bootstrap)).toMatchObject({
+      showtimeCity: {
+        city: "Jerusalem",
+        endDate: addCalendarDays(getJerusalemCinemaDate(), 6),
+      },
+      cityProjection: {
+        endDate: addCalendarDays(getJerusalemCinemaDate(), 14),
+      },
     });
   });
 
@@ -763,8 +778,49 @@ describe("SEO request handler", () => {
     expect(mocks.findShowtimeEligibilityCandidates).toHaveBeenCalledTimes(1);
     expect(mocks.getShowtimeRange).toHaveBeenCalledExactlyOnceWith(
       expect.anything(),
-      expect.objectContaining({ city: "Jerusalem" }),
+      expect.objectContaining({
+        city: "Jerusalem",
+        endDate: addCalendarDays(getJerusalemCinemaDate(), 14),
+      }),
     );
+    expect(mocks.renderBuiltPublicApplication.mock.calls[0]?.[0]).toMatchObject(
+      {
+        citySchedule: { city: "Jerusalem", screeningCount: 0, national: true },
+      },
+    );
+  });
+
+  it("restores just the national week without reverting explicit cities", async () => {
+    vi.stubEnv("KARTISERET_NATIONAL_BOOTSTRAP", "v1");
+    try {
+      await seoHandler(
+        createRequest("/api/localized-page", { path: "/he/showtimes" }),
+        createResponse(),
+      );
+      await seoHandler(
+        createRequest("/api/page", { path: "/showtimes/netanya" }),
+        createResponse(),
+      );
+      expect(
+        mocks.renderBuiltPublicApplication.mock.calls[0]?.[0],
+      ).toMatchObject({
+        version: 1,
+        pathname: "/he/showtimes",
+        catalogs: {
+          nowPlaying: { mode: "nowPlaying" },
+          comingSoon: { mode: "comingSoon" },
+        },
+        showtimeCity: {
+          city: "Jerusalem",
+          endDate: addCalendarDays(getJerusalemCinemaDate(), 6),
+        },
+      });
+      expect(
+        mocks.renderBuiltPublicApplication.mock.calls[1]?.[0],
+      ).toMatchObject({ version: 2, citySchedule: { city: "Netanya" } });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("serves city showtimes with local metadata, a self canonical, and seeded listings", async () => {

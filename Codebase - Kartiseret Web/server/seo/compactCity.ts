@@ -1,5 +1,5 @@
 import { cityArtworkSet, compactCityBootstrapSchema, type CompactCityBootstrap, type PublicPageBootstrap } from "@kartiseret/contracts/public-render";
-import { getRouteLanguage } from "../../src/i18n/localeRouting.js";
+import { getRouteLanguage, stripHebrewRoutePrefix } from "../../src/i18n/localeRouting.js";
 
 function compactSet(src: string | undefined, set: string | undefined) {
   return set !== undefined && cityArtworkSet(src) === set
@@ -54,6 +54,9 @@ export function compactCityDocument(
     theaters,
     citySchedule: {
       ...range,
+      ...(stripHebrewRoutePrefix(pathname) === "/showtimes"
+        ? { national: true as const }
+        : {}),
       showtimes: range.showtimes.map((r) => [
         r.tmdbId,
         r.dateOfShowing,
