@@ -1,6 +1,6 @@
+import { PROGRAM_LINKS_HEADER, publicCinemathequeResponseSchema, type PublicCinemathequeData } from "@kartiseret/contracts/public-data";
+import { directMoviePageKey, movieCatalogQueryKeys, fixedAppDateString, SHOWTIME_WINDOW_DAY_COUNT } from "./movieCatalog.js";
 import { currentPublicationRevision, refreshPublicationCollections, tagPublication } from "./publicationRevision.js";
-import { publicCinemathequeResponseSchema, type PublicCinemathequeData } from "@kartiseret/contracts/public-data";
-import { fixedAppDateString, SHOWTIME_WINDOW_DAY_COUNT } from "./movieCatalog.js";
 import { getPublicationResponse, ApiRequestError } from "./apiClient.js";
 import { addCalendarDays } from "@kartiseret/contracts/showtime-links";
 import type { AppLocation } from "../prefs/definitions/locations.js";
@@ -11,6 +11,7 @@ const CINEMATHEQUE_GC_TIME = 30 * 60 * 1000;
 
 export type CinemathequeData = PublicCinemathequeData & {
   publicationRevision: string;
+  compactProgram?: true;
 };
 
 export const cinemathequeQueryKeys = {
@@ -61,22 +62,49 @@ export function cinemathequeQueryOptions(
 ) {
   return queryOptions({
     queryKey: cinemathequeQueryKeys.data(city, publicationRevision, endDate),
-    queryFn: async ({ signal }): Promise<CinemathequeData> => {
+    queryFn: async ({ signal, client }): Promise<CinemathequeData> => {
       const params = new URLSearchParams();
       if (city) params.set("city", city);
       params.set("startDate", fixedAppDateString);
       if (endDate) params.set("endDate", endDate);
 
+      const requestLinks =
+        city &&
+        !endDate &&
+        publicationRevision &&
+        (["nowPlaying", "comingSoon"] as const).some(
+          (mode) =>
+            client.getQueryData<{ publicationRevision: string }>(
+              movieCatalogQueryKeys.collection(mode),
+            )?.publicationRevision !== publicationRevision,
+        );
       try {
         const { response, revision } = await getPublicationResponse(
           `/api/v1/cinematheques?${params.toString()}`,
           publicCinemathequeResponseSchema,
           signal,
           publicationRevision,
+          undefined,
+          requestLinks ? { [PROGRAM_LINKS_HEADER]: "1" } : undefined,
         );
+        signal.throwIfAborted();
+        const { links, ...data } = response.data;
+        if (requestLinks && links) {
+          for (const link of links) {
+            if (link.movie.movieCode)
+              client.setQueryData(
+                directMoviePageKey(link.movie.movieCode, revision),
+                link,
+              );
+          }
+        }
         tagPublication(response.data.movies, revision);
         tagPublication(response.data.showtimes, revision);
-        return { ...response.data, publicationRevision: revision };
+        return {
+          ...data,
+          ...(requestLinks && links ? { compactProgram: true as const } : {}),
+          publicationRevision: revision,
+        };
       } catch (error) {
         if (
           error instanceof ApiRequestError &&

@@ -1,6 +1,6 @@
 import { cinemathequeQueryOptions, nationwideCinemathequeQueryOptions } from "../../src/data/cinemathequeCatalog";
+import { directMoviePageKey, movieCatalogQueryKeys, fixedAppDateString } from "../../src/data/movieCatalog";
 import { PUBLICATION_REVISION_HEADER } from "@kartiseret/contracts/public-data";
-import { fixedAppDateString } from "../../src/data/movieCatalog";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import { sampleMovie } from "../fixtures";
@@ -58,6 +58,44 @@ describe("cinematheque query", () => {
     queryClient.clear();
   });
 
+  it("seeds only verified commercial keys for a saved city", async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const link = { mode: "nowPlaying", movie: sampleMovie };
+    const fetchMock = vi.fn(async (
+      _input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      expect(new Headers(init?.headers).get("X-Kartiseret-Program-Links")).toBe(
+        "1",
+      );
+      return Response.json(
+        {
+          data: {
+            movies: [sampleMovie],
+            movieCodesStatus: "ready",
+            showtimes: [],
+            links: [link],
+          },
+          error: null,
+        },
+        { headers: { [PUBLICATION_REVISION_HEADER]: "7" } },
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const program = await client.fetchQuery(
+      cinemathequeQueryOptions("Tel Aviv", "7"),
+    );
+    expect(program.compactProgram).toBe(true);
+    expect(client.getQueryData(directMoviePageKey("Ab1", "7"))).toEqual(link);
+    expect(client.getQueryData(directMoviePageKey("Ab1", "8"))).toBeUndefined();
+    expect(
+      client.getQueriesData({ queryKey: movieCatalogQueryKeys.collections() }),
+    ).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    client.clear();
+  });
   it("requests the nationwide cinematheque collection without a city parameter", async () => {
     const endDate = "2026-11-22";
     const fetchMock = vi.fn(async (

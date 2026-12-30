@@ -107,8 +107,29 @@ export const publicCinemathequeDataSchema = z.object({
   movieCodesStatus: movieCodesStatusSchema,
   showtimes: z.array(publicShowtimeSchema),
 });
+export const PROGRAM_LINKS_HEADER = "X-Kartiseret-Program-Links";
 export const publicCinemathequeResponseSchema = apiSuccessResponseSchema(
-  publicCinemathequeDataSchema,
+  publicCinemathequeDataSchema
+    .extend({
+      links: z
+        .array(z.object({ mode: movieCatalogModeSchema, movie: movieSchema }))
+        .optional(),
+    })
+    .refine(({ movies, links, movieCodesStatus }) => {
+      if (!links?.length) return true;
+      const owners = new Map(
+        movies.filter((m) => m.movieCode).map((m) => [m.movieCode, m.tmdbId]),
+      );
+      return (
+        movieCodesStatus === "ready" &&
+        links.every(
+          ({ movie }) =>
+            !!movie.movieCode &&
+            owners.get(movie.movieCode) === movie.tmdbId &&
+            owners.delete(movie.movieCode),
+        )
+      );
+    }, "Inconsistent program links."),
 );
 
 export const ticketAvailabilityShowtimeSchema = publicShowtimeSchema.pick({

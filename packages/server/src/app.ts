@@ -49,6 +49,7 @@ import {
   getMovieCatalog,
   getMovieByPermanentCode,
   getCinemathequeData,
+  getCinemathequeLinks,
   getPublicTheaterData,
   getCinemaPageData,
   getShowtimeRange,
@@ -59,6 +60,7 @@ import type { PublicDataRepository } from "./public-data/repository.js";
 import {
   publicShowtimeRangeQuerySchema,
   publicCinemathequeQuerySchema,
+  PROGRAM_LINKS_HEADER,
   ticketLinkClickRequestSchema,
   tmdbTitleSearchQuerySchema,
   ticketAvailabilityQuerySchema,
@@ -909,13 +911,23 @@ export function createApp({
               safeErrorSummary(error),
             ),
         );
+        // Only a revision-pinned, open city program can request commercial
+        // links. Public cache entries and nationwide search keep the v1 shape.
+        const links =
+          query.data.city &&
+          !query.data.endDate &&
+          request.get(PUBLICATION_REVISION_HEADER) &&
+          request.get(PROGRAM_LINKS_HEADER) === "1" &&
+          process.env.KARTISERET_CINEMATHEQUES_BOOTSTRAP !== "v1"
+            ? await getCinemathequeLinks(publicDataRepository, data)
+            : null;
         response.setHeader(
           "Cache-Control",
           request.get(PUBLICATION_REVISION_HEADER)
             ? "private, no-store"
             : "public, max-age=30, stale-while-revalidate=60",
         );
-        response.json({ data, error: null });
+        response.json({ data: links ? { ...data, links } : data, error: null });
       } catch (error) {
         next(error);
       }

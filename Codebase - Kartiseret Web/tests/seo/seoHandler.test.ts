@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   template: "",
   getMovieCatalog: vi.fn(),
   getCinemathequeData: vi.fn(),
+  getCinemathequeLinks: vi.fn(),
   getCinemaPageData: vi.fn(),
   getMovieByPermanentCode: vi.fn(),
   getMovieShowtimes: vi.fn(),
@@ -189,6 +190,7 @@ beforeEach(() => {
   ) => callback("7"));
   mocks.getMovieCatalog.mockImplementation(async (_repository, mode) =>
     mode === "nowPlaying" ? catalog([sampleMovie], mode) : catalog([], mode));
+  mocks.getCinemathequeLinks.mockResolvedValue([]);
   mocks.getCinemathequeData.mockResolvedValue({
     movies: [],
     movieCodesStatus: "ready",
@@ -1168,6 +1170,46 @@ describe("SEO request handler", () => {
     expect(mocks.renderBuiltPublicApplication.mock.calls[0]?.[0]).toMatchObject(
       { cinematheques: { data: { movies: [sampleMovie] } } },
     );
+  });
+
+  it.each(["/cinematheques", "/he/cinematheques"])(
+    "skips both commercial collections for %s",
+    async (path) => {
+      const response = createResponse();
+      await seoHandler(
+        createRequest(
+          path.startsWith("/he/") ? "/api/localized-page" : "/api/page",
+          { path },
+        ),
+        response,
+      );
+      expect(response.statusCode).toBe(200);
+      expect(mocks.getMovieCatalog).not.toHaveBeenCalled();
+      expect(
+        mocks.renderBuiltPublicApplication.mock.calls[0]?.[0],
+      ).toMatchObject({
+        version: 2,
+        pathname: path,
+        program: { movies: [], links: [] },
+      });
+    },
+  );
+  it("restores the original program reader and both collections on request", async () => {
+    vi.stubEnv("KARTISERET_CINEMATHEQUES_BOOTSTRAP", "v1");
+    try {
+      const response = createResponse();
+      await seoHandler(
+        createRequest("/api/page", { path: "/cinematheques" }),
+        response,
+      );
+      expect(mocks.getMovieCatalog).toHaveBeenCalledTimes(2);
+      expect(mocks.getCinemathequeLinks).not.toHaveBeenCalled();
+      expect(
+        mocks.renderBuiltPublicApplication.mock.calls[0]?.[0],
+      ).toMatchObject({ version: 1, cinematheques: { data: { movies: [] } } });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("returns uncached 404s for invalid short codes and unknown cinema identities", async () => {

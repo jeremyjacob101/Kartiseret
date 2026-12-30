@@ -600,6 +600,50 @@ export async function getCinemaPageData(
   };
 }
 
+// The open program already proved code ownership in this publication.
+// Only commercial matches can open in-app. Other codes need a document load.
+export async function getCinemathequeLinks(
+  repository: PublicDataRepository,
+  program: PublicCinemathequeData,
+): Promise<{ movie: Movie; mode: MovieCatalogMode }[] | null> {
+  const codes = new Map(
+    program.movies.flatMap((m) =>
+      m.movieCode ? [[m.tmdbId, m.movieCode] as const] : [],
+    ),
+  );
+  if (!codes.size) return [];
+  if (
+    !repository.findNowPlayingMoviesByIds ||
+    !repository.findComingSoonMoviesByIds
+  )
+    return null;
+  const ids = [...codes.keys()];
+  const [playing, upcoming] = await Promise.all([
+    repository.findNowPlayingMoviesByIds(ids),
+    repository.findComingSoonMoviesByIds(ids),
+  ]);
+  const links: { movie: Movie; mode: MovieCatalogMode }[] = [];
+  for (const [mode, rows] of [
+    ["nowPlaying", playing.filter(isPublished).sort(compareNowPlayingRows)],
+    ["comingSoon", upcoming.filter(isPublished).sort(compareComingSoonRows)],
+  ] as const) {
+    for (const row of rows) {
+      const id = tmdbIdSchema.parse(readField(row, "tmdbId"));
+      const code = codes.get(id);
+      if (!code) continue;
+      codes.delete(id);
+      links.push({
+        mode,
+        movie:
+          mode === "nowPlaying"
+            ? toNowPlayingMovie(row, code)
+            : toComingSoonMovie(row, code),
+      });
+    }
+  }
+  return links;
+}
+
 export async function getCinemathequeData(
   repository: PublicDataRepository,
   range: PublicCinemathequeRange,

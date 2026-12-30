@@ -825,6 +825,47 @@ describe("Express API composition", () => {
     expect(repository.findNowPlayingRows).not.toHaveBeenCalled();
   });
 
+  it("scopes optional commercial links to a revision-pinned open city program", async () => {
+    const repository = createPublicDataRepository({
+      findCinemathequeRows: vi.fn(async () => [
+        {
+          ...cinemathequeRow,
+          showtime: {
+            ...cinemathequeRow.showtime,
+            dateOfShowing: "2099-10-20",
+          },
+        },
+      ]),
+      findNowPlayingMoviesByIds: vi.fn(async () => [validMovie]),
+      findComingSoonMoviesByIds: vi.fn(async () => []),
+    });
+    const server = createApp({
+      catalogRepository: repository,
+      publicDataRepository: repository,
+    });
+    const path = "/api/v1/cinematheques?city=Jerusalem&startDate=2026-10-20";
+    const active = await request(server)
+      .get(path)
+      .set("X-Kartiseret-Publication", "0")
+      .set("X-Kartiseret-Program-Links", "1");
+    expect(active.status).toBe(200);
+    expect(active.headers["cache-control"]).toBe("private, no-store");
+    expect(active.body.data.links).toMatchObject([
+      { mode: "nowPlaying", movie: { tmdbId: "9100001" } },
+    ]);
+    for (const response of [
+      await request(server).get(path).set("X-Kartiseret-Program-Links", "1"),
+      await request(server).get(path).set("X-Kartiseret-Publication", "0"),
+      await request(server)
+        .get(path + "&endDate=2026-10-21")
+        .set("X-Kartiseret-Publication", "0")
+        .set("X-Kartiseret-Program-Links", "1"),
+    ]) {
+      expect(response.status).toBe(200);
+      expect(response.body.data.links).toBeUndefined();
+    }
+    expect(repository.findNowPlayingMoviesByIds).toHaveBeenCalledTimes(1);
+  });
   it("accepts an open-ended cinematheque schedule", async () => {
     const repository = createPublicDataRepository();
     const response = await request(
