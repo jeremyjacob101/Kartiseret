@@ -14,27 +14,29 @@ if (!rootElement) throw new Error("The application root element is missing.");
 const root: HTMLElement = rootElement;
 initializeAccessibilityPreferences();
 
+const initialUrl = new URL(window.location.href);
+let bootstrapUrl: URL | null = null;
 const bootstrapElement = document.getElementById("kartiseret-bootstrap");
 let bootstrap: ReturnType<typeof parsePublicPageBootstrap> = null;
 if (bootstrapElement?.textContent) {
   try {
     bootstrap = parsePublicPageBootstrap(
-      window.__KARTISERET_BOOTSTRAP__ ??
-        JSON.parse(bootstrapElement.textContent),
+      window.__KARTISERET_BOOTSTRAP__ === undefined
+        ? JSON.parse(bootstrapElement.textContent)
+        : window.__KARTISERET_BOOTSTRAP__,
     );
+    if (bootstrap)
+      bootstrapUrl = new URL(bootstrap.pathname, initialUrl.origin);
   } catch {
     bootstrap = null;
   }
 }
 
-const initialUrl = new URL(window.location.href);
-const bootstrapUrl = bootstrap
-  ? new URL(bootstrap.pathname, initialUrl.origin)
-  : null;
 const requestedDate = initialUrl.searchParams.getAll("date").at(-1);
 const canHydrate =
   root.dataset.ssr === "true" &&
-  bootstrapUrl?.pathname === initialUrl.pathname &&
+  bootstrapUrl?.origin === initialUrl.origin &&
+  bootstrapUrl.pathname === initialUrl.pathname &&
   (!requestedDate ||
     !bootstrapUrl.searchParams.has("date") ||
     requestedDate === bootstrapUrl.searchParams.get("date"));
@@ -50,9 +52,12 @@ if (canHydrate && displayElement?.textContent) {
   } catch {
     // A malformed snapshot should not prevent the public application loading.
   }
-  displayElement.remove();
 }
-if (initialUrl.pathname !== "/unsubscribe/letterboxd") {
+displayElement?.remove();
+if (
+  (canHydrate || root.dataset.ssr !== "true") &&
+  initialUrl.pathname !== "/unsubscribe/letterboxd"
+) {
   initializeUserPreferencesStore(display);
 }
 
@@ -64,9 +69,11 @@ document.documentElement.classList.remove(
 document.documentElement.classList.add("js");
 
 function showReloadControl(): void {
-  if (!canHydrate) {
+  if (root.dataset.ssr === "true") {
     document.documentElement.classList.remove("js");
     document.documentElement.classList.add("no-js");
+    if (document.documentElement.dataset.homeIntro === "pending")
+      document.documentElement.dataset.homeIntro = "fallback";
   }
   if (root.querySelector('[data-route-load-error="true"]')) return;
 
@@ -74,14 +81,17 @@ function showReloadControl(): void {
   notice.className = "app-inline-note";
   notice.setAttribute("role", "alert");
   notice.dataset.routeLoadError = "true";
+  const hebrew = document.documentElement.lang === "he";
   notice.append(
-    document.createTextNode("This page could not finish loading. "),
+    document.createTextNode(
+      hebrew ? "טעינת הדף לא הושלמה. " : "This page could not finish loading. ",
+    ),
   );
 
   const reloadButton = document.createElement("button");
   reloadButton.type = "button";
   reloadButton.className = "app-button";
-  reloadButton.textContent = "Reload page";
+  reloadButton.textContent = hebrew ? "טעינה מחדש" : "Reload page";
   reloadButton.addEventListener("click", () => window.location.reload());
   notice.append(reloadButton);
   root.append(notice);
@@ -120,6 +130,13 @@ async function startClientApplication() {
       // Retain the rendered page and give the visitor a deliberate recovery path.
       showReloadControl();
     }
+    return;
+  }
+
+  // A damaged or newer document still has usable server-rendered content.
+  // Never replace it with a second application or retry automatically.
+  if (root.dataset.ssr === "true") {
+    showReloadControl();
     return;
   }
 

@@ -51,7 +51,7 @@ type NearbyCityChoice = {
 export function AllShowtimesPage({
   cinema,
 }: {
-  cinema?: PublicCinemaPageData;
+  cinema?: PublicCinemaPageData & { catalogOrder?: readonly Movie[] };
 }) {
   const { cityName, language, t } = useLocale();
   const { cinemaDate, include } = usePublicRenderClock();
@@ -103,7 +103,10 @@ export function AllShowtimesPage({
     () =>
       applyMovieDisplayPreferences(
         cinema
-          ? orderMoviesByCatalog(cinemaMovies, rawNowPlayingMovies)
+          ? orderMoviesByCatalog(
+              cinemaMovies,
+              cinema.catalogOrder ?? rawNowPlayingMovies,
+            )
           : rawNowPlayingMovies,
         displayPreferences.preferencesById,
       ),

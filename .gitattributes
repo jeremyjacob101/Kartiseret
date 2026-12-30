@@ -1,0 +1,2 @@
+release-assets/*.json text eol=lf
+release-assets/*.gz binary

@@ -1,18 +1,151 @@
 import { directMoviePageKey, createEmptyShowtimeCityData, mergeShowtimeCityData, movieCatalogQueryKeys, SHOWTIME_WINDOW_DAY_COUNT, showtimeRangeQueryOptions, type MovieCollectionData } from "./data/movieCatalog.js";
-import { publicPageBootstrapSchema, type PublicPageBootstrap } from "@kartiseret/contracts/public-render";
+import { publicPageDocumentSchema, type PublicPageBootstrap } from "@kartiseret/contracts/public-render";
 import { cinemathequeQueryOptions, type CinemathequeData } from "./data/cinemathequeCatalog.js";
 import { getCinemaDayDate, SHOWTIME_TIME_ZONE } from "@kartiseret/contracts/showtime-day";
 import { publicCinemaKey, publicPagePublicationKey } from "./data/publicationRevision.js";
+import { getCinemaIdentityFromPath } from "@kartiseret/contracts/cinema-identities";
+import { getPublicRouteRenderPath } from "@kartiseret/contracts/public-routes";
 import { addCalendarDays } from "@kartiseret/contracts/showtime-links";
 import { homepageFeaturedQueryKey } from "./data/homepageFeatured.js";
+import { stripHebrewRoutePrefix } from "./i18n/localeRouting.js";
 import { theaterDataQueryOptions } from "./data/theaters.js";
+import type { Movie } from "@kartiseret/contracts/movies";
 import type { QueryClient } from "@tanstack/react-query";
 
-export function parsePublicPageBootstrap(
-  value: unknown,
-): PublicPageBootstrap | null {
-  const parsed = publicPageBootstrapSchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
+type RenderData = Omit<PublicPageBootstrap, "version" | "cinema"> & {
+  version: 1 | 2;
+  cinema?: NonNullable<PublicPageBootstrap["cinema"]> & {
+    catalogOrder?: Movie[];
+  };
+};
+
+function consistentV1(page: PublicPageBootstrap): boolean {
+  const {
+    catalogs,
+    publicationRevision,
+    cinematheques,
+    targetedMovieShowtimes: target,
+    movieDetail,
+  } = page;
+  const { nowPlaying, comingSoon } = catalogs;
+  const ranking = page.homepageFeatured?.data.ranking;
+  if (
+    !/^\/(?![\\/])/.test(page.pathname) ||
+    !Number.isFinite(Date.parse(page.renderedAt))
+  )
+    return false;
+  if (
+    nowPlaying &&
+    (nowPlaying.mode !== "nowPlaying" ||
+      nowPlaying.publicationRevision !== publicationRevision)
+  )
+    return false;
+  if (
+    comingSoon &&
+    (comingSoon.mode !== "comingSoon" ||
+      comingSoon.publicationRevision !== publicationRevision)
+  )
+    return false;
+  if (
+    cinematheques &&
+    cinematheques.publicationRevision !== publicationRevision
+  )
+    return false;
+  if (
+    ranking?.revision !== undefined &&
+    ranking.revision !== publicationRevision
+  )
+    return false;
+  if (
+    page.cinema?.screenings.some(
+      ({ movie, screening }) => movie.tmdbId !== screening.tmdbId,
+    )
+  )
+    return false;
+  if (
+    target &&
+    ((movieDetail && target.tmdbId !== movieDetail.movie.tmdbId) ||
+      target.showtimes.some(
+        (row) =>
+          row.tmdbId !== target.tmdbId ||
+          row.dateOfShowing !== target.date ||
+          row.screeningCity !== target.city,
+      ))
+  )
+    return false;
+
+  const route = page.resolvedRoute;
+  const logicalPath = stripHebrewRoutePrefix(page.pathname).split("?")[0]!;
+  if (route) {
+    const expected = getPublicRouteRenderPath(route.route);
+    // Legacy share documents carried the selected date in the payload alone.
+    const legacyShare =
+      route.route.kind === "share" &&
+      expected?.split("?")[0] === route.renderPath;
+    if (
+      logicalPath !== "/" + route.route.code ||
+      (!legacyShare && expected !== route.renderPath)
+    )
+      return false;
+  }
+  const path = route?.renderPath.split("?")[0] ?? logicalPath;
+  if (path === "/movies") return !!nowPlaying;
+  if (path === "/soons") return !!comingSoon;
+  if (path === "/") return !!nowPlaying && !!comingSoon;
+  if (path.startsWith("/cinemas/"))
+    return (
+      !!page.cinema && getCinemaIdentityFromPath(path)?.id === page.cinema.id
+    );
+  if (path.startsWith("/__cinema/"))
+    return !!page.cinema && path === "/__cinema/" + page.cinema.id;
+  if (path === "/cinematheques") return !!cinematheques;
+  if (path === "/showtimes" || path.startsWith("/showtimes/"))
+    return !!page.showtimeCity;
+  if (movieDetail)
+    return (
+      !!movieDetail.movie.movieCode &&
+      path.slice(1, 4) === movieDetail.movie.movieCode
+    );
+  // Older standalone film pages resolved the code from the full catalogs.
+  return [nowPlaying, comingSoon].some((catalog) =>
+    catalog?.movies.some((movie) => movie.movieCode === path.slice(1, 4)));
+}
+
+export function parsePublicPageBootstrap(value: unknown): RenderData | null {
+  const parsed = publicPageDocumentSchema.safeParse(value);
+  if (!parsed.success) return null;
+  const page = parsed.data;
+  if (page.version === 1) return consistentV1(page) ? page : null;
+
+  const {
+    version,
+    pathname,
+    language,
+    renderedAt,
+    publicationRevision,
+    films,
+  } = page;
+  const { screenings, publicationRevision: _revision, ...venue } = page.cinema;
+  const catalogOrder = Object.values(films.byId)
+    .filter((film) => film.rank !== null)
+    .sort((a, b) => a.rank! - b.rank!)
+    .map((film) => film.movie);
+  return {
+    version,
+    pathname,
+    language,
+    renderedAt,
+    publicationRevision,
+    catalogs: {},
+    cinema: {
+      ...venue,
+      catalogOrder,
+      screenings: screenings.map((screening) => ({
+        movie: films.byId[screening.tmdbId]!.movie,
+        screening,
+      })),
+    },
+  };
 }
 
 function asMovieCollectionData(
@@ -29,7 +162,7 @@ function asMovieCollectionData(
 
 export function seedPublicPageQueries(
   queryClient: QueryClient,
-  bootstrap: PublicPageBootstrap,
+  bootstrap: RenderData,
 ): void {
   const updatedAt = new Date(bootstrap.renderedAt).getTime();
   const renderInstant = new Date(bootstrap.renderedAt);

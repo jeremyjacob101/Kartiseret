@@ -137,6 +137,14 @@ export const publicTheaterResponseSchema = apiSuccessResponseSchema(
   publicTheaterDataSchema,
 );
 
+export const futureCinemaFilmSchema = movieSchema.pick({
+  tmdbId: true,
+  movieCode: true,
+  title: true,
+  hebrewTitle: true,
+  year: true,
+});
+
 export const publicCinemaPageDataSchema = z.object({
   id: nonEmptyTrimmedStringSchema,
   displayName: nonEmptyTrimmedStringSchema,
@@ -146,17 +154,7 @@ export const publicCinemaPageDataSchema = z.object({
   latitude: z.number().finite().min(-90).max(90),
   longitude: z.number().finite().min(-180).max(180),
   // Discovery only. This must never extend the bookable calendar.
-  futureFilms: z
-    .array(
-      movieSchema.pick({
-        tmdbId: true,
-        movieCode: true,
-        title: true,
-        hebrewTitle: true,
-        year: true,
-      }),
-    )
-    .optional(),
+  futureFilms: z.array(futureCinemaFilmSchema).optional(),
   screenings: z.array(
     z.object({ movie: movieSchema, screening: publicShowtimeSchema }),
   ),

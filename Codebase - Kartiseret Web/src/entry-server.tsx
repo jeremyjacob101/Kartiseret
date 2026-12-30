@@ -1,6 +1,7 @@
 import { preparePublicPagePreferenceState, PublicPreferencesSnapshotProvider } from "./stores/userPreferencesStore.js";
-import type { PrivatePageDisplay, PublicPageBootstrap } from "@kartiseret/contracts/public-render";
+import type { PrivatePageDisplay, PublicPageDocument } from "@kartiseret/contracts/public-render";
 import { MovieDisplayPreferencesProvider } from "./contexts/MovieDisplayPreferencesProvider.js";
+import { parsePublicPageBootstrap, seedPublicPageQueries } from "./publicRenderBootstrap.js";
 import { PublicRouteComponentsProvider } from "./routing/PublicRouteComponentsProvider.js";
 import type { PublicRouteComponents } from "./routing/PublicRouteComponentsContext.js";
 import { preloadPublicRouteModules } from "./routing/preloadPublicRouteModules.js";
@@ -9,7 +10,6 @@ import { getRouteBasename, getRouteLanguage } from "./i18n/localeRouting.js";
 import { PublicRenderClockProvider } from "./contexts/PublicRenderClock.js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { AppLanguage } from "@kartiseret/contracts/preferences";
-import { seedPublicPageQueries } from "./publicRenderBootstrap.js";
 import { stripHebrewRoutePrefix } from "./i18n/localeRouting.js";
 import { renderToPipeableStream } from "react-dom/server";
 import { LocaleProvider } from "./i18n/locale.js";
@@ -82,11 +82,16 @@ function createApplication(
 }
 
 export async function renderPublicApplication(
-  bootstrap: PublicPageBootstrap,
+  document: PublicPageDocument,
   timeoutMs = 12_000,
   display?: PrivatePageDisplay,
 ): Promise<string> {
   const startedAt = Date.now();
+  // The page handler has already parsed v1. Do not traverse the entire
+  // catalog a second time on every request.
+  const bootstrap =
+    document.version === 1 ? document : parsePublicPageBootstrap(document);
+  if (!bootstrap) throw new Error("Invalid public page bootstrap.");
   const routeLanguage =
     bootstrap.language ?? getRouteLanguage(bootstrap.pathname);
   const routeComponents = await withTimeout(

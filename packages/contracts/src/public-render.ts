@@ -1,11 +1,19 @@
 import {
+  findCinemaIdentityForScreening,
+  getCinemaIdentityById,
+  getCinemaPath,
+} from "./cinema-identities.js";
+import { getCinemaDayDate } from "./showtime-day.js";
+import { addCalendarDays } from "./showtime-links.js";
+import {
   movieCatalogDataSchema,
   publicCinemaPageDataSchema,
+  futureCinemaFilmSchema,
   publicCinemathequeDataSchema,
   publicShowtimeSchema,
   publicTheaterDataSchema,
 } from "./public-data.js";
-import { movieSchema } from "./movies.js";
+import { movieSchema, movieAltOptionSchema } from "./movies.js";
 import { appLanguageSchema, appLocationSchema } from "./preferences.js";
 import { isoDateStringSchema } from "./runtime.js";
 import * as z from "zod";
@@ -93,3 +101,139 @@ export const publicPageBootstrapSchema = z.object({
 });
 
 export type PublicPageBootstrap = z.infer<typeof publicPageBootstrapSchema>;
+
+// V2 covers one canonical cinema. A rank is the zero-based position in the
+// publication's Now Playing catalog. Gaps are normal and null means unranked.
+// Unlike REST inputs, dictionary keys and references must already be canonical.
+const filmId = z
+  .string()
+  .regex(/^[1-9]\d{0,9}$/)
+  .refine((id) => Number(id) <= 2_147_483_647);
+const rankedFilm = z.strictObject({
+  rank: z.number().int().nonnegative().nullable(),
+  movie: movieSchema
+    .extend({
+      tmdbId: filmId,
+      altOptions: z
+        .array(movieAltOptionSchema.extend({ tmdbId: filmId }).strict())
+        .max(10),
+    })
+    .strict(),
+});
+const compactCinemaBootstrapSchema = z
+  .strictObject({
+    version: z.literal(2),
+    publicationRevision: publicationRevisionSchema,
+    renderedAt: publicPageBootstrapSchema.shape.renderedAt,
+    pathname: publicPageBootstrapSchema.shape.pathname,
+    language: appLanguageSchema,
+    coverage: z.strictObject({
+      films: z.literal("full"),
+      ranking: z.literal("nowPlaying"),
+      screenings: z.literal("cinema"),
+      screeningCount: z.number().int().nonnegative(),
+    }),
+    films: z.strictObject({
+      publicationRevision: publicationRevisionSchema,
+      // Zod records otherwise silently discard an own __proto__ key.
+      byId: z
+        .unknown()
+        .refine((value) => !value || !Object.hasOwn(value, "__proto__"))
+        .pipe(z.record(filmId, rankedFilm)),
+    }),
+    cinema: publicCinemaPageDataSchema
+      .extend({
+        publicationRevision: publicationRevisionSchema,
+        screenings: z.array(
+          publicShowtimeSchema.extend({ tmdbId: filmId }).strict(),
+        ),
+        futureFilms: z
+          .array(futureCinemaFilmSchema.extend({ tmdbId: filmId }).strict())
+          .optional(),
+      })
+      .strict(),
+  })
+  .refine(
+    ({
+      cinema,
+      films,
+      coverage,
+      pathname,
+      language,
+      publicationRevision,
+      renderedAt,
+    }) => {
+      const venue = getCinemaIdentityById(cinema.id);
+      if (
+        !venue ||
+        venue.city !== cinema.city ||
+        venue.displayName !== cinema.displayName ||
+        pathname !== (language === "he" ? "/he" : "") + getCinemaPath(venue) ||
+        cinema.publicationRevision !== publicationRevision ||
+        films.publicationRevision !== publicationRevision ||
+        coverage.screeningCount !== cinema.screenings.length
+      )
+        return false;
+
+      const ranks = new Set<number>();
+      const codes = new Set<string>();
+      const routes = new Set<string>();
+      for (const [id, { movie, rank }] of Object.entries(films.byId)) {
+        if (movie.tmdbId !== id) return false;
+        if (rank !== null) {
+          if (ranks.has(rank)) return false;
+          ranks.add(rank);
+        }
+        if (movie.movieCode) {
+          if (codes.has(movie.movieCode)) return false;
+          codes.add(movie.movieCode);
+        }
+        if (movie.publicRouteCode) {
+          if (routes.has(movie.publicRouteCode)) return false;
+          routes.add(movie.publicRouteCode);
+        }
+      }
+
+      const instant = new Date(renderedAt);
+      if (!Number.isFinite(instant.getTime())) return false;
+      const start = getCinemaDayDate(instant);
+      const end = addCalendarDays(start, 29);
+      const seen = new Set<string>();
+      for (const row of cinema.screenings) {
+        if (
+          !Object.hasOwn(films.byId, row.tmdbId) ||
+          !end ||
+          row.dateOfShowing < start ||
+          row.dateOfShowing > end ||
+          findCinemaIdentityForScreening(row.screeningCity, row.cinema)?.id !==
+            venue.id
+        )
+          return false;
+        seen.add(row.tmdbId);
+      }
+      if (seen.size !== Object.keys(films.byId).length) return false;
+      for (const movie of cinema.futureFilms ?? []) {
+        if (
+          seen.has(movie.tmdbId) ||
+          (movie.movieCode && codes.has(movie.movieCode))
+        )
+          return false;
+        seen.add(movie.tmdbId);
+        if (movie.movieCode) codes.add(movie.movieCode);
+      }
+      return true;
+    },
+    "Inconsistent cinema bootstrap.",
+  );
+
+export type CompactCinemaBootstrap = z.infer<
+  typeof compactCinemaBootstrapSchema
+>;
+
+// The HTML writer still uses only publicPageBootstrapSchema. Readers accept
+// both versions, without admitting a venue projection into a catalog cache.
+export const publicPageDocumentSchema = z.discriminatedUnion("version", [
+  publicPageBootstrapSchema,
+  compactCinemaBootstrapSchema,
+]);
+export type PublicPageDocument = z.infer<typeof publicPageDocumentSchema>;
