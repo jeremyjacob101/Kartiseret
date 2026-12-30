@@ -2,29 +2,36 @@ import { publicPageDocumentSchema, type CompactCinemaBootstrap, type PublicPageB
 import { getRouteLanguage, stripHebrewRoutePrefix } from "../../src/i18n/localeRouting.js";
 import { isDeepStrictEqual } from "node:util";
 
-const pilotPath = "/cinemas/lev-cinema-tel-aviv";
-
-export function isLevDocument(value: unknown): value is CompactCinemaBootstrap {
+export function isCompactCinemaDocument(
+  value: unknown,
+): value is CompactCinemaBootstrap {
+  // The schema binds the venue ID, canonical URL, language and every screening.
   const parsed = publicPageDocumentSchema.safeParse(value);
+  return parsed.success && parsed.data.version === 2;
+}
+
+function usesLegacyDocument(pathname: string): boolean {
+  const path = stripHebrewRoutePrefix(pathname);
+  if (
+    path === "/cinemas/lev-cinema-tel-aviv" &&
+    process.env.KARTISERET_LEV_BOOTSTRAP === "v1"
+  )
+    return true;
   return (
-    parsed.success &&
-    parsed.data.version === 2 &&
-    stripHebrewRoutePrefix(parsed.data.pathname) === pilotPath
+    process.env.KARTISERET_V1_CINEMAS?.split(",").some((item) => {
+      const slug = item.trim();
+      return slug === "*" || path === "/cinemas/" + slug;
+    }) ?? false
   );
 }
 
 // Only a complete canonical venue can replace the independent v1 document.
 // The URL owns the public locale. Signed-in overrides stay in the display script.
-export function compactLevDocument(
+export function compactCinemaDocument(
   page: PublicPageBootstrap,
 ): CompactCinemaBootstrap | null {
   const { cinema, catalogs, pathname, publicationRevision, renderedAt } = page;
-  if (
-    !cinema ||
-    page.resolvedRoute ||
-    stripHebrewRoutePrefix(pathname) !== pilotPath ||
-    process.env.KARTISERET_LEV_BOOTSTRAP === "v1"
-  )
+  if (!cinema || page.resolvedRoute || usesLegacyDocument(pathname))
     return null;
   const now = catalogs.nowPlaying;
   if (
@@ -65,5 +72,5 @@ export function compactLevDocument(
     films: { publicationRevision, byId },
     cinema: { ...cinema, publicationRevision, screenings },
   };
-  return isLevDocument(document) ? document : null;
+  return isCompactCinemaDocument(document) ? document : null;
 }

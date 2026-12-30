@@ -290,6 +290,12 @@ Both the root and web-workspace `verify` commands remove `Codebase - Kartiseret 
 
 Email/password signups use Better Auth inside Express and require verification before private features. Signup/change/reset share an 8–128 character policy. Signed-out recovery consumes an actual reset token. Existing imported accounts retain their UUID/private records and establish a new credential through password reset; provider passwords and sessions are not imported.
 
+### Cinema page recovery
+
+Canonical cinema pages use the v2 document when the schedule, film dictionary and ranking agree. The server falls back to v1 if validation fails. The public REST responses and the browser’s v1 and v2 readers stay compatible.
+
+To restore v1 for selected cinemas, set the server variable `KARTISERET_V1_CINEMAS` to comma-separated URL slugs such as `tel-aviv-cinematheque,movieland-afula`. Each slug covers English and Hebrew. Use `*` for all cinemas. The existing `KARTISERET_LEV_BOOTSTRAP=v1` override still applies to Lev Tel Aviv. Apply changes in a replacement deployment with the latest asset archive. Previously cached documents can remain v2 until refreshed. Clear the applicable overrides to resume v2.
+
 ### Movie Notifications
 
 SQL under `supabase/migrations/` is the only schema authority. Existing projects must not replay the baseline; use the current migration ledger; the applied auth cutover is recorded in the [verification ledger](docs/backend-overhaul/verification.md). Browser subscription operations go through protected Express APIs. Python retains guarded service-role table updates, stable delivery IDs and Resend idempotency, but obtains canonical verified recipient email only through the separately authenticated internal application endpoint.
