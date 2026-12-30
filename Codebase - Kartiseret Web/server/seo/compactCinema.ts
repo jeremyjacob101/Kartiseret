@@ -1,11 +1,11 @@
-import { publicPageDocumentSchema, type CompactCinemaBootstrap, type PublicPageBootstrap } from "@kartiseret/contracts/public-render";
+import { publicPageDocumentSchema, type PublicPageDocument, type CompactCinemaBootstrap, type PublicPageBootstrap } from "@kartiseret/contracts/public-render";
 import { getRouteLanguage, stripHebrewRoutePrefix } from "../../src/i18n/localeRouting.js";
 import { isDeepStrictEqual } from "node:util";
 
-export function isCompactCinemaDocument(
+export function isCompactDocument(
   value: unknown,
-): value is CompactCinemaBootstrap {
-  // The schema binds the venue ID, canonical URL, language and every screening.
+): value is Exclude<PublicPageDocument, { version: 1 }> {
+  // Both v2 formats bind the canonical URL, language and schedule.
   const parsed = publicPageDocumentSchema.safeParse(value);
   return parsed.success && parsed.data.version === 2;
 }
@@ -72,5 +72,5 @@ export function compactCinemaDocument(
     films: { publicationRevision, byId },
     cinema: { ...cinema, publicationRevision, screenings },
   };
-  return isCompactCinemaDocument(document) ? document : null;
+  return isCompactDocument(document) ? document : null;
 }

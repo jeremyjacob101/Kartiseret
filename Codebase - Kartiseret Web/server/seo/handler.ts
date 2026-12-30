@@ -1,6 +1,6 @@
 import { getMovieCatalog, getCinemathequeData, getCinemaPageData, getMovieByPermanentCode, getMovieShowtimes, getPublicTheaterData, getShowtimeRange, withPublicationSnapshot, type PublicCinemaPageContext } from "@kartiseret/server/public-data";
+import { privatePageDisplaySchema, publicPageBootstrapSchema, type PrivatePageDisplay, type PublicPageBootstrap, CITY_PREFETCH_DAYS, type CompactCityBootstrap, type CompactCinemaBootstrap } from "@kartiseret/contracts/public-render";
 import { getZonedDateTimeParts, SHOWTIME_GRACE_PERIOD_MINUTES, createShowtimeInclusionPredicate, getCinemaDayDate, shouldIncludeShowtime, SHOWTIME_TIME_ZONE } from "@kartiseret/contracts/showtime-day";
-import { privatePageDisplaySchema, publicPageBootstrapSchema, type PrivatePageDisplay, type PublicPageBootstrap, type CompactCinemaBootstrap } from "@kartiseret/contracts/public-render";
 import { getPublicRouteRenderPath, isSecureEmailActionPath, isNamedPagePath, isIndexableNamedPagePath, isReservedRouteSegment } from "@kartiseret/contracts/public-routes";
 import { injectRenderedApplication, injectSeoPage, SITE_ORIGIN, buildSitemapXml, safeHttpUrl, getRequestOrigin } from "./renderHtml.js";
 import { recordEligibility, timeCatalogStage, timeCatalogStageSync, timeSampledStage } from "@kartiseret/server/catalog-timing";
@@ -25,6 +25,7 @@ import type { PublicRoute } from "@kartiseret/contracts/public-routes";
 import { ALL_LOCATIONS } from "@kartiseret/contracts/preferences";
 import { logErrorSafely } from "@kartiseret/server/logging";
 import { compactCinemaDocument } from "./compactCinema.js";
+import { compactCityDocument } from "./compactCity.js";
 import { filmInventory } from "./inventory.js";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -628,6 +629,7 @@ async function buildListingPage(
   },
   instant = new Date(),
   preferredCity: AppLocation = DEFAULT_LOCATION,
+  prefetchCity = false,
 ) {
   let movies: Parameters<typeof listingSeo>[2] = [];
   let indexable = false;
@@ -685,13 +687,23 @@ async function buildListingPage(
       const startDate = getCinemaDayDate(instant);
       const endDate = dayOffset(startDate, 6);
       const [rows, catalog] = await Promise.all([
-        getShowtimeRange(repository, { city, startDate, endDate }),
+        getShowtimeRange(repository, {
+          city,
+          startDate,
+          endDate: prefetchCity
+            ? dayOffset(startDate, CITY_PREFETCH_DAYS - 1)
+            : endDate,
+        }),
         catalogs?.nowPlaying ?? getMovieCatalog(repository, "nowPlaying"),
       ]);
       if (catalog.movieCodesStatus !== "ready")
         throw new Error("Movie code data is unavailable.");
       showtimeRows = rows;
-      indexable = hasIndexableCityShowtimes(rows, catalog, instant);
+      indexable = hasIndexableCityShowtimes(
+        rows.filter((row) => row.dateOfShowing <= endDate),
+        catalog,
+        instant,
+      );
     }
   }
   return {
@@ -711,6 +723,7 @@ async function getListingPage(
   path: string,
   instant = new Date(),
   preferredCity: AppLocation = DEFAULT_LOCATION,
+  cityLanguage?: "he" | "en",
 ) {
   const repository = getProductionPublicDataRepository();
   // Featured content is independent of the catalog snapshot. Read it before
@@ -730,10 +743,15 @@ async function getListingPage(
         })
       : undefined;
   return withPublicationSnapshot(repository, async (publicationRevision) => {
-    const city = getShowtimesCityFromPath(path) ?? preferredCity;
+    const explicitCity = getShowtimesCityFromPath(path);
+    const city = explicitCity ?? preferredCity;
+    const compactCity =
+      !!explicitCity &&
+      !!cityLanguage &&
+      process.env.KARTISERET_CITY_BOOTSTRAP !== "v1";
     const [nowPlaying, comingSoon, theaters] = await Promise.all([
       path === "/soons" ? undefined : getMovieCatalog(repository, "nowPlaying"),
-      path === "/movies"
+      path === "/movies" || compactCity
         ? undefined
         : getMovieCatalog(repository, "comingSoon"),
       ["/", "/movies", "/soons"].includes(path)
@@ -746,6 +764,7 @@ async function getListingPage(
       { nowPlaying, comingSoon },
       instant,
       preferredCity,
+      compactCity,
     );
     const currentDate = getCinemaDayDate(instant);
     const extra: Partial<PublicPageBootstrap> = { theaters };
@@ -767,11 +786,37 @@ async function getListingPage(
         data: page.cinemathequeData,
       };
     }
+    if (compactCity && cityLanguage && extra.showtimeCity) {
+      // Keep the original week for SEO and fallback. Only the v2 reader
+      // receives the rest of the existing idle window.
+      const bootstrap = pageBootstrapFields(
+        path,
+        publicationRevision,
+        instant,
+        { nowPlaying },
+        extra,
+      );
+      const compact = compactCityDocument({
+        ...bootstrap,
+        pathname: localizePathname(path, cityLanguage),
+        showtimeCity: {
+          ...extra.showtimeCity,
+          endDate: dayOffset(currentDate, CITY_PREFETCH_DAYS - 1),
+          showtimes: page.showtimeRows ?? [],
+        },
+      });
+      if (compact) return { ...page, bootstrap, compact };
+    }
     const bootstrap = createPageBootstrap(
       path,
       publicationRevision,
       instant,
-      { nowPlaying, comingSoon },
+      {
+        nowPlaying,
+        comingSoon: compactCity
+          ? await getMovieCatalog(repository, "comingSoon")
+          : comingSoon,
+      },
       extra,
     );
     return { ...page, bootstrap };
@@ -1250,7 +1295,7 @@ export default async function handler(
         let pageResult: {
           page: Parameters<typeof injectSeoPage>[1];
           bootstrap: PublicPageBootstrap;
-          compact?: CompactCinemaBootstrap | null;
+          compact?: CompactCinemaBootstrap | CompactCityBootstrap | null;
         } | null = null;
         if (route === "movie") {
           const routeCode = Array.isArray(request.query.routeCode)
@@ -1292,6 +1337,7 @@ export default async function handler(
               normalizedPagePath === "/cinematheques"
               ? (await identity)?.preferences.location
               : undefined,
+            resolvedRoute ? undefined : localizedRoute ? "he" : "en",
           );
         }
         return pageResult;

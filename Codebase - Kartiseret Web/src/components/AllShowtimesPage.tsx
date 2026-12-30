@@ -1,7 +1,7 @@
 import { getNextShowtimePrefetchDayCount, loadAdditionalShowtimeDays, loadShowtimesAroundDate, movieCollectionQueryOptions, selectBroadMovieShowtimeDays, selectMovies, showtimeCityQueryOptions, SHOWTIME_PREFETCH_CHUNK_DAY_COUNT, SHOWTIME_WINDOW_DAY_COUNT, type Movie, type ShowtimeCityData, type ShowtimeEntry, type TheaterShowtimes } from "../data/movieCatalog";
 import { buildShowtimeFilterSelections, filterTheatersBySelections, getShowtimeFilterOptions, updateShowtimeFilterState, type ShowtimeFilterOptions, type ShowtimeFilterSelections } from "./showtimes/showtimeFilters";
+import { getMovieReleaseCategory, filterMoviesByReleaseCategory, MOVIE_RELEASE_CATEGORY_LABELS, type MovieReleaseCategory } from "../domain/movieRelease";
 import { getNearbyCityChoices, getShowtimeDateLabel, getShowtimeTargetDate, getTrailerEmbedUrl } from "./showtimes/showtimeUtils";
-import { filterMoviesByReleaseCategory, MOVIE_RELEASE_CATEGORY_LABELS, type MovieReleaseCategory } from "../domain/movieRelease";
 import { applyMovieDisplayPreferences, orderMoviesByCatalog } from "../data/movieDisplayPreferences";
 import { useMovieDisplayPreferences } from "../contexts/MovieDisplayPreferencesContext";
 import { ALL_LOCATIONS, type AppLocation } from "../prefs/definitions/locations";
@@ -84,11 +84,55 @@ export function AllShowtimesPage({
   const requestedLocation = cinema
     ? normalizeLocation(cinema.city)
     : (routeCity ?? viewPreferences.location);
-  const { data: rawNowPlayingMovies = [] } = useQuery({
+  const showtimeCities = useMemo(
+    () =>
+      cinema ? [] : [...new Set<string>([...ALL_LOCATIONS, requestedLocation])],
+    [cinema, requestedLocation],
+  );
+  const showtimeCityQueries = useQueries({
+    queries: showtimeCities.map((city) => ({
+      ...showtimeCityQueryOptions(city, publicationRevision),
+      enabled: city === requestedLocation,
+    })),
+  });
+  const showtimeDataByCity = useMemo(
+    () =>
+      new Map<string, ShowtimeCityData>(
+        showtimeCities.flatMap((city, index) => {
+          const data = showtimeCityQueries[index]?.data as
+            ShowtimeCityData | undefined;
+
+          return data ? [[city, data] as const] : [];
+        }),
+      ),
+    [showtimeCities, showtimeCityQueries],
+  );
+  const [lastReadyLocation, setLastReadyLocation] = useState(requestedLocation);
+  const requestedCityReady =
+    showtimeDataByCity.get(requestedLocation)?.broadReady;
+  if (requestedCityReady && requestedLocation !== lastReadyLocation) {
+    setLastReadyLocation(requestedLocation);
+  }
+  const location =
+    !cinema &&
+    !routeCity &&
+    !requestedCityReady &&
+    showtimeDataByCity.get(lastReadyLocation)?.broadReady
+      ? lastReadyLocation
+      : requestedLocation;
+  const selectedCityShowtimeData = showtimeDataByCity.get(location);
+  const projection = routeCity
+    ? selectedCityShowtimeData?.cityProjection
+    : undefined;
+  const { data: fullMovies } = useQuery({
     ...movieCollectionQueryOptions("nowPlaying"),
-    enabled: cinema?.catalogOrder === undefined,
+    enabled: cinema?.catalogOrder === undefined && !projection,
     select: selectMovies,
   });
+  const rawNowPlayingMovies = useMemo(
+    () => fullMovies ?? projection?.movies ?? [],
+    [fullMovies, projection?.movies],
+  );
   const cinemaMovies = useMemo(
     () =>
       cinema
@@ -131,43 +175,6 @@ export function AllShowtimesPage({
       ),
     [displayFilteredNowPlayingMovies, displayReleaseCategory],
   );
-  const showtimeCities = useMemo(
-    () =>
-      cinema ? [] : [...new Set<string>([...ALL_LOCATIONS, requestedLocation])],
-    [cinema, requestedLocation],
-  );
-  const showtimeCityQueries = useQueries({
-    queries: showtimeCities.map((city) => ({
-      ...showtimeCityQueryOptions(city, publicationRevision),
-      enabled: city === requestedLocation,
-    })),
-  });
-  const showtimeDataByCity = useMemo(
-    () =>
-      new Map<string, ShowtimeCityData>(
-        showtimeCities.flatMap((city, index) => {
-          const data = showtimeCityQueries[index]?.data as
-            ShowtimeCityData | undefined;
-
-          return data ? [[city, data] as const] : [];
-        }),
-      ),
-    [showtimeCities, showtimeCityQueries],
-  );
-  const [lastReadyLocation, setLastReadyLocation] = useState(requestedLocation);
-  const requestedCityReady =
-    showtimeDataByCity.get(requestedLocation)?.broadReady;
-  if (requestedCityReady && requestedLocation !== lastReadyLocation) {
-    setLastReadyLocation(requestedLocation);
-  }
-  const location =
-    !cinema &&
-    !routeCity &&
-    !requestedCityReady &&
-    showtimeDataByCity.get(lastReadyLocation)?.broadReady
-      ? lastReadyLocation
-      : requestedLocation;
-  const selectedCityShowtimeData = showtimeDataByCity.get(location);
   const { data: theaterData } = useQuery(theaterDataQueryOptions());
   const verifiedCinemaIds = useMemo(
     () =>
@@ -201,9 +208,25 @@ export function AllShowtimesPage({
     setReleaseCategory(category);
     setOpenTrailerMovieId(null);
   }, []);
+  // A category can exist nationally even if this city has no screenings.
+  // Account for hidden titles before deciding whether to show the picker.
+  const hasCategory =
+    nowPlayingMovies.length > 0 ||
+    (!fullMovies &&
+      !!projection?.otherReleases.some(
+        (movie) =>
+          getMovieReleaseCategory(movie) === displayReleaseCategory &&
+          displayPreferences.preferencesById.get(movie.tmdbId)?.treatment !==
+            "remove",
+      ));
   const dayPanels = useMemo<ShowtimesDayPanel[]>(() => {
     if (nowPlayingMovies.length === 0) {
-      return [];
+      return hasCategory
+        ? (selectedCityShowtimeData?.broadFetchedDates ?? []).map((date) => ({
+            date,
+            movies: [],
+          }))
+        : [];
     }
 
     if (cinema) {
@@ -303,7 +326,14 @@ export function AllShowtimesPage({
           : [];
       }),
     }));
-  }, [cinema, cinemaDate, include, nowPlayingMovies, selectedCityShowtimeData]);
+  }, [
+    cinema,
+    cinemaDate,
+    include,
+    nowPlayingMovies,
+    selectedCityShowtimeData,
+    hasCategory,
+  ]);
   const resolvedShowtimeDate = getShowtimeTargetDate(
     dayPanels,
     selectedShowtimeDateForToday,
@@ -736,10 +766,10 @@ export function AllShowtimesPage({
             routeLabel={t("All Showtimes")}
           />
         )}
-        {nowPlayingMovies.length === 0 ? cinemathequeLink : null}
+        {!hasCategory ? cinemathequeLink : null}
       </header>
 
-      {nowPlayingMovies.length > 0 ? (
+      {hasCategory ? (
         <>
           <div
             className="details-showtimes all-showtimes-day-picker-shell"

@@ -3,7 +3,7 @@ import type { PrivatePageDisplay } from "@kartiseret/contracts/public-render";
 import { getSiteColorVariables } from "../../src/prefs/siteColorVariables.js";
 import { stripHebrewRoutePrefix } from "../../src/i18n/localeRouting.js";
 import { appLanguageSchema } from "@kartiseret/contracts/preferences";
-import { isCompactCinemaDocument } from "./compactCinema.js";
+import { isCompactDocument } from "./compactCinema.js";
 
 export const SITE_ORIGIN = "https://seret.site";
 
@@ -133,10 +133,10 @@ export function injectRenderedApplication(
     !bootstrap ||
     typeof bootstrap !== "object" ||
     !("version" in bootstrap) ||
-    (bootstrap.version !== 1 && !isCompactCinemaDocument(bootstrap))
+    (bootstrap.version !== 1 && !isCompactDocument(bootstrap))
   )
     throw new Error(
-      "Expected a v1 public document or validated v2 cinema document.",
+      "Expected a v1 public document or validated v2 cinema or city document.",
     );
   const bootstrapJson = escapeJsonLd(bootstrap);
   const preloadTags = [...new Set(initialImagePreloadUrls)]

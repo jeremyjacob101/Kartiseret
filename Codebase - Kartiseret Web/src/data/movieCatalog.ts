@@ -3,6 +3,7 @@ import { createShowtimeInclusionPredicate, getCinemaDayDate, getShowtimeSortValu
 import { assertPublication, currentPublicationRevision, publicationOf, refreshPublicationCollections, tagPublication } from "./publicationRevision.js";
 import { addCalendarDays, getTargetedShowtimePrefetchRange } from "@kartiseret/contracts/showtime-links";
 import { ALL_LOCATIONS, DEFAULT_LOCATION, type AppLocation } from "../prefs/definitions/locations.js";
+import { CITY_PREFETCH_DAYS, type CompactCityBootstrap } from "@kartiseret/contracts/public-render";
 import { isUnsupportedRead, getPublicationResponse, ApiRequestError } from "./apiClient";
 import { mutationOptions, queryOptions, type QueryClient } from "@tanstack/react-query";
 import { movieWindowResponseSchema } from "@kartiseret/contracts/ticket-summary";
@@ -20,7 +21,7 @@ export type { Movie } from "@kartiseret/contracts/movies";
 export const APP_TIME_ZONE = SHOWTIME_TIME_ZONE;
 export const INITIAL_SHOWTIME_WINDOW_DAY_COUNT = 1;
 export const SHOWTIME_WINDOW_DAY_COUNT = 180;
-export const SHOWTIME_PREFETCH_CHUNK_DAY_COUNT = 15;
+export const SHOWTIME_PREFETCH_CHUNK_DAY_COUNT = CITY_PREFETCH_DAYS;
 export const SHOWTIME_PREFETCH_TRIGGER_DAY_COUNT = 10;
 
 const THEATER_SORT_ORDER = [
@@ -116,7 +117,15 @@ export type ShowtimeRange = {
   tmdbId?: string;
 };
 
+export type CityProjection = {
+  movies: Movie[];
+  otherReleases: CompactCityBootstrap["citySchedule"]["otherReleases"];
+  endDate: string;
+  showtimes: ShowtimeRow[];
+};
+
 export type ShowtimeCityData = {
+  cityProjection?: CityProjection;
   publicationRevision?: string;
   city: AppLocation;
   broadFetchedDates: string[];
@@ -890,6 +899,9 @@ export function mergeShowtimeCityData(
 
   return {
     city: merge.city,
+    ...(previous.cityProjection
+      ? { cityProjection: previous.cityProjection }
+      : {}),
     ...(revision === undefined ? {} : { publicationRevision: revision }),
     broadFetchedDates,
     broadLoadedDayCount,
@@ -1038,9 +1050,21 @@ export function showtimeCityQueryOptions(
   return queryOptions({
     queryKey: movieCatalogQueryKeys.showtimeCity(city, publicationRevision),
     queryFn: async () => {
-      const collection = await queryClient.ensureQueryData(
-        movieCollectionQueryOptions("nowPlaying"),
+      // Revalidate an aged city document against its own publication.
+      // An API revision change still refreshes the global collections.
+      const seeded = queryClient.getQueryData<ShowtimeCityData>(
+        movieCatalogQueryKeys.showtimeCity(city, publicationRevision),
       );
+      const collection =
+        seeded?.cityProjection &&
+        publicationRevision !== undefined &&
+        seeded.publicationRevision === publicationRevision &&
+        currentPublicationRevision() === publicationRevision &&
+        seeded.broadFetchedDates[0] === fixedAppDateString
+          ? { movies: seeded.cityProjection.movies, publicationRevision }
+          : await queryClient.ensureQueryData(
+              movieCollectionQueryOptions("nowPlaying"),
+            );
       const range = {
         city,
         startDate: fixedAppDateString,
@@ -1419,9 +1443,6 @@ async function ensureShowtimeWindowLoaded(
     return;
   }
 
-  const collection = await queryClient.ensureQueryData(
-    movieCollectionQueryOptions("nowPlaying"),
-  );
   const loadedDayCount = current?.broadLoadedDayCount ?? 0;
   const startDate =
     loadedDayCount > 0
@@ -1429,6 +1450,32 @@ async function ensureShowtimeWindowLoaded(
       : fixedAppDateString;
   const endDate = getShowtimeWindowEndDateString(targetDayCount);
 
+  // The first idle chunk was read in the same snapshot as the visible week.
+  // Later dates still use the normal catalog and range loaders.
+  const projection = current?.cityProjection;
+  if (
+    projection &&
+    current.publicationRevision === currentPublicationRevision() &&
+    current.broadFetchedDates[0] === fixedAppDateString &&
+    endDate <= projection.endDate
+  ) {
+    mergeShowtimeCache({
+      city,
+      publicationRevision: current.publicationRevision,
+      scope: "broad",
+      movies: projection.movies,
+      dates: buildDateRange(startDate, endDate),
+      visibleDayCount: targetDayCount,
+      rows: projection.showtimes.filter(
+        (row) => row.dateOfShowing >= startDate && row.dateOfShowing <= endDate,
+      ),
+    });
+    return;
+  }
+
+  const collection = await queryClient.ensureQueryData(
+    movieCollectionQueryOptions("nowPlaying"),
+  );
   await fetchAndMergeShowtimeRange(
     { city, startDate, endDate },
     {

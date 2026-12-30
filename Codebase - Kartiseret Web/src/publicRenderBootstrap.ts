@@ -1,5 +1,5 @@
-import { directMoviePageKey, createEmptyShowtimeCityData, mergeShowtimeCityData, movieCatalogQueryKeys, SHOWTIME_WINDOW_DAY_COUNT, showtimeRangeQueryOptions, type MovieCollectionData } from "./data/movieCatalog.js";
-import { publicPageDocumentSchema, type PublicPageBootstrap } from "@kartiseret/contracts/public-render";
+import { directMoviePageKey, createEmptyShowtimeCityData, mergeShowtimeCityData, movieCatalogQueryKeys, SHOWTIME_WINDOW_DAY_COUNT, showtimeRangeQueryOptions, type CityProjection, type MovieCollectionData } from "./data/movieCatalog.js";
+import { CITY_INITIAL_DAYS, publicPageDocumentSchema, cityArtworkSet, type PublicPageBootstrap } from "@kartiseret/contracts/public-render";
 import { cinemathequeQueryOptions, type CinemathequeData } from "./data/cinemathequeCatalog.js";
 import { getCinemaDayDate, SHOWTIME_TIME_ZONE } from "@kartiseret/contracts/showtime-day";
 import { publicCinemaKey, publicPagePublicationKey } from "./data/publicationRevision.js";
@@ -14,6 +14,7 @@ import type { QueryClient } from "@tanstack/react-query";
 
 type RenderData = Omit<PublicPageBootstrap, "version" | "cinema"> & {
   version: 1 | 2;
+  cityProjection?: CityProjection;
   cinema?: NonNullable<PublicPageBootstrap["cinema"]> & {
     catalogOrder?: Movie[];
   };
@@ -116,6 +117,63 @@ export function parsePublicPageBootstrap(value: unknown): RenderData | null {
   if (!parsed.success) return null;
   const page = parsed.data;
   if (page.version === 1) return consistentV1(page) ? page : null;
+
+  if ("citySchedule" in page) {
+    const { citySchedule, ...document } = page;
+    const { city, startDate, otherReleases } = citySchedule;
+    const movies = citySchedule.movies.map((m) => ({
+      ...m,
+      imageSrcSet:
+        m.imageSrcSet === true ? cityArtworkSet(m.imageSrc) : m.imageSrcSet,
+      hebrewPosterSrcSet:
+        m.hebrewPosterSrcSet === true
+          ? cityArtworkSet(m.hebrewPosterSrc)
+          : m.hebrewPosterSrcSet,
+      backdropSrcSet:
+        m.backdropSrcSet === true
+          ? cityArtworkSet(m.backdropSrc)
+          : m.backdropSrcSet,
+    }));
+    const showtimes = citySchedule.showtimes.map(([
+      tmdbId,
+      dateOfShowing,
+      cinema,
+      showtime,
+      englishHref,
+      hebrewHref,
+      screeningTech,
+      screeningType,
+      dubLanguage,
+    ]) => ({
+      tmdbId,
+      screeningCity: city,
+      dateOfShowing,
+      cinema,
+      showtime,
+      englishHref,
+      hebrewHref,
+      screeningTech,
+      screeningType,
+      dubLanguage,
+    }));
+    const endDate = addCalendarDays(startDate, CITY_INITIAL_DAYS - 1)!;
+    return {
+      ...document,
+      catalogs: {},
+      showtimeCity: {
+        city,
+        startDate,
+        endDate,
+        showtimes: showtimes.filter((row) => row.dateOfShowing <= endDate),
+      },
+      cityProjection: {
+        movies,
+        otherReleases,
+        endDate: citySchedule.endDate,
+        showtimes: showtimes.filter((row) => row.dateOfShowing > endDate),
+      },
+    };
+  }
 
   const {
     version,
@@ -224,7 +282,20 @@ export function seedPublicPageQueries(
       { updatedAt },
     );
   }
-  const movies = [...(nowPlaying?.movies ?? []), ...(comingSoon?.movies ?? [])];
+  const projection = bootstrap.cityProjection;
+  const movies = projection?.movies ?? [
+    ...(nowPlaying?.movies ?? []),
+    ...(comingSoon?.movies ?? []),
+  ];
+  // These are complete individual records, never a complete catalog.
+  for (const movie of projection?.movies ?? []) {
+    if (movie.movieCode)
+      queryClient.setQueryData(
+        directMoviePageKey(movie.movieCode, bootstrap.publicationRevision),
+        { movie, mode: "nowPlaying" },
+        { updatedAt },
+      );
+  }
 
   if (bootstrap.theaters) {
     queryClient.setQueryData(
@@ -255,6 +326,7 @@ export function seedPublicPageQueries(
       publicationRevision: bootstrap.publicationRevision,
       visibleDayCount: dates.length,
     });
+    if (projection) data.cityProjection = projection;
     queryClient.setQueryData(
       movieCatalogQueryKeys.showtimeCity(city, bootstrap.publicationRevision),
       data,

@@ -1,0 +1,216 @@
+import { showtimeCityQueryOptions, fixedAppDateString, setAppRenderInstant, loadAdditionalShowtimeDays, movieCatalogQueryKeys, findMovieByCode, type ShowtimeCityData } from "../../src/data/movieCatalog";
+import { parsePublicPageBootstrap, seedPublicPageQueries } from "../../src/publicRenderBootstrap";
+import { cityArtworkSet, type PublicPageBootstrap } from "@kartiseret/contracts/public-render";
+import { compactCityDocument } from "../../server/seo/compactCity";
+import { queryClient } from "../../src/lib/queryClient";
+import { QueryClient } from "@tanstack/react-query";
+import { describe, expect, it, vi } from "vitest";
+import { sampleMovie } from "../fixtures";
+
+const renderedAt = "2026-11-03T10:00:00.000Z";
+const imageSrc = "/api/images/v1/poster/" + "b".repeat(64) + "/342.webp";
+const movie = {
+  ...sampleMovie,
+  imageSrc,
+  imageSrcSet: cityArtworkSet(imageSrc),
+  hebrewPosterSrcSet: "custom-variant 3x",
+};
+const second = { ...sampleMovie, tmdbId: "202", movieCode: "B02" };
+const inactive = {
+  ...sampleMovie,
+  tmdbId: "304",
+  movieCode: "B03",
+  year: 1980,
+};
+const row = {
+  tmdbId: movie.tmdbId,
+  screeningCity: "Netanya",
+  dateOfShowing: "2026-11-03",
+  cinema: "Cinema City",
+  showtime: "19:30",
+  englishHref: "https://tickets.example.test/order",
+  hebrewHref: "https://tickets.example.test/he",
+  screeningTech: "2D",
+  screeningType: "Regular",
+  dubLanguage: null,
+};
+function page(): PublicPageBootstrap {
+  return {
+    version: 1,
+    publicationRevision: "9",
+    renderedAt,
+    pathname: "/showtimes/netanya",
+    theaters: { cities: [], theaters: [] },
+    catalogs: {
+      nowPlaying: {
+        mode: "nowPlaying",
+        publicationRevision: "9",
+        movies: [second, inactive, movie],
+        movieCodesStatus: "ready",
+      },
+    },
+    showtimeCity: {
+      city: "Netanya",
+      startDate: "2026-11-03",
+      endDate: "2026-11-17",
+      showtimes: [
+        row,
+        {
+          ...row,
+          tmdbId: "404",
+          dateOfShowing: "2026-11-09",
+          cinema: "Cinematheque",
+        },
+        { ...row, tmdbId: "202", dateOfShowing: "2026-11-10" },
+        { ...row, tmdbId: "202", dateOfShowing: "2026-11-17" },
+      ],
+    },
+  };
+}
+const wire = () =>
+  JSON.parse(JSON.stringify(compactCityDocument(page()))) as NonNullable<
+    ReturnType<typeof compactCityDocument>
+  >;
+const key = movieCatalogQueryKeys.showtimeCity("Netanya", "9");
+describe("compact city schedule", () => {
+  it.each(["en", "he"])(
+    "round trips %s booking links, rankings, images and program identities",
+    (lang) => {
+      const input = page();
+      if (lang === "he") input.pathname = "/he" + input.pathname;
+      const doc = compactCityDocument(input)!;
+      expect(doc.language).toBe(lang);
+      expect(doc.citySchedule.outsideNowPlaying).toEqual(["404"]);
+      expect(doc.citySchedule.movies[1]?.imageSrcSet).toBe(true);
+      const result = parsePublicPageBootstrap(JSON.parse(JSON.stringify(doc)))!;
+      expect(result.showtimeCity?.endDate).toBe("2026-11-09");
+      expect(result.showtimeCity?.showtimes).toEqual(
+        input.showtimeCity?.showtimes.slice(0, 2),
+      );
+      expect(result.cityProjection?.showtimes).toEqual(
+        input.showtimeCity?.showtimes.slice(2),
+      );
+      expect(result.cityProjection?.movies).toEqual([second, movie]);
+      expect(result.cityProjection?.otherReleases).toEqual([
+        { tmdbId: "304", year: 1980 },
+      ]);
+      expect(result.catalogs).toEqual({});
+      const client = new QueryClient();
+      seedPublicPageQueries(client, result);
+      expect(
+        client.getQueriesData({
+          queryKey: movieCatalogQueryKeys.collections(),
+        }),
+      ).toEqual([]);
+      expect(findMovieByCode("Ab1", client)?.movie).toEqual(movie);
+      expect(findMovieByCode("B03", client)).toBeNull();
+      expect(
+        client.getQueryData<ShowtimeCityData>(key)?.broadLoadedDayCount,
+      ).toBe(7);
+      client.clear();
+    },
+  );
+  it("expands a second-week-only film on idle without fetching catalogs or extending another publication", async () => {
+    const before = fixedAppDateString;
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("unexpected request"));
+    try {
+      setAppRenderInstant(new Date(renderedAt));
+      seedPublicPageQueries(queryClient, parsePublicPageBootstrap(wire())!);
+      await loadAdditionalShowtimeDays("Netanya", 15);
+      const data = queryClient.getQueryData<ShowtimeCityData>(key)!;
+      expect(data.broadLoadedDayCount).toBe(15);
+      expect(
+        data.movieShowtimesByTmdbId["202"]?.[7]?.theaters[0]?.showtimes[0]
+          ?.href,
+      ).toBe(row.englishHref);
+      expect(
+        queryClient.getQueryData(
+          movieCatalogQueryKeys.showtimeCity("Netanya", "10"),
+        ),
+      ).toBeUndefined();
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      fetch.mockRestore();
+      queryClient.clear();
+      setAppRenderInstant(new Date(before + "T10:00:00Z"));
+    }
+  });
+  it("retains empty city coverage and category membership without seeding a partial collection", () => {
+    const input = page();
+    input.showtimeCity!.showtimes = [];
+    const result = parsePublicPageBootstrap(compactCityDocument(input))!;
+    expect(result.cityProjection?.movies).toEqual([]);
+    expect(result.cityProjection?.otherReleases).toHaveLength(3);
+    expect(result.showtimeCity?.showtimes).toEqual([]);
+    expect(result.theaters).toEqual(input.theaters);
+  });
+  it("revalidates a stale city without fetching a catalog at the same revision", async () => {
+    const before = fixedAppDateString;
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({ data: { showtimes: [row] }, error: null }),
+          {
+            status: 200,
+            headers: {
+              "Content-Type": "application/json",
+              "X-Kartiseret-Publication": "9",
+            },
+          },
+        ),
+    );
+    try {
+      setAppRenderInstant(new Date(renderedAt));
+      seedPublicPageQueries(queryClient, parsePublicPageBootstrap(wire())!);
+      const result = await queryClient.fetchQuery({
+        ...showtimeCityQueryOptions("Netanya", "9"),
+        staleTime: 0,
+        retry: false,
+      });
+      expect(fetch).toHaveBeenCalledOnce();
+      expect(String(fetch.mock.calls[0]?.[0])).toContain("/api/v1/showtimes?");
+      expect(result.broadLoadedDayCount).toBe(7);
+      expect(result.cityProjection?.movies).toHaveLength(2);
+    } finally {
+      fetch.mockRestore();
+      queryClient.clear();
+      setAppRenderInstant(new Date(before + "T10:00:00Z"));
+    }
+  });
+  it("falls back for inconsistent sources", () => {
+    const input = page();
+    input.showtimeCity!.city = "Tel Aviv";
+    expect(compactCityDocument(input)).toBeNull();
+    const changed = page();
+    changed.catalogs.nowPlaying!.publicationRevision = "8";
+    expect(compactCityDocument(changed)).toBeNull();
+    const missing = page();
+    delete missing.theaters;
+    expect(compactCityDocument(missing)).toBeNull();
+  });
+  it("rejects crossed city, window, language, revision, missing references and code collisions", () => {
+    type Doc = ReturnType<typeof wire>;
+    const corrupt: ((d: Doc) => void)[] = [
+      (d) => (d.pathname = "/showtimes/afula"),
+      (d) => (d.language = "he"),
+      (d) => (d.citySchedule.city = "Jerusalem"),
+      (d) => (d.publicationRevision = "10"),
+      (d) => d.citySchedule.screeningCount++,
+      (d) => (d.citySchedule.startDate = "2026-11-02"),
+      (d) => (d.citySchedule.endDate = "2026-11-18"),
+      (d) => (d.citySchedule.showtimes[0]![1] = "2026-11-18"),
+      (d) => d.citySchedule.movies.pop(),
+      (d) => d.citySchedule.outsideNowPlaying.push("101"),
+      (d) => (d.citySchedule.movies[0]!.movieCode = "Ab1"),
+      (d) => (d.citySchedule.movies[0]!.imageSrcSet = true),
+      (d) => (d.citySchedule.otherReleases[0]!.tmdbId = "404"),
+    ];
+    for (const change of corrupt) {
+      const doc = wire();
+      change(doc);
+      expect(parsePublicPageBootstrap(doc)).toBeNull();
+    }
+  });
+});

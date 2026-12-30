@@ -832,7 +832,14 @@ function MainApplication() {
     queryClient.getQueryData<{ catalogOrder?: readonly Movie[] }>(
       publicCinemaKey(venue.id, publicationRevision),
     )?.catalogOrder !== undefined;
-  const deferCatalog = directMovieReady || compactCinemaReady;
+  const showtimeCityQuery = useQuery({
+    ...showtimeCityQueryOptions(showtimesDataCity, publicationRevision),
+    enabled: isShowtimesPage,
+  });
+  const compactCityReady =
+    !!routeShowtimesCity && !!showtimeCityQuery.data?.cityProjection;
+  const deferCatalog =
+    directMovieReady || compactCinemaReady || compactCityReady;
   const shouldLoadCatalog =
     pathname !== "/user" &&
     !informationPage &&
@@ -855,10 +862,6 @@ function MainApplication() {
       publicationRevision,
     ),
     enabled: cinemathequeSearchEnabled,
-  });
-  const showtimeCityQuery = useQuery({
-    ...showtimeCityQueryOptions(showtimesDataCity, publicationRevision),
-    enabled: isShowtimesPage,
   });
   const { mutateAsync: saveAdminMovieEdit } = useMutation(
     adminMovieEditMutationOptions(),
@@ -978,9 +981,12 @@ function MainApplication() {
         showtimeCityQuery.data?.movieShowtimesByTmdbId ?? {},
       ).some(
         ([tmdbId, days]) =>
-          (nowPlayingQuery.data?.movies ?? []).some(
-            (movie) => movie.tmdbId === tmdbId && movie.movieCode,
-          ) && days.some((day) => day.theaters.length > 0),
+          (
+            nowPlayingQuery.data?.movies ??
+            showtimeCityQuery.data?.cityProjection?.movies ??
+            []
+          ).some((movie) => movie.tmdbId === tmdbId && movie.movieCode) &&
+          days.some((day) => day.theaters.length > 0),
       );
       setSeoMetadata({
         ...listingSeo(

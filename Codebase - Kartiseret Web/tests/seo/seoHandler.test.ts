@@ -1,6 +1,7 @@
 import { addCalendarDays, buildMovieShowtimeShareUrl, encodeStructuredShowtimeShareCode, getJerusalemCinemaDate } from "@kartiseret/contracts/showtime-links";
 import { DEFAULT_SHOWTIME_PREFERENCES } from "@kartiseret/contracts/showtime-preferences";
 import { CINEMA_IDENTITIES } from "@kartiseret/contracts/cinema-identities";
+import { parsePublicPageBootstrap } from "../../src/publicRenderBootstrap";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { sampleMovie } from "../fixtures";
 
@@ -805,12 +806,77 @@ describe("SEO request handler", () => {
       `<link rel="canonical" href="https://seret.site${publicPath}" />`,
     );
     expect(bootstrap).toMatchObject({
+      version: 2,
+      citySchedule: { screeningCount: 1 },
+    });
+    expect(bootstrap).not.toHaveProperty("catalogs");
+    expect(mocks.getMovieCatalog).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      "nowPlaying",
+    );
+    expect(parsePublicPageBootstrap(bootstrap)).toMatchObject({
       pathname: publicPath,
       showtimeCity: {
         city: "Tel Aviv",
         showtimes: [{ screeningCity: "Tel Aviv" }],
       },
     });
+  });
+
+  it("keeps later-only screenings out of week-one indexing", async () => {
+    const date = addCalendarDays(getJerusalemCinemaDate(), 7)!;
+    mocks.getShowtimeRange.mockResolvedValue([
+      {
+        tmdbId: sampleMovie.tmdbId,
+        screeningCity: "Tel Aviv",
+        dateOfShowing: date,
+        cinema: "Cinema City",
+        showtime: "19:30",
+        englishHref: null,
+        hebrewHref: null,
+        screeningTech: "2D",
+        screeningType: "Regular",
+        dubLanguage: null,
+      },
+    ]);
+    const response = createResponse();
+    await seoHandler(
+      createRequest("/api/page", { path: "/showtimes/tel-aviv" }),
+      response as never,
+    );
+    expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    const parsed = parsePublicPageBootstrap(
+      mocks.renderBuiltPublicApplication.mock.calls[0]?.[0],
+    );
+    expect(parsed?.showtimeCity?.showtimes).toEqual([]);
+    expect(parsed?.cityProjection?.showtimes).toHaveLength(1);
+  });
+
+  it("can restore the original city week and both catalogs independently", async () => {
+    vi.stubEnv("KARTISERET_CITY_BOOTSTRAP", "v1");
+    try {
+      const response = createResponse();
+      await seoHandler(
+        createRequest("/api/page", { path: "/showtimes/netanya" }),
+        response as never,
+      );
+      expect(response.statusCode).toBe(200);
+      expect(
+        mocks.renderBuiltPublicApplication.mock.calls[0]?.[0],
+      ).toMatchObject({
+        version: 1,
+        catalogs: {
+          nowPlaying: { mode: "nowPlaying" },
+          comingSoon: { mode: "comingSoon" },
+        },
+        showtimeCity: {
+          city: "Netanya",
+          endDate: addCalendarDays(getJerusalemCinemaDate(), 6),
+        },
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("returns valid but empty city views as noindex and rejects unknown city slugs", async () => {
