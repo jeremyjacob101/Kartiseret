@@ -3,6 +3,10 @@ import {
   getCinemaIdentityById,
   getCinemaPath,
 } from "./cinema-identities.js";
+import {
+  getShowtimesCityPath,
+  getShowtimesCityFromPath,
+} from "./showtime-routes.js";
 import { getCinemaDayDate } from "./showtime-day.js";
 import { addCalendarDays } from "./showtime-links.js";
 import {
@@ -236,9 +240,131 @@ export type CompactCinemaBootstrap = z.infer<
   typeof compactCinemaBootstrapSchema
 >;
 
-// A venue projection must never enter a full catalog cache.
-export const publicPageDocumentSchema = z.discriminatedUnion("version", [
-  publicPageBootstrapSchema,
-  compactCinemaBootstrapSchema,
+// A city shows seven days at first paint. Keep the existing idle expansion
+// in the same publication, without giving the browser a global collection.
+export const CITY_INITIAL_DAYS = 7;
+export const CITY_PREFETCH_DAYS = 15;
+// Only replace an exact, reproducible responsive image list. A changed
+// delivery policy, missing variant or custom source set travels verbatim.
+export function cityArtworkSet(src: string | undefined): string | undefined {
+  const match =
+    /^((?:\/api\/images|https:\/\/img\.seret\.site\/artwork)\/v1\/(poster|backdrop)\/[a-f0-9]{64})\/\d+\.webp$/.exec(
+      src ?? "",
+    );
+  if (!match) return undefined;
+  const widths =
+    match[2] === "poster" ? [185, 240, 300, 342, 780] : [780, 1280];
+  return widths.map((w) => match[1] + "/" + w + ".webp " + w + "w").join(", ");
+}
+const sourceSet = z.union([z.string(), z.literal(true)]).optional();
+const cityMovie = rankedFilm.shape.movie.extend({
+  imageSrcSet: sourceSet,
+  hebrewPosterSrcSet: sourceSet,
+  backdropSrcSet: sourceSet,
+});
+const row = publicShowtimeSchema.shape;
+// The city is shared by the entire schedule. Retain row order and both
+// booking destinations, even for program titles outside the catalogs.
+const cityRow = z.tuple([
+  filmId,
+  row.dateOfShowing,
+  row.cinema,
+  row.showtime,
+  row.englishHref,
+  row.hebrewHref,
+  row.screeningTech,
+  row.screeningType,
+  row.dubLanguage,
+]);
+export const compactCityBootstrapSchema = z
+  .strictObject({
+    version: z.literal(2),
+    pathname: publicPageBootstrapSchema.shape.pathname,
+    language: appLanguageSchema,
+    publicationRevision: publicationRevisionSchema,
+    renderedAt: publicPageBootstrapSchema.shape.renderedAt,
+    theaters: publicTheaterDataSchema,
+    citySchedule: z.strictObject({
+      city: z.string().min(1),
+      publicationRevision: publicationRevisionSchema,
+      startDate: isoDateStringSchema,
+      endDate: isoDateStringSchema,
+      screeningCount: z.number().int().nonnegative(),
+      showtimes: z.array(cityRow),
+      outsideNowPlaying: z.array(filmId),
+      // Catalog order is significant. Program rows outside Now Playing stay
+      // in the schedule but must not become commercial film cards.
+      movies: z.array(cityMovie),
+      otherReleases: z.array(
+        z.strictObject({ tmdbId: filmId, year: movieSchema.shape.year }),
+      ),
+    }),
+  })
+  .refine(
+    ({
+      citySchedule: s,
+      pathname,
+      language,
+      renderedAt,
+      publicationRevision,
+    }) => {
+      const path = getShowtimesCityPath(s.city);
+      const instant = new Date(renderedAt);
+      if (
+        !Number.isFinite(instant.getTime()) ||
+        pathname !== (language === "he" ? "/he" : "") + path ||
+        getShowtimesCityFromPath(path) !== s.city ||
+        s.publicationRevision !== publicationRevision ||
+        s.startDate !== getCinemaDayDate(instant) ||
+        s.endDate !== addCalendarDays(s.startDate, CITY_PREFETCH_DAYS - 1) ||
+        s.screeningCount !== s.showtimes.length
+      )
+        return false;
+      const scheduled = new Set<string>();
+      for (const [id, date] of s.showtimes) {
+        if (date < s.startDate || date > s.endDate) return false;
+        scheduled.add(id);
+      }
+      const unclaimed = new Set(scheduled);
+      for (const id of s.outsideNowPlaying)
+        if (!unclaimed.delete(id)) return false;
+      const ids = new Set<string>(),
+        codes = new Set<string>(),
+        routes = new Set<string>();
+      for (const m of s.movies) {
+        if (!unclaimed.delete(m.tmdbId)) return false;
+        if (
+          (m.imageSrcSet === true && !cityArtworkSet(m.imageSrc)) ||
+          (m.hebrewPosterSrcSet === true &&
+            !cityArtworkSet(m.hebrewPosterSrc)) ||
+          (m.backdropSrcSet === true && !cityArtworkSet(m.backdropSrc))
+        )
+          return false;
+        ids.add(m.tmdbId);
+        if (m.movieCode) {
+          if (codes.has(m.movieCode)) return false;
+          codes.add(m.movieCode);
+        }
+        if (m.publicRouteCode) {
+          if (routes.has(m.publicRouteCode)) return false;
+          routes.add(m.publicRouteCode);
+        }
+      }
+      if (unclaimed.size) return false;
+      for (const m of s.otherReleases) {
+        if (scheduled.has(m.tmdbId) || ids.has(m.tmdbId)) return false;
+        ids.add(m.tmdbId);
+      }
+      return true;
+    },
+    "Inconsistent city bootstrap.",
+  );
+export type CompactCityBootstrap = z.infer<typeof compactCityBootstrapSchema>;
+export const publicPageDocumentSchema = z.union([
+  z.discriminatedUnion("version", [
+    publicPageBootstrapSchema,
+    compactCinemaBootstrapSchema,
+  ]),
+  compactCityBootstrapSchema,
 ]);
 export type PublicPageDocument = z.infer<typeof publicPageDocumentSchema>;

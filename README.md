@@ -296,6 +296,12 @@ Canonical cinema pages use the v2 document when the schedule, film dictionary an
 
 To restore v1 for selected cinemas, set the server variable `KARTISERET_V1_CINEMAS` to comma-separated URL slugs such as `tel-aviv-cinematheque,movieland-afula`. Each slug covers English and Hebrew. Use `*` for all cinemas. The existing `KARTISERET_LEV_BOOTSTRAP=v1` override still applies to Lev Tel Aviv. Apply changes in a replacement deployment with the latest asset archive. Previously cached documents can remain v2 until refreshed. Clear the applicable overrides to resume v2.
 
+### City schedule recovery
+
+Explicit city routes such as `/showtimes/netanya` and `/he/showtimes/netanya` show a seven-day schedule first. The server includes the remaining eight days of the initial 15-day window from the same publication. Loading later dates and opening search can still request catalog data. The national schedule, cinema pages, short links and public API use their existing formats.
+
+Set `KARTISERET_CITY_BOOTSTRAP=v1` in a replacement deployment to restore the original city queries and v1 output in both languages. Keep both readers and the latest release asset archive so cached documents and open tabs still work. Remove the override to resume compact city pages.
+
 ### Movie Notifications
 
 SQL under `supabase/migrations/` is the only schema authority. Existing projects must not replay the baseline; use the current migration ledger; the applied auth cutover is recorded in the [verification ledger](docs/backend-overhaul/verification.md). Browser subscription operations go through protected Express APIs. Python retains guarded service-role table updates, stable delivery IDs and Resend idempotency, but obtains canonical verified recipient email only through the separately authenticated internal application endpoint.
