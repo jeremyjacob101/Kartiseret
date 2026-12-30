@@ -1,10 +1,80 @@
-import { cityArtworkSet, compactCityBootstrapSchema, type CompactCityBootstrap, type PublicPageBootstrap } from "@kartiseret/contracts/public-render";
+import { compactProgramBootstrapSchema, type CompactProgramBootstrap, cityArtworkSet, compactCityBootstrapSchema, type CompactCityBootstrap, type PublicPageBootstrap } from "@kartiseret/contracts/public-render";
 import { getRouteLanguage, stripHebrewRoutePrefix } from "../../src/i18n/localeRouting.js";
 
 function compactSet(src: string | undefined, set: string | undefined) {
   return set !== undefined && cityArtworkSet(src) === set
     ? (true as const)
     : set;
+}
+
+type Data = NonNullable<PublicPageBootstrap["cinematheques"]>["data"];
+function packMovie(movie: Data["movies"][number]) {
+  return {
+    ...movie,
+    imageSrcSet: compactSet(movie.imageSrc, movie.imageSrcSet),
+    hebrewPosterSrcSet: compactSet(
+      movie.hebrewPosterSrc,
+      movie.hebrewPosterSrcSet,
+    ),
+    backdropSrcSet: compactSet(movie.backdropSrc, movie.backdropSrcSet),
+  };
+}
+function packRow(
+  r: Data["showtimes"][number],
+): CompactCityBootstrap["citySchedule"]["showtimes"][number] {
+  return [
+    r.tmdbId,
+    r.dateOfShowing,
+    r.cinema,
+    r.showtime,
+    r.englishHref,
+    r.hebrewHref,
+    r.screeningTech,
+    r.screeningType,
+    r.dubLanguage,
+  ];
+}
+
+export function compactProgramDocument(
+  page: PublicPageBootstrap,
+  links: { movie: Data["movies"][number]; mode: "nowPlaying" | "comingSoon" }[],
+): CompactProgramBootstrap | null {
+  const {
+    cinematheques: program,
+    theaters,
+    pathname,
+    publicationRevision,
+    renderedAt,
+  } = page;
+  if (
+    !program ||
+    !theaters ||
+    page.resolvedRoute ||
+    program.data.showtimes.some((r) => r.screeningCity !== program.city)
+  )
+    return null;
+  const { movies, showtimes, movieCodesStatus } = program.data;
+  const doc: CompactProgramBootstrap = {
+    version: 2,
+    language: getRouteLanguage(pathname),
+    pathname,
+    publicationRevision,
+    renderedAt,
+    theaters,
+    program: {
+      city: program.city,
+      publicationRevision: program.publicationRevision,
+      movieCodesStatus,
+      screeningCount: showtimes.length,
+      movies: movies.map(packMovie),
+      showtimes: showtimes.map(packRow),
+      links: links.map(({ movie, mode }) => ({
+        movie: packMovie(movie),
+        mode,
+      })),
+    },
+  };
+  return compactProgramBootstrapSchema.safeParse(doc).success ? doc : null;
 }
 
 export function compactCityDocument(
@@ -33,16 +103,7 @@ export function compactCityDocument(
   const movies: CompactCityBootstrap["citySchedule"]["movies"] = [],
     otherReleases = [];
   for (const movie of now.movies) {
-    if (ids.delete(movie.tmdbId))
-      movies.push({
-        ...movie,
-        imageSrcSet: compactSet(movie.imageSrc, movie.imageSrcSet),
-        hebrewPosterSrcSet: compactSet(
-          movie.hebrewPosterSrc,
-          movie.hebrewPosterSrcSet,
-        ),
-        backdropSrcSet: compactSet(movie.backdropSrc, movie.backdropSrcSet),
-      });
+    if (ids.delete(movie.tmdbId)) movies.push(packMovie(movie));
     else otherReleases.push({ tmdbId: movie.tmdbId, year: movie.year });
   }
   const doc: CompactCityBootstrap = {
@@ -57,17 +118,7 @@ export function compactCityDocument(
       ...(stripHebrewRoutePrefix(pathname) === "/showtimes"
         ? { national: true as const }
         : {}),
-      showtimes: range.showtimes.map((r) => [
-        r.tmdbId,
-        r.dateOfShowing,
-        r.cinema,
-        r.showtime,
-        r.englishHref,
-        r.hebrewHref,
-        r.screeningTech,
-        r.screeningType,
-        r.dubLanguage,
-      ]),
+      showtimes: range.showtimes.map(packRow),
       outsideNowPlaying: [...ids],
       publicationRevision,
       screeningCount: range.showtimes.length,

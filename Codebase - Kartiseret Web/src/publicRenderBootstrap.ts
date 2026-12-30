@@ -1,5 +1,5 @@
 import { directMoviePageKey, createEmptyShowtimeCityData, mergeShowtimeCityData, movieCatalogQueryKeys, SHOWTIME_WINDOW_DAY_COUNT, showtimeRangeQueryOptions, type CityProjection, type MovieCollectionData } from "./data/movieCatalog.js";
-import { CITY_INITIAL_DAYS, publicPageDocumentSchema, cityArtworkSet, type PublicPageBootstrap } from "@kartiseret/contracts/public-render";
+import { CITY_INITIAL_DAYS, publicPageDocumentSchema, cityArtworkSet, type CompactCityBootstrap, type PublicPageBootstrap } from "@kartiseret/contracts/public-render";
 import { cinemathequeQueryOptions, type CinemathequeData } from "./data/cinemathequeCatalog.js";
 import { getCinemaDayDate, SHOWTIME_TIME_ZONE } from "@kartiseret/contracts/showtime-day";
 import { publicCinemaKey, publicPagePublicationKey } from "./data/publicationRevision.js";
@@ -14,6 +14,7 @@ import type { QueryClient } from "@tanstack/react-query";
 
 type RenderData = Omit<PublicPageBootstrap, "version" | "cinema"> & {
   version: 1 | 2;
+  programLinks?: { mode: "nowPlaying" | "comingSoon"; movie: Movie }[];
   cityProjection?: CityProjection;
   cinema?: NonNullable<PublicPageBootstrap["cinema"]> & {
     catalogOrder?: Movie[];
@@ -112,50 +113,77 @@ function consistentV1(page: PublicPageBootstrap): boolean {
     catalog?.movies.some((movie) => movie.movieCode === path.slice(1, 4)));
 }
 
+type Schedule = CompactCityBootstrap["citySchedule"];
+const expandMovie = (m: Schedule["movies"][number]): Movie => ({
+  ...m,
+  imageSrcSet:
+    m.imageSrcSet === true ? cityArtworkSet(m.imageSrc) : m.imageSrcSet,
+  hebrewPosterSrcSet:
+    m.hebrewPosterSrcSet === true
+      ? cityArtworkSet(m.hebrewPosterSrc)
+      : m.hebrewPosterSrcSet,
+  backdropSrcSet:
+    m.backdropSrcSet === true
+      ? cityArtworkSet(m.backdropSrc)
+      : m.backdropSrcSet,
+});
+function expandRows(city: string, rows: Schedule["showtimes"]) {
+  return rows.map(([
+    tmdbId,
+    dateOfShowing,
+    cinema,
+    showtime,
+    englishHref,
+    hebrewHref,
+    screeningTech,
+    screeningType,
+    dubLanguage,
+  ]) => ({
+    tmdbId,
+    screeningCity: city,
+    dateOfShowing,
+    cinema,
+    showtime,
+    englishHref,
+    hebrewHref,
+    screeningTech,
+    screeningType,
+    dubLanguage,
+  }));
+}
+
 export function parsePublicPageBootstrap(value: unknown): RenderData | null {
   const parsed = publicPageDocumentSchema.safeParse(value);
   if (!parsed.success) return null;
   const page = parsed.data;
   if (page.version === 1) return consistentV1(page) ? page : null;
 
+  if ("program" in page) {
+    const { program, ...document } = page;
+    const { city, publicationRevision, movieCodesStatus, links } = program;
+    return {
+      ...document,
+      catalogs: {},
+      cinematheques: {
+        city,
+        publicationRevision,
+        data: {
+          movieCodesStatus,
+          movies: program.movies.map(expandMovie),
+          showtimes: expandRows(city, program.showtimes),
+        },
+      },
+      programLinks: links.map(({ mode, movie }) => ({
+        mode,
+        movie: expandMovie(movie),
+      })),
+    };
+  }
   if ("citySchedule" in page) {
     const { citySchedule, ...document } = page;
     const { city, startDate, otherReleases } = citySchedule;
-    const movies = citySchedule.movies.map((m) => ({
-      ...m,
-      imageSrcSet:
-        m.imageSrcSet === true ? cityArtworkSet(m.imageSrc) : m.imageSrcSet,
-      hebrewPosterSrcSet:
-        m.hebrewPosterSrcSet === true
-          ? cityArtworkSet(m.hebrewPosterSrc)
-          : m.hebrewPosterSrcSet,
-      backdropSrcSet:
-        m.backdropSrcSet === true
-          ? cityArtworkSet(m.backdropSrc)
-          : m.backdropSrcSet,
-    }));
-    const showtimes = citySchedule.showtimes.map(([
-      tmdbId,
-      dateOfShowing,
-      cinema,
-      showtime,
-      englishHref,
-      hebrewHref,
-      screeningTech,
-      screeningType,
-      dubLanguage,
-    ]) => ({
-      tmdbId,
-      screeningCity: city,
-      dateOfShowing,
-      cinema,
-      showtime,
-      englishHref,
-      hebrewHref,
-      screeningTech,
-      screeningType,
-      dubLanguage,
-    }));
+    const movies = citySchedule.movies.map(expandMovie);
+    const showtimes = expandRows(city, citySchedule.showtimes);
     const endDate = addCalendarDays(startDate, CITY_INITIAL_DAYS - 1)!;
     return {
       ...document,
@@ -375,9 +403,24 @@ export function seedPublicPageQueries(
 
   if (bootstrap.cinematheques) {
     const { city, data } = bootstrap.cinematheques;
+    for (const link of bootstrap.programLinks ?? []) {
+      if (link.movie.movieCode)
+        queryClient.setQueryData(
+          directMoviePageKey(
+            link.movie.movieCode,
+            bootstrap.publicationRevision,
+          ),
+          link,
+          { updatedAt },
+        );
+    }
     queryClient.setQueryData<CinemathequeData>(
       cinemathequeQueryOptions(city, bootstrap.publicationRevision).queryKey,
-      { ...data, publicationRevision: bootstrap.publicationRevision },
+      {
+        ...data,
+        ...(bootstrap.programLinks ? { compactProgram: true as const } : {}),
+        publicationRevision: bootstrap.publicationRevision,
+      },
       { updatedAt },
     );
   }

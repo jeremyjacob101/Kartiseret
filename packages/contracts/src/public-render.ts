@@ -262,6 +262,13 @@ const cityMovie = rankedFilm.shape.movie.extend({
   hebrewPosterSrcSet: sourceSet,
   backdropSrcSet: sourceSet,
 });
+function validArtwork(m: z.infer<typeof cityMovie>) {
+  return !(
+    (m.imageSrcSet === true && !cityArtworkSet(m.imageSrc)) ||
+    (m.hebrewPosterSrcSet === true && !cityArtworkSet(m.hebrewPosterSrc)) ||
+    (m.backdropSrcSet === true && !cityArtworkSet(m.backdropSrc))
+  );
+}
 const row = publicShowtimeSchema.shape;
 // The city is shared by the entire schedule. Retain row order and both
 // booking destinations, even for program titles outside the catalogs.
@@ -276,14 +283,17 @@ const cityRow = z.tuple([
   row.screeningType,
   row.dubLanguage,
 ]);
+const scheduleFields = {
+  version: z.literal(2),
+  pathname: publicPageBootstrapSchema.shape.pathname,
+  language: appLanguageSchema,
+  publicationRevision: publicationRevisionSchema,
+  renderedAt: publicPageBootstrapSchema.shape.renderedAt,
+  theaters: publicTheaterDataSchema,
+};
 export const compactCityBootstrapSchema = z
   .strictObject({
-    version: z.literal(2),
-    pathname: publicPageBootstrapSchema.shape.pathname,
-    language: appLanguageSchema,
-    publicationRevision: publicationRevisionSchema,
-    renderedAt: publicPageBootstrapSchema.shape.renderedAt,
-    theaters: publicTheaterDataSchema,
+    ...scheduleFields,
     citySchedule: z.strictObject({
       // A national document can select a city without changing the URL.
       national: z.literal(true).optional(),
@@ -337,13 +347,7 @@ export const compactCityBootstrapSchema = z
         routes = new Set<string>();
       for (const m of s.movies) {
         if (!unclaimed.delete(m.tmdbId)) return false;
-        if (
-          (m.imageSrcSet === true && !cityArtworkSet(m.imageSrc)) ||
-          (m.hebrewPosterSrcSet === true &&
-            !cityArtworkSet(m.hebrewPosterSrc)) ||
-          (m.backdropSrcSet === true && !cityArtworkSet(m.backdropSrc))
-        )
-          return false;
+        if (!validArtwork(m)) return false;
         ids.add(m.tmdbId);
         if (m.movieCode) {
           if (codes.has(m.movieCode)) return false;
@@ -364,11 +368,75 @@ export const compactCityBootstrapSchema = z
     "Inconsistent city bootstrap.",
   );
 export type CompactCityBootstrap = z.infer<typeof compactCityBootstrapSchema>;
+// Programs are open-ended and independent of commercial release windows.
+export const compactProgramBootstrapSchema = z
+  .strictObject({
+    ...scheduleFields,
+    program: z.strictObject({
+      city: appLocationSchema,
+      publicationRevision: publicationRevisionSchema,
+      movieCodesStatus: publicCinemathequeDataSchema.shape.movieCodesStatus,
+      screeningCount: z.number().int().nonnegative(),
+      movies: z.array(cityMovie),
+      showtimes: z.array(cityRow),
+      links: z.array(
+        z.strictObject({
+          mode: z.enum(["nowPlaying", "comingSoon"]),
+          movie: cityMovie,
+        }),
+      ),
+    }),
+  })
+  .refine(
+    ({ program, pathname, language, publicationRevision, renderedAt }) => {
+      const instant = new Date(renderedAt);
+      if (
+        !Number.isFinite(instant.getTime()) ||
+        pathname !== (language === "he" ? "/he" : "") + "/cinematheques" ||
+        program.publicationRevision !== publicationRevision ||
+        program.screeningCount !== program.showtimes.length
+      )
+        return false;
+      const start = getCinemaDayDate(instant);
+      const ids = new Set<string>();
+      for (const [id, date] of program.showtimes) {
+        if (date < start) return false;
+        ids.add(id);
+      }
+      const owners = new Map<string, string>();
+      for (const movie of program.movies) {
+        if (!ids.delete(movie.tmdbId) || !validArtwork(movie)) return false;
+        if (movie.movieCode) {
+          if (
+            owners.has(movie.movieCode) ||
+            program.movieCodesStatus !== "ready"
+          )
+            return false;
+          owners.set(movie.movieCode, movie.tmdbId);
+        }
+      }
+      return (
+        !ids.size &&
+        program.links.every(
+          ({ movie }) =>
+            !!movie.movieCode &&
+            owners.get(movie.movieCode) === movie.tmdbId &&
+            owners.delete(movie.movieCode) &&
+            validArtwork(movie),
+        )
+      );
+    },
+    "Inconsistent cinematheque program.",
+  );
+export type CompactProgramBootstrap = z.infer<
+  typeof compactProgramBootstrapSchema
+>;
 export const publicPageDocumentSchema = z.union([
   z.discriminatedUnion("version", [
     publicPageBootstrapSchema,
     compactCinemaBootstrapSchema,
   ]),
   compactCityBootstrapSchema,
+  compactProgramBootstrapSchema,
 ]);
 export type PublicPageDocument = z.infer<typeof publicPageDocumentSchema>;

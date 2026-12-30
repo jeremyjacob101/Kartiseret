@@ -302,6 +302,10 @@ The national pages `/showtimes` and `/he/showtimes` keep their national canonica
 
 Set `KARTISERET_NATIONAL_BOOTSTRAP=v1` in a replacement deployment to restore the original national queries, both catalogs and the seven-day document. This leaves explicit city and cinema routes unchanged. Keep both readers and the latest release asset archive.
 
+Both languages of `/cinematheques` carry the selected city's open-ended program and theater directory. Only verified commercial matches seed individual film routes. Program-only links still load the public film page and uncoded entries keep their local details. A different city can request the same scoped links in its existing revision-pinned program read. Full catalogs load on search or as a compatibility fallback for older responses. The nationwide search and short-route contracts are unchanged.
+
+Set `KARTISERET_CINEMATHEQUES_BOOTSTRAP=v1` in a replacement deployment to restore both full catalogs and the previous hub document. Retain the current asset archive.
+
 ### City schedule recovery
 
 Explicit city routes such as `/showtimes/netanya` and `/he/showtimes/netanya` show a seven-day schedule first. The server includes the remaining eight days of the initial 15-day window from the same publication. Loading later dates and opening search can still request catalog data. The national schedule, cinema pages, short links and public API use their existing formats.

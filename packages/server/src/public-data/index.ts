@@ -3,6 +3,7 @@ export {
   getMovieByPermanentCode,
   getMovieCatalog,
   getCinemathequeData,
+  getCinemathequeLinks,
   getPublicTheaterData,
   getMovieShowtimes,
   getCinemaPageData,

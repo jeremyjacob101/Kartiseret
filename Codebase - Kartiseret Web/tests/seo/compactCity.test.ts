@@ -1,7 +1,7 @@
 import { showtimeCityQueryOptions, fixedAppDateString, setAppRenderInstant, loadAdditionalShowtimeDays, movieCatalogQueryKeys, findMovieByCode, type ShowtimeCityData } from "../../src/data/movieCatalog";
 import { parsePublicPageBootstrap, seedPublicPageQueries } from "../../src/publicRenderBootstrap";
 import { cityArtworkSet, type PublicPageBootstrap } from "@kartiseret/contracts/public-render";
-import { compactCityDocument } from "../../server/seo/compactCity";
+import { compactProgramDocument, compactCityDocument } from "../../server/seo/compactCity";
 import { queryClient } from "../../src/lib/queryClient";
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
@@ -285,6 +285,111 @@ describe("compact city schedule", () => {
       const doc = wire();
       change(doc);
       expect(parsePublicPageBootstrap(doc)).toBeNull();
+    }
+  });
+});
+
+describe("cinematheque program", () => {
+  const local = { ...second, movieCode: undefined };
+  const data = {
+    movies: [movie, local, inactive],
+    movieCodesStatus: "ready" as const,
+    showtimes: [
+      row,
+      { ...row, tmdbId: local.tmdbId },
+      { ...row, tmdbId: inactive.tmdbId, dateOfShowing: "2027-01-03" },
+    ],
+  };
+  const input: PublicPageBootstrap = {
+    ...page(),
+    catalogs: {},
+    showtimeCity: undefined,
+    pathname: "/cinematheques",
+    cinematheques: { city: "Netanya", publicationRevision: "9", data },
+  };
+  const links = [
+    {
+      mode: "comingSoon" as const,
+      movie: { ...movie, title: "Commercial edition" },
+    },
+  ];
+  it.each(["/cinematheques", "/he/cinematheques"])(
+    "round trips %s, including late, program-only and uncoded films",
+    (pathname) => {
+      const doc = compactProgramDocument({ ...input, pathname }, links)!;
+      expect(doc.program.movies[0]?.imageSrcSet).toBe(true);
+      const result = parsePublicPageBootstrap(JSON.parse(JSON.stringify(doc)))!;
+      expect(result.cinematheques).toEqual(input.cinematheques);
+      expect(result.catalogs).toEqual({});
+      const client = new QueryClient();
+      seedPublicPageQueries(client, result);
+      expect(
+        client.getQueriesData({
+          queryKey: movieCatalogQueryKeys.collections(),
+        }),
+      ).toEqual([]);
+      expect(findMovieByCode("Ab1", client)).toEqual(links[0]);
+      expect(findMovieByCode("B03", client)).toBeNull();
+      client.clear();
+    },
+  );
+  it("rejects stale or incomplete program data and inconsistent commercial links", () => {
+    const doc = compactProgramDocument(input, links)!;
+    const p = doc.program;
+    for (const change of [
+      { publicationRevision: "8" },
+      { screeningCount: 1 },
+      { movies: p.movies.slice(1) },
+      { movies: [...p.movies, ...p.movies] },
+      { links: [...p.links, ...p.links] },
+      {
+        links: [
+          { mode: "nowPlaying", movie: { ...movie, tmdbId: inactive.tmdbId } },
+        ],
+      },
+      { movieCodesStatus: "failed" },
+      {
+        showtimes: p.showtimes.map(([id, , ...rest]) => [
+          id,
+          "2026-10-30",
+          ...rest,
+        ]),
+      },
+    ]) {
+      expect(
+        parsePublicPageBootstrap({ ...doc, program: { ...p, ...change } }),
+      ).toBeNull();
+    }
+    for (const change of [
+      { language: "he" },
+      { pathname: "/showtimes" },
+      { catalogs: {} },
+    ])
+      expect(parsePublicPageBootstrap({ ...doc, ...change })).toBeNull();
+    expect(
+      compactProgramDocument(
+        {
+          ...input,
+          cinematheques: { ...input.cinematheques!, city: "Jerusalem" },
+        },
+        links,
+      ),
+    ).toBeNull();
+  });
+  it("keeps empty and failed-code programs readable without inventing links", () => {
+    for (const movies of [[], [local]]) {
+      const failed = {
+        movies,
+        movieCodesStatus: "failed" as const,
+        showtimes: movies.map((m) => ({ ...row, tmdbId: m.tmdbId })),
+      };
+      const doc = compactProgramDocument(
+        { ...input, cinematheques: { ...input.cinematheques!, data: failed } },
+        [],
+      );
+      expect(parsePublicPageBootstrap(doc)?.cinematheques?.data).toEqual(
+        failed,
+      );
     }
   });
 });

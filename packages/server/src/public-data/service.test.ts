@@ -7,6 +7,7 @@ import {
   getMovieByPermanentCode,
   getMovieCatalog,
   getCinemathequeData,
+  getCinemathequeLinks,
   getMovieShowtimes,
   getPublicTheaterData,
   getShowtimeRange,
@@ -1180,4 +1181,53 @@ it.each([
     state === "valid" ? "Ab1" : undefined,
   );
   expect(repo.findMovieCodes).toHaveBeenCalledTimes(1);
+});
+
+it("limits commercial lookups to verified program codes and prefers Now Playing", async () => {
+  const repo = createRepository({
+    findNowPlayingMoviesByIds: vi.fn(async () => [
+      nowPlaying,
+      { ...nowPlaying, tmdbId: 9100003, soloUpdate: true },
+    ]),
+    findComingSoonMoviesByIds: vi.fn(async () => [
+      comingSoon,
+      { ...comingSoon, tmdbId: 9100001 },
+    ]),
+  });
+  const [first] = (await getMovieCatalog(createRepository(), "nowPlaying"))
+    .movies;
+  const program = {
+    movies: [
+      first!,
+      { ...first!, tmdbId: "9100002", movieCode: "Ab2" },
+      { ...first!, tmdbId: "9100003", movieCode: "Ab3" },
+      { ...first!, tmdbId: "9100004", movieCode: undefined },
+    ],
+    showtimes: [],
+    movieCodesStatus: "ready" as const,
+  };
+  expect(await getCinemathequeLinks(repo, { ...program, movies: [] })).toEqual(
+    [],
+  );
+  expect(repo.findNowPlayingMoviesByIds).not.toHaveBeenCalled();
+  expect(await getCinemathequeLinks(repo, program)).toMatchObject([
+    { mode: "nowPlaying", movie: { movieCode: "Ab1", tmdbId: "9100001" } },
+    { mode: "comingSoon", movie: { movieCode: "Ab2", tmdbId: "9100002" } },
+  ]);
+  for (const fn of [
+    repo.findNowPlayingMoviesByIds,
+    repo.findComingSoonMoviesByIds,
+  ])
+    expect(fn).toHaveBeenCalledExactlyOnceWith([
+      "9100001",
+      "9100002",
+      "9100003",
+    ]);
+  for (const fn of [
+    repo.findNowPlayingRows,
+    repo.findComingSoonRows,
+    repo.findMovieCodes,
+  ])
+    expect(fn).not.toHaveBeenCalled();
+  expect(await getCinemathequeLinks(createRepository(), program)).toBeNull();
 });

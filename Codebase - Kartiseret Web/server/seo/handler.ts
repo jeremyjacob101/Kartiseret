@@ -1,5 +1,5 @@
-import { getMovieCatalog, getCinemathequeData, getCinemaPageData, getMovieByPermanentCode, getMovieShowtimes, getPublicTheaterData, getShowtimeRange, withPublicationSnapshot, type PublicCinemaPageContext } from "@kartiseret/server/public-data";
-import { privatePageDisplaySchema, publicPageBootstrapSchema, type PrivatePageDisplay, type PublicPageBootstrap, CITY_PREFETCH_DAYS, type CompactCityBootstrap, type CompactCinemaBootstrap } from "@kartiseret/contracts/public-render";
+import { getMovieCatalog, getCinemathequeLinks, getCinemathequeData, getCinemaPageData, getMovieByPermanentCode, getMovieShowtimes, getPublicTheaterData, getShowtimeRange, withPublicationSnapshot, type PublicCinemaPageContext } from "@kartiseret/server/public-data";
+import { privatePageDisplaySchema, publicPageBootstrapSchema, type PrivatePageDisplay, type PublicPageBootstrap, CITY_PREFETCH_DAYS, type CompactProgramBootstrap, type CompactCityBootstrap, type CompactCinemaBootstrap } from "@kartiseret/contracts/public-render";
 import { getZonedDateTimeParts, SHOWTIME_GRACE_PERIOD_MINUTES, createShowtimeInclusionPredicate, getCinemaDayDate, shouldIncludeShowtime, SHOWTIME_TIME_ZONE } from "@kartiseret/contracts/showtime-day";
 import { getPublicRouteRenderPath, isSecureEmailActionPath, isNamedPagePath, isIndexableNamedPagePath, isReservedRouteSegment } from "@kartiseret/contracts/public-routes";
 import { injectRenderedApplication, injectSeoPage, SITE_ORIGIN, buildSitemapXml, safeHttpUrl, getRequestOrigin } from "./renderHtml.js";
@@ -17,6 +17,7 @@ import { preloadPublicRenderer, renderBuiltPublicApplication } from "./renderer.
 import { getProductionDataRuntime } from "@kartiseret/server/public-production";
 import { listingSeo, cinemaSeo, filmSeo } from "../../src/routing/publicSeo.js";
 import { HomepageFeaturedService } from "@kartiseret/server/homepage-featured";
+import { compactProgramDocument, compactCityDocument } from "./compactCity.js";
 import { homepageCachePolicy } from "@kartiseret/contracts/homepage-featured";
 import { socialPreviewImageUrl } from "@kartiseret/contracts/social-preview";
 import type { VercelRequest, VercelResponse } from "../og/vercelTypes.js";
@@ -25,7 +26,6 @@ import type { PublicRoute } from "@kartiseret/contracts/public-routes";
 import { ALL_LOCATIONS } from "@kartiseret/contracts/preferences";
 import { logErrorSafely } from "@kartiseret/server/logging";
 import { compactCinemaDocument } from "./compactCinema.js";
-import { compactCityDocument } from "./compactCity.js";
 import { filmInventory } from "./inventory.js";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -754,9 +754,15 @@ async function getListingPage(
       (path === "/showtimes"
         ? process.env.KARTISERET_NATIONAL_BOOTSTRAP !== "v1"
         : !!explicitCity && process.env.KARTISERET_CITY_BOOTSTRAP !== "v1");
+    const compactProgram =
+      !!cityLanguage &&
+      path === "/cinematheques" &&
+      process.env.KARTISERET_CINEMATHEQUES_BOOTSTRAP !== "v1";
     const [nowPlaying, comingSoon, theaters] = await Promise.all([
-      path === "/soons" ? undefined : getMovieCatalog(repository, "nowPlaying"),
-      path === "/movies" || compactCity
+      path === "/soons" || compactProgram
+        ? undefined
+        : getMovieCatalog(repository, "nowPlaying"),
+      path === "/movies" || compactCity || compactProgram
         ? undefined
         : getMovieCatalog(repository, "comingSoon"),
       ["/", "/movies", "/soons"].includes(path)
@@ -791,6 +797,26 @@ async function getListingPage(
         data: page.cinemathequeData,
       };
     }
+    if (compactProgram && cityLanguage && extra.cinematheques) {
+      const links = await getCinemathequeLinks(
+        repository,
+        extra.cinematheques.data,
+      );
+      const bootstrap = pageBootstrapFields(
+        path,
+        publicationRevision,
+        instant,
+        {},
+        extra,
+      );
+      const compact =
+        links &&
+        compactProgramDocument(
+          { ...bootstrap, pathname: localizePathname(path, cityLanguage) },
+          links,
+        );
+      if (compact) return { ...page, bootstrap, compact };
+    }
     if (compactCity && cityLanguage && extra.showtimeCity) {
       // Keep the original week for SEO and fallback. Only the v2 reader
       // receives the rest of the existing idle window.
@@ -817,10 +843,13 @@ async function getListingPage(
       publicationRevision,
       instant,
       {
-        nowPlaying,
-        comingSoon: compactCity
-          ? await getMovieCatalog(repository, "comingSoon")
-          : comingSoon,
+        nowPlaying: compactProgram
+          ? await getMovieCatalog(repository, "nowPlaying")
+          : nowPlaying,
+        comingSoon:
+          compactCity || compactProgram
+            ? await getMovieCatalog(repository, "comingSoon")
+            : comingSoon,
       },
       extra,
     );
@@ -1300,7 +1329,11 @@ export default async function handler(
         let pageResult: {
           page: Parameters<typeof injectSeoPage>[1];
           bootstrap: PublicPageBootstrap;
-          compact?: CompactCinemaBootstrap | CompactCityBootstrap | null;
+          compact?:
+            | CompactCinemaBootstrap
+            | CompactCityBootstrap
+            | CompactProgramBootstrap
+            | null;
         } | null = null;
         if (route === "movie") {
           const routeCode = Array.isArray(request.query.routeCode)

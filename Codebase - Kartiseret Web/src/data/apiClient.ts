@@ -88,6 +88,7 @@ export async function getPublicationResponse<Schema extends z.ZodType>(
   signal?: AbortSignal,
   expectedRevision?: string,
   privateBody?: unknown,
+  extraHeaders?: Record<string, string>,
 ): Promise<{ response: z.output<Schema>; revision: string }> {
   // A freshly mounted observer can be replaced in the same turn. Let
   // cancellation win before opening a second private transport.
@@ -111,6 +112,7 @@ export async function getPublicationResponse<Schema extends z.ZodType>(
             body: JSON.stringify(privateBody),
           }),
       headers: {
+        ...extraHeaders,
         ...(privateBody === undefined
           ? {}
           : { "Content-Type": "application/json" }),

@@ -3,10 +3,10 @@ import { loadAllShowtimesPageModule, loadCinemaPageModule, loadCinemathequesPage
 import { homepageAdminQueryOptions, homepageHighlightMutationOptions, removeHomepageHighlightMutationOptions, homepageFeaturedQueryOptions, type HomepageMovieHighlight } from "./data/homepageFeatured";
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEventHandler, type ReactNode } from "react";
 import { filterMoviesByReleaseCategory, getMovieReleaseCategory, MOVIE_RELEASE_CATEGORY_LABELS, type MovieReleaseCategory } from "./domain/movieRelease";
+import { cinemathequeQueryOptions, getCinemathequeDateRange, nationwideCinemathequeQueryOptions } from "./data/cinemathequeCatalog";
 import { MovieScroller, type MovieScrollerProps, type MovieScrollerJumpRequest } from "./components/scroller/MovieScroller";
 import { getPublicRouteRenderPath, isReservedRouteSegment, publicRouteSchema } from "@kartiseret/contracts/public-routes";
 import { INTRO_LEADING_CARD_COUNT, INTRO_TARGET_CARD_COUNT } from "./components/scroller/MovieScrollerBase";
-import { getCinemathequeDateRange, nationwideCinemathequeQueryOptions } from "./data/cinemathequeCatalog";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router";
 import { getShowtimesCityFromPath, getShowtimesCityPath } from "@kartiseret/contracts/showtime-routes";
 import type { HomepageFeaturedResponse } from "@kartiseret/contracts/homepage-featured";
@@ -845,8 +845,21 @@ function MainApplication() {
   const compactCityReady =
     pathname === "/showtimes" ||
     (!!routeShowtimesCity && !!showtimeCityQuery.data?.cityProjection);
+  // The page owns the fetch. Observe its result to fall back to the
+  // existing collections if a previous deployment serves the city API.
+  const onProgram = pathname === "/cinematheques";
+  const program = useQuery({
+    ...cinemathequeQueryOptions(selectedCity, publicationRevision),
+    enabled: false,
+    subscribed: onProgram,
+  });
+  const compactProgramReady =
+    onProgram && (!program.data || program.data.compactProgram);
   const deferCatalog =
-    directMovieReady || compactCinemaReady || compactCityReady;
+    directMovieReady ||
+    compactCinemaReady ||
+    compactCityReady ||
+    !!compactProgramReady;
   const shouldLoadCatalog =
     pathname !== "/user" &&
     !informationPage &&
