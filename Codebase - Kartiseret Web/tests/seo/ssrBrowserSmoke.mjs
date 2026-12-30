@@ -1,4 +1,4 @@
-import { cases, legacyPathToCode, makeBootstrap, publicRouteFixtures, renderPublicApplication } from "./ssrBuiltOutput.mjs";
+import { cases, compactFixture, legacyPathToCode, makeBootstrap, publicRouteFixtures, renderPublicApplication } from "./ssrBuiltOutput.mjs";
 import { addCalendarDays, decodeStructuredShowtimeShareCode } from "@kartiseret/contracts/showtime-links";
 import { DEFAULT_SHOWTIME_PREFERENCES } from "@kartiseret/contracts/showtime-preferences";
 import { getShowtimesCityFromPath } from "@kartiseret/contracts/showtime-routes";
@@ -115,11 +115,13 @@ async function htmlFor(
     )
     .replace(
       "</body>",
-      `<script id="kartiseret-bootstrap" type="application/json">${bootstrapJson}</script><script>window.__KARTISERET_BOOTSTRAP__=JSON.parse(document.getElementById("kartiseret-bootstrap").textContent||"null")</script>${displayScript}</body>`,
+      `<script id="kartiseret-bootstrap" type="application/json">${bootstrapJson}</script><script>try{window.__KARTISERET_BOOTSTRAP__=JSON.parse(document.getElementById("kartiseret-bootstrap").textContent||"null")}catch{window.__KARTISERET_BOOTSTRAP__=null}</script>${displayScript}</body>`,
     );
   return html;
 }
 
+const bootstrapJsonPattern =
+  /(<script id="kartiseret-bootstrap"[^>]*>).*?(?=<\/script>)/s;
 const server = createServer(async (request, response) => {
   try {
     const url = new URL(request.url ?? "/", "http://localhost");
@@ -263,7 +265,14 @@ const server = createServer(async (request, response) => {
                 ],
           }
         : undefined;
-    const html = await htmlFor(pathname, bootstrap, clientBootstrap, display);
+    const fixture = url.searchParams.get("bootstrap");
+    if (fixture === "compact") clientBootstrap = compactFixture(bootstrap);
+    if (fixture === "unknown") clientBootstrap = { ...bootstrap, version: 99 };
+    if (fixture === "incomplete")
+      clientBootstrap = { ...bootstrap, catalogs: {} };
+    let html = await htmlFor(pathname, bootstrap, clientBootstrap, display);
+    if (fixture === "truncated")
+      html = html.replace(bootstrapJsonPattern, '$1{"version":');
     response.writeHead(200, {
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "no-store",
@@ -285,6 +294,49 @@ const baseUrl = `http://127.0.0.1:${address.port}`;
 const browser = await chromium.launch({ headless: true });
 
 try {
+  for (const prefix of ["", "/he"]) {
+    const page = await browser.newPage({ reducedMotion: "reduce" });
+    const errors = [];
+    let requests = 0;
+    page.on("pageerror", (error) => errors.push(error.message));
+    page.on("request", (request) => {
+      if (request.resourceType() === "document") requests++;
+    });
+    await page.route("**/*", (route) =>
+      route
+        .request()
+        .url()
+        .startsWith(baseUrl + "/")
+        ? route.continue()
+        : route.abort());
+    for (const fixture of ["unknown", "incomplete", "truncated"]) {
+      const before = requests;
+      await page.goto(baseUrl + prefix + "/movies?bootstrap=" + fixture);
+      const alert = page.getByRole("alert").filter({
+        has: page.getByRole("button", {
+          name: prefix ? "טעינה מחדש" : "Reload page",
+        }),
+      });
+      await expect(alert).toHaveCount(1);
+      await expect(page.locator("#root[data-ssr=true] h1")).toBeVisible();
+      assert.equal(requests, before + 1);
+    }
+    await page.goto(
+      baseUrl + prefix + "/cinemas/cinema-city-jerusalem?bootstrap=compact",
+    );
+    await page.waitForFunction(
+      () =>
+        Object.keys(document.querySelector("#root .app-shell")).some((key) =>
+          key.startsWith("__reactFiber")),
+      null,
+      { timeout: 5000 },
+    );
+    await expect(page.locator("[data-route-load-error]")).toHaveCount(0);
+    await expect(page.locator('details a[href$="/Ab1"]')).toHaveCount(1);
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+
   const privateHome = await browser.newPage({ reducedMotion: "reduce" });
   const privateHomeErrors = [];
   privateHome.on("pageerror", (error) => privateHomeErrors.push(error.message));

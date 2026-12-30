@@ -128,6 +128,13 @@ export function injectRenderedApplication(
     throw new Error("The built HTML does not contain an empty React root.");
   }
   const root = `<div id="root" data-ssr="true">${markup}</div>`;
+  if (
+    !bootstrap ||
+    typeof bootstrap !== "object" ||
+    !("version" in bootstrap) ||
+    bootstrap.version !== 1
+  )
+    throw new Error("Only v1 public documents can be emitted.");
   const bootstrapJson = escapeJsonLd(bootstrap);
   const preloadTags = [...new Set(initialImagePreloadUrls)]
     .flatMap((value) => {
@@ -145,7 +152,7 @@ export function injectRenderedApplication(
       ];
     })
     .join("");
-  const scripts = `<script id="kartiseret-bootstrap" type="application/json">${bootstrapJson}</script><script>window.__KARTISERET_BOOTSTRAP__=JSON.parse(document.getElementById("kartiseret-bootstrap").textContent||"null")</script>`;
+  const scripts = `<script id="kartiseret-bootstrap" type="application/json">${bootstrapJson}</script><script>try{window.__KARTISERET_BOOTSTRAP__=JSON.parse(document.getElementById("kartiseret-bootstrap").textContent||"null")}catch{window.__KARTISERET_BOOTSTRAP__=null}</script>`;
   const displayScript = display
     ? `<script id="kartiseret-display" type="application/json">${escapeJsonLd(display)}</script>`
     : "";

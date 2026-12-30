@@ -252,6 +252,38 @@ export function makeBootstrap(pathname) {
   });
 }
 
+// Test data only. No public writer or handler selects this representation.
+export function compactFixture(page) {
+  const { pathname, renderedAt, publicationRevision, language = "en" } = page;
+  const { screenings, ...venue } = page.cinema;
+  const byId = {};
+  for (const { movie } of screenings) {
+    const rank = page.catalogs.nowPlaying.movies.findIndex(
+      (m) => m.tmdbId === movie.tmdbId,
+    );
+    byId[movie.tmdbId] = { movie, rank: rank < 0 ? null : rank };
+  }
+  return {
+    version: 2,
+    pathname,
+    renderedAt,
+    publicationRevision,
+    language,
+    coverage: {
+      films: "full",
+      ranking: "nowPlaying",
+      screenings: "cinema",
+      screeningCount: screenings.length,
+    },
+    films: { publicationRevision, byId },
+    cinema: {
+      ...venue,
+      publicationRevision,
+      screenings: screenings.map((row) => row.screening),
+    },
+  };
+}
+
 export const cases = [
   ["/", "Now Playing"],
   ["/movies", "SSR Test Movie"],
@@ -327,6 +359,35 @@ if (isStandalone) {
     assert.ok(
       !markup.includes("seo-content"),
       `${pathname} has no separate SEO fallback`,
+    );
+  }
+
+  for (const language of ["en", "he"]) {
+    const page = makeBootstrap("/cinemas/cinema-city-jerusalem");
+    page.language = language;
+    if (language === "he") page.pathname = "/he" + page.pathname;
+    page.cinema.screenings.push({
+      movie: comingSoonMovie,
+      screening: {
+        ...screening,
+        tmdbId: comingSoonMovie.tmdbId,
+        showtime: "23:58",
+      },
+    });
+    page.cinema.screenings.reverse();
+    const compact = compactFixture(page);
+    assert.equal(
+      await renderPublicApplication(compact),
+      await renderPublicApplication(page),
+    );
+    compact.cinema.screenings[0].tmdbId = "404";
+    await assert.rejects(
+      renderPublicApplication(compact),
+      /Invalid public page bootstrap/,
+    );
+    await assert.rejects(
+      renderPublicApplication({ ...page, version: 3 }),
+      /Invalid public page bootstrap/,
     );
   }
 

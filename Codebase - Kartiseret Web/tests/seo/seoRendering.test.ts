@@ -9,6 +9,7 @@ describe("SEO HTML rendering", () => {
       "utf8",
     );
     const html = injectRenderedApplication(template, "<main>Home</main>", {
+      version: 1,
       pathname: "/",
     });
     const tmdbHints = html.match(
@@ -42,7 +43,11 @@ describe("SEO HTML rendering", () => {
     const html = injectRenderedApplication(
       '<html><head></head><body><div id="root"></div></body></html>',
       "<main><h1>Movie</h1></main>",
-      { pathname: "/Ab3", title: "</script><script>alert(1)</script>" },
+      {
+        version: 1,
+        pathname: "/Ab3",
+        title: "</script><script>alert(1)</script>",
+      },
       [
         "https://image.tmdb.org/t/p/w342/poster.jpg?size=1&lang=en",
         "https://image.tmdb.org/t/p/w342/poster.jpg?size=1&lang=en",
@@ -66,11 +71,29 @@ describe("SEO HTML rendering", () => {
     expect(html).not.toContain("images.example.test");
   });
 
+  it("keeps emission at v1 and escapes public script delimiters and line separators", () => {
+    const template = '<html><body><div id="root"></div></body></html>';
+    for (const version of [undefined, 2, 3]) {
+      expect(() =>
+        injectRenderedApplication(template, "", { version })).toThrow(/v1/);
+    }
+    const data = {
+      version: 1,
+      title: "שלום </script><script>bad()</script> & $&\u2028\u2029",
+    };
+    const html = injectRenderedApplication(template, "", data);
+    const encoded = html.match(
+      /id="kartiseret-bootstrap"[^>]*>(.*?)<\/script>/s,
+    )![1]!;
+    expect(encoded).not.toMatch(/[<>&\u2028\u2029]/);
+    expect(JSON.parse(encoded)).toEqual(data);
+  });
+
   it("sets Hebrew document language and direction on localized renders", () => {
     const html = injectRenderedApplication(
       '<html lang="en"><head></head><body><div id="root"></div></body></html>',
       "<main><h1>שלום</h1></main>",
-      { pathname: "/he/home0000", language: "he" },
+      { version: 1, pathname: "/he/home0000", language: "he" },
     );
 
     expect(html).toContain('<html lang="he" dir="rtl"');
@@ -82,6 +105,7 @@ describe("SEO HTML rendering", () => {
       '<html><head></head><body><div id="root"></div></body></html>',
       "<main>Home</main>",
       {
+        version: 1,
         pathname: "/home0000",
         resolvedRoute: { renderPath: "/" },
       },
@@ -103,7 +127,7 @@ describe("SEO HTML rendering", () => {
     const html = injectRenderedApplication(
       `<html><head></head><body><div id="root"></div></body></html>`,
       `<main><h1>${replacementTokens}</h1></main>`,
-      { pathname: "/Ab3", title: replacementTokens },
+      { version: 1, pathname: "/Ab3", title: replacementTokens },
     );
 
     expect(withMetadata).toContain("<title>$&amp;|$`|$&#039;</title>");
