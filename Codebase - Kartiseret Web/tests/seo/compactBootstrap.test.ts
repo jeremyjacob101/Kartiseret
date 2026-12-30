@@ -3,8 +3,8 @@ import { parsePublicPageBootstrap, seedPublicPageQueries } from "../../src/publi
 import { publicCinemaKey, publicPagePublicationKey } from "../../src/data/publicationRevision";
 import { getCinemaIdentityFromPath } from "@kartiseret/contracts/cinema-identities";
 import { injectRenderedApplication } from "../../server/seo/renderHtml";
+import { compactCinemaDocument } from "../../server/seo/compactCinema";
 import { movieCatalogQueryKeys } from "../../src/data/movieCatalog";
-import { compactLevDocument } from "../../server/seo/compactCinema";
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { sampleMovie } from "../fixtures";
@@ -333,14 +333,14 @@ function levPage(): PublicPageBootstrap {
   };
 }
 
-describe("Lev document writer", () => {
+describe("cinema document writer", () => {
   it.each(["en", "he"] as const)(
     "keeps the %s URL independent of display settings, preserving all rows and global ranks",
     (language) => {
       const page = levPage();
       page.pathname = (language === "he" ? "/he" : "") + levPath;
       page.language = language === "he" ? "en" : "he";
-      const wire = compactLevDocument(page)!;
+      const wire = compactCinemaDocument(page)!;
       expect(wire.language).toBe(language);
       expect(wire).not.toHaveProperty("catalogs");
       expect(Object.keys(wire.films.byId)).toEqual(["101", "202"]);
@@ -367,46 +367,101 @@ describe("Lev document writer", () => {
   it("keeps unranked and empty venues distinct from an incomplete document", () => {
     const page = levPage();
     page.catalogs.nowPlaying!.movies = [];
-    expect(compactLevDocument(page)?.films.byId["101"]?.rank).toBeNull();
+    expect(compactCinemaDocument(page)?.films.byId["101"]?.rank).toBeNull();
     page.cinema!.screenings = [];
-    expect(compactLevDocument(page)?.coverage.screeningCount).toBe(0);
-    expect(compactLevDocument({ ...page, catalogs: {} })).toBeNull();
+    expect(compactCinemaDocument(page)?.coverage.screeningCount).toBe(0);
+    expect(compactCinemaDocument({ ...page, catalogs: {} })).toBeNull();
   });
   it("falls back on an inconsistent revision, movie or screening and leaves v1 unchanged", () => {
     const page = levPage();
     expect(
-      compactLevDocument({ ...page, publicationRevision: "8" }),
+      compactCinemaDocument({ ...page, publicationRevision: "8" }),
     ).toBeNull();
-    expect(compactLevDocument({ ...page, pathname })).toBeNull();
+    expect(compactCinemaDocument({ ...page, pathname })).toBeNull();
     const pair = page.cinema!.screenings[2]!;
     pair.movie = { ...pair.movie, title: "Conflict" };
-    expect(compactLevDocument(page)).toBeNull();
+    expect(compactCinemaDocument(page)).toBeNull();
     pair.screening.tmdbId = "202";
-    expect(compactLevDocument(page)).toBeNull();
+    expect(compactCinemaDocument(page)).toBeNull();
     expect(pair.movie.title).toBe("Conflict");
     expect(() =>
-      injectRenderedApplication(
-        '<div id="root"></div>',
-        "",
-        fixture(),
-      )).toThrow(/Lev/);
+      injectRenderedApplication('<div id="root"></div>', "", {
+        ...fixture(),
+        pathname: levPath,
+      })).toThrow(/cinema/);
   });
   it.each([{ screeningCity: "Haifa" }, { cinema: "Another" }])(
     "checks a venue change after repeated rows %o",
     (fields) => {
       const page = levPage();
-      const wire = compactLevDocument(page)!;
+      const wire = compactCinemaDocument(page)!;
       Object.assign(wire.cinema.screenings[2]!, fields);
       expect(parsePublicPageBootstrap(wire)).toBeNull();
       Object.assign(page.cinema!.screenings[2]!.screening, fields);
-      expect(compactLevDocument(page)).toBeNull();
+      expect(compactCinemaDocument(page)).toBeNull();
     },
   );
+  it.each(["en", "he"] as const)(
+    "preserves a mixed %s schedule through day 30 and later discovery",
+    (language) => {
+      const page = levPage();
+      const artPath = "/cinemas/tel-aviv-cinematheque";
+      const art = getCinemaIdentityFromPath(artPath)!;
+      page.pathname = (language === "he" ? "/he" : "") + artPath;
+      const cinema = page.cinema!;
+      Object.assign(cinema, {
+        id: art.id,
+        city: art.city,
+        displayName: art.displayName,
+      });
+      for (const { screening } of cinema.screenings) {
+        screening.screeningCity = art.screeningCityKeys[0]!;
+        screening.cinema = art.displayName;
+      }
+      const unranked = cinema.screenings[1]!;
+      unranked.screening.dateOfShowing = "2026-12-02";
+      delete unranked.movie.movieCode;
+      page.catalogs.nowPlaying!.movies = [cinema.screenings[0]!.movie];
+      cinema.futureFilms = [
+        { tmdbId: "404", title: "Later", hebrewTitle: null, year: 2027 },
+      ];
+      const compact = compactCinemaDocument(page)!;
+      expect(compact.films.byId["202"]!.rank).toBeNull();
+      const result = parsePublicPageBootstrap(compact)!.cinema!;
+      expect(result.screenings).toEqual(cinema.screenings);
+      expect(result.catalogOrder).toEqual(page.catalogs.nowPlaying!.movies);
+      expect(result.futureFilms).toEqual(cinema.futureFilms);
+      unranked.screening.dateOfShowing = "2026-12-03";
+      expect(compactCinemaDocument(page)).toBeNull();
+    },
+  );
+  it("restores v1 per venue in both languages without disabling cached v2 reads", () => {
+    const doc = fixture();
+    const page = levPage();
+    const wire = compactCinemaDocument(page)!;
+    try {
+      vi.stubEnv("KARTISERET_V1_CINEMAS", "other, lev-cinema-tel-aviv ");
+      expect(compactCinemaDocument(page)).toBeNull();
+      expect(
+        compactCinemaDocument({ ...page, pathname: "/he" + levPath }),
+      ).toBeNull();
+      vi.stubEnv("KARTISERET_V1_CINEMAS", "lev-cinema-tel-aviv-extra");
+      expect(compactCinemaDocument(page)?.version).toBe(2);
+      vi.stubEnv("KARTISERET_V1_CINEMAS", "*");
+      expect(compactCinemaDocument(page)).toBeNull();
+      expect(parsePublicPageBootstrap(wire)?.cinema?.screenings).toHaveLength(
+        3,
+      );
+      expect(parsePublicPageBootstrap(doc)?.cinema?.screenings).toHaveLength(3);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it("can restore v1 on the server without changing the reader", () => {
-    const wire = compactLevDocument(levPage())!;
+    const wire = compactCinemaDocument(levPage())!;
     vi.stubEnv("KARTISERET_LEV_BOOTSTRAP", "v1");
     try {
-      expect(compactLevDocument(levPage())).toBeNull();
+      expect(compactCinemaDocument(levPage())).toBeNull();
       expect(parsePublicPageBootstrap(wire)?.cinema?.screenings).toHaveLength(
         3,
       );

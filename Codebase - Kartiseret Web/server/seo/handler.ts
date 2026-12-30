@@ -24,7 +24,7 @@ import type { PublicShowtime } from "@kartiseret/contracts/public-data";
 import type { PublicRoute } from "@kartiseret/contracts/public-routes";
 import { ALL_LOCATIONS } from "@kartiseret/contracts/preferences";
 import { logErrorSafely } from "@kartiseret/server/logging";
-import { compactLevDocument } from "./compactCinema.js";
+import { compactCinemaDocument } from "./compactCinema.js";
 import { filmInventory } from "./inventory.js";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -451,7 +451,7 @@ async function getCinemaPage(
     );
     const compact =
       routeLanguage &&
-      compactLevDocument({
+      compactCinemaDocument({
         ...bootstrap,
         pathname: localizePathname(bootstrap.pathname, routeLanguage),
       });

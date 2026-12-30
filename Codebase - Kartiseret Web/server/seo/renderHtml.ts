@@ -3,7 +3,7 @@ import type { PrivatePageDisplay } from "@kartiseret/contracts/public-render";
 import { getSiteColorVariables } from "../../src/prefs/siteColorVariables.js";
 import { stripHebrewRoutePrefix } from "../../src/i18n/localeRouting.js";
 import { appLanguageSchema } from "@kartiseret/contracts/preferences";
-import { isLevDocument } from "./compactCinema.js";
+import { isCompactCinemaDocument } from "./compactCinema.js";
 
 export const SITE_ORIGIN = "https://seret.site";
 
@@ -133,9 +133,11 @@ export function injectRenderedApplication(
     !bootstrap ||
     typeof bootstrap !== "object" ||
     !("version" in bootstrap) ||
-    (bootstrap.version !== 1 && !isLevDocument(bootstrap))
+    (bootstrap.version !== 1 && !isCompactCinemaDocument(bootstrap))
   )
-    throw new Error("Expected a v1 public document or validated Lev pilot.");
+    throw new Error(
+      "Expected a v1 public document or validated v2 cinema document.",
+    );
   const bootstrapJson = escapeJsonLd(bootstrap);
   const preloadTags = [...new Set(initialImagePreloadUrls)]
     .flatMap((value) => {
