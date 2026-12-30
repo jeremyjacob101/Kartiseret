@@ -1046,6 +1046,7 @@ async function fetchAndMergeShowtimeRange(
 export function showtimeCityQueryOptions(
   city: AppLocation,
   publicationRevision = currentPublicationRevision(),
+  national = false,
 ) {
   return queryOptions({
     queryKey: movieCatalogQueryKeys.showtimeCity(city, publicationRevision),
@@ -1055,25 +1056,50 @@ export function showtimeCityQueryOptions(
       const seeded = queryClient.getQueryData<ShowtimeCityData>(
         movieCatalogQueryKeys.showtimeCity(city, publicationRevision),
       );
-      const collection =
+      // A guest preference may select another city after hydration. Fetch
+      // today's listing and its normal follow-up window in one request,
+      // alongside the catalog. Never use the previous city's film subset.
+      const switchingCity =
+        national &&
+        !seeded &&
+        publicationRevision !== undefined &&
+        publicationRevision === currentPublicationRevision() &&
+        !queryClient.getQueryData(
+          movieCatalogQueryKeys.collection("nowPlaying"),
+        );
+      const dayCount =
+        INITIAL_SHOWTIME_WINDOW_DAY_COUNT +
+        (switchingCity ? SHOWTIME_PREFETCH_CHUNK_DAY_COUNT : 0);
+      const startDate = fixedAppDateString;
+      const endDate = getShowtimeWindowEndDateString(dayCount);
+      const fetchRows = (revision: string | undefined) =>
+        queryClient.fetchQuery(
+          showtimeRangeQueryOptions({
+            city,
+            startDate,
+            endDate,
+            publicationRevision: revision,
+          }),
+        );
+      const catalog =
         seeded?.cityProjection &&
         publicationRevision !== undefined &&
         seeded.publicationRevision === publicationRevision &&
         currentPublicationRevision() === publicationRevision &&
-        seeded.broadFetchedDates[0] === fixedAppDateString
-          ? { movies: seeded.cityProjection.movies, publicationRevision }
-          : await queryClient.ensureQueryData(
+        seeded.broadFetchedDates[0] === startDate
+          ? Promise.resolve({
+              movies: seeded.cityProjection.movies,
+              publicationRevision,
+            })
+          : queryClient.ensureQueryData(
               movieCollectionQueryOptions("nowPlaying"),
             );
-      const range = {
-        city,
-        startDate: fixedAppDateString,
-        endDate: fixedAppDateString,
-        publicationRevision: collection.publicationRevision,
-      } satisfies ShowtimeRange;
-      const rows = await queryClient.fetchQuery(
-        showtimeRangeQueryOptions(range),
-      );
+      const [collection, rows] = await Promise.all([
+        catalog,
+        switchingCity
+          ? fetchRows(publicationRevision)
+          : catalog.then((data) => fetchRows(data.publicationRevision)),
+      ]);
       const current = queryClient.getQueryData<ShowtimeCityData>(
         movieCatalogQueryKeys.showtimeCity(city),
       );
@@ -1082,12 +1108,12 @@ export function showtimeCityQueryOptions(
       assertPublication(rows);
       return mergeShowtimeCityData(current, {
         city,
-        dates: [fixedAppDateString],
+        dates: buildDateRange(startDate, endDate),
         movies: collection.movies,
         publicationRevision: collection.publicationRevision,
         rows,
         scope: "broad",
-        visibleDayCount: INITIAL_SHOWTIME_WINDOW_DAY_COUNT,
+        visibleDayCount: dayCount,
       });
     },
     retry: (count, error) =>

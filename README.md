@@ -296,6 +296,12 @@ Canonical cinema pages use the v2 document when the schedule, film dictionary an
 
 To restore v1 for selected cinemas, set the server variable `KARTISERET_V1_CINEMAS` to comma-separated URL slugs such as `tel-aviv-cinematheque,movieland-afula`. Each slug covers English and Hebrew. Use `*` for all cinemas. The existing `KARTISERET_LEV_BOOTSTRAP=v1` override still applies to Lev Tel Aviv. Apply changes in a replacement deployment with the latest asset archive. Previously cached documents can remain v2 until refreshed. Clear the applicable overrides to resume v2.
 
+### National schedule recovery
+
+The national pages `/showtimes` and `/he/showtimes` keep their national canonical URLs and eligibility check regardless of the selected city. They include 15 days for that city in one publication, with seven days visible initially. Only private responses may use an account’s saved city.
+
+Set `KARTISERET_NATIONAL_BOOTSTRAP=v1` in a replacement deployment to restore the original national queries, both catalogs and the seven-day document. This leaves explicit city and cinema routes unchanged. Keep both readers and the latest release asset archive.
+
 ### City schedule recovery
 
 Explicit city routes such as `/showtimes/netanya` and `/he/showtimes/netanya` show a seven-day schedule first. The server includes the remaining eight days of the initial 15-day window from the same publication. Loading later dates and opening search can still request catalog data. The national schedule, cinema pages, short links and public API use their existing formats.

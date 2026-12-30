@@ -675,7 +675,10 @@ async function buildListingPage(
       getShowtimeRange(repository, {
         city: preferredCity,
         startDate,
-        endDate: dayOffset(startDate, 6),
+        endDate: dayOffset(
+          startDate,
+          prefetchCity ? CITY_PREFETCH_DAYS - 1 : 6,
+        ),
       }),
       getShowtimeEligibility(repository, catalog, instant),
     ]);
@@ -745,10 +748,12 @@ async function getListingPage(
   return withPublicationSnapshot(repository, async (publicationRevision) => {
     const explicitCity = getShowtimesCityFromPath(path);
     const city = explicitCity ?? preferredCity;
+    // National eligibility is independent of the selected city's display rows.
     const compactCity =
-      !!explicitCity &&
       !!cityLanguage &&
-      process.env.KARTISERET_CITY_BOOTSTRAP !== "v1";
+      (path === "/showtimes"
+        ? process.env.KARTISERET_NATIONAL_BOOTSTRAP !== "v1"
+        : !!explicitCity && process.env.KARTISERET_CITY_BOOTSTRAP !== "v1");
     const [nowPlaying, comingSoon, theaters] = await Promise.all([
       path === "/soons" ? undefined : getMovieCatalog(repository, "nowPlaying"),
       path === "/movies" || compactCity

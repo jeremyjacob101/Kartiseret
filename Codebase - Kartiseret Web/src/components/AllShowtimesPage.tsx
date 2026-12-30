@@ -91,7 +91,11 @@ export function AllShowtimesPage({
   );
   const showtimeCityQueries = useQueries({
     queries: showtimeCities.map((city) => ({
-      ...showtimeCityQueryOptions(city, publicationRevision),
+      ...showtimeCityQueryOptions(
+        city,
+        publicationRevision,
+        routeLocation.pathname === "/showtimes",
+      ),
       enabled: city === requestedLocation,
     })),
   });
@@ -121,9 +125,7 @@ export function AllShowtimesPage({
       ? lastReadyLocation
       : requestedLocation;
   const selectedCityShowtimeData = showtimeDataByCity.get(location);
-  const projection = routeCity
-    ? selectedCityShowtimeData?.cityProjection
-    : undefined;
+  const projection = selectedCityShowtimeData?.cityProjection;
   const { data: fullMovies } = useQuery({
     ...movieCollectionQueryOptions("nowPlaying"),
     enabled: cinema?.catalogOrder === undefined && !projection,

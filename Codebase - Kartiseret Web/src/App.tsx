@@ -833,11 +833,18 @@ function MainApplication() {
       publicCinemaKey(venue.id, publicationRevision),
     )?.catalogOrder !== undefined;
   const showtimeCityQuery = useQuery({
-    ...showtimeCityQueryOptions(showtimesDataCity, publicationRevision),
+    ...showtimeCityQueryOptions(
+      showtimesDataCity,
+      publicationRevision,
+      pathname === "/showtimes",
+    ),
     enabled: isShowtimesPage,
   });
+  // On the national page the city query obtains Now Playing when switching
+  // to an unseeded location. Coming Soon is only needed for search.
   const compactCityReady =
-    !!routeShowtimesCity && !!showtimeCityQuery.data?.cityProjection;
+    pathname === "/showtimes" ||
+    (!!routeShowtimesCity && !!showtimeCityQuery.data?.cityProjection);
   const deferCatalog =
     directMovieReady || compactCinemaReady || compactCityReady;
   const shouldLoadCatalog =
