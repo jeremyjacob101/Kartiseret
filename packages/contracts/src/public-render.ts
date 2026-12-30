@@ -199,16 +199,22 @@ const compactCinemaBootstrapSchema = z
       const start = getCinemaDayDate(instant);
       const end = addCalendarDays(start, 29);
       const seen = new Set<string>();
+      // Each unchanged (city, cinema) pair resolves to the same venue.
+      // Recheck either field on change, including aliases mid-schedule.
+      let previous: (typeof cinema.screenings)[number] | undefined;
       for (const row of cinema.screenings) {
         if (
           !Object.hasOwn(films.byId, row.tmdbId) ||
           !end ||
           row.dateOfShowing < start ||
           row.dateOfShowing > end ||
-          findCinemaIdentityForScreening(row.screeningCity, row.cinema)?.id !==
-            venue.id
+          ((row.screeningCity !== previous?.screeningCity ||
+            row.cinema !== previous.cinema) &&
+            findCinemaIdentityForScreening(row.screeningCity, row.cinema)
+              ?.id !== venue.id)
         )
           return false;
+        previous = row;
         seen.add(row.tmdbId);
       }
       if (seen.size !== Object.keys(films.byId).length) return false;
@@ -230,8 +236,7 @@ export type CompactCinemaBootstrap = z.infer<
   typeof compactCinemaBootstrapSchema
 >;
 
-// The HTML writer still uses only publicPageBootstrapSchema. Readers accept
-// both versions, without admitting a venue projection into a catalog cache.
+// A venue projection must never enter a full catalog cache.
 export const publicPageDocumentSchema = z.discriminatedUnion("version", [
   publicPageBootstrapSchema,
   compactCinemaBootstrapSchema,

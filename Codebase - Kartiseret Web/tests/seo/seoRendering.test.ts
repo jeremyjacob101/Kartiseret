@@ -71,7 +71,7 @@ describe("SEO HTML rendering", () => {
     expect(html).not.toContain("images.example.test");
   });
 
-  it("keeps emission at v1 and escapes public script delimiters and line separators", () => {
+  it("rejects unsupported or incomplete documents and escapes public script delimiters and line separators", () => {
     const template = '<html><body><div id="root"></div></body></html>';
     for (const version of [undefined, 2, 3]) {
       expect(() =>

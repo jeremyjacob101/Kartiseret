@@ -321,6 +321,11 @@ try {
       await expect(page.locator("#root[data-ssr=true] h1")).toBeVisible();
       assert.equal(requests, before + 1);
     }
+    const catalogRequests = [];
+    await page.route("**/api/v1/catalog/*", (route) => {
+      catalogRequests.push(new URL(route.request().url()).pathname);
+      return route.abort();
+    });
     await page.goto(
       baseUrl + prefix + "/cinemas/cinema-city-jerusalem?bootstrap=compact",
     );
@@ -333,6 +338,15 @@ try {
     );
     await expect(page.locator("[data-route-load-error]")).toHaveCount(0);
     await expect(page.locator('details a[href$="/Ab1"]')).toHaveCount(1);
+    // Let the observers mount before exercising keyboard search intent.
+    await page.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+    );
+    assert.deepEqual(catalogRequests, []);
+    await page.locator(".movie-search-trigger").focus();
+    await expect.poll(() => new Set(catalogRequests).size).toBe(2);
     assert.deepEqual(errors, []);
     await page.close();
   }
