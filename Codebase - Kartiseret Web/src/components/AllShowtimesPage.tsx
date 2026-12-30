@@ -86,6 +86,7 @@ export function AllShowtimesPage({
     : (routeCity ?? viewPreferences.location);
   const { data: rawNowPlayingMovies = [] } = useQuery({
     ...movieCollectionQueryOptions("nowPlaying"),
+    enabled: cinema?.catalogOrder === undefined,
     select: selectMovies,
   });
   const cinemaMovies = useMemo(

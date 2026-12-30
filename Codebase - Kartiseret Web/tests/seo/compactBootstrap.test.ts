@@ -1,10 +1,12 @@
-import { publicPageDocumentSchema, type CompactCinemaBootstrap } from "@kartiseret/contracts/public-render";
+import { publicPageDocumentSchema, type CompactCinemaBootstrap, type PublicPageBootstrap } from "@kartiseret/contracts/public-render";
 import { parsePublicPageBootstrap, seedPublicPageQueries } from "../../src/publicRenderBootstrap";
 import { publicCinemaKey, publicPagePublicationKey } from "../../src/data/publicationRevision";
 import { getCinemaIdentityFromPath } from "@kartiseret/contracts/cinema-identities";
+import { injectRenderedApplication } from "../../server/seo/renderHtml";
 import { movieCatalogQueryKeys } from "../../src/data/movieCatalog";
+import { compactLevDocument } from "../../server/seo/compactCinema";
 import { QueryClient } from "@tanstack/react-query";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { sampleMovie } from "../fixtures";
 
 const pathname = "/cinemas/cinema-city-jerusalem";
@@ -288,5 +290,128 @@ describe("versioned public documents", () => {
         },
       }),
     ).toBeNull();
+  });
+});
+
+const levPath = "/cinemas/lev-cinema-tel-aviv";
+function levPage(): PublicPageBootstrap {
+  const identity = getCinemaIdentityFromPath(levPath)!;
+  const { films, cinema } = fixture();
+  const first = films.byId["101"]!.movie;
+  const second = films.byId["202"]!.movie;
+  return {
+    version: 1,
+    pathname: levPath,
+    language: "he",
+    renderedAt,
+    publicationRevision: "7",
+    catalogs: {
+      nowPlaying: {
+        mode: "nowPlaying",
+        movies: [second, { ...first, tmdbId: "303", movieCode: "Df3" }, first],
+        movieCodesStatus: "ready",
+        publicationRevision: "7",
+      },
+    },
+    cinema: {
+      id: identity.id,
+      displayName: identity.displayName,
+      city: identity.city,
+      address: "Test",
+      latitude: 32,
+      longitude: 34,
+      mapUrl: identity.locationKeys[0]!,
+      screenings: cinema.screenings.map((row) => ({
+        movie: films.byId[row.tmdbId]!.movie,
+        screening: {
+          ...row,
+          cinema: "Lev Cinema",
+          screeningCity: identity.city,
+        },
+      })),
+    },
+  };
+}
+
+describe("Lev document writer", () => {
+  it.each(["en", "he"] as const)(
+    "keeps the %s URL independent of display settings, preserving all rows and global ranks",
+    (language) => {
+      const page = levPage();
+      page.pathname = (language === "he" ? "/he" : "") + levPath;
+      page.language = language === "he" ? "en" : "he";
+      const wire = compactLevDocument(page)!;
+      expect(wire.language).toBe(language);
+      expect(wire).not.toHaveProperty("catalogs");
+      expect(Object.keys(wire.films.byId)).toEqual(["101", "202"]);
+      expect(wire.films.byId["101"]?.rank).toBe(2);
+      expect(wire.films.byId["202"]?.rank).toBe(0);
+      expect(wire.cinema.screenings).toEqual(
+        page.cinema!.screenings.map((pair) => pair.screening),
+      );
+      const html = injectRenderedApplication(
+        '<html lang="en"><body><div id="root"></div></body></html>',
+        "<main>Test</main>",
+        wire,
+      );
+      const value = JSON.parse(
+        html.match(/id="kartiseret-bootstrap"[^>]*>(.*?)<\/script>/s)![1]!,
+      );
+      const restored = parsePublicPageBootstrap(value)!;
+      expect(restored.cinema?.screenings).toEqual(page.cinema?.screenings);
+      expect(
+        restored.cinema?.catalogOrder?.map((movie) => movie.tmdbId),
+      ).toEqual(["202", "101"]);
+    },
+  );
+  it("keeps unranked and empty venues distinct from an incomplete document", () => {
+    const page = levPage();
+    page.catalogs.nowPlaying!.movies = [];
+    expect(compactLevDocument(page)?.films.byId["101"]?.rank).toBeNull();
+    page.cinema!.screenings = [];
+    expect(compactLevDocument(page)?.coverage.screeningCount).toBe(0);
+    expect(compactLevDocument({ ...page, catalogs: {} })).toBeNull();
+  });
+  it("falls back on an inconsistent revision, movie or screening and leaves v1 unchanged", () => {
+    const page = levPage();
+    expect(
+      compactLevDocument({ ...page, publicationRevision: "8" }),
+    ).toBeNull();
+    expect(compactLevDocument({ ...page, pathname })).toBeNull();
+    const pair = page.cinema!.screenings[2]!;
+    pair.movie = { ...pair.movie, title: "Conflict" };
+    expect(compactLevDocument(page)).toBeNull();
+    pair.screening.tmdbId = "202";
+    expect(compactLevDocument(page)).toBeNull();
+    expect(pair.movie.title).toBe("Conflict");
+    expect(() =>
+      injectRenderedApplication(
+        '<div id="root"></div>',
+        "",
+        fixture(),
+      )).toThrow(/Lev/);
+  });
+  it.each([{ screeningCity: "Haifa" }, { cinema: "Another" }])(
+    "checks a venue change after repeated rows %o",
+    (fields) => {
+      const page = levPage();
+      const wire = compactLevDocument(page)!;
+      Object.assign(wire.cinema.screenings[2]!, fields);
+      expect(parsePublicPageBootstrap(wire)).toBeNull();
+      Object.assign(page.cinema!.screenings[2]!.screening, fields);
+      expect(compactLevDocument(page)).toBeNull();
+    },
+  );
+  it("can restore v1 on the server without changing the reader", () => {
+    const wire = compactLevDocument(levPage())!;
+    vi.stubEnv("KARTISERET_LEV_BOOTSTRAP", "v1");
+    try {
+      expect(compactLevDocument(levPage())).toBeNull();
+      expect(parsePublicPageBootstrap(wire)?.cinema?.screenings).toHaveLength(
+        3,
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

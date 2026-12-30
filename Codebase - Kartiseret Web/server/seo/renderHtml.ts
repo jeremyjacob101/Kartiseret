@@ -3,6 +3,7 @@ import type { PrivatePageDisplay } from "@kartiseret/contracts/public-render";
 import { getSiteColorVariables } from "../../src/prefs/siteColorVariables.js";
 import { stripHebrewRoutePrefix } from "../../src/i18n/localeRouting.js";
 import { appLanguageSchema } from "@kartiseret/contracts/preferences";
+import { isLevDocument } from "./compactCinema.js";
 
 export const SITE_ORIGIN = "https://seret.site";
 
@@ -132,9 +133,9 @@ export function injectRenderedApplication(
     !bootstrap ||
     typeof bootstrap !== "object" ||
     !("version" in bootstrap) ||
-    bootstrap.version !== 1
+    (bootstrap.version !== 1 && !isLevDocument(bootstrap))
   )
-    throw new Error("Only v1 public documents can be emitted.");
+    throw new Error("Expected a v1 public document or validated Lev pilot.");
   const bootstrapJson = escapeJsonLd(bootstrap);
   const preloadTags = [...new Set(initialImagePreloadUrls)]
     .flatMap((value) => {
@@ -158,7 +159,7 @@ export function injectRenderedApplication(
     : "";
   const siteColor = display?.preferences.siteColor;
   const parsedLanguage = appLanguageSchema.safeParse(
-    bootstrapRecordLanguage(bootstrap),
+    display?.preferences.language ?? bootstrapRecordLanguage(bootstrap),
   );
   const language = parsedLanguage.success ? parsedLanguage.data : "en";
   const languageHtml = html.replace(/<html\b[^>]*\blang=["'][^"']*["'][^>]*>/, (

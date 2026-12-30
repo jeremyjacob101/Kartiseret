@@ -14,6 +14,7 @@ import { SecureEmailVerificationPage } from "./components/SecureEmailVerificatio
 import { useMovieDisplayPreferences } from "./contexts/MovieDisplayPreferencesContext";
 import { preloadCityLocationPicker } from "./components/maps/loadCityLocationPicker";
 import { usePublicRouteComponents } from "./routing/PublicRouteComponentsContext.js";
+import { getCinemaIdentityFromPath } from "@kartiseret/contracts/cinema-identities";
 import { PublicRouteLocationProvider } from "./routing/PublicRouteLocationProvider";
 import { getCurrentRobotsDirectives, setSeoMetadata } from "./routing/seoMetadata";
 import { LetterboxdUnsubscribePage } from "./components/LetterboxdUnsubscribePage";
@@ -34,6 +35,7 @@ import { BottomBar, CookieNotice } from "./components/bars/BottomBar";
 import { MoviePosterArtwork } from "./components/MoviePosterArtwork";
 import { siteInformationPages } from "./routing/siteInformation";
 import { movieCodeSchema } from "@kartiseret/contracts/runtime";
+import { publicCinemaKey } from "./data/publicationRevision";
 import { FilmTitleLinks } from "./components/FilmTitleLinks";
 import { adminStatusQueryOptions } from "./data/adminStatus";
 import { useDeviceStore } from "./device/useDeviceType";
@@ -822,11 +824,20 @@ function MainApplication() {
     ? directMovieForCode(pathname.slice(1, 4), queryClient)
     : null;
   const directMovieReady = directMovie !== null;
+  // Only a validated v2 document supplies a venue-local order, including [].
+  // Never seed a partial film list under a global collection key.
+  const venue = getCinemaIdentityFromPath(pathname);
+  const compactCinemaReady =
+    !!venue &&
+    queryClient.getQueryData<{ catalogOrder?: readonly Movie[] }>(
+      publicCinemaKey(venue.id, publicationRevision),
+    )?.catalogOrder !== undefined;
+  const deferCatalog = directMovieReady || compactCinemaReady;
   const shouldLoadCatalog =
     pathname !== "/user" &&
     !informationPage &&
     pathname !== PASSWORD_RESET_PATH &&
-    (!directMovieReady || cinemathequeSearchEnabled);
+    (!deferCatalog || cinemathequeSearchEnabled);
   const nowPlayingQuery = useQuery({
     ...movieCollectionQueryOptions("nowPlaying", pathname === "/"),
     enabled:
@@ -1442,9 +1453,7 @@ function MainApplication() {
           onHomeClick={handleHomeClick}
           onMoviesNavClick={handleMoviesNavClick}
           onSearchIntent={
-            directMovieReady && !catalogReady
-              ? handleCatalogLoadRequest
-              : undefined
+            deferCatalog && !catalogReady ? handleCatalogLoadRequest : undefined
           }
           onSearchOpen={handleSearchOpen}
           onSelectResult={handleMovieSearchSelect}

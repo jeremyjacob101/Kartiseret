@@ -1,11 +1,11 @@
-import type { PrivatePageDisplay, PublicPageBootstrap } from "@kartiseret/contracts/public-render";
+import type { PrivatePageDisplay, PublicPageDocument } from "@kartiseret/contracts/public-render";
 import { timeSampledStage } from "@kartiseret/server/catalog-timing";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 
 type PublicRendererModule = {
   renderPublicApplication: (
-    bootstrap: PublicPageBootstrap,
+    bootstrap: PublicPageDocument,
     timeoutMs?: number,
     display?: PrivatePageDisplay,
   ) => Promise<string>;
@@ -51,7 +51,7 @@ export function preloadPublicRenderer(): void {
 }
 
 export function renderBuiltPublicApplication(
-  bootstrap: PublicPageBootstrap,
+  bootstrap: PublicPageDocument,
   timeoutMs?: number,
   display?: PrivatePageDisplay,
 ): Promise<string> {

@@ -1,7 +1,7 @@
 import { getMovieCatalog, getCinemathequeData, getCinemaPageData, getMovieByPermanentCode, getMovieShowtimes, getPublicTheaterData, getShowtimeRange, withPublicationSnapshot, type PublicCinemaPageContext } from "@kartiseret/server/public-data";
 import { getZonedDateTimeParts, SHOWTIME_GRACE_PERIOD_MINUTES, createShowtimeInclusionPredicate, getCinemaDayDate, shouldIncludeShowtime, SHOWTIME_TIME_ZONE } from "@kartiseret/contracts/showtime-day";
+import { privatePageDisplaySchema, publicPageBootstrapSchema, type PrivatePageDisplay, type PublicPageBootstrap, type CompactCinemaBootstrap } from "@kartiseret/contracts/public-render";
 import { getPublicRouteRenderPath, isSecureEmailActionPath, isNamedPagePath, isIndexableNamedPagePath, isReservedRouteSegment } from "@kartiseret/contracts/public-routes";
-import { privatePageDisplaySchema, publicPageBootstrapSchema, type PrivatePageDisplay, type PublicPageBootstrap } from "@kartiseret/contracts/public-render";
 import { injectRenderedApplication, injectSeoPage, SITE_ORIGIN, buildSitemapXml, safeHttpUrl, getRequestOrigin } from "./renderHtml.js";
 import { recordEligibility, timeCatalogStage, timeCatalogStageSync, timeSampledStage } from "@kartiseret/server/catalog-timing";
 import { CINEMA_IDENTITIES, getCinemaIdentityFromPath, getCinemaPath } from "@kartiseret/contracts/cinema-identities";
@@ -24,6 +24,7 @@ import type { PublicShowtime } from "@kartiseret/contracts/public-data";
 import type { PublicRoute } from "@kartiseret/contracts/public-routes";
 import { ALL_LOCATIONS } from "@kartiseret/contracts/preferences";
 import { logErrorSafely } from "@kartiseret/server/logging";
+import { compactLevDocument } from "./compactCinema.js";
 import { filmInventory } from "./inventory.js";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -246,7 +247,7 @@ function bootstrapCatalog(
   return { ...catalog, publicationRevision };
 }
 
-function createPageBootstrap(
+function pageBootstrapFields(
   pathname: string,
   publicationRevision: string,
   instant: Date,
@@ -256,7 +257,7 @@ function createPageBootstrap(
   },
   extra: Partial<PublicPageBootstrap> = {},
 ): PublicPageBootstrap {
-  return publicPageBootstrapSchema.parse({
+  return {
     version: 1,
     pathname,
     renderedAt: instant.toISOString(),
@@ -270,7 +271,11 @@ function createPageBootstrap(
         bootstrapCatalog(catalogs.comingSoon, publicationRevision),
     },
     ...extra,
-  });
+  };
+}
+
+function createPageBootstrap(...args: Parameters<typeof pageBootstrapFields>) {
+  return publicPageBootstrapSchema.parse(pageBootstrapFields(...args));
 }
 
 async function getMoviePage(
@@ -411,7 +416,11 @@ async function getMoviePage(
   });
 }
 
-async function getCinemaPage(cinemaId: string, instant = new Date()) {
+async function getCinemaPage(
+  cinemaId: string,
+  instant: Date,
+  routeLanguage: "en" | "he" | null,
+) {
   const repository = getProductionPublicDataRepository();
   return withPublicationSnapshot(repository, async (publicationRevision) => {
     const identity = getCinemaIdentityById(cinemaId);
@@ -431,15 +440,26 @@ async function getCinemaPage(cinemaId: string, instant = new Date()) {
     ]);
     if (!cinema) return null;
     const { nowPlaying, comingSoon } = context;
-    const bootstrap = createPageBootstrap(
+    // Delay the cinema schema pass until we know the wire format. A v2
+    // response need not clone two full catalogs and a movie per screening.
+    const bootstrap = pageBootstrapFields(
       getCinemaPath(identity),
       publicationRevision,
       instant,
       { nowPlaying, comingSoon },
-      { cinema: cinema },
+      { cinema },
     );
+    const compact =
+      routeLanguage &&
+      compactLevDocument({
+        ...bootstrap,
+        pathname: localizePathname(bootstrap.pathname, routeLanguage),
+      });
     return {
-      bootstrap,
+      compact,
+      bootstrap: compact
+        ? bootstrap
+        : publicPageBootstrapSchema.parse(bootstrap),
       page: {
         ...cinemaSeo(
           cinema,
@@ -1230,6 +1250,7 @@ export default async function handler(
         let pageResult: {
           page: Parameters<typeof injectSeoPage>[1];
           bootstrap: PublicPageBootstrap;
+          compact?: CompactCinemaBootstrap | null;
         } | null = null;
         if (route === "movie") {
           const routeCode = Array.isArray(request.query.routeCode)
@@ -1258,7 +1279,11 @@ export default async function handler(
             ? { page: movie.page, bootstrap: movie.bootstrap }
             : null;
         } else if (route === "cinema") {
-          pageResult = await getCinemaPage(cinemaId, renderInstant);
+          pageResult = await getCinemaPage(
+            cinemaId,
+            renderInstant,
+            resolvedRoute ? null : localizedRoute ? "he" : "en",
+          );
         } else if (route === "page") {
           pageResult = await getListingPage(
             normalizedPagePath,
@@ -1416,20 +1441,15 @@ export default async function handler(
             process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "production",
           ),
       });
+      const document = result.compact ?? bootstrappedRoute;
       const markup = await timeCatalogStage("html_render", () =>
         renderBuiltPublicApplication(
-          bootstrappedRoute,
+          document,
           Math.min(SSR_RENDER_BUDGET_MS, remainingMs),
           display,
         ));
       const output = timeCatalogStageSync("html_assembly", () =>
-        injectRenderedApplication(
-          metadataHtml,
-          markup,
-          bootstrappedRoute,
-          [],
-          display,
-        ));
+        injectRenderedApplication(metadataHtml, markup, document, [], display));
       return { result, output };
     }, PUBLIC_PAGE_DEADLINE_MS);
 
