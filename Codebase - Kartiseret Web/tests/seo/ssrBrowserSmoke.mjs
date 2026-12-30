@@ -523,7 +523,91 @@ try {
       await startup.close();
     }
   }
+  for (const prefix of ["", "/he"]) {
+    const savedMovie = await browser.newPage();
+    await savedMovie.addInitScript(() =>
+      localStorage.setItem("guest_location_v1", "Tel Aviv"));
+    const session = Promise.withResolvers();
+    const requests = [];
+    savedMovie.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.pathname.startsWith("/api/v1/")) requests.push(url);
+    });
+    await savedMovie.route("**/api/auth/get-session", async (route) => {
+      await session.promise;
+      await route.fulfill({ body: "null", contentType: "application/json" });
+    });
+    await savedMovie.route("**/api/v1/showtimes?**", (route) =>
+      route.fulfill({
+        headers: { [PUBLICATION_REVISION_HEADER]: "7" },
+        json: { data: { showtimes: [] }, error: null },
+      }));
+    const sessionRequest = savedMovie.waitForRequest("**/api/auth/get-session");
+    await savedMovie.goto(baseUrl + prefix + "/Ab1");
+    await sessionRequest;
+    const schedule = () =>
+      requests.filter((url) => url.pathname.startsWith("/api/v1/showtimes"));
+    try {
+      await expect(
+        savedMovie.locator(".details-showtimes[role=status]"),
+      ).toBeVisible();
+      assert.deepEqual(
+        schedule().map((url) => url.href),
+        [],
+      );
+    } finally {
+      session.resolve();
+    }
+    await expect
+      .poll(() =>
+        schedule().some(
+          (url) =>
+            url.searchParams.get("city") === "Tel Aviv" &&
+            url.searchParams.get("startDate") !==
+              url.searchParams.get("endDate"),
+        ))
+      .toBe(true);
+    assert.ok(
+      schedule().every(
+        (url) =>
+          !url.searchParams.has("city") ||
+          url.searchParams.get("city") === "Tel Aviv",
+      ),
+    );
+    assert.ok(
+      !requests.some((url) => url.pathname.startsWith("/api/v1/catalog/")),
+    );
+    await savedMovie.close();
+  }
+  // A gateway error may omit the auth client's message field.
+  const failedSession = await browser.newPage();
+  await failedSession.addInitScript(() =>
+    localStorage.setItem("guest_location_v1", "Tel Aviv"));
+  await failedSession.route("**/api/auth/get-session", (route) =>
+    route.fulfill({ status: 503, json: { error: "offline" } }));
+  const retryCities = [];
+  await failedSession.route("**/api/v1/showtimes?**", (route) => {
+    retryCities.push(new URL(route.request().url()).searchParams.get("city"));
+    return route.fulfill({
+      headers: { [PUBLICATION_REVISION_HEADER]: "7" },
+      json: { data: { showtimes: [] }, error: null },
+    });
+  });
+  await failedSession.goto(baseUrl + "/Ab1");
+  const retry = failedSession.getByRole("button", {
+    name: "Retry",
+    exact: true,
+  });
+  await expect(retry).toBeVisible();
+  assert.deepEqual(retryCities, []);
+  await retry.click();
+  await expect.poll(() => retryCities.length).toBeGreaterThan(0);
+  assert.ok(retryCities.every((city) => city === "Tel Aviv"));
+  await failedSession.close();
+
   const defaultMovie = await browser.newPage();
+  await defaultMovie.route("**/api/auth/get-session", (route) =>
+    route.fulfill({ body: "null", contentType: "application/json" }));
   const englishScripts = [];
   defaultMovie.on("request", (request) => englishScripts.push(request.url()));
   await defaultMovie.goto(baseUrl + "/Ab1");

@@ -1,12 +1,12 @@
 import { CURRENT_CITY_CODE, decodeDateCode, encodeStructuredShowtimeShareCode, filterMaskFromUnchecked, getExplicitCityCode, parseExcludedCinemaIds, parseMovieRouteCode, resolveCityCode, uncheckedFromFilterMask, type MovieRouteMode } from "@kartiseret/contracts/showtime-links";
 import { findMovieByCode, isMovieShowtimeDateCovered, isValidMovieCode, loadShowtimesAroundDate, mergeMovieShowtimeRangeResult, showtimeCityQueryOptions, showtimeRangeQueryOptions, type ShowtimeRange } from "../data/movieCatalog";
 import { buildMovieShowtimeSharePath, movieShowtimeShareStateSchema } from "@kartiseret/contracts/showtime-links";
+import { useIsHydratingPreferences, useUserPreferencesStore } from "../stores/userPreferencesStore";
 import { useMovieDisplayPreferences } from "../contexts/MovieDisplayPreferencesContext";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { applyMovieDisplayPreference } from "../data/movieDisplayPreferences";
 import { socialPreviewImageUrl } from "@kartiseret/contracts/social-preview";
 import { usePublicationRevision } from "../hooks/usePublicationRevision";
-import { useUserPreferencesStore } from "../stores/userPreferencesStore";
 import { usePublicRouteLocation } from "../routing/PublicRouteLocation";
 import { type ShowtimeFilterState } from "./showtimes/showtimeFilters";
 import type { PublicRoute } from "@kartiseret/contracts/public-routes";
@@ -222,16 +222,20 @@ export function MoviePage({
     : routeLocation.search;
   const navigate = useNavigate();
   const {
-    loading: preferencesLoading,
+    waitingForStore,
     location: preferenceLocation,
     showtimePreferences,
   } = useUserPreferencesStore(
     useShallow((state) => ({
-      loading: state.loading && !state.documentDisplay,
+      waitingForStore:
+        (state.loading || state.loadError) && !state.documentDisplay,
       location: state.preferences.location,
       showtimePreferences: state.preferences.showtimePreferences,
     })),
   );
+  // The server snapshot is ready to render, but its default city can be
+  // different from the guest or account selection after hydration.
+  const preferencesPending = useIsHydratingPreferences() || waitingForStore;
   const today = useJerusalemToday();
   const todayRef = useRef(today);
   const candidateMovieCode =
@@ -302,7 +306,14 @@ export function MoviePage({
   const showtimeMovieId = routeMovie?.noCurrentShowtimes
     ? undefined
     : routeMovie?.tmdbId;
-  const showtimeCity = activeQueryState?.location;
+  // An explicit share is complete on first render. A current-city link
+  // must also wait for the route state to catch up with the live store.
+  const selectionReady =
+    activeQueryState !== null &&
+    (activeQueryState.cityCode !== CURRENT_CITY_CODE ||
+      (!preferencesPending &&
+        activeQueryState.location === preferenceLocation));
+  const showtimeCity = selectionReady ? activeQueryState.location : undefined;
   const showtimeDay = activeQueryState?.date;
   const activeShowtimeRange =
     showtimeCity && showtimeDay && showtimeMovieId
@@ -399,7 +410,7 @@ export function MoviePage({
       !catalogReady ||
       !movieCodesReady ||
       catalogError ||
-      preferencesLoading
+      preferencesPending
     ) {
       return;
     }
@@ -544,7 +555,7 @@ export function MoviePage({
     movieCodesReady,
     preferenceLocation,
     showtimePreferences,
-    preferencesLoading,
+    preferencesPending,
     publicRoute?.kind,
     routeCode,
     routeLocation.search,
@@ -918,6 +929,7 @@ export function MoviePage({
             onPreferredShowtimeDateChange={
               activeQueryState ? handlePreferredShowtimeDateChange : undefined
             }
+            showtimeRequestsEnabled={selectionReady}
             targetShowtimeQueries={Boolean(activeQueryState)}
             exactDateShowtimeQueries={
               activeQueryState !== null &&

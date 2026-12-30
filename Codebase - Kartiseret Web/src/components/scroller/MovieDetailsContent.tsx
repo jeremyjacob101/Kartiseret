@@ -54,6 +54,7 @@ type MovieDetailsContentProps = {
   variant?: MovieDetailsVariant | "retained";
   preferredShowtimeDate?: string | null;
   onPreferredShowtimeDateChange?: (date: string) => void;
+  showtimeRequestsEnabled?: boolean;
   targetShowtimeQueries?: boolean;
   exactDateShowtimeQueries?: boolean;
   onExactShowtimeDatePreviewChange?: (date: string) => void;
@@ -539,6 +540,7 @@ export function MovieDetailsContent({
   variant = "nowPlaying",
   preferredShowtimeDate = null,
   onPreferredShowtimeDateChange,
+  showtimeRequestsEnabled = true,
   targetShowtimeQueries = false,
   exactDateShowtimeQueries = false,
   onExactShowtimeDatePreviewChange,
@@ -986,6 +988,7 @@ export function MovieDetailsContent({
     !shouldShowCityUnavailableState;
   const date = effectiveSelectedShowtimeDay?.date ?? cinemaDate;
   const needsNearby =
+    showtimeRequestsEnabled &&
     shouldRenderShowtimes &&
     hasLoadedShowtimeWindow &&
     !showtimeDateLoading &&
@@ -1272,7 +1275,10 @@ export function MovieDetailsContent({
 
   const handleShowtimePreviewDateChange = useCallback(
     (date: string) => {
-      if (variant !== "nowPlaying" && !exactDateShowtimeQueries) {
+      if (
+        !showtimeRequestsEnabled ||
+        (variant !== "nowPlaying" && !exactDateShowtimeQueries)
+      ) {
         return;
       }
 
@@ -1316,6 +1322,7 @@ export function MovieDetailsContent({
       movie.tmdbId,
       onExactShowtimeDatePreviewChange,
       showtimeDays,
+      showtimeRequestsEnabled,
       targetShowtimeQueries,
       variant,
     ],
@@ -1362,7 +1369,12 @@ export function MovieDetailsContent({
   );
 
   useEffect(() => {
-    if (!targetShowtimeQueries || showtimeDateLoading || showtimeDateError)
+    if (
+      !showtimeRequestsEnabled ||
+      !targetShowtimeQueries ||
+      showtimeDateLoading ||
+      showtimeDateError
+    )
       return;
 
     void loadInitialMovieShowtimes(
@@ -1380,11 +1392,13 @@ export function MovieDetailsContent({
     preferredShowtimeDate,
     showtimeDateLoading,
     showtimeDateError,
+    showtimeRequestsEnabled,
     targetShowtimeQueries,
   ]);
 
   useEffect(() => {
     if (
+      !showtimeRequestsEnabled ||
       variant !== "nowPlaying" ||
       exactDateShowtimeQueries ||
       targetShowtimeQueries
@@ -1409,12 +1423,14 @@ export function MovieDetailsContent({
     movie.tmdbId,
     preferredShowtimeDate,
     exactDateShowtimeQueries,
+    showtimeRequestsEnabled,
     targetShowtimeQueries,
     variant,
   ]);
 
   useEffect(() => {
     if (
+      !showtimeRequestsEnabled ||
       variant !== "nowPlaying" ||
       exactDateShowtimeQueries ||
       targetShowtimeQueries ||
@@ -1473,6 +1489,7 @@ export function MovieDetailsContent({
     exactDateShowtimeQueries,
     showtimeDays.length,
     showtimesReady,
+    showtimeRequestsEnabled,
     targetShowtimeQueries,
     variant,
   ]);
