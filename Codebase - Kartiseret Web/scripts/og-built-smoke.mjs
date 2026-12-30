@@ -33,8 +33,14 @@ assert.equal(
   "API and OG handlers must share PR2's single dispatcher",
 );
 assert.equal(typeof dispatcher.includeFiles, "string");
+assert.doesNotMatch(
+  dispatcher.includeFiles,
+  /Web\/dist\/(?:\*|assets)|release-assets/,
+);
 for (const includePattern of [
-  "Codebase - Kartiseret Web/dist/**",
+  "Codebase - Kartiseret Web/dist/index.html",
+  "Codebase - Kartiseret Web/dist/third-party-licenses.txt",
+  "Codebase - Kartiseret Web/dist-ssr/**",
   "Codebase - Kartiseret Web/server/og/assets/**",
   "packages/**/dist/**",
 ]) {
