@@ -1,5 +1,5 @@
 import { directMoviePageKey, createEmptyShowtimeCityData, mergeShowtimeCityData, movieCatalogQueryKeys, SHOWTIME_WINDOW_DAY_COUNT, showtimeRangeQueryOptions, type CityProjection, type MovieCollectionData } from "./data/movieCatalog.js";
-import { CITY_INITIAL_DAYS, publicPageDocumentSchema, cityArtworkSet, type CompactCityBootstrap, type PublicPageBootstrap } from "@kartiseret/contracts/public-render";
+import { CITY_INITIAL_DAYS, publicPageDocumentSchema, cityArtworkSet, type CompactBrowseBootstrap, type CompactCityBootstrap, type PublicPageBootstrap } from "@kartiseret/contracts/public-render";
 import { cinemathequeQueryOptions, type CinemathequeData } from "./data/cinemathequeCatalog.js";
 import { getCinemaDayDate, SHOWTIME_TIME_ZONE } from "@kartiseret/contracts/showtime-day";
 import { publicCinemaKey, publicPagePublicationKey } from "./data/publicationRevision.js";
@@ -127,6 +127,19 @@ const expandMovie = (m: Schedule["movies"][number]): Movie => ({
       ? cityArtworkSet(m.backdropSrc)
       : m.backdropSrcSet,
 });
+function expandCollection(
+  catalog: CompactBrowseBootstrap["browse"]["nowPlaying"],
+) {
+  if (!catalog) return undefined;
+  const { mode, movies, movieCodesStatus, publicationRevision } = catalog;
+  return {
+    mode,
+    movies: movies.map(expandMovie),
+    movieCodesStatus,
+    publicationRevision,
+  };
+}
+
 function expandRows(city: string, rows: Schedule["showtimes"]) {
   return rows.map(([
     tmdbId,
@@ -157,6 +170,17 @@ export function parsePublicPageBootstrap(value: unknown): RenderData | null {
   if (!parsed.success) return null;
   const page = parsed.data;
   if (page.version === 1) return consistentV1(page) ? page : null;
+
+  if ("browse" in page) {
+    const { browse, ...document } = page;
+    const catalogs = {
+      nowPlaying: expandCollection(browse.nowPlaying),
+      comingSoon: expandCollection(browse.comingSoon),
+    };
+    return consistentV1({ ...document, version: 1, catalogs })
+      ? { ...document, catalogs }
+      : null;
+  }
 
   if ("program" in page) {
     const { program, ...document } = page;

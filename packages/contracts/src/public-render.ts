@@ -431,6 +431,79 @@ export const compactProgramBootstrapSchema = z
 export type CompactProgramBootstrap = z.infer<
   typeof compactProgramBootstrapSchema
 >;
+// Browsing keeps complete, ordered catalogs. Only exact responsive image
+// lists are represented by a marker. Grids cover just their own mode.
+const browseMovie = movieSchema
+  .extend({
+    imageSrcSet: sourceSet,
+    hebrewPosterSrcSet: sourceSet,
+    backdropSrcSet: sourceSet,
+  })
+  .strict();
+const browseCollection = movieCollectionBootstrapSchema
+  .extend({
+    movies: z.array(browseMovie),
+    count: z.number().int().nonnegative(),
+  })
+  .strict();
+const browseFields = publicPageBootstrapSchema
+  .pick({
+    pathname: true,
+    renderedAt: true,
+    publicationRevision: true,
+    publicRoutePaths: true,
+    homepageFeatured: true,
+  })
+  .extend({
+    version: z.literal(2),
+    language: appLanguageSchema,
+    browse: z.strictObject({
+      nowPlaying: browseCollection.optional(),
+      comingSoon: browseCollection.optional(),
+    }),
+  })
+  .strict();
+const compactBrowseBootstrapSchema = browseFields
+  .refine(validBrowseCoverage)
+  .refine(({ browse }) =>
+    Object.values(browse).every(
+      (catalog) => !catalog || catalog.movies.every(validArtwork),
+    ),
+  );
+
+export type CompactBrowseBootstrap = z.infer<typeof browseFields>;
+
+// Also run on the already validated v1 data before selecting this encoding.
+// Do not clone the full catalogs again just to check their coverage.
+export function validBrowseCoverage({
+  pathname,
+  language,
+  publicationRevision,
+  browse,
+  homepageFeatured,
+}: CompactBrowseBootstrap): boolean {
+  const prefix = language === "he" ? "/he" : "";
+  const home = pathname === (prefix || "/");
+  const playing = pathname === prefix + "/movies";
+  const soon = pathname === prefix + "/soons";
+  if ((!home && !playing && !soon) || (!home && homepageFeatured)) return false;
+  for (const mode of ["nowPlaying", "comingSoon"] as const) {
+    const catalog = browse[mode];
+    if (!!catalog !== (home || (mode === "nowPlaying" ? playing : soon)))
+      return false;
+    if (!catalog) continue;
+    const { movies } = catalog;
+    if (
+      catalog.mode !== mode ||
+      catalog.publicationRevision !== publicationRevision ||
+      catalog.count !== movies.length ||
+      new Set(movies.map((movie) => movie.tmdbId)).size !== movies.length
+    )
+      return false;
+  }
+  return true;
+}
+
 export const publicPageDocumentSchema = z.union([
   z.discriminatedUnion("version", [
     publicPageBootstrapSchema,
@@ -438,5 +511,6 @@ export const publicPageDocumentSchema = z.union([
   ]),
   compactCityBootstrapSchema,
   compactProgramBootstrapSchema,
+  compactBrowseBootstrapSchema,
 ]);
 export type PublicPageDocument = z.infer<typeof publicPageDocumentSchema>;

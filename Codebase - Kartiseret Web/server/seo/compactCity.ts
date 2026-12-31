@@ -1,4 +1,4 @@
-import { compactProgramBootstrapSchema, type CompactProgramBootstrap, cityArtworkSet, compactCityBootstrapSchema, type CompactCityBootstrap, type PublicPageBootstrap } from "@kartiseret/contracts/public-render";
+import { validBrowseCoverage, type CompactBrowseBootstrap, compactProgramBootstrapSchema, type CompactProgramBootstrap, cityArtworkSet, compactCityBootstrapSchema, type CompactCityBootstrap, type PublicPageBootstrap } from "@kartiseret/contracts/public-render";
 import { getRouteLanguage, stripHebrewRoutePrefix } from "../../src/i18n/localeRouting.js";
 
 function compactSet(src: string | undefined, set: string | undefined) {
@@ -19,6 +19,80 @@ function packMovie(movie: Data["movies"][number]) {
     backdropSrcSet: compactSet(movie.backdropSrc, movie.backdropSrcSet),
   };
 }
+
+type Collection = PublicPageBootstrap["catalogs"]["nowPlaying"];
+
+function packCollection(catalog: Collection) {
+  return (
+    catalog && {
+      ...catalog,
+      count: catalog.movies.length,
+      movies: catalog.movies.map(packMovie),
+    }
+  );
+}
+
+// Run after SSR so the renderer can use the already validated full data.
+export function compactBrowseDocument(
+  page: PublicPageBootstrap,
+): CompactBrowseBootstrap | null {
+  if (
+    process.env.KARTISERET_BROWSE_BOOTSTRAP === "v1" ||
+    !["/", "/movies", "/soons"].includes(
+      stripHebrewRoutePrefix(page.pathname),
+    ) ||
+    page.resolvedRoute ||
+    page.language !== getRouteLanguage(page.pathname)
+  )
+    return null;
+
+  if (
+    page.theaters ||
+    page.cinema ||
+    page.showtimeCity ||
+    page.cinematheques ||
+    page.movieDetail ||
+    page.targetedMovieShowtimes ||
+    !page.language
+  )
+    return null;
+  const {
+    catalogs,
+    pathname,
+    language,
+    renderedAt,
+    publicationRevision,
+    publicRoutePaths,
+    homepageFeatured,
+  } = page;
+  const browse = {
+    nowPlaying: packCollection(catalogs.nowPlaying),
+    comingSoon: packCollection(catalogs.comingSoon),
+  };
+  // Keep plain documents when the image policy offers no savings.
+  if (
+    !Object.values(browse).some((catalog) =>
+      catalog?.movies.some(
+        (m) =>
+          m.imageSrcSet === true ||
+          m.hebrewPosterSrcSet === true ||
+          m.backdropSrcSet === true,
+      ))
+  )
+    return null;
+  const wire: CompactBrowseBootstrap = {
+    version: 2,
+    pathname,
+    language,
+    renderedAt,
+    publicationRevision,
+    publicRoutePaths,
+    homepageFeatured,
+    browse,
+  };
+  return validBrowseCoverage(wire) ? wire : null;
+}
+
 function packRow(
   r: Data["showtimes"][number],
 ): CompactCityBootstrap["citySchedule"]["showtimes"][number] {
