@@ -138,12 +138,15 @@ const LoadingFallbackPosterImage = forwardRef<
       <img
         ref={setImageNode}
         data-image-status={imageStatus}
-        src={deferRequest ? undefined : resolvedImageSrc}
-        srcSet={deferRequest ? undefined : resolvedImageSrcSet}
+        // Keep the same node. WebKit can fetch the fallback width if src
+        // is exposed before srcSet, or if srcSet is removed before src.
         sizes={resolvedImageSrcSet ? resolvedImageSizes : undefined}
+        {...(deferRequest
+          ? { src: undefined, srcSet: undefined }
+          : { srcSet: resolvedImageSrcSet, src: resolvedImageSrc })}
         alt={resolvedAlt}
         aria-hidden={isDecorative ? "true" : undefined}
-        loading={loading}
+        loading={deferRequest ? undefined : loading}
         decoding={decoding}
         fetchPriority={fetchPriority}
         draggable={draggable}

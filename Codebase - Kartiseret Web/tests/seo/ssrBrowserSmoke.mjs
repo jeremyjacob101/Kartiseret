@@ -216,17 +216,25 @@ const server = createServer(async (request, response) => {
     if (localizedRoute) bootstrap.language = "he";
     if (logicalPath === "/" && url.searchParams.get("five-posters") === "1") {
       const original = bootstrap.catalogs.nowPlaying.movies[0];
-      bootstrap.catalogs.nowPlaying.movies = Array.from({ length: 5 }, (
-        _,
-        index,
-      ) => ({
-        ...original,
-        tmdbId: String(201 + index),
-        movieCode: `Ax${index}`,
-        title: `Opening poster ${index}`,
-        imageSrc: `https://images.example.test/opening-${index}.svg`,
-        imageSrcSet: undefined,
-      }));
+      bootstrap.catalogs.nowPlaying.movies = Array.from(
+        { length: url.searchParams.has("artwork-window") ? 24 : 5 },
+        (_, index) => ({
+          ...original,
+          tmdbId: String(201 + index),
+          movieCode: `Ax${index.toString(36)}`,
+          title: `Opening poster ${index}`,
+          imageSrc: `https://images.example.test/opening-${index}.svg`,
+          imageSrcSet: undefined,
+        }),
+      );
+      if (url.searchParams.has("shared-artwork")) {
+        const later = bootstrap.catalogs.comingSoon.movies;
+        later[0] = {
+          ...later[0],
+          imageSrc: bootstrap.catalogs.nowPlaying.movies[0].imageSrc,
+          imageSrcSet: undefined,
+        };
+      }
     }
     if (logicalPath === "/cinematheques") {
       const program = bootstrap.cinematheques.data;
@@ -1283,6 +1291,68 @@ try {
     await expect.poll(readScrollLeft).toBeGreaterThan(after + 20);
   } finally {
     await touchPage.close();
+  }
+
+  // A short row cannot detect speculative loading of hidden loop clones.
+  const artworkPage = await browser.newPage({
+    viewport: { width: 1512, height: 982 },
+    reducedMotion: "no-preference",
+  });
+  try {
+    const requests = new Set();
+    await artworkPage.route("https://images.example.test/**", async (route) => {
+      const movie = /opening-(\d+)\.svg$/.exec(route.request().url());
+      if (movie) requests.add(Number(movie[1]));
+      await route.fulfill({
+        contentType: "image/svg+xml",
+        body: posterFixture,
+      });
+    });
+    const response = await artworkPage.goto(
+      baseUrl + "/?five-posters=1&artwork-window=1&shared-artwork=1",
+    );
+    const copies =
+      (await response.text()).match(/<img [^>]*opening-0\.svg[^>]*>/g) ?? [];
+    assert.equal(copies.length, 2);
+    assert.ok(copies.every((tag) => tag.includes('loading="eager"')));
+    const shelf = artworkPage
+      .locator('[data-scroller-intro-phase="done"]')
+      .first();
+    await shelf.waitFor();
+    const initial = [23, 0, 1, 2, 3];
+    assert.deepEqual(requests, new Set(initial));
+    const move = async (steps) => {
+      await shelf.evaluate(async (row, n) => {
+        const [a, b] = row.querySelectorAll(".movie-scroller-card");
+        const span = b.offsetLeft - a.offsetLeft;
+        row.scrollBy({ left: span * n, behavior: "instant" });
+        await new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done)));
+      }, steps);
+    };
+    const active = () =>
+      shelf
+        .locator(".movie-scroller-card img[src]")
+        .evaluateAll((images) =>
+          images.map((img) => Number(/opening-(\d+)/.exec(img.src)?.[1])));
+    const windowAt = (first) =>
+      Array.from({ length: 15 }, (_, i) => first - 5 + i);
+    await move(11);
+    await expect.poll(active).toEqual(windowAt(10));
+    assert.deepEqual(requests, new Set([...initial, ...windowAt(10)]));
+    await move(1);
+    await expect.poll(active).toEqual(windowAt(11));
+    const covered = new Set([...initial, ...windowAt(10), 20]);
+    assert.deepEqual(requests, covered);
+    await move(-1);
+    await expect.poll(active).toEqual(windowAt(10));
+    assert.deepEqual(requests, covered);
+    await artworkPage.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(active).toContain(11);
+    await artworkPage.setViewportSize({ width: 1512, height: 982 });
+    await expect.poll(active).toEqual(windowAt(10));
+  } finally {
+    await artworkPage.close();
   }
 
   const introPage = await browser.newPage({ reducedMotion: "no-preference" });

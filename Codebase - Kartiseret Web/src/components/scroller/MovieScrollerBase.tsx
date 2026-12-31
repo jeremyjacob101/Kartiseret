@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, type CSSProperties, type KeyboardEvent, type MouseEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { getHardwareDeviceType, useDeviceStore } from "../../device/useDeviceType";
+import { posterNeighbors, visiblePosters, POSTER_BUFFER } from "./artworkWindow";
 import { prefersReducedMotion } from "../../prefs/accessibilityPreferences";
 import { getHorizontalNavigationStep } from "../../i18n/keyboardDirection";
 import { getScrollerOffset, setScrollerOffset } from "./scrollerOffset";
+import { artworkKey, backdropPreloader } from "./backdropPreloader";
 import { localizePathname } from "../../i18n/localeRouting";
 import { MoviePosterArtwork } from "../MoviePosterArtwork";
-import { backdropPreloader } from "./backdropPreloader";
+import { useShelfVisibility } from "./useShelfVisibility";
 import { type Movie } from "../../data/movieCatalog";
 import { useLocale } from "../../i18n/locale";
 import { ScrollArrow } from "../ScrollArrow";
@@ -23,6 +25,10 @@ export type MovieScrollerScrollRequest = {
 };
 
 export type MovieScrollerBaseProps = {
+  shelfPosition?: {
+    read: () => string | undefined;
+    save: (id: string) => void;
+  };
   movieItems?: readonly Movie[];
   skipIntro?: boolean;
   onIntroReady?: () => void;
@@ -67,13 +73,14 @@ type WindowRange = {
 };
 
 type ViewportState = {
+  itemSpan: number;
   scrollLeft: number;
   clientWidth: number;
 };
 
 type IntroPhase = "pre" | "animating" | "done";
 
-const OVERSCAN_CARDS = 5;
+const OVERSCAN_CARDS = POSTER_BUFFER;
 const INTRO_START_DELAY_MS = 64;
 const INTRO_DURATION_MS = 1120;
 const INTRO_STAGGER_STEP_MS = 72;
@@ -164,6 +171,7 @@ function getCenteredScrollLeft(
 }
 
 export function MovieScrollerBase({
+  shelfPosition,
   movieItems,
   skipIntro = false,
   onIntroReady,
@@ -218,6 +226,17 @@ export function MovieScrollerBase({
   );
   const movieCount = allMovies.length;
   const scrollerRef = useRef<HTMLElement | null>(null);
+  const near = useShelfVisibility(scrollerRef);
+  const previousOffset = useRef(0);
+  const [restored] = useState(() => shelfPosition?.read());
+  const anchor = useRef<{
+    id: string;
+    fraction: number;
+    original: number | null;
+  } | null>(
+    restored ? { id: restored, fraction: 0, original: anchorItemIndex } : null,
+  );
+  const [travel, setTravel] = useState(restored ? 1 : 0);
   const rafRef = useRef<number | null>(null);
   const introStartFrameRef = useRef<number | null>(null);
   const introCommitFrameRef = useRef<number | null>(null);
@@ -264,11 +283,12 @@ export function MovieScrollerBase({
     };
   });
   const [viewport, setViewport] = useState<ViewportState>({
+    itemSpan,
     scrollLeft: 0,
     clientWidth: 0,
   });
   const [introPhase, setIntroPhase] = useState<IntroPhase>(() =>
-    skipIntro ? "done" : getInitialIntroPhase());
+    skipIntro || restored ? "done" : getInitialIntroPhase());
   const [focusedCardIndex, setFocusedCardIndex] = useState<number | null>(null);
   const shouldPlayIntroRef = useRef(introPhase !== "done");
   const introFallbackViewportWidth =
@@ -305,7 +325,7 @@ export function MovieScrollerBase({
   const effectiveScrollLeft =
     typeof scrollRequest?.scrollLeft === "number"
       ? scrollRequest.scrollLeft
-      : viewport.clientWidth > 0
+      : viewport.clientWidth > 0 || travel !== 0
         ? viewport.scrollLeft
         : centeredScrollLeft;
 
@@ -347,12 +367,14 @@ export function MovieScrollerBase({
     const next = calculateRange(scrollLeft, scroller.clientWidth);
     setViewport((prev) => {
       if (
+        prev.itemSpan === itemSpan &&
         prev.scrollLeft === scrollLeft &&
         prev.clientWidth === scroller.clientWidth
       ) {
         return prev;
       }
       return {
+        itemSpan,
         scrollLeft,
         clientWidth: scroller.clientWidth,
       };
@@ -368,15 +390,27 @@ export function MovieScrollerBase({
       }
       return next;
     });
-  }, [calculateRange]);
+  }, [calculateRange, itemSpan]);
 
   const centerAnchorMovie = useCallback(() => {
     const scroller = scrollerRef.current;
     if (!scroller) {
       return;
     }
+    // A resize or reordered catalog must not turn the old pixel offset
+    // into a different movie. A deliberate detail jump takes precedence.
+    const saved = anchor.current;
+    const index =
+      saved && saved.original === anchorItemIndex
+        ? allMovies.findIndex((movie) => movie.tmdbId === saved.id)
+        : -1;
+    if (index < 0) anchor.current = null;
+    const position =
+      index >= 0 && saved
+        ? middleSetStartIndex + index + saved.fraction
+        : centeredAnchorIndex;
     const centeredScrollLeft = getCenteredScrollLeft(
-      centeredAnchorIndex,
+      position,
       scroller.clientWidth,
       cardWidth,
       itemSpan,
@@ -389,10 +423,14 @@ export function MovieScrollerBase({
       setScrollerOffset(scroller, centeredScrollLeft);
     }
 
+    previousOffset.current = getScrollerOffset(scroller);
     updateWindowFromScroller();
   }, [
     cardWidth,
     centeredAnchorIndex,
+    allMovies,
+    anchorItemIndex,
+    middleSetStartIndex,
     collapsedMobileRightBiasPx,
     focusOffsetItemSpans,
     gap,
@@ -406,9 +444,53 @@ export function MovieScrollerBase({
     }
     rafRef.current = window.requestAnimationFrame(() => {
       rafRef.current = null;
+      const row = scrollerRef.current;
+      if (row) {
+        const offset = getScrollerOffset(row);
+        const delta = offset - previousOffset.current;
+        if (Math.abs(delta) > 0.5) {
+          previousOffset.current = offset;
+          const position =
+            (offset +
+              getFocusViewportCenter(
+                row.clientWidth,
+                cardWidth,
+                itemSpan,
+                gap,
+                focusOffsetItemSpans,
+                collapsedMobileRightBiasPx,
+              ) -
+              gap -
+              cardWidth / 2) /
+            itemSpan;
+          const index = Math.max(0, Math.round(position));
+          const movie = allMovies[index % movieCount];
+          if (movie && selectedItemIndex === null) {
+            anchor.current = {
+              id: movie.tmdbId,
+              fraction: position - index,
+              original: anchorItemIndex,
+            };
+            shelfPosition?.save(movie.tmdbId);
+          }
+          setTravel(Math.sign(delta));
+        }
+      }
       updateWindowFromScroller();
     });
-  }, [updateWindowFromScroller]);
+  }, [
+    updateWindowFromScroller,
+    allMovies,
+    anchorItemIndex,
+    gap,
+    cardWidth,
+    itemSpan,
+    focusOffsetItemSpans,
+    collapsedMobileRightBiasPx,
+    shelfPosition,
+    movieCount,
+    selectedItemIndex,
+  ]);
 
   const clearScheduledIntro = useCallback(() => {
     if (introStartFrameRef.current !== null) {
@@ -537,8 +619,12 @@ export function MovieScrollerBase({
       return;
     }
 
+    let width = scroller.clientWidth;
     const observer = new ResizeObserver(() => {
-      updateWindowFromScroller();
+      if (width !== scroller.clientWidth) {
+        width = scroller.clientWidth;
+        centerAnchorMovie();
+      } else updateWindowFromScroller();
     });
     observer.observe(scroller);
 
@@ -549,10 +635,10 @@ export function MovieScrollerBase({
         rafRef.current = null;
       }
     };
-  }, [updateWindowFromScroller]);
+  }, [centerAnchorMovie, updateWindowFromScroller]);
 
   useEffect(() => {
-    if (!shouldPlayIntroRef.current) {
+    if (near === null || !shouldPlayIntroRef.current) {
       return;
     }
 
@@ -594,7 +680,7 @@ export function MovieScrollerBase({
       startIntroAnimation();
     };
 
-    if (openingPosters.size === 0) {
+    if (!near || openingPosters.size === 0) {
       finishIntroSetup();
     } else {
       void Promise.allSettled(
@@ -619,6 +705,7 @@ export function MovieScrollerBase({
     centeredAnchorIndex,
     movieCount,
     prepareRenderedPoster,
+    near,
     posterSource,
     startIntroAnimation,
     totalItems,
@@ -630,78 +717,69 @@ export function MovieScrollerBase({
     };
   }, [clearScheduledIntro]);
 
-  useEffect(() => {
-    if (movieCount === 0) {
-      return;
-    }
+  // Keep render overscan for focus and motion. It does not determine what
+  // the browser is allowed to fetch, even on a reduced-motion first visit.
+  const { first, last } = visiblePosters(
+    effectiveScrollLeft,
+    effectiveViewportWidth,
+    itemSpan,
+    gap,
+    totalItems,
+  );
+  const openingStart = centeredAnchorIndex - INTRO_LEADING_CARD_COUNT;
+  const opening =
+    !travel &&
+    first < openingStart + INTRO_TARGET_CARD_COUNT &&
+    last >= openingStart;
+  const firstPoster = opening ? Math.min(first, openingStart) : first;
+  const lastPoster = opening
+    ? Math.max(last, openingStart + INTRO_TARGET_CARD_COUNT - 1)
+    : last;
 
-    const sources: string[] = [];
-    for (let i = effectiveRange.start; i <= effectiveRange.end; i += 1) {
+  useEffect(() => {
+    // Resizing across a breakpoint changes the card span before the browser
+    // recenters the track. Never queue movies from the stale pixel offset.
+    if (!near || !movieCount || viewport.itemSpan !== itemSpan) return;
+    const critical = new Set<string>();
+    for (
+      let i = Math.max(0, firstPoster);
+      i <= Math.min(lastPoster, totalItems - 1);
+      i++
+    ) {
       const src = posterSource(allMovies[i % movieCount]);
-      if (src) sources.push(src);
+      if (src) critical.add(src);
     }
-    return backdropPreloader.warmPosters(sources, posterOptions);
+    const release = backdropPreloader.protectPosters(
+      [...critical],
+      Promise.all([...critical].map(preloadImageSource)),
+    );
+    const cancel = travel
+      ? backdropPreloader.warmPosters(
+          posterNeighbors(first, last, totalItems, travel)
+            .map((i) => posterSource(allMovies[i % movieCount]))
+            .filter((src) => src && !critical.has(src)),
+          posterOptions,
+        )
+      : undefined;
+    return () => {
+      cancel?.();
+      release();
+    };
   }, [
+    near,
+    itemSpan,
+    viewport.itemSpan,
     allMovies,
-    effectiveRange.end,
-    effectiveRange.start,
+    firstPoster,
+    lastPoster,
+    first,
+    last,
+    totalItems,
+    travel,
     movieCount,
     posterOptions,
     posterSource,
-  ]);
-
-  useEffect(() => {
-    if (movieCount === 0) return;
-    const criticalSources = new Set<string>();
-    for (
-      let i = effectiveRange.firstVisible;
-      i < effectiveRange.firstVisible + effectiveRange.visibleCount;
-      i += 1
-    ) {
-      const src = posterSource(allMovies[i % movieCount]);
-      if (src) criticalSources.add(src);
-    }
-    if (introPhase !== "done") {
-      for (
-        let offset = -INTRO_LEADING_CARD_COUNT;
-        offset < INTRO_TARGET_CARD_COUNT - INTRO_LEADING_CARD_COUNT;
-        offset += 1
-      ) {
-        const index = clamp(centeredAnchorIndex + offset, 0, totalItems - 1);
-        const src = posterSource(allMovies[index % movieCount]);
-        if (src) criticalSources.add(src);
-      }
-    }
-    return backdropPreloader.protectPosters(
-      allMovies.map(posterSource),
-      Promise.all([...criticalSources].map((src) => preloadImageSource(src))),
-    );
-  }, [
-    allMovies,
-    centeredAnchorIndex,
-    effectiveRange.firstVisible,
-    effectiveRange.visibleCount,
-    introPhase,
-    movieCount,
     preloadImageSource,
-    posterSource,
-    totalItems,
-  ]);
-
-  useEffect(() => {
-    if (introPhase !== "done" || movieCount === 0) return;
-    const sources = new Set<string>();
-    for (let i = effectiveRange.start; i <= effectiveRange.end; i += 1) {
-      const src = allMovies[i % movieCount].backdropSrc;
-      if (src) sources.add(src);
-    }
-    return backdropPreloader.warmBackdrops([...sources]);
-  }, [
-    allMovies,
-    effectiveRange.end,
-    effectiveRange.start,
-    introPhase,
-    movieCount,
   ]);
 
   const visibleStart = effectiveRange.firstVisible;
@@ -982,6 +1060,13 @@ export function MovieScrollerBase({
             zIndex: Math.round(waveLift * 100),
             ...cardStyle,
           };
+          const criticalPoster = near && i >= firstPoster && i <= lastPoster;
+          const src = posterSource(movie);
+          const buffered =
+            travel !== 0 &&
+            i >= first - POSTER_BUFFER &&
+            i <= last + POSTER_BUFFER &&
+            startedPosters.has(artworkKey(src, posterOptions(src)));
           const poster = (
             <MoviePosterArtwork
               title={movieTitle(movie)}
@@ -992,18 +1077,15 @@ export function MovieScrollerBase({
               imageSrcSet={movie.imageSrcSet}
               imageSizes={posterSizes}
               alt={movieTitle(movie)}
-              loading={isVisible || shouldAnimateIntroCard ? "eager" : "lazy"}
-              fetchPriority={
-                isVisible || shouldAnimateIntroCard ? "high" : "low"
-              }
+              // Offscreen sources are already gated by the low-priority
+              // queue. Native lazy loading here can refetch a cached variant
+              // when it returns as a loop clone in WebKit.
+              loading={criticalPoster ? "eager" : undefined}
+              fetchPriority={criticalPoster ? "high" : "low"}
               decoding="async"
               draggable={false}
               showFallbackWhileLoading
-              deferRequest={
-                !isVisible &&
-                !shouldAnimateIntroCard &&
-                !startedPosters.has(posterSource(movie))
-              }
+              deferRequest={!criticalPoster && !(near && buffered)}
               className="movie-scroller-card-media"
             />
           );

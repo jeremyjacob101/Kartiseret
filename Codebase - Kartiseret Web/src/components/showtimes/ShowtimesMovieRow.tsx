@@ -94,6 +94,7 @@ export function ShowtimesMovieRow({
             imageSrcSet={movie.imageSrcSet}
             imageSizes="(max-width: 640px) 97px, 124px"
             alt={title}
+            loading={prioritizePoster ? "eager" : "lazy"}
             fetchPriority={prioritizePoster ? "high" : undefined}
             className="all-showtimes-poster"
             fallbackClassName="all-showtimes-poster"

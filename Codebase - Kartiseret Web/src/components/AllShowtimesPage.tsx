@@ -16,6 +16,7 @@ import { isCinemathequeTheaterName } from "../data/cinematheques";
 import { ShowtimesMovieRow } from "./showtimes/ShowtimesMovieRow";
 import { ShowtimeDayPicker } from "./showtimes/ShowtimeDayPicker";
 import { MovieTrailerModal } from "./showtimes/ShowtimeShared";
+import { usePosterWindow } from "./scroller/usePosterWindow";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { theaterDataQueryOptions } from "../data/theaters";
 import { TheaterMapDialog } from "./maps/TheaterMapDialog";
@@ -510,6 +511,8 @@ export function AllShowtimesPage({
   }, [cinema, navigate, restoreDefaults, routeCity]);
   const effectiveSelectedDayPanel =
     filteredSelectedDayPanel ?? selectedDayPanel;
+  const postersRef = useRef<HTMLDivElement>(null);
+  usePosterWindow(postersRef, effectiveSelectedDayPanel);
   const venueTitles = useMemo(() => {
     if (!cinema) return [];
     const live = new Set(
@@ -927,7 +930,7 @@ export function AllShowtimesPage({
                     </div>
                   </div>
                 ) : (
-                  <div className="all-showtimes-movie-list">
+                  <div ref={postersRef} className="all-showtimes-movie-list">
                     {effectiveSelectedDayPanel.movies.map((
                       { movie, theaters },
                       index,

@@ -6,7 +6,25 @@ type BackdropRequest = {
 
 type ResponsiveImageOptions = { srcSet?: string; sizes: string };
 
-type QueuedImage = Record<
+// The fallback URL alone does not identify the browser-selected resource.
+export function artworkKey(src: string, options?: ResponsiveImageOptions) {
+  return options &&
+    (options.srcSet ||
+      src.includes("/artwork/v1/") ||
+      src.includes("/api/images/v1/"))
+    ? JSON.stringify([
+        src,
+        options.srcSet,
+        options.sizes,
+        window.innerWidth,
+        window.devicePixelRatio,
+      ])
+    : src;
+}
+
+const MAX_RECENT = 128;
+
+type QueuedImage = { src: string } & Record<
   "posters" | "backdrops",
   Map<symbol, ResponsiveImageOptions | undefined>
 >;
@@ -28,6 +46,12 @@ export function setResponsiveImageSource(
     );
   if (match) {
     const [, legacyPrefix, directPrefix, kind, hash] = match;
+    // A direct R2 image with explicit options but no published srcset
+    // renders only src. Guessing another width here would fetch both.
+    if (directPrefix && options) {
+      image.src = src;
+      return;
+    }
     const widths = kind === "poster" ? [185, 342, 780] : [780, 1280];
     image.srcset = widths
       .map(
@@ -56,9 +80,15 @@ export function createBackdropPreloader() {
   let activeBackgroundRequests = 0;
   let drainTimer: ReturnType<typeof globalThis.setTimeout> | null = null;
 
+  const rememberPoster = (key: string) => {
+    posterSources.add(key);
+    if (posterSources.size > MAX_RECENT)
+      posterSources.delete(posterSources.values().next().value!);
+  };
+
   const markPosterStarted = (src: string) => {
     if (startedPosters.has(src)) return;
-    startedPosters = new Set([...startedPosters, src]);
+    startedPosters = new Set([...startedPosters, src].slice(-MAX_RECENT));
     for (const listener of listeners) listener();
   };
 
@@ -68,9 +98,10 @@ export function createBackdropPreloader() {
     retryFailed = false,
     options?: ResponsiveImageOptions,
   ): Promise<void> => {
-    let existing = requests.get(src);
+    const key = artworkKey(src, options);
+    let existing = requests.get(key);
     if (retryFailed && existing?.failed) {
-      requests.delete(src);
+      requests.delete(key);
       existing = undefined;
     }
     if (existing) {
@@ -91,7 +122,7 @@ export function createBackdropPreloader() {
       ready,
       failed: false,
     };
-    requests.set(src, record);
+    requests.set(key, record);
     let settled = false;
     const finish = () => {
       if (settled) return;
@@ -100,6 +131,12 @@ export function createBackdropPreloader() {
       image.onerror = null;
       // Keep request deduplication without retaining decoded backdrop images.
       record.image = null;
+      if (requests.size > MAX_RECENT) {
+        for (const [id, item] of requests) {
+          if (!item.image) requests.delete(id);
+          if (requests.size <= MAX_RECENT) break;
+        }
+      }
       resolve();
     };
     image.onload = finish;
@@ -108,7 +145,7 @@ export function createBackdropPreloader() {
       finish();
     };
     setResponsiveImageSource(image, src, options);
-    if (posterSources.has(src)) markPosterStarted(src);
+    if (posterSources.has(key)) markPosterStarted(key);
     if (image.complete) {
       record.failed = image.naturalWidth === 0;
       finish();
@@ -125,19 +162,19 @@ export function createBackdropPreloader() {
       if (criticalLoads.size > 0) return;
       // Offscreen posters use the shared budget before speculative backdrops.
       for (const kind of ["posters", "backdrops"] as const) {
-        for (const [src, owners] of queued) {
+        for (const [key, owners] of queued) {
           if (criticalLoads.size > 0 || activeBackgroundRequests >= 2) break;
           if (owners[kind].size === 0) continue;
           if (kind === "backdrops" && owners.posters.size > 0) continue;
-          queued.delete(src);
+          queued.delete(key);
           if (
-            requests.has(src) ||
-            (kind === "backdrops" && posterSources.has(src))
+            requests.has(key) ||
+            (kind === "backdrops" && posterSources.has(key))
           )
             continue;
           activeBackgroundRequests += 1;
           void request(
-            src,
+            owners.src,
             "low",
             false,
             owners[kind].values().next().value,
@@ -157,28 +194,31 @@ export function createBackdropPreloader() {
 
   const warmImages = (
     sources: readonly string[],
-    kind: keyof QueuedImage,
+    kind: "posters" | "backdrops",
     optionsForSource?: (src: string) => ResponsiveImageOptions,
   ) => {
     const owner = Symbol();
     for (const src of sources) {
       if (!src) continue;
-      if (kind === "posters") posterSources.add(src);
-      if (requests.has(src) || (kind === "backdrops" && posterSources.has(src)))
+      const options = optionsForSource?.(src);
+      const key = artworkKey(src, options);
+      if (kind === "posters") rememberPoster(key);
+      if (requests.has(key) || (kind === "backdrops" && posterSources.has(key)))
         continue;
-      const owners = queued.get(src) ?? {
+      const owners = queued.get(key) ?? {
+        src,
         posters: new Map(),
         backdrops: new Map(),
       };
-      owners[kind].set(owner, optionsForSource?.(src));
-      queued.set(src, owners);
+      owners[kind].set(owner, options);
+      queued.set(key, owners);
     }
     scheduleDrain();
     return () => {
-      for (const [src, owners] of queued) {
+      for (const [key, owners] of queued) {
         owners[kind].delete(owner);
         if (owners.posters.size === 0 && owners.backdrops.size === 0)
-          queued.delete(src);
+          queued.delete(key);
       }
     };
   };
@@ -192,10 +232,11 @@ export function createBackdropPreloader() {
     },
     getStartedPosters: () => startedPosters,
     requestPosterNow(src: string, options?: ResponsiveImageOptions) {
-      posterSources.add(src);
-      queued.delete(src);
+      const key = artworkKey(src, options);
+      rememberPoster(key);
+      queued.delete(key);
       const ready = request(src, "high", false, options);
-      markPosterStarted(src);
+      markPosterStarted(key);
       return ready;
     },
     warmPosters(
@@ -215,7 +256,7 @@ export function createBackdropPreloader() {
     protectPosters(sources: readonly string[], ready: Promise<unknown>) {
       for (const src of sources) {
         if (src) {
-          posterSources.add(src);
+          rememberPoster(src);
           const existing = requests.get(src);
           if (existing?.image && !startedPosters.has(src))
             existing.image.fetchPriority = "high";
@@ -231,13 +272,20 @@ export function createBackdropPreloader() {
       void ready.then(release, release);
       return release;
     },
-    warmBackdrops(sources: readonly string[]) {
-      return warmImages(sources, "backdrops");
+    warmBackdrops(
+      sources: readonly string[],
+      options?: ResponsiveImageOptions,
+    ) {
+      return warmImages(
+        sources,
+        "backdrops",
+        options ? () => options : undefined,
+      );
     },
-    requestBackdropNow(src: string) {
+    requestBackdropNow(src: string, options?: ResponsiveImageOptions) {
       if (!src) return;
-      queued.delete(src);
-      void request(src, "high", true);
+      queued.delete(artworkKey(src, options));
+      void request(src, "high", true, options);
     },
   };
 }

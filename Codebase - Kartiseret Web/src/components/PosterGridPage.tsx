@@ -2,6 +2,7 @@ import { homepageFeatureRating, MAX_HOMEPAGE_FEATURE_RATING } from "@kartiseret/
 import { type CSSProperties, type FormEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { HomepageMovieHighlight } from "@kartiseret/contracts/homepage-featured";
 import { movieAltOptionSchema } from "@kartiseret/contracts/movies";
+import { usePosterWindow } from "./scroller/usePosterWindow";
 import { tmdbIdSchema } from "@kartiseret/contracts/runtime";
 import { MoviePosterArtwork } from "./MoviePosterArtwork";
 import { localizePathname } from "../i18n/localeRouting";
@@ -143,6 +144,8 @@ export function PosterGridPage({
       })),
     [columnCount, movies],
   );
+
+  usePosterWindow(gridRef, posterEntries);
 
   useLayoutEffect(() => {
     const gridElement = gridRef.current;

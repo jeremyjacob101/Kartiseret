@@ -57,6 +57,22 @@ describe("shared backdrop preload scheduling", () => {
     );
   });
 
+  it("keeps the exact single URL when a rendered R2 image has no srcset", async () => {
+    const scheduler = createBackdropPreloader();
+    const poster = `https://img.seret.site/artwork/v1/poster/${"a".repeat(64)}/342.webp`;
+    const hero = `https://img.seret.site/artwork/v1/backdrop/${"b".repeat(64)}/1280.webp`;
+    scheduler.warmPosters([poster], () => ({ srcSet: "", sizes: "" }));
+    await flush();
+    scheduler.requestPosterNow(poster, { srcSet: "", sizes: "" });
+    scheduler.requestBackdropNow(hero, { sizes: "1100px" });
+    expect(
+      TestImage.instances.map(({ src, srcset, sizes }) => [src, srcset, sizes]),
+    ).toEqual([
+      [poster, "", ""],
+      [hero, "", ""],
+    ]);
+  });
+
   it("preloads the browser-selected R2 variant for poster and backdrop sizes", async () => {
     const scheduler = createBackdropPreloader();
     scheduler.requestPosterNow(
@@ -303,5 +319,32 @@ describe("shared backdrop preload scheduling", () => {
     release();
     await flush();
     expect(TestImage.instances.map((i) => i.src)).toEqual(["live"]);
+  });
+});
+
+describe("responsive scheduling", () => {
+  it("shares matching sizes but allows two variants of one source", async () => {
+    const scheduler = createBackdropPreloader();
+    const srcSet = "/s.webp 160w, /l.webp 480w";
+    const small = { srcSet, sizes: "160px" };
+    const ready = scheduler.requestPosterNow("/s.webp", small);
+    expect(scheduler.requestPosterNow("/s.webp", small)).toBe(ready);
+    expect(
+      scheduler.requestPosterNow("/s.webp", { srcSet, sizes: "480px" }),
+    ).not.toBe(ready);
+    expect(TestImage.instances.map((i) => i.sizes)).toEqual(["160px", "480px"]);
+  });
+  it("bounds settled metadata without losing an in-flight request", async () => {
+    const scheduler = createBackdropPreloader();
+    const active = scheduler.requestPosterNow("active");
+    for (let i = 0; i < 180; i++) {
+      const src = "cached" + i;
+      TestImage.cached.add(src);
+      await scheduler.requestPosterNow(src);
+    }
+    expect(scheduler.requestPosterNow("active")).toBe(active);
+    expect(scheduler.getStartedPosters().size).toBeLessThanOrEqual(128);
+    expect(scheduler.getStartedPosters().has("cached179")).toBe(true);
+    expect(scheduler.getStartedPosters().has("cached0")).toBe(false);
   });
 });

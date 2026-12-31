@@ -637,6 +637,19 @@ html[data-device-type="mobile"] .scroller-slot {
   }
 }
 
+/* A browser's native lazy range can span several screens. Keep the real
+   sources and links in HTML for no-JS and failed entry modules. */
+html.js:not([data-home-intro="fallback"]) .home-poster-row img[loading="lazy"],
+html.js :is(.poster-grid-page-image, .cinematheques-poster, .all-showtimes-poster)[loading="lazy"]:not([data-poster-ready]) {
+  display: none;
+}
+
+html.js:not([data-home-intro="fallback"]) .home-poster-row li:has(img[loading="lazy"])::before {
+  content: "";
+  display: block;
+  aspect-ratio: 2 / 3;
+}
+
 /* Keep the server row's space and image requests, without showing a
    stationary copy before the fly-in. The HTML timeout restores the links. */
 @media (prefers-reduced-motion: no-preference) {
