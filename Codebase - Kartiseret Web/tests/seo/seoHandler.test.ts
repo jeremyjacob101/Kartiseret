@@ -33,6 +33,9 @@ const mocks = vi.hoisted(() => ({
     }
   >(),
   publicRouteCounter: { value: 0 },
+  readerPool: Symbol("reader"),
+  allocationPool: Symbol("allocation"),
+  registryPool: vi.fn(),
 }));
 
 vi.mock("@kartiseret/server/public-data", () => mocks);
@@ -41,7 +44,10 @@ vi.mock("@kartiseret/server/production", () => ({
 }));
 vi.mock("@kartiseret/server/public-production", () => ({
   getProductionPublicDataRepository: mocks.getProductionPublicDataRepository,
-  getProductionDataRuntime: () => ({ database: { db: {} } }),
+  getProductionDataRuntime: () => ({
+    database: { db: {}, pool: mocks.readerPool },
+    publicRoutePool: mocks.allocationPool,
+  }),
 }));
 vi.mock("@kartiseret/server/page-routes", async (importOriginal) => {
   const actual =
@@ -63,6 +69,10 @@ vi.mock("@kartiseret/server/page-routes", async (importOriginal) => {
   return {
     ...actual,
     PostgresPublicRouteRegistry: class {
+      constructor(pool: unknown) {
+        mocks.registryPool(pool);
+      }
+
       async getByCode(code: string) {
         return (
           [...mocks.publicRouteRecords.values()].find(
@@ -607,6 +617,9 @@ describe("SEO request handler", () => {
 
     await seoHandler(createRequest(route, query), response);
 
+    expect(mocks.registryPool).toHaveBeenCalledExactlyOnceWith(
+      mocks.readerPool,
+    );
     expect(response.statusCode).toBe(404);
     expect(response.headers.get("location")).toBeUndefined();
     expect(mocks.renderBuiltPublicApplication).not.toHaveBeenCalled();
@@ -1033,11 +1046,15 @@ describe("SEO request handler", () => {
     expect(redirectResponse.statusCode).toBe(308);
     const location = redirectResponse.headers.get("location");
     expect(location).toMatch(/^\/[a-z0-9]{8}$/);
+    expect(mocks.registryPool).toHaveBeenCalledExactlyOnceWith(
+      mocks.allocationPool,
+    );
     const response = createResponse();
     await seoHandler(
       createRequest("/api/route-code", { code: location!.slice(1) }),
       response,
     );
+    expect(mocks.registryPool).toHaveBeenNthCalledWith(2, mocks.readerPool);
     expect(response.statusCode).toBe(200);
     const bootstrap = mocks.renderBuiltPublicApplication.mock.calls[0]?.[0];
     expect(bootstrap?.pathname).toMatch(/^\/[a-z0-9]{8}$/);

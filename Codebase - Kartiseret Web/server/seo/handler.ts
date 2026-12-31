@@ -1159,8 +1159,10 @@ export default async function handler(
         ? (request.query.code.at(-1) ?? "")
         : (request.query.code ?? "");
       const runtime = getProductionDataRuntime();
+      // This lookup releases its connection before the page snapshot starts.
+      // Keep allocations on the separate pool since they can run inside a snapshot.
       const storedRoute = await new PostgresPublicRouteRegistry(
-        runtime.publicRoutePool,
+        runtime.database.pool,
       ).getByCode(code);
       const renderPath = storedRoute
         ? getPublicRouteRenderPath(storedRoute)
