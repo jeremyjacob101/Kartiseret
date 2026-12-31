@@ -666,6 +666,28 @@ try {
       await expect(
         narrow.locator("html[data-larger-text][data-reduce-motion]"),
       ).toHaveCount(1);
+      // Replay a layout read before the stylesheet arrives. A 0.01 ms
+      // transition can still leave the first styled frame at the wrong size.
+      const [first, settled] = await narrow
+        .locator("main .details-rail")
+        .evaluate(async (rail) => {
+          const sheet = document.querySelector('link[rel="stylesheet"]').sheet;
+          const grid = rail.querySelector(".details-time-grid");
+          const sizes = () =>
+            [rail, grid, grid.querySelector("a")].map((node) => {
+              const { top, height } = node.getBoundingClientRect();
+              return { top, height };
+            });
+          sheet.disabled = true;
+          sizes();
+          await new Promise(requestAnimationFrame);
+          sheet.disabled = false;
+          const initial = sizes();
+          await new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          return [initial, sizes()];
+        });
+      assert.deepEqual(first, settled);
     } finally {
       gate.resolve();
     }

@@ -951,17 +951,6 @@ html[data-device-type="mobile"] .movie-page-card .ticket-alert-hint {
   max-width: 100%;
 }
 
-/* Even a 0.01ms transition paints an intermediate layout when the
-   invisible spacer is replaced by the interactive controls. */
-html[data-reduce-motion] .movie-page-card .details-showtimes,
-html[data-reduce-motion] .movie-page-card .details-showtimes[role] > p,
-html[data-reduce-motion] .movie-page-card .details-rail:has(.details-empty-state),
-html[data-reduce-motion] .movie-page-card .details-rail:has(.details-empty-state) *,
-html[data-reduce-motion] :is(.details-day-picker-shell, .showtime-day-picker-shell),
-html[data-reduce-motion] :is(.details-day-picker-shell, .showtime-day-picker-shell) * {
-  transition-property: none !important;
-}
-
 .details-day-picker-reserve {
   display: none;
 }
