@@ -201,11 +201,33 @@ html[data-device-type="desktop"]
 
 .all-showtimes-movie-row {
   display: grid;
-  grid-template-columns: minmax(380px, 500px) minmax(0, 510px);
+  /* Six 74px tickets and five 7px gaps fill the second column. */
+  grid-template-columns: minmax(380px, 500px) minmax(0, 479px);
+  justify-content: center;
   gap: 24px;
   padding: 32px 0;
   content-visibility: auto;
   contain-intrinsic-size: 340px;
+}
+
+/* Center the exact width of whole tickets as the viewport and text size change. */
+@supports (width: round(down, 1px, 1px)) {
+  .all-showtimes-movie-row {
+    --ticket-space: min(510px, 100% - 500px - 24px);
+    --ticket-step: calc(4.625rem + 0.4375rem);
+    --ticket-column: calc(
+      round(down, var(--ticket-space) + 0.4375rem, var(--ticket-step)) -
+        0.4375rem
+    );
+    grid-template-columns: minmax(380px, 500px) minmax(0, max(4.625rem, var(--ticket-column)));
+  }
+
+  @media (width > 930px) {
+    /* Allow fractional rem rounding when wrapping, outside the centered tracks. */
+    html:not([data-device-type="mobile"]) .all-showtimes-theaters .details-time-grid {
+      margin-inline-end: -0.5px;
+    }
+  }
 }
 
 @media (max-width: 930px) {
@@ -502,4 +524,24 @@ html[data-device-type="mobile"]
   .details-metric
   strong {
   font-size: 0.78rem;
+}
+
+@media (max-width: 699px) {
+  html.no-js:not([data-device-type]) .all-showtimes-day-picker-shell {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: 0;
+  }
+
+  html.no-js:not([data-device-type]) .all-showtimes-day-picker-shell > * {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: center;
+    max-width: 100%;
+  }
+
+  html.no-js:not([data-device-type]) .all-showtimes-movie-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    padding-inline: 0;
+  }
 }

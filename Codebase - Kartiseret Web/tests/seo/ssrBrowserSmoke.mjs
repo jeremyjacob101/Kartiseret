@@ -524,7 +524,11 @@ try {
     }
   }
   for (const prefix of ["", "/he"]) {
-    const savedMovie = await browser.newPage();
+    const savedMovie = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+    });
     await savedMovie.addInitScript(() =>
       localStorage.setItem("guest_location_v1", "Tel Aviv"));
     const session = Promise.withResolvers();
@@ -551,6 +555,11 @@ try {
       await expect(
         savedMovie.locator(".details-showtimes[role=status]"),
       ).toBeVisible();
+      const space = savedMovie.locator(
+        "main .details-showtimes[role=status] > .details-day-picker-reserve",
+      );
+      assert.ok(await space.evaluate((node) => node.offsetHeight > 0));
+      await expect(space.locator("button, a, [tabindex]")).toHaveCount(0);
       assert.deepEqual(
         schedule().map((url) => url.href),
         [],
@@ -604,6 +613,133 @@ try {
   await expect.poll(() => retryCities.length).toBeGreaterThan(0);
   assert.ok(retryCities.every((city) => city === "Tel Aviv"));
   await failedSession.close();
+
+  for (const prefix of ["", "/he"]) {
+    const film = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      javaScriptEnabled: false,
+    });
+    await film.goto(baseUrl + prefix + "/Ab1");
+    await expect(film.locator("main .movie-page h1")).toBeVisible();
+    await expect(film.locator("main .details-rail")).toBeVisible();
+    await expect(film.locator(".details-day-picker-reserve")).toBeHidden();
+    await film.close();
+
+    const narrow = await browser.newPage({
+      viewport: { width: 320, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+    });
+    await narrow.route("**/api/auth/get-session", (route) =>
+      route.fulfill({ body: "null", contentType: "application/json" }));
+    await narrow.route("**/api/v1/showtimes?**", (route) =>
+      route.fulfill({
+        headers: { [PUBLICATION_REVISION_HEADER]: "7" },
+        json: { data: { showtimes: [] }, error: null },
+      }));
+    await narrow.addInitScript(() => {
+      localStorage.setItem("kartiseret:larger-text", "true");
+      localStorage.setItem("kartiseret:reduce-motion", "true");
+    });
+    const gate = Promise.withResolvers();
+    await narrow.route(/\/assets\/index-[^/]+\.js$/, async (route) => {
+      await gate.promise;
+      await route.continue();
+    });
+    try {
+      await narrow.goto(baseUrl + prefix + "/Ab1", { waitUntil: "commit" });
+      await expect(narrow.locator("main .details-rail")).toBeVisible();
+      await expect(
+        narrow.locator("html[data-larger-text][data-reduce-motion]"),
+      ).toHaveCount(1);
+    } finally {
+      gate.resolve();
+    }
+    await narrow.addStyleTag({ content: "html {font-size: 200% !important}" });
+    await expect(
+      narrow.locator("button.details-day-picker-city"),
+    ).toBeVisible();
+    const city = await narrow
+      .locator("button.details-day-picker-city")
+      .boundingBox();
+    const actions = await narrow
+      .locator(".details-day-picker-actions")
+      .boundingBox();
+    assert.ok(city && actions && city.x >= 0 && city.x + city.width <= 320);
+    assert.ok(
+      city.y + city.height <= actions.y ||
+        city.x + city.width <= actions.x ||
+        actions.x + actions.width <= city.x,
+    );
+    assert.ok(
+      await narrow.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await narrow.close();
+  }
+
+  // Freeze the server paint before the movie module can hydrate. Both
+  // the rail and its contents must keep their positions when dates appear.
+  for (const [prefix, fail] of [
+    ["", false],
+    ["/he", false],
+    ["/he", true],
+  ]) {
+    const mobile = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const release = Promise.withResolvers();
+    await mobile.route(/\/MoviePage-[^/]+\.js$/, async (route) => {
+      await release.promise;
+      if (fail) await route.abort();
+      else await route.continue();
+    });
+    await mobile.route("**/api/auth/get-session", (route) =>
+      route.fulfill({ body: "null", contentType: "application/json" }));
+    await mobile.route("**/api/v1/showtimes?**", (route) =>
+      route.fulfill({
+        headers: { [PUBLICATION_REVISION_HEADER]: "7" },
+        json: { data: { showtimes: [] }, error: null },
+      }));
+    await mobile.goto(baseUrl + prefix + "/Ab1", { waitUntil: "commit" });
+    if (prefix) {
+      const navbar = mobile.locator(".navbar");
+      await expect(navbar).toHaveCSS("direction", "rtl");
+      assert.equal(
+        await navbar.evaluate(
+          (node) => getComputedStyle(node, "::before").direction,
+        ),
+        "ltr",
+      );
+    }
+    const rail = mobile.locator("main .details-rail");
+    await expect(rail).toBeVisible();
+    if (prefix)
+      await mobile.addStyleTag({
+        content: "html { font-size: 150% !important }",
+      });
+    const positions = () =>
+      rail.evaluate((node) =>
+        [node, node.firstElementChild].map(
+          (element) => element.getBoundingClientRect().top + window.scrollY,
+        ));
+    const before = await positions();
+    const date = mobile.locator(
+      'main .showtime-day-button[aria-checked="true"]',
+    );
+    await expect(date).toHaveCount(0);
+    release.resolve();
+    const control = fail
+      ? mobile.locator("[data-route-load-error] button")
+      : date;
+    await expect(control).toBeVisible();
+    await expect(control).toBeEnabled();
+    assert.deepEqual(await positions(), before);
+    await mobile.close();
+  }
 
   const defaultMovie = await browser.newPage();
   await defaultMovie.route("**/api/auth/get-session", (route) =>
@@ -1125,6 +1261,7 @@ try {
 
   const noScriptPage = await browser.newPage({ javaScriptEnabled: false });
   const noScriptResponse = await noScriptPage.goto(`${baseUrl}/movies`);
+  await expect(noScriptPage.locator('a[href="/Ab1"]')).toBeVisible();
   assert.equal(noScriptResponse?.status(), 200);
   assert.equal(await noScriptPage.locator("#root[data-ssr='true']").count(), 1);
   assert.equal(
@@ -1698,6 +1835,16 @@ try {
   await desktopPoster.waitFor({ state: "visible" });
   const desktopPosterBeforeHydration = await desktopPoster.boundingBox();
   assert.ok(desktopPosterBeforeHydration);
+  const gridOffset = await page.locator(".poster-grid-page").evaluate((
+    grid,
+  ) => {
+    const parent = grid
+      .closest(".catalog-browser-page")
+      .getBoundingClientRect();
+    const box = grid.getBoundingClientRect();
+    return box.left + box.right - parent.left - parent.right;
+  });
+  assert.ok(Math.abs(gridOffset) < 1, "Poster grid is centered in the catalog");
   assert.equal(await page.locator('a[href="/Ab1"]').count(), 1);
   if (screenshotDir) {
     await page.evaluate(
@@ -1884,6 +2031,37 @@ try {
     "https://seret.site/showtimes/jerusalem",
   );
   assert.equal(await cityShowtimesPage.locator('a[href="/Ab1"]').count(), 1);
+  const rowOffset = await cityShowtimesPage
+    .locator(".all-showtimes-movie-row")
+    .first()
+    .evaluate((row) => {
+      const panel = row.getBoundingClientRect();
+      const summary = row
+        .querySelector(".all-showtimes-movie-summary")
+        .getBoundingClientRect();
+      const tickets = row
+        .querySelector(".all-showtimes-theaters")
+        .getBoundingClientRect();
+      return summary.left + tickets.right - panel.left - panel.right;
+    });
+  assert.ok(Math.abs(rowOffset) < 1, "Movie and tickets are centered together");
+  const ticketOffset = await cityShowtimesPage
+    .locator(".all-showtimes-movie-row")
+    .first()
+    .evaluate((row) => {
+      const grid = row.querySelector(".details-time-grid");
+      const slot = grid.firstElementChild;
+      grid.replaceChildren(
+        ...Array.from({ length: 6 }, () => slot.cloneNode(true)),
+      );
+      const panel = row.getBoundingClientRect();
+      const poster = row
+        .querySelector(".all-showtimes-poster-shell")
+        .getBoundingClientRect();
+      const last = grid.lastElementChild.getBoundingClientRect();
+      return (poster.left + last.right - panel.left - panel.right) / 2;
+    });
+  assert.ok(Math.abs(ticketOffset) < 0.05, "Full ticket row has equal margins");
   await cityShowtimesPage.close();
 
   const obsoleteCinemaPage = await browser.newPage({

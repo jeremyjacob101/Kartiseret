@@ -489,6 +489,40 @@ test("catalog API supports search and permanent short-code movie details", async
   await shortLinkPage.close();
 });
 
+test("the first cinematheque poster survives catalog revision discovery", async ({
+  page,
+}) => {
+  const requests = addApiRequestCapture(page);
+  let release!: () => void;
+  const catalogs = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/v1/catalog/*", async (route) => {
+    await catalogs;
+    await route.continue();
+  });
+
+  await page.goto("/cinematheques");
+  const title = page.locator(".cinematheques-page .poster-find-title").first();
+  await expect(title).toHaveText("Dev Cinematheque Film");
+  const original = await title.elementHandle();
+  release();
+
+  // Wait for the catalog to be consumed, not for a replacement poster.
+  await page.getByRole("button", { name: "Search movies" }).click();
+  await page.getByRole("searchbox").fill("Dev Catalog Film");
+  await expect(
+    page.getByRole("button", { name: /Dev Catalog Film.*Now Playing/ }),
+  ).toBeVisible();
+  expect(await original.evaluate((node) => node.isConnected)).toBe(true);
+  const programs = requests.filter(
+    (request) =>
+      request.startsWith("GET /api/v1/cinematheques?") &&
+      new URLSearchParams(request.split("?", 2)[1]).has("city"),
+  );
+  expect(programs).toHaveLength(1);
+});
+
 test("nationwide cinematheque search switches cities and highlights the first screening", async ({
   page,
 }) => {

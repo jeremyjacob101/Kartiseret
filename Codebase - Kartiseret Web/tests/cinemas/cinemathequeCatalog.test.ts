@@ -10,6 +10,91 @@ afterEach(() => {
 });
 
 describe("cinematheque query", () => {
+  it("reuses a city's validated response when the catalogs identify the same publication", async () => {
+    const client = new QueryClient();
+    const fetchMock = vi.fn(async () =>
+      Response.json(
+        {
+          data: {
+            movies: [sampleMovie],
+            movieCodesStatus: "ready",
+            showtimes: [],
+          },
+          error: null,
+        },
+        { headers: { [PUBLICATION_REVISION_HEADER]: "7" } },
+      ));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const first = await client.fetchQuery(
+      cinemathequeQueryOptions("Jerusalem"),
+    );
+    const pinned = await client.fetchQuery(
+      cinemathequeQueryOptions("Jerusalem", "7"),
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(pinned).toBe(first);
+    expect(pinned.compactProgram).toBeUndefined();
+    expect(client.getQueryData(directMoviePageKey("Ab1", "7"))).toBeUndefined();
+    for (const options of [
+      cinemathequeQueryOptions("Jerusalem", "8"),
+      cinemathequeQueryOptions("Tel Aviv", "7"),
+      cinemathequeQueryOptions("Jerusalem", "7", "2027-01-15"),
+      nationwideCinemathequeQueryOptions(undefined, "7"),
+    ]) {
+      expect(client.getQueryData(options.queryKey)).toBeUndefined();
+    }
+    client.clear();
+  });
+
+  it("keeps an existing pinned program when an unpinned response arrives", async () => {
+    const client = new QueryClient();
+    const key = cinemathequeQueryOptions("Jerusalem", "7").queryKey;
+    const existing = client.setQueryData(key, {
+      movies: [sampleMovie],
+      movieCodesStatus: "ready",
+      showtimes: [],
+      compactProgram: true,
+      publicationRevision: "7",
+    });
+    vi.stubGlobal("fetch", async () =>
+      Response.json(
+        {
+          data: { movies: [], movieCodesStatus: "ready", showtimes: [] },
+          error: null,
+        },
+        { headers: { [PUBLICATION_REVISION_HEADER]: "7" } },
+      ));
+    await client.fetchQuery(cinemathequeQueryOptions("Jerusalem"));
+    expect(client.getQueryData(key)).toBe(existing);
+    client.clear();
+  });
+
+  it("keeps screenings available but refreshes failed movie codes on revision discovery", async () => {
+    const client = new QueryClient();
+    const fetchMock = vi.fn(async () =>
+      Response.json(
+        {
+          data: {
+            movies: [sampleMovie],
+            movieCodesStatus: "failed",
+            showtimes: [],
+          },
+          error: null,
+        },
+        { headers: { [PUBLICATION_REVISION_HEADER]: "7" } },
+      ));
+    vi.stubGlobal("fetch", fetchMock);
+    const first = await client.fetchQuery(
+      cinemathequeQueryOptions("Jerusalem"),
+    );
+    const pinned = cinemathequeQueryOptions("Jerusalem", "7");
+    expect(client.getQueryData(pinned.queryKey)).toBe(first);
+    await client.fetchQuery(pinned);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    client.clear();
+  });
+
   it("requests the dedicated endpoint with the selected city and full date window", async () => {
     const fetchMock = vi.fn(async (
       input: RequestInfo | URL,

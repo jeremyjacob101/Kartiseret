@@ -55,6 +55,8 @@
 }
 
 .navbar.is-intro::before {
+  /* Keep the growing surface anchored to its physical left edge in RTL too. */
+  direction: ltr;
   content: "";
   position: absolute;
   top: 50%;
@@ -972,4 +974,42 @@ html[data-device-type="mobile"] .movie-search {
   font-size: .92rem;
   color: inherit;
   text-underline-offset: .2em;
+}
+
+@media (max-width: 699px) {
+  html.no-js:not([data-device-type]) .navbar-content {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: 12px;
+    padding: 14px 10px;
+  }
+
+  html.no-js:not([data-device-type]) .topnav {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  html.no-js:not([data-device-type]) .topnav-link {
+    font-size: .9rem;
+    white-space: normal;
+  }
+
+  html.no-js:not([data-device-type]) .navbar-actions {
+    position: relative;
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  html.no-js:not([data-device-type]) .navbar-quick-preferences {
+    position: static;
+  }
+
+  html.no-js:not([data-device-type]) .navbar-quick-preferences-panel {
+    inset-inline-end: auto;
+    left: 50%;
+    transform: translateX(-50%);
+    text-align: start;
+  }
 }
