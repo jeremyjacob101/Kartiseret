@@ -54,6 +54,7 @@ type MovieDetailsContentProps = {
   variant?: MovieDetailsVariant | "retained";
   preferredShowtimeDate?: string | null;
   onPreferredShowtimeDateChange?: (date: string) => void;
+  reserveDayPicker?: boolean;
   showtimeRequestsEnabled?: boolean;
   targetShowtimeQueries?: boolean;
   exactDateShowtimeQueries?: boolean;
@@ -67,6 +68,7 @@ type MovieDetailsContentProps = {
   onShowEverything?: () => void;
   onRestoreShowtimeDefaults?: () => void;
   showtimeDateLoading?: boolean;
+  onRetryShowtimeDate?: () => void;
   showtimeDateError?: string | null;
   showtimeDateWindowStart?: string | null;
   onShareShowtimes?: (selection: MovieDetailsShareSelection) => void;
@@ -540,6 +542,7 @@ export function MovieDetailsContent({
   variant = "nowPlaying",
   preferredShowtimeDate = null,
   onPreferredShowtimeDateChange,
+  reserveDayPicker = false,
   showtimeRequestsEnabled = true,
   targetShowtimeQueries = false,
   exactDateShowtimeQueries = false,
@@ -553,6 +556,7 @@ export function MovieDetailsContent({
   onShowEverything,
   onRestoreShowtimeDefaults,
   showtimeDateLoading = false,
+  onRetryShowtimeDate,
   showtimeDateError = null,
   showtimeDateWindowStart = null,
   onShareShowtimes,
@@ -1157,10 +1161,20 @@ export function MovieDetailsContent({
     );
   };
 
-  const renderNoShowtimesState = (title: string, offerFilterReset = false) => (
+  const renderNoShowtimesState = (
+    title: string,
+    offerFilterReset = false,
+    retry?: () => void,
+  ) => (
     <div className="details-empty-state" aria-label={t(title)}>
       <div className="details-empty-state-panel">
-        <p className="details-empty-state-title">{t(title)}</p>
+        {showtimeDateLoading ? (
+          <div role="status" className="details-empty-state-title">
+            {t(title)}
+          </div>
+        ) : (
+          <p className="details-empty-state-title">{t(title)}</p>
+        )}
 
         <div className="details-empty-actions">
           {offerFilterReset ? (
@@ -1258,6 +1272,15 @@ export function MovieDetailsContent({
             </div>
           )}
         </div>
+        {retry ? (
+          <button
+            className="details-empty-city-button"
+            type="button"
+            onClick={retry}
+          >
+            {t("Retry")}
+          </button>
+        ) : null}
       </div>
     </div>
   );
@@ -1494,6 +1517,25 @@ export function MovieDetailsContent({
     variant,
   ]);
 
+  // Keep the same responsive rows through hydration and the preference
+  // check without creating interactive controls or starting date queries.
+  const dayPickerReservation =
+    !showtimePreferencesLoadError &&
+    ((reserveDayPicker && !shouldShowDayPicker) ||
+      (!showtimePreferencesReady && TitleElement === "h1")) ? (
+      <div className="details-day-picker-reserve">
+        <div className="details-day-picker-shell" aria-hidden="true">
+          <div className="showtime-day-picker-shell" />
+          <span className="details-day-picker-city city-map-trigger theater-map-trigger--labeled">
+            <span className="theater-map-trigger-icon" />
+          </span>
+          <div className="details-day-picker-actions">
+            <span className="details-share-trigger" />
+          </div>
+        </div>
+      </div>
+    ) : null;
+
   const trailerModal = (
     <MovieTrailerModal
       movieTitle={localizedMovieTitle}
@@ -1570,9 +1612,14 @@ export function MovieDetailsContent({
       {shouldRenderShowtimes ? (
         !showtimePreferencesReady ? (
           <div
-            className="details-showtimes"
+            className={
+              effectiveSelectedShowtimeDay?.theaters.length
+                ? "details-showtimes"
+                : "details-showtimes details-showtimes--pending-empty"
+            }
             role={showtimePreferencesLoadError ? "alert" : "status"}
           >
+            {dayPickerReservation}
             <p>
               {showtimePreferencesLoadError
                 ? t("Your showtime preferences could not be loaded.")
@@ -1669,7 +1716,9 @@ export function MovieDetailsContent({
                   ) : null}
                 </div>
               </div>
-            ) : null}
+            ) : (
+              dayPickerReservation
+            )}
 
             {exactDateShowtimeQueries &&
             showtimeDateLoading &&
@@ -1706,7 +1755,11 @@ export function MovieDetailsContent({
                       {showtimeDateLoading ? (
                         renderNoShowtimesState(t("Loading showtimes…"))
                       ) : showtimeDateError ? (
-                        renderNoShowtimesState(showtimeDateError)
+                        renderNoShowtimesState(
+                          showtimeDateError,
+                          false,
+                          onRetryShowtimeDate,
+                        )
                       ) : effectiveSelectedShowtimeDay.theaters.length === 0 ? (
                         renderNoShowtimesState(
                           hasFilteredOutAllSelectedShowtimes

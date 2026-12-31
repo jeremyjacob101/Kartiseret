@@ -240,7 +240,7 @@ export function ShowtimeDayPicker({
   const isInteractingRef = useRef(false);
   const isTouchingRef = useRef(false);
   const isNativeTouchSettlingRef = useRef(false);
-  const [edgePadding, setEdgePadding] = useState(0);
+  const [edgePadding, setEdgePadding] = useState<number | null>(null);
   const previousEdgePadding = useRef(edgePadding);
   const [isPointerDragging, setIsPointerDragging] = useState(false);
 
@@ -276,6 +276,7 @@ export function ShowtimeDayPicker({
     );
 
     setEdgePadding((currentEdgePadding) =>
+      currentEdgePadding !== null &&
       Math.abs(currentEdgePadding - nextEdgePadding) < 1
         ? currentEdgePadding
         : nextEdgePadding);
@@ -680,7 +681,11 @@ export function ShowtimeDayPicker({
   const nextIndex = findEnabledIndex(selectedIndex, 1);
 
   const pickerStyle = {
-    "--showtime-day-edge-padding": `${edgePadding}px`,
+    // Until layout measurement, center even a preselected date in logical
+    // coordinates. The layout effect switches to native scrolling before paint.
+    ...(edgePadding === null
+      ? { "--showtime-initial-index": selectedIndex }
+      : { "--showtime-day-edge-padding": `${edgePadding}px` }),
   } as CSSProperties;
   const firstDate = entries[0].date;
   const leadingGhostDates = Array.from({ length: LEADING_GHOST_DAY_COUNT }, (

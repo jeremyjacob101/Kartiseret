@@ -94,7 +94,10 @@ function showReloadControl(): void {
   reloadButton.textContent = hebrew ? "טעינה מחדש" : "Reload page";
   reloadButton.addEventListener("click", () => window.location.reload());
   notice.append(reloadButton);
-  root.append(notice);
+  // Keep the schedule still if the movie module fails after first paint.
+  const pickerSpace = root.querySelector(".details-day-picker-reserve");
+  pickerSpace?.classList.add("has-reload");
+  (pickerSpace ?? root).append(notice);
 }
 
 async function startClientApplication() {

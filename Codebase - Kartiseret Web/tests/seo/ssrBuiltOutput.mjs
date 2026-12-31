@@ -315,6 +315,13 @@ if (isStandalone) {
       markup.includes(expectedContent),
       `${pathname} has ${expectedContent}`,
     );
+    if (["/Ab1", "/movie000", "/share000"].includes(pathname)) {
+      const main = markup.match(/<main\b[^>]*>([\s\S]*?)<\/main>/)?.[1];
+      assert.ok(
+        main?.includes('class="movie-page"') && main.includes(expectedContent),
+        `${pathname} renders the film in main before any reveal script runs`,
+      );
+    }
     const catalogHeading = catalogHeadings[pathname];
     if (catalogHeading) {
       assert.deepEqual(markup.match(/<h1\b[^>]*>[^<]*<\/h1>/g), [
@@ -403,6 +410,7 @@ if (isStandalone) {
     imdbId: "tt1234567",
   });
   const retainedMarkup = await renderPublicApplication(retainedBootstrap);
+  assert.ok(!retainedMarkup.includes("details-day-picker-reserve"));
   assert.ok(retainedMarkup.includes("No current showtimes"));
   assert.ok(retainedMarkup.includes("SSR Test Movie"));
   assert.ok(!retainedMarkup.includes("סרט בדיקה"));

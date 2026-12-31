@@ -33,7 +33,11 @@ export async function preloadPublicRouteModules(
   const loaders: Array<Promise<unknown>> = [];
   const components: PublicRouteComponents = {};
   if (pathname === "/movies" || pathname === "/soons") {
-    loaders.push(loadPosterGridPageModule());
+    loaders.push(
+      loadPosterGridPageModule().then(({ PosterGridPage }) => {
+        components.posterGridPage = PosterGridPage;
+      }),
+    );
   }
   if (pathname === "/user") {
     loaders.push(loadUserPreferencesPageModule());
@@ -60,7 +64,11 @@ export async function preloadPublicRouteModules(
     );
   }
   if (isPotentialStandaloneMoviePath(pathname)) {
-    loaders.push(loadMoviePageModule());
+    loaders.push(
+      loadMoviePageModule().then(({ MoviePage }) => {
+        components.moviePage = MoviePage;
+      }),
+    );
   }
   await Promise.all(loaders);
   return components;

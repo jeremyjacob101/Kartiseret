@@ -107,7 +107,9 @@ html[data-hardware-device-type="desktop"]
 }
 
 .showtime-day-picker {
+  --showtime-day-edge-padding: max(0px, 50% - var(--showtime-day-slot-width) / 2);
   position: relative;
+  inset-inline-start: calc(var(--showtime-initial-index, 0) * -1 * var(--showtime-day-slot-width));
   display: flex;
   width: 100%;
   min-width: 100%;
@@ -275,7 +277,7 @@ html[data-hardware-device-type="desktop"]
 }
 
 html[data-device-type="mobile"] .showtime-day-picker-shell {
-  --showtime-day-slot-width: min(72px, 21vw);
+  --showtime-day-slot-width: max(min(72px, 21vw), 2.75rem);
   --showtime-day-top-rail-y: max(26px, 1.625rem);
   --showtime-day-top-row: max(35px, 2.1875rem);
   --showtime-day-number-row: max(40px, 2.5rem);

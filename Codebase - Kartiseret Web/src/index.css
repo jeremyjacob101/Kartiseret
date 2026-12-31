@@ -279,6 +279,7 @@ html[data-device-type="mobile"] .scroller-slot {
 
 .poster-grid-page {
   width: min(100%, 1000px);
+  margin-inline: auto;
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -708,6 +709,12 @@ html[data-reduce-motion] .home-scroller-mount {
   .home-poster-row {
     gap: 18px;
   }
+  /* Keep the temporary row inside the mounted scroller's 300px slot.
+     Long titles remain scrollable, including when scripts fail. */
+  html.js .home-poster-row {
+    max-height: 300px;
+    overflow-y: auto;
+  }
   .home-poster-row li {
     flex-basis: 160px;
   }
@@ -783,6 +790,7 @@ html[data-highlight-links] a[href] :is(span, strong, bdi) {
   text-decoration: underline;
   padding-block: 4px;
 }
+html.js[data-notice-pending],
 html:has(.cookie-notice) {
   --notice-height: min(10rem, 30dvh);
   --notice-space: calc(var(--notice-height) + 16px + env(safe-area-inset-bottom));
@@ -834,6 +842,7 @@ html:has(.cookie-notice) {
   outline-offset: 2px;
 }
 
+html.js[data-notice-pending] .app-shell,
 html .app-shell:has(> .cookie-notice) {
   padding-bottom: var(--notice-space);
 }

@@ -929,6 +929,11 @@ export function MoviePage({
             onPreferredShowtimeDateChange={
               activeQueryState ? handlePreferredShowtimeDateChange : undefined
             }
+            reserveDayPicker={
+              mode === "nowPlaying" &&
+              routeIsEncodedSelection &&
+              !activeQueryState
+            }
             showtimeRequestsEnabled={selectionReady}
             targetShowtimeQueries={Boolean(activeQueryState)}
             exactDateShowtimeQueries={
@@ -963,6 +968,11 @@ export function MoviePage({
               Boolean(activeShowtimeRange) &&
               !isActiveShowtimeDateLoaded &&
               exactShowtimeQuery.isFetching
+            }
+            onRetryShowtimeDate={
+              activeShowtimeRange && !isActiveShowtimeDateLoaded
+                ? () => void exactShowtimeQuery.refetch()
+                : undefined
             }
             showtimeDateError={
               activeShowtimeError instanceof Error

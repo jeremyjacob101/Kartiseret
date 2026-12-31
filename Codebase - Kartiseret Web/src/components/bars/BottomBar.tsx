@@ -3,7 +3,7 @@ import { siteInformationPages } from "../../routing/siteInformation";
 import { useLocale } from "../../i18n/locale";
 import { Link } from "react-router";
 import "./BottomBar.css";
-import { useSyncExternalStore, useState } from "react";
+import { useLayoutEffect, useSyncExternalStore, useState } from "react";
 
 const noticeKey = "kartiseret:cookie-notice";
 function subscribeNotice(refresh: () => void) {
@@ -23,9 +23,14 @@ export function CookieNotice() {
   const acknowledged = useSyncExternalStore(
     subscribeNotice,
     readNotice,
-    () => true,
+    () => null,
   );
-  if (dismissed || acknowledged) return null;
+  useLayoutEffect(() => {
+    // Hand off the safe-area reservation to the mounted notice in one paint.
+    if (acknowledged !== null)
+      document.documentElement.removeAttribute("data-notice-pending");
+  }, [acknowledged]);
+  if (dismissed || acknowledged !== false) return null;
   return (
     <section className="cookie-notice" aria-label={t("Cookie notice")}>
       <span>

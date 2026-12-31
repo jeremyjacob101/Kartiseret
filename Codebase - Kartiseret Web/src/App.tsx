@@ -1,7 +1,7 @@
 import { directMovieForCode, adminMovieEditMutationOptions, loadComingSoonMovies, loadNowPlayingMovies, loadShowtimes, movieCollectionQueryOptions, reloadComingSoonMovies, reloadNowPlayingMovies, showtimeCityQueryOptions, type Movie } from "./data/movieCatalog";
 import { loadAllShowtimesPageModule, loadCinemaPageModule, loadCinemathequesPageModule, loadMoviePageModule, loadPosterGridPageModule, loadUserPreferencesPageModule } from "./routing/publicRouteModuleLoaders.js";
 import { homepageAdminQueryOptions, homepageHighlightMutationOptions, removeHomepageHighlightMutationOptions, homepageFeaturedQueryOptions, type HomepageMovieHighlight } from "./data/homepageFeatured";
-import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEventHandler, type ReactNode } from "react";
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type MouseEventHandler, type ReactNode } from "react";
 import { filterMoviesByReleaseCategory, getMovieReleaseCategory, MOVIE_RELEASE_CATEGORY_LABELS, type MovieReleaseCategory } from "./domain/movieRelease";
 import { cinemathequeQueryOptions, getCinemathequeDateRange, nationwideCinemathequeQueryOptions } from "./data/cinemathequeCatalog";
 import { MovieScroller, type MovieScrollerProps, type MovieScrollerJumpRequest } from "./components/scroller/MovieScroller";
@@ -313,26 +313,24 @@ export function CatalogRoute({
         {emptyMessage}
       </p>
     ) : view === "grid" ? (
-      <Suspense fallback={null}>
-        <PosterGridPage
-          title={`${routeLabel} ${releaseLabel}`}
-          movies={movies}
-          onPosterSelect={(movie) => {
-            lastPosterId.current = movie.tmdbId;
-            onPosterSelect(movie.tmdbId);
-          }}
-          isAdmin={isAdmin}
-          onAdminSaveEdit={async (payload) => {
-            await onAdminSaveEdit({ mode: jumpMode, ...payload });
-          }}
-          onRefreshRequested={async () => {
-            await onRefreshRequested(jumpMode);
-          }}
-          homepageHighlights={homepageHighlights}
-          onAdminSaveHomepageHighlight={onAdminSaveHomepageHighlight}
-          onAdminRemoveHomepageHighlight={onAdminRemoveHomepageHighlight}
-        />
-      </Suspense>
+      <PosterGridRoute
+        title={`${routeLabel} ${releaseLabel}`}
+        movies={movies}
+        onPosterSelect={(movie) => {
+          lastPosterId.current = movie.tmdbId;
+          onPosterSelect(movie.tmdbId);
+        }}
+        isAdmin={isAdmin}
+        onAdminSaveEdit={async (payload) => {
+          await onAdminSaveEdit({ mode: jumpMode, ...payload });
+        }}
+        onRefreshRequested={async () => {
+          await onRefreshRequested(jumpMode);
+        }}
+        homepageHighlights={homepageHighlights}
+        onAdminSaveHomepageHighlight={onAdminSaveHomepageHighlight}
+        onAdminRemoveHomepageHighlight={onAdminRemoveHomepageHighlight}
+      />
     ) : (
       <div
         className="scroller-slot"
@@ -624,6 +622,27 @@ export function HomeRoute({
         </>
       )}
     </section>
+  );
+}
+
+function PosterGridRoute(props: ComponentProps<typeof PosterGridPage>) {
+  const { posterGridPage: StaticGrid } = usePublicRouteComponents();
+  if (StaticGrid) return <StaticGrid {...props} />;
+  return (
+    <Suspense fallback={null}>
+      <PosterGridPage {...props} />
+    </Suspense>
+  );
+}
+
+function MovieRoute(props: ComponentProps<typeof MoviePage>) {
+  const { moviePage: StaticMoviePage } = usePublicRouteComponents();
+  // Keep the initial film inside main so the footer never paints ahead of it.
+  if (StaticMoviePage) return <StaticMoviePage {...props} />;
+  return (
+    <Suspense fallback={null}>
+      <MoviePage {...props} />
+    </Suspense>
   );
 }
 
@@ -1724,15 +1743,13 @@ function MainApplication() {
             <Route
               path="/:movieCode"
               element={
-                <Suspense fallback={null}>
-                  <MoviePage
-                    catalogError={catalogError}
-                    catalogReady={directMovieReady || catalogReady}
-                    movieCodesReady={directMovieReady || movieCodesReady}
-                    focusOnNavigation={navigationType === "PUSH"}
-                    publicRoute={routeQuery.data?.route}
-                  />
-                </Suspense>
+                <MovieRoute
+                  catalogError={catalogError}
+                  catalogReady={directMovieReady || catalogReady}
+                  movieCodesReady={directMovieReady || movieCodesReady}
+                  focusOnNavigation={navigationType === "PUSH"}
+                  publicRoute={routeQuery.data?.route}
+                />
               }
             />
             <Route path="*" element={<NotFoundRoute />} />

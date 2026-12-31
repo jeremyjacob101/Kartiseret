@@ -222,3 +222,15 @@ html[data-device-type="mobile"] .city-map-trigger.theater-map-trigger--labeled {
   color: var(--main-app-color);
   pointer-events: none;
 }
+
+/* Allow a long city to wrap inside its grid track, clear of the actions. */
+html[data-device-type="mobile"] .city-map-trigger.theater-map-trigger--labeled {
+  max-width: 100%;
+  min-width: 0;
+}
+
+html[data-device-type="mobile"] .city-map-trigger .theater-map-trigger-label {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

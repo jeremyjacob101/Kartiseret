@@ -100,11 +100,25 @@ export function cinemathequeQueryOptions(
         }
         tagPublication(response.data.movies, revision);
         tagPublication(response.data.showtimes, revision);
-        return {
+        const program: CinemathequeData = {
           ...data,
           ...(requestLinks && links ? { compactProgram: true as const } : {}),
           publicationRevision: revision,
         };
+        // A client-only visit can render the city before the catalogs reveal
+        // its revision. Keep the same posters mounted when the keys converge.
+        if (city && !endDate && publicationRevision === undefined) {
+          const key = cinemathequeQueryKeys.data(city, revision);
+          if (!client.getQueryState(key)) {
+            // Failed code lookups still need a refresh on the pinned read.
+            client.setQueryData(
+              key,
+              program,
+              data.movieCodesStatus === "failed" ? { updatedAt: 0 } : undefined,
+            );
+          }
+        }
+        return program;
       } catch (error) {
         if (
           error instanceof ApiRequestError &&

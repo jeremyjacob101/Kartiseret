@@ -23,14 +23,24 @@
         /* NAVBAR_PALETTE */
         var home = location.pathname === "/" ||
           root.dataset.homeIntroRoute === "true";
-        if (home) {
-          try {
-            if (window.localStorage.getItem("kartiseret:reduce-motion") === "true") {
-              root.setAttribute("data-reduce-motion", "");
-            }
-          } catch (_) {
-            // With storage disabled, respect the system setting.
+        // Use the same strict values as the client before the first layout.
+        root.setAttribute("data-notice-pending", "");
+        try {
+          var guestCity = window.localStorage.getItem("guest_location_v1");
+          if (guestCity && guestCity !== "Jerusalem") {
+            root.setAttribute("data-pending-city", "");
           }
+          if (window.localStorage.getItem("kartiseret:cookie-notice") === "1") {
+            root.removeAttribute("data-notice-pending");
+          }
+          if (window.localStorage.getItem("kartiseret:reduce-motion") === "true") {
+            root.setAttribute("data-reduce-motion", "");
+          }
+          if (window.localStorage.getItem("kartiseret:larger-text") === "true") {
+            root.setAttribute("data-larger-text", "");
+          }
+        } catch (_) {
+          // Storage may be blocked. The notice still appears for this visit.
         }
         if (
           home &&
@@ -58,6 +68,29 @@
             ) {
               document.documentElement.classList.remove("js");
               document.documentElement.classList.add("no-js");
+              // The entry module itself can fail before React can offer Retry.
+              // Keep the schedule in place and leave the SSR links usable.
+              var offerReload = function () {
+                var space = document.querySelector(".details-day-picker-reserve");
+                if (!space || space.querySelector("[data-route-load-error]")) return;
+                var notice = document.createElement("p");
+                notice.className = "app-inline-note";
+                notice.dataset.routeLoadError = "true";
+                notice.setAttribute("role", "alert");
+                var button = document.createElement("button");
+                button.type = "button";
+                button.className = "app-button";
+                button.textContent = root.lang === "he" ? "טעינה מחדש" : "Reload page";
+                button.addEventListener("click", function () { location.reload(); });
+                notice.appendChild(button);
+                space.classList.add("has-reload");
+                space.appendChild(notice);
+              };
+              if (document.readyState === "loading") {
+                document.addEventListener("DOMContentLoaded", offerReload, { once: true });
+              } else {
+                offerReload();
+              }
               if (root.dataset.homeIntro === "pending") {
                 root.dataset.homeIntro = "fallback";
               }
@@ -67,13 +100,14 @@
         );
         var ua = navigator.userAgent || "";
         var platform = navigator.platform || "";
-        var isMobile =
+        var mobileHardware =
+          (navigator.userAgentData && navigator.userAgentData.mobile === true) ||
           /Android|webOS|iPhone|iPod|iPad|BlackBerry|IEMobile|Opera Mini/i.test(
             ua,
           ) ||
-          (platform === "MacIntel" && navigator.maxTouchPoints > 1) ||
-          window.matchMedia("(max-width: 699px)").matches;
-        document.documentElement.dataset.deviceType = isMobile
+          (platform === "MacIntel" && navigator.maxTouchPoints > 1);
+        root.dataset.hardwareDeviceType = mobileHardware ? "mobile" : "desktop";
+        root.dataset.deviceType = mobileHardware || window.matchMedia("(max-width: 699px)").matches
           ? "mobile"
           : "desktop";
       })();
