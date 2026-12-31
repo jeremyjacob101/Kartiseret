@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 export function isCompactDocument(
   value: unknown,
 ): value is Exclude<PublicPageDocument, { version: 1 }> {
-  // Both v2 formats bind the canonical URL, language and schedule.
+  // All compact formats bind the URL, language and route-specific data.
   const parsed = publicPageDocumentSchema.safeParse(value);
   return parsed.success && parsed.data.version === 2;
 }
