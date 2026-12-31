@@ -1,4 +1,5 @@
 import { encodeStructuredShowtimeShareCode, movieShowtimeShareStateSchema } from "@kartiseret/contracts/showtime-links";
+import type { PublicRoute } from "@kartiseret/contracts/public-routes";
 import { requestApiResponse } from "./apiClient.js";
 import { z } from "zod";
 
@@ -34,4 +35,20 @@ export async function getShowtimeSelectionPath(
     ? null
     : encodeStructuredShowtimeShareCode(state);
   return code ? `/${code}` : createPublicShowtimeSharePath(state);
+}
+
+// Match the registry API's public max-age. Shares still need their movie ID checked.
+export function isFreshScheduleRoute(
+  route: PublicRoute | undefined,
+  updatedAt: number,
+) {
+  const age = Date.now() - updatedAt;
+  return (
+    age >= 0 &&
+    age < 60_000 &&
+    (route?.kind === "city" ||
+      (route?.kind === "page" &&
+        (route.destinationId === "/showtimes" ||
+          route.destinationId === "/cinematheques")))
+  );
 }

@@ -38,6 +38,7 @@ import { movieCodeSchema } from "@kartiseret/contracts/runtime";
 import { publicCinemaKey } from "./data/publicationRevision";
 import { FilmTitleLinks } from "./components/FilmTitleLinks";
 import { adminStatusQueryOptions } from "./data/adminStatus";
+import { isFreshScheduleRoute } from "./data/publicRoutes";
 import { useDeviceStore } from "./device/useDeviceType";
 import { localizePathname } from "./i18n/localeRouting";
 import { PASSWORD_RESET_PATH } from "./lib/authRoutes";
@@ -752,6 +753,7 @@ function MainApplication() {
     candidateCode && !isReservedRouteSegment(candidateCode)
       ? candidateCode
       : null;
+  const mounted = useClientMounted();
   const routeQuery = useQuery({
     queryKey: ["public-route", routeCode],
     queryFn: async () => {
@@ -766,6 +768,11 @@ function MainApplication() {
       return { route: response.data.route, renderPath };
     },
     enabled: Boolean(routeCode),
+    // Only reuse a fresh SSR mapping during hydration. Later visits revalidate normally.
+    refetchOnMount: ({ state }) =>
+      mounted ||
+      state.isInvalidated ||
+      !isFreshScheduleRoute(state.data?.route, state.dataUpdatedAt),
   });
   const effectiveRoute = routeQuery.data?.renderPath;
   const effectivePathname =
