@@ -46,6 +46,12 @@ export function setResponsiveImageSource(
     );
   if (match) {
     const [, legacyPrefix, directPrefix, kind, hash] = match;
+    // A direct R2 image with explicit options but no published srcset
+    // renders only src. Guessing another width here would fetch both.
+    if (directPrefix && options) {
+      image.src = src;
+      return;
+    }
     const widths = kind === "poster" ? [185, 342, 780] : [780, 1280];
     image.srcset = widths
       .map(

@@ -57,6 +57,22 @@ describe("shared backdrop preload scheduling", () => {
     );
   });
 
+  it("keeps the exact single URL when a rendered R2 image has no srcset", async () => {
+    const scheduler = createBackdropPreloader();
+    const poster = `https://img.seret.site/artwork/v1/poster/${"a".repeat(64)}/342.webp`;
+    const hero = `https://img.seret.site/artwork/v1/backdrop/${"b".repeat(64)}/1280.webp`;
+    scheduler.warmPosters([poster], () => ({ srcSet: "", sizes: "" }));
+    await flush();
+    scheduler.requestPosterNow(poster, { srcSet: "", sizes: "" });
+    scheduler.requestBackdropNow(hero, { sizes: "1100px" });
+    expect(
+      TestImage.instances.map(({ src, srcset, sizes }) => [src, srcset, sizes]),
+    ).toEqual([
+      [poster, "", ""],
+      [hero, "", ""],
+    ]);
+  });
+
   it("preloads the browser-selected R2 variant for poster and backdrop sizes", async () => {
     const scheduler = createBackdropPreloader();
     scheduler.requestPosterNow(
