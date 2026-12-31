@@ -542,15 +542,21 @@ class ShowtimeSection extends Component<ShowtimeSectionProps> {
   private readonly section = createRef<HTMLDivElement>();
 
   getSnapshotBeforeUpdate(previous: ShowtimeSectionProps) {
-    if (
-      previous.role ||
-      !this.props.role ||
-      previous.movieId !== this.props.movieId
-    )
+    if (!this.props.role || previous.movieId !== this.props.movieId)
       return null;
 
     const section = this.section.current;
-    return section?.querySelector(".details-time-grid")
+    if (!section || section.style.minHeight) return null;
+
+    // An empty schedule has no ticket grid to measure. Preserve its
+    // placeholder height only if a failure removes the picker spacer.
+    const removingSchedule =
+      !previous.role && section.querySelector(".details-time-grid");
+    const removingSpacer =
+      previous.role === "status" &&
+      this.props.role === "alert" &&
+      section.querySelector(".details-day-picker-reserve");
+    return removingSchedule || removingSpacer
       ? section.getBoundingClientRect().height
       : null;
   }

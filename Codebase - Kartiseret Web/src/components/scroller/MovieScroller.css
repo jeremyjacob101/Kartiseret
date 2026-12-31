@@ -954,6 +954,7 @@ html[data-device-type="mobile"] .movie-page-card .ticket-alert-hint {
 /* Even a 0.01ms transition paints an intermediate layout when the
    invisible spacer is replaced by the interactive controls. */
 html[data-reduce-motion] .movie-page-card .details-showtimes,
+html[data-reduce-motion] .movie-page-card .details-showtimes[role] > p,
 html[data-reduce-motion] :is(.details-day-picker-shell, .showtime-day-picker-shell),
 html[data-reduce-motion] :is(.details-day-picker-shell, .showtime-day-picker-shell) * {
   transition-property: none !important;
@@ -2650,6 +2651,13 @@ html[data-device-type="mobile"] .movie-page-card .details-showtimes {
   --schedule-jump-height: calc(2.06rem + 18px);
 }
 
+/* The nearby help can wrap onto one more line after Retry. */
+@media (max-width: 340px) {
+  html[data-device-type="mobile"] .movie-page-card .details-showtimes {
+    --schedule-empty-height: calc(16.5rem + 186px);
+  }
+}
+
 html[data-device-type] .movie-page-card .details-day-panel > .details-empty-state:first-child {
   margin-top: var(--schedule-jump-height);
 }
@@ -2667,15 +2675,34 @@ html.js[data-pending-city] .movie-page-card .details-day-picker-reserve + .detai
   min-height: calc(var(--schedule-empty-height) + var(--schedule-jump-height));
 }
 
+/* Keep the query container at full width. A narrower alert can make
+   Firefox stack the picker's actions for one frame when Retry succeeds. */
 html.js .movie-page-card .details-showtimes[role="alert"] {
   min-height: max(18rem, var(--pending-space, 0px));
-  padding: 18px;
+  padding: 18px 0;
+}
+
+html.js .movie-page-card .details-showtimes[role="alert"] > :is(p, button) {
+  margin-inline: 18px;
+}
+
+/* Leave the invisible picker in its original row. Let the message span
+   both rows so its first line starts at the same inset as the alert. */
+html.js .movie-page-card .details-showtimes[role="status"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto max(7.0625rem, var(--pending-space, 0px));
+  align-content: start;
+}
+
+html.js .movie-page-card .details-showtimes[role="status"] > .details-day-picker-reserve {
+  grid-area: 1 / 1;
 }
 
 html.js .movie-page-card .details-showtimes[role="status"] > p {
-  margin: 0;
-  padding: 18px;
-  min-height: max(7.0625rem, var(--pending-space, 0px));
+  grid-area: 1 / 1 / 3;
+  align-self: start;
+  margin: calc(1em + 18px) 18px 0;
 }
 
 html.js .movie-page-card .details-showtimes--pending-empty,

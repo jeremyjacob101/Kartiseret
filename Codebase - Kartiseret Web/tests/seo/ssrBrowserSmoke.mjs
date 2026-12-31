@@ -256,6 +256,9 @@ const server = createServer(async (request, response) => {
         hebrewHref: `https://tickets.example.test/he/${index}`,
       }));
     }
+    if (logicalPath === "/Ab1" && url.searchParams.has("empty")) {
+      bootstrap.targetedMovieShowtimes.showtimes = [];
+    }
     let clientBootstrap = bootstrap;
     if (url.searchParams.get("stale") === "1") {
       clientBootstrap = {
@@ -690,11 +693,18 @@ try {
     await narrow.close();
   }
 
-  // Keep the ticket area stable across all three paints. No default-city
+  // Keep the ticket area stable through loading, failure and recovery. No default-city
   // booking may be used while the session is still being resolved.
-  for (const prefix of ["", "/he"]) {
+  for (const [prefix, fail, empty] of [
+    ["", false],
+    ["/he", false],
+    ["", true],
+    ["/he", true],
+    ["", true, true],
+    ["/he", true, true],
+  ]) {
     const film = await browser.newPage({
-      viewport: { width: 390, height: 844 },
+      viewport: { width: empty ? 320 : 390, height: 844 },
       isMobile: true,
       hasTouch: true,
     });
@@ -711,6 +721,10 @@ try {
     });
     await film.route("**/api/auth/get-session", async (route) => {
       await session.promise;
+      if (fail) {
+        await route.fulfill({ status: 503, json: { error: "offline" } });
+        return;
+      }
       await route.fulfill({ body: "null", contentType: "application/json" });
     });
     await film.route("**/api/v1/showtimes?**", (route) =>
@@ -728,39 +742,76 @@ try {
           .getBoundingClientRect().top,
       }));
     try {
-      await film.goto(baseUrl + prefix + "/Ab1?populated", {
-        waitUntil: "commit",
-      });
-      await expect(links).toHaveCount(4);
+      await film.goto(
+        baseUrl + prefix + (empty ? "/Ab1?empty" : "/Ab1?populated"),
+        {
+          waitUntil: "commit",
+        },
+      );
+      if (empty)
+        await expect(schedule.locator(".details-empty-state")).toBeVisible();
+      await expect(links).toHaveCount(empty ? 0 : 4);
       await film.evaluate(() => document.fonts.ready);
       const original = await measure();
       const destinations = await links.evaluateAll((nodes) =>
         nodes.map((link) => link.href));
       // Measure at the DOM change too. Even a very short reduced-motion
       // transition can be over by the time a visibility check completes.
-      const firstPendingHeight = await schedule.evaluateHandle((section) => {
-        const result = { height: null };
+      const measurements = await schedule.evaluateHandle((section) => {
+        const result = { height: null, alert: null };
+        const messagePosition = () => {
+          const p = section.querySelector("p");
+          const box = p.getBoundingClientRect();
+          const text = document.createRange();
+          text.selectNodeContents(p);
+          return [box.left, box.top, text.getBoundingClientRect().top];
+        };
         const observer = new MutationObserver(() => {
-          if (section.getAttribute("role") === "status") {
-            result.height = section.getBoundingClientRect().height;
+          const role = section.getAttribute("role");
+          if (role === "status") {
+            result.height ??= section.getBoundingClientRect().height;
+          } else {
+            if (role === "alert") result.alert = messagePosition();
             observer.disconnect();
           }
         });
         observer.observe(section, { attributeFilter: ["role"] });
-        return result;
+        return { result, messagePosition };
       });
+      const messagePosition = () =>
+        measurements.evaluate((m) => m.messagePosition());
       moduleGate.resolve();
       await expect(
         film.locator("main .details-showtimes[role=status]"),
       ).toBeVisible();
       assert.equal(
-        (await firstPendingHeight.jsonValue()).height,
+        await measurements.evaluate((m) => m.result.height),
         original.height,
       );
       assert.equal(await schedule.locator("a, button").count(), 0);
       assert.deepEqual(await measure(), original);
+      const loading = await messagePosition();
       session.resolve();
-      await expect(links).toHaveCount(4);
+      if (fail) {
+        const retry = schedule.getByRole("button", { name: /./ });
+        await expect(schedule).toHaveAttribute("role", "alert");
+        await expect(retry).toBeVisible();
+        await expect(links).toHaveCount(0);
+        assert.deepEqual(
+          await measurements.evaluate((m) => m.result.alert),
+          loading,
+        );
+        assert.deepEqual(await messagePosition(), loading);
+        assert.deepEqual(await measure(), original);
+        await retry.press("Enter");
+      }
+      if (empty) {
+        await expect(schedule.locator(".details-empty-state")).toBeVisible();
+        await expect(
+          schedule.locator(".showtime-day-button[aria-checked=true]"),
+        ).toBeEnabled();
+      }
+      await expect(links).toHaveCount(empty ? 0 : 4);
       assert.deepEqual(await measure(), original);
       assert.deepEqual(
         await links.evaluateAll((nodes) => nodes.map((link) => link.href)),
