@@ -955,6 +955,8 @@ html[data-device-type="mobile"] .movie-page-card .ticket-alert-hint {
    invisible spacer is replaced by the interactive controls. */
 html[data-reduce-motion] .movie-page-card .details-showtimes,
 html[data-reduce-motion] .movie-page-card .details-showtimes[role] > p,
+html[data-reduce-motion] .movie-page-card .details-rail:has(.details-empty-state),
+html[data-reduce-motion] .movie-page-card .details-rail:has(.details-empty-state) *,
 html[data-reduce-motion] :is(.details-day-picker-shell, .showtime-day-picker-shell),
 html[data-reduce-motion] :is(.details-day-picker-shell, .showtime-day-picker-shell) * {
   transition-property: none !important;
@@ -2673,6 +2675,63 @@ html[data-device-type] .movie-page-card .details-empty-state-title {
 html[data-device-type] .movie-page-card .details-rail:has(.details-empty-state),
 html.js[data-pending-city] .movie-page-card .details-day-picker-reserve + .details-rail {
   min-height: calc(var(--schedule-empty-height) + var(--schedule-jump-height));
+}
+
+/* Reserve the nearby column before preferences resolve. Only a standalone
+   city link needs this space, not the separate filter-reset controls. */
+html.js[data-device-type="desktop"] .movie-page-card .details-empty-state-panel {
+  container-type: inline-size;
+}
+
+html.js[data-device-type="desktop"] .movie-page-card .details-empty-actions:has(> .details-empty-link:first-child) {
+  min-height: var(--nearby-column-height, calc(6rem + 2px));
+}
+
+/* The choices wrap to a second row, then the labels themselves wrap. */
+@container (width < 57rem) {
+  .movie-page-card .details-empty-actions {
+    --nearby-column-height: calc(7rem + 28px);
+  }
+}
+
+@container (width < 40rem) {
+  .movie-page-card .details-empty-actions {
+    --nearby-column-height: calc(10rem + 28px);
+  }
+}
+
+/* On phones the heading and two date-labelled choices stack below the
+   link. Allow for the divider, gaps and borders, then let longer lists grow. */
+html.js[data-device-type="mobile"] .movie-page-card .details-empty-actions:has(> .details-empty-link:first-child) {
+  grid-template-rows: auto minmax(calc(var(--nearby-lines, 8rem) + 47px), auto);
+}
+
+@container (width < 23rem) {
+  .movie-page-card .details-empty-actions {
+    --nearby-lines: 10rem;
+  }
+}
+
+@container (width < 19rem) {
+  .movie-page-card .details-empty-actions {
+    --nearby-lines: 12rem;
+  }
+}
+
+@container (width < 13rem) {
+  .movie-page-card .details-empty-actions {
+    --nearby-lines: 21rem;
+  }
+}
+
+.movie-page-card .details-empty-nearby {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.movie-page-card .details-empty-city-button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 /* Keep the query container at full width. A narrower alert can make

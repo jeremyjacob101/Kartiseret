@@ -702,9 +702,11 @@ try {
     ["/he", true],
     ["", true, true],
     ["/he", true, true],
+    ["", false, true],
+    ["/he", false, true],
   ]) {
     const film = await browser.newPage({
-      viewport: { width: empty ? 320 : 390, height: 844 },
+      viewport: { width: empty && fail ? 320 : 390, height: 844 },
       isMobile: true,
       hasTouch: true,
     });
@@ -732,6 +734,23 @@ try {
         headers: { [PUBLICATION_REVISION_HEADER]: "7" },
         json: { data: { showtimes: [] }, error: null },
       }));
+    const nearbyGate = Promise.withResolvers();
+    if (empty) {
+      const { date } = makeBootstrap("/Ab1").targetedMovieShowtimes;
+      await film.route("**/api/v1/showtimes/nearby", async (route) => {
+        await nearbyGate.promise;
+        await route.fulfill({
+          headers: { [PUBLICATION_REVISION_HEADER]: "7" },
+          json: {
+            data: {
+              Modiin: addCalendarDays(date, 3),
+              Rehovot: addCalendarDays(date, 1),
+            },
+            error: null,
+          },
+        });
+      });
+    }
     const schedule = film.locator("main .details-showtimes");
     const links = schedule.locator(".details-time-grid a");
     const measure = () =>
@@ -810,6 +829,15 @@ try {
         await expect(
           schedule.locator(".showtime-day-button[aria-checked=true]"),
         ).toBeEnabled();
+        // Check the footer even when it is below the fold and CLS is zero.
+        const nearby = schedule.locator(".details-empty-nearby");
+        await expect(nearby.locator(":scope > span")).toBeVisible();
+        assert.deepEqual(await measure(), original);
+        nearbyGate.resolve();
+        const cities = nearby.getByRole("button");
+        await expect(cities).toHaveCount(2);
+        await expect(cities.first()).toBeEnabled();
+        await expect(cities.last()).toBeEnabled();
       }
       await expect(links).toHaveCount(empty ? 0 : 4);
       assert.deepEqual(await measure(), original);
@@ -817,9 +845,67 @@ try {
         await links.evaluateAll((nodes) => nodes.map((link) => link.href)),
         destinations,
       );
+      if (empty && !fail) {
+        // The advertised date and city must travel together. Saving a guest
+        // preference must not rewrite the next showing to today's date.
+        const { date, showtimes } =
+          makeBootstrap("/Ab1").targetedMovieShowtimes;
+        const city = prefix ? "Modiin" : "Rehovot";
+        const day = addCalendarDays(date, prefix ? 3 : 1);
+        const requested = [];
+        await film.route("**/api/v1/showtimes?**", (route) => {
+          const query = new URL(route.request().url()).searchParams;
+          const start = query.get("startDate");
+          const end = query.get("endDate");
+          const matches =
+            query.get("city") === city && start <= day && day <= end;
+          requested.push([query.get("city"), start, end]);
+          const ticket = {
+            ...showtimes[0],
+            screeningCity: city,
+            dateOfShowing: day,
+            englishHref: "https://tickets.example.test/en/nearby",
+            hebrewHref: "https://tickets.example.test/he/nearby",
+          };
+          return route.fulfill({
+            headers: { [PUBLICATION_REVISION_HEADER]: "7" },
+            json: { data: { showtimes: matches ? [ticket] : [] }, error: null },
+          });
+        });
+        const cities = schedule.locator(".details-empty-nearby button");
+        if (prefix) await cities.first().tap();
+        else await cities.last().press("Enter");
+        await expect(links).toHaveCount(1);
+        await expect(links).toHaveAttribute(
+          "href",
+          `https://tickets.example.test/${prefix ? "he" : "en"}/nearby`,
+        );
+        await expect(schedule.locator(".details-day-panel")).toHaveAttribute(
+          "data-showtime-date",
+          day,
+        );
+        const selection = decodeStructuredShowtimeShareCode(
+          new URL(film.url()).pathname.split("/").pop(),
+        );
+        assert.equal(selection?.date, day);
+        assert.equal(selection?.city, city);
+        assert.equal(selection?.movieCode, "Ab1");
+        // Backfill can include a single day (today for a tomorrow link).
+        // The first read must target the selection, with no overlapping reads.
+        assert.deepEqual(requested[0], [city, day, day]);
+        for (const [otherCity, start, end] of requested.slice(1)) {
+          assert.equal(otherCity, city);
+          assert.ok(end < day || start > day);
+        }
+        assert.equal(
+          await film.evaluate(() => localStorage.getItem("guest_location_v1")),
+          city,
+        );
+      }
     } finally {
       moduleGate.resolve();
       session.resolve();
+      nearbyGate.resolve();
       await film.close();
     }
   }

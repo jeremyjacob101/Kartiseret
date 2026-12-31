@@ -60,7 +60,10 @@ type MovieDetailsContentProps = {
   exactDateShowtimeQueries?: boolean;
   onExactShowtimeDatePreviewChange?: (date: string) => void;
   locationOverride?: AppLocation;
-  onLocationOverrideChange?: (location: AppLocation) => Promise<boolean>;
+  onLocationOverrideChange?: (
+    location: AppLocation,
+    showingDate?: string,
+  ) => Promise<boolean>;
   showtimeFilterStateOverride?: ShowtimeFilterState;
   onShowtimeFilterStateOverrideChange?: (state: ShowtimeFilterState) => void;
   excludedCinemaIdsOverride?: readonly string[];
@@ -536,7 +539,7 @@ type ShowtimeSectionProps = ComponentPropsWithoutRef<"div"> & {
   movieId: string;
 };
 
-// Read the populated schedule immediately before React removes its tickets.
+// Read the rendered schedule immediately before React replaces it.
 // Keep only its height while preferences load, never the old booking controls.
 class ShowtimeSection extends Component<ShowtimeSectionProps> {
   private readonly section = createRef<HTMLDivElement>();
@@ -548,10 +551,11 @@ class ShowtimeSection extends Component<ShowtimeSectionProps> {
     const section = this.section.current;
     if (!section || section.style.minHeight) return null;
 
-    // An empty schedule has no ticket grid to measure. Preserve its
-    // placeholder height only if a failure removes the picker spacer.
+    // Empty schedules can exceed the default reservation when the nearby
+    // actions wrap. Keep their measured height through loading and Retry.
     const removingSchedule =
-      !previous.role && section.querySelector(".details-time-grid");
+      !previous.role &&
+      section.querySelector(".details-time-grid, .details-empty-actions");
     const removingSpacer =
       previous.role === "status" &&
       this.props.role === "alert" &&
@@ -638,14 +642,14 @@ export function MovieDetailsContent({
   );
   const location = locationOverride ?? savedLocation;
   const updateLocation = useCallback(
-    async (nextLocation: AppLocation) => {
+    async (nextLocation: AppLocation, showingDate?: string) => {
       // Apply the route's date and filters before a preference change can
       // cause the original shared URL to be read again.
-      if (
-        locationOverride !== undefined &&
-        !(await onLocationOverrideChange?.(nextLocation))
-      ) {
-        return false;
+      if (locationOverride !== undefined) {
+        const accepted = showingDate
+          ? await onLocationOverrideChange?.(nextLocation, showingDate)
+          : await onLocationOverrideChange?.(nextLocation);
+        if (!accepted) return false;
       }
       return setLocationPreference(nextLocation);
     },
@@ -1417,12 +1421,15 @@ export function MovieDetailsContent({
         effectiveVisibleShowtimeDate ?? targetShowtimeDate ?? cinemaDate;
 
       setPendingNearbyCity(cityName);
-      onPreferredShowtimeDateChange?.(nextShowtimeDate);
+      // Routed movies commit both fields together. Only the scroller
+      // maintains an independent date without a location override.
+      if (locationOverride === undefined)
+        onPreferredShowtimeDateChange?.(nextShowtimeDate);
 
       let didSave: boolean;
 
       try {
-        didSave = await updateLocation(cityName);
+        didSave = await updateLocation(cityName, nextShowtimeDate);
       } catch {
         didSave = false;
       } finally {
@@ -1437,6 +1444,7 @@ export function MovieDetailsContent({
     [
       effectiveVisibleShowtimeDate,
       cinemaDate,
+      locationOverride,
       onPreferredShowtimeDateChange,
       targetShowtimeDate,
       updateLocation,

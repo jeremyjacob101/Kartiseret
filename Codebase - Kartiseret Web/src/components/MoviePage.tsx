@@ -361,6 +361,9 @@ export function MoviePage({
     todayRef.current = today;
   }, [today]);
 
+  // Saving a city can publish the new preference before the router commits
+  // the replacement URL. Do not reapply the outgoing entry's date or filters.
+  const replacingCityFrom = useRef<string | null>(null);
   const replaceRouteForState = useCallback(
     (state: MoviePageQueryState, cityChanged = false) => {
       if (!cityChanged && (publicRoute || state.excludedCinemaIds.length > 0))
@@ -384,10 +387,17 @@ export function MoviePage({
         nextLocation &&
         nextLocation !== `${routeLocation.pathname}${routeLocation.search}`
       ) {
+        if (cityChanged) replacingCityFrom.current = routeLocation.key;
         navigate(nextLocation, { replace: true });
       }
     },
-    [navigate, publicRoute, routeLocation.pathname, routeLocation.search],
+    [
+      navigate,
+      publicRoute,
+      routeLocation.key,
+      routeLocation.pathname,
+      routeLocation.search,
+    ],
   );
 
   const commitQueryState = useCallback(
@@ -423,6 +433,9 @@ export function MoviePage({
     ) {
       return;
     }
+
+    if (replacingCityFrom.current === routeLocation.key) return;
+    replacingCityFrom.current = null;
 
     const parsedRoute = parseMovieRouteCode(routeCode);
 
@@ -558,6 +571,7 @@ export function MoviePage({
     preferencesPending,
     publicRoute?.kind,
     routeCode,
+    routeLocation.key,
     routeLocation.search,
     routeLocation.pathname,
     routeCatalogMode,
@@ -701,7 +715,7 @@ export function MoviePage({
   );
 
   const handleLocationOverrideChange = useCallback(
-    async (location: string) => {
+    async (location: string, showingDate?: string) => {
       const currentState = queryStateRef.current;
       const cityCode = getExplicitCityCode(location);
 
@@ -713,6 +727,10 @@ export function MoviePage({
         ...currentState,
         cityCode,
         location,
+        date:
+          showingDate && showingDate >= todayRef.current
+            ? showingDate
+            : currentState.date,
       };
       commitQueryState(nextState, false);
       replaceRouteForState(nextState, true);
