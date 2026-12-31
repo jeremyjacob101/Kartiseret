@@ -15,6 +15,7 @@ import { useNavbarCitySelection } from "./maps/navbarCitySelection";
 import { findMovieByCode, type Movie } from "../data/movieCatalog";
 import { recordTicketLinkClick } from "../data/ticketLinkClicks";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { usePosterWindow } from "./scroller/usePosterWindow";
 import { CinemaRouteLink } from "../routing/CinemaRouteLink";
 import { theaterDataQueryOptions } from "../data/theaters";
 import { getTheaterTheme } from "./showtimes/theaterTheme";
@@ -125,6 +126,7 @@ export function CinemathequesPage() {
         : null,
     [nowPlayingMovies, openTrailerMovieId],
   );
+  usePosterWindow(scheduleRef, dayPanels);
   const openTrailerEmbedUrl = getTrailerEmbedUrl(openTrailerMovie?.trailerKey);
 
   const clearSearchJump = useCallback(() => {

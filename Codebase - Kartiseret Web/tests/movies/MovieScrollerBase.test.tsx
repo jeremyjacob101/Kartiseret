@@ -27,6 +27,41 @@ function configureReducedMotion(matches: boolean) {
 }
 
 describe("MovieScrollerBase virtualization and interaction", () => {
+  it("keeps untouched loop shelves to the five opening posters, even after landing", async () => {
+    configureReducedMotion(true);
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "Image",
+      class {
+        complete = true;
+        naturalWidth = 100;
+        src = "";
+        fetchPriority = "";
+      },
+    );
+    const movies = Array.from({ length: 24 }, (_, index) => ({
+      ...sampleMovie,
+      tmdbId: String(index),
+      imageSrc: "/open-" + index + ".webp",
+      backdropSrc: "/detail-" + index + ".webp",
+    }));
+    const warm = vi.spyOn(backdropPreloader, "warmPosters");
+    const details = vi.spyOn(backdropPreloader, "warmBackdrops");
+    const { container } = render(
+      <MovieScrollerBase findableTitles movieItems={movies} />,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1800);
+    });
+    expect(
+      new Set(
+        Array.from(container.querySelectorAll("img[src]"), (el) =>
+          el.getAttribute("src")),
+      ),
+    ).toEqual(new Set([23, 0, 1, 2, 3].map((i) => movies[i].imageSrc)));
+    expect(warm).not.toHaveBeenCalled();
+    expect(details).not.toHaveBeenCalled();
+  });
   it("scrolls one poster span in either direction without selecting a movie", () => {
     configureReducedMotion(true);
     const onSelectMovie = vi.fn();
@@ -89,6 +124,10 @@ describe("MovieScrollerBase virtualization and interaction", () => {
       ...container.querySelectorAll<HTMLImageElement>("img:not([src])"),
     ];
     expect(withheld.length).toBeGreaterThan(0);
+    // Promotion from a sourceless lazy image duplicates the download in WebKit.
+    expect(withheld.every((image) => !image.hasAttribute("loading"))).toBe(
+      true,
+    );
     const withheldSources = withheld.map((image) => {
       const index = Number(
         image
@@ -149,16 +188,33 @@ describe("MovieScrollerBase virtualization and interaction", () => {
       return movies[index % movies.length].imageSrc;
     });
 
+    const row = container.querySelector("section")!;
+    await act(async () => {
+      row.scrollLeft += 256;
+      fireEvent.scroll(row);
+      await vi.advanceTimersByTimeAsync(40);
+    });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(20);
     });
 
-    const scheduledPoster = [
-      ...container.querySelectorAll<HTMLImageElement>("img[src]"),
-    ].find((image) =>
-      withheldSources.includes(image.getAttribute("src") ?? ""));
-    expect(scheduledPoster).toBeDefined();
-    expect(scheduledPoster?.getAttribute("fetchpriority")).toBe("low");
+    const scheduled = [
+      ...container.querySelectorAll<HTMLImageElement>(
+        'img[src][fetchpriority="low"]',
+      ),
+    ];
+    expect(
+      scheduled.some((image) =>
+        withheldSources.includes(image.getAttribute("src") ?? "")),
+    ).toBe(true);
+    expect(scheduled.length).toBeLessThanOrEqual(10);
+    for (const image of scheduled) {
+      expect(image).not.toHaveAttribute("loading");
+      expect(image).toHaveAttribute("fetchpriority", "low");
+    }
+    expect(container.querySelectorAll("img:not([src])").length).toBeGreaterThan(
+      0,
+    );
   });
 
   it("starts the hydrated home entrance on image readiness without a timer or frame delay", async () => {
@@ -201,7 +257,7 @@ describe("MovieScrollerBase virtualization and interaction", () => {
     }
   });
 
-  it("retains the entrance timing and warms backdrops only after it finishes", async () => {
+  it("retains entrance timing without warming detail images, and releases the buffer on unmount", async () => {
     configureReducedMotion(false);
     vi.useFakeTimers();
     vi.stubGlobal(
@@ -214,8 +270,9 @@ describe("MovieScrollerBase virtualization and interaction", () => {
       },
     );
     const cancel = vi.fn();
-    const warm = vi
-      .spyOn(backdropPreloader, "warmBackdrops")
+    const warm = vi.spyOn(backdropPreloader, "warmBackdrops");
+    const buffer = vi
+      .spyOn(backdropPreloader, "warmPosters")
       .mockReturnValue(cancel);
     const { container, unmount } = render(
       <MovieScrollerBase movieItems={[sampleMovie]} onSelectMovie={() => {}} />,
@@ -234,10 +291,19 @@ describe("MovieScrollerBase virtualization and interaction", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1450);
     });
-    expect(warm).toHaveBeenCalledWith([sampleMovie.backdropSrc]);
+    expect(warm).not.toHaveBeenCalled();
     expect(container.querySelector("section")).not.toHaveStyle({
       pointerEvents: "none",
     });
+    const row = container.querySelector("section")!;
+    expect(row).toHaveAttribute("data-scroller-intro-phase", "done");
+    expect(buffer).not.toHaveBeenCalled();
+    await act(async () => {
+      row.scrollLeft += 256;
+      fireEvent.scroll(row);
+      await vi.advanceTimersByTimeAsync(40);
+    });
+    expect(buffer).toHaveBeenCalledOnce();
     unmount();
     expect(cancel).toHaveBeenCalledOnce();
   });
@@ -332,7 +398,7 @@ describe("MovieScrollerBase virtualization and interaction", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2800);
     });
-    expect(warm).toHaveBeenCalledWith([sampleMovie.backdropSrc]);
+    expect(warm).not.toHaveBeenCalled();
     expect(ready).toBe(false);
     expect(protect).toHaveBeenCalledWith(
       [sampleMovie.imageSrc],

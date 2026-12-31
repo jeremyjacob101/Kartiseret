@@ -249,6 +249,7 @@ html[data-device-type="desktop"]
 }
 
 .all-showtimes-poster-shell {
+  aspect-ratio: 2 / 3;
   width: 124px;
 }
 

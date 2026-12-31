@@ -578,6 +578,7 @@ export function MovieScroller({
 }
 
 function MovieScrollerContent({
+  shelfPosition,
   movieItems,
   skipIntro,
   onIntroReady,
@@ -2430,6 +2431,7 @@ function MovieScrollerContent({
         aria-hidden={isDetailMounted}
       >
         <MovieScrollerBase
+          shelfPosition={shelfPosition}
           movieItems={movieItems}
           skipIntro={skipIntro}
           onIntroReady={onIntroReady}

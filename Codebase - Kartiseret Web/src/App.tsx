@@ -201,6 +201,9 @@ type CatalogRouteProps = {
 };
 
 type HomeRouteProps = {
+  shelfPosition?: (
+    row: "now" | "soon" | "returning",
+  ) => MovieScrollerProps["shelfPosition"];
   catalogError: string | null;
   cardHeight: number;
   cardWidth: number;
@@ -389,11 +392,24 @@ export function CatalogRoute({
   );
 }
 
+// WebKit can redownload the same poster if another server-rendered copy
+// is lazy. Give every copy of an opening variant the same loading mode.
+function openingVariant(movie: Movie, hebrew: boolean) {
+  const localized = hebrew && movie.hebrewPosterSrc?.trim();
+  return [
+    localized || movie.imageSrc?.trim(),
+    (localized ? movie.hebrewPosterSrcSet : movie.imageSrcSet)?.trim(),
+  ] as const;
+}
+type OpeningPosters = ReadonlyMap<string, string | undefined>;
+
 function HomePosterRow({
+  openingPosters,
   row,
   movies,
   prioritize = false,
 }: {
+  openingPosters: OpeningPosters;
   row: React.RefObject<HTMLUListElement | null>;
   movies: readonly Movie[];
   prioritize?: boolean;
@@ -403,17 +419,12 @@ function HomePosterRow({
   return (
     <ul ref={row} className="home-poster-row">
       {movies.map((movie, index) => {
-        // The looping scroller opens with one card before the centered
-        // first movie and four cards beginning at the center.
-        const visible =
-          prioritize &&
-          (index < INTRO_TARGET_CARD_COUNT - INTRO_LEADING_CARD_COUNT ||
-            index >= movies.length - INTRO_LEADING_CARD_COUNT);
-        const hasPoster =
-          movie.imageSrc || (language === "he" && movie.hebrewPosterSrc);
+        const [src, srcSet] = openingVariant(movie, language === "he");
+        const opening =
+          src && openingPosters.has(src) && openingPosters.get(src) === srcSet;
         const card = (
           <>
-            {hasPoster ? (
+            {src ? (
               <MoviePosterArtwork
                 title={movie.title}
                 imageSrc={movie.imageSrc}
@@ -424,7 +435,7 @@ function HomePosterRow({
                 width={220}
                 height={330}
                 alt=""
-                loading={visible ? "eager" : "lazy"}
+                loading={opening ? "eager" : "lazy"}
                 fetchPriority={prioritize && index === 0 ? "high" : undefined}
               />
             ) : (
@@ -450,10 +461,12 @@ function HomePosterRow({
 }
 
 function HomeScroller({
+  openingPosters,
   movieItems,
   prioritize,
   ...props
 }: MovieScrollerProps & {
+  openingPosters: OpeningPosters;
   movieItems: readonly Movie[];
   prioritize?: boolean;
 }) {
@@ -491,7 +504,12 @@ function HomeScroller({
   return (
     <>
       {showLinks && (
-        <HomePosterRow row={row} movies={movieItems} prioritize={prioritize} />
+        <HomePosterRow
+          openingPosters={openingPosters}
+          row={row}
+          movies={movieItems}
+          prioritize={prioritize}
+        />
       )}
       {mounted && (
         <div className="home-scroller-mount" inert={showLinks}>
@@ -510,6 +528,7 @@ function HomeScroller({
 }
 
 export function HomeRoute({
+  shelfPosition,
   catalogError,
   cardHeight,
   cardWidth,
@@ -528,7 +547,24 @@ export function HomeRoute({
   onAdminSaveHomepageHighlight = async () => undefined,
   onAdminRemoveHomepageHighlight = async () => undefined,
 }: HomeRouteProps) {
-  const { t } = useLocale();
+  const { t, language } = useLocale();
+  const openingPosters = useMemo(() => {
+    const variants = new Map<string, string | undefined>();
+    if (nowPlayingReady) {
+      // Include the leading loop card as well as the start of the row.
+      const first = nowPlayingMovies.slice(
+        0,
+        INTRO_TARGET_CARD_COUNT - INTRO_LEADING_CARD_COUNT,
+      );
+      for (const movie of first.concat(
+        nowPlayingMovies.slice(-INTRO_LEADING_CARD_COUNT),
+      )) {
+        const [src, srcSet] = openingVariant(movie, language === "he");
+        if (src) variants.set(src, srcSet);
+      }
+    }
+    return variants;
+  }, [language, nowPlayingMovies, nowPlayingReady]);
   const skipLateIntro =
     typeof document !== "undefined" &&
     document.documentElement.dataset.homeIntro === "fallback";
@@ -555,6 +591,8 @@ export function HomeRoute({
       >
         {nowPlayingReady && nowPlayingMovies.length > 0 ? (
           <HomeScroller
+            openingPosters={openingPosters}
+            shelfPosition={shelfPosition?.("now")}
             prioritize
             skipIntro={skipLateIntro}
             mode="nowPlaying"
@@ -579,6 +617,8 @@ export function HomeRoute({
       >
         {comingSoonReady && comingSoonMovies.length > 0 ? (
           <HomeScroller
+            openingPosters={openingPosters}
+            shelfPosition={shelfPosition?.("soon")}
             skipIntro={skipLateIntro}
             mode="comingSoon"
             movieItems={comingSoonMovies}
@@ -606,6 +646,8 @@ export function HomeRoute({
           >
             {nowPlayingReady && nowPlayingReReleaseMovies.length > 0 ? (
               <HomeScroller
+                openingPosters={openingPosters}
+                shelfPosition={shelfPosition?.("returning")}
                 skipIntro={skipLateIntro}
                 mode="nowPlaying"
                 movieItems={nowPlayingReReleaseMovies}
@@ -766,6 +808,23 @@ function MainApplication() {
         hideReReleases: state.preferences.hideReReleases,
       })),
     );
+  // Restore only this history entry, and never carry a private selection
+  // across an account change. Keep a bounded set of IDs in memory only.
+  const [shelfHistory] = useState(() => new Map<string, string>());
+  useLayoutEffect(() => {
+    shelfHistory.clear();
+  }, [shelfHistory, user?.id]);
+  const shelfPosition = (row: string) => {
+    const key = [user?.id, routeLocation.key, row].join(":");
+    return {
+      read: () => shelfHistory.get(key),
+      save: (id: string) => {
+        shelfHistory.set(key, id);
+        if (shelfHistory.size > 24)
+          shelfHistory.delete(shelfHistory.keys().next().value!);
+      },
+    };
+  };
   const routeCodeMatch = /^\/([a-z0-9]{8})$/.exec(routeLocation.pathname);
   const candidateCode = routeCodeMatch?.[1];
   const routeCode =
@@ -1540,6 +1599,7 @@ function MainApplication() {
               path="/"
               element={
                 <HomeRoute
+                  shelfPosition={shelfPosition}
                   catalogError={catalogError}
                   cardHeight={scrollerCardHeight}
                   cardWidth={scrollerCardWidth}

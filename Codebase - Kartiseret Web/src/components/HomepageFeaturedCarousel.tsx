@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import type { HomepageFeaturedResponse } from "@kartiseret/contracts/homepage-featured";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getHorizontalNavigationStep } from "../i18n/keyboardDirection";
+import { backdropPreloader } from "./scroller/backdropPreloader";
 import { localizePathname } from "../i18n/localeRouting";
 import { useModalFocus } from "../hooks/useModalFocus";
 import type { CSSProperties, FormEvent } from "react";
@@ -15,6 +16,21 @@ import { useLocale } from "../i18n/locale";
 import "./HomepageFeaturedCarousel.css";
 
 type FeaturedPayload = HomepageFeaturedResponse["data"];
+const HERO_SIZES = "(max-width: 700px) 100vw, 1100px";
+
+function prepareHero(slide: HomepageFeaturedSlide | undefined, manual = false) {
+  if (slide?.type !== "movie") return;
+  const movie = slide.movie;
+  const src = movie.backdropSrc || movie.imageSrc;
+  if (!src) return;
+  const options = {
+    srcSet: movie.backdropSrc ? movie.backdropSrcSet : movie.imageSrcSet,
+    sizes: HERO_SIZES,
+  };
+  if (manual) backdropPreloader.requestBackdropNow(src, options);
+  else return backdropPreloader.warmBackdrops([src], options);
+}
+
 const ROTATION_MS = 5_000;
 const SLIDE_TRANSITION_MS = 350;
 
@@ -431,9 +447,17 @@ export function HomepageFeaturedCarousel({
     featureDialog !== null;
   useEffect(() => {
     if (paused || slides.length < 2) return;
+    let cancel: (() => void) | undefined;
+    const prepare = window.setTimeout(() => {
+      cancel = prepareHero(slides[(currentIndex + 1) % slides.length]);
+    }, ROTATION_MS - 800);
     const timer = window.setTimeout(() => navigate({ step: 1 }), ROTATION_MS);
-    return () => window.clearTimeout(timer);
-  }, [paused, slides.length, navigation.activeId, navigate]);
+    return () => {
+      window.clearTimeout(prepare);
+      window.clearTimeout(timer);
+      cancel?.();
+    };
+  }, [paused, slides, currentIndex, navigate]);
 
   useEffect(() => {
     if (!navigation.outgoingId) return;
@@ -589,6 +613,15 @@ export function HomepageFeaturedCarousel({
                 aria-label={t(
                   isRtl ? "Next featured item" : "Previous featured item",
                 )}
+                onPointerDown={() =>
+                  prepareHero(
+                    slides[
+                      (currentIndex + (isRtl ? 1 : -1) + slides.length) %
+                        slides.length
+                    ],
+                    true,
+                  )
+                }
                 onClick={() => navigate({ step: isRtl ? 1 : -1 })}
               >
                 <ChevronLeft size={16} aria-hidden="true" />
@@ -607,6 +640,10 @@ export function HomepageFeaturedCarousel({
                       .replace("{index}", String(index + 1))
                       .replace("{count}", String(slides.length))}
                     aria-current={index === currentIndex ? "true" : undefined}
+                    onPointerDown={() => {
+                      if (index !== currentIndex)
+                        prepareHero(slides[index], true);
+                    }}
                     onClick={() => navigate({ index })}
                   />
                 ))}
@@ -617,6 +654,15 @@ export function HomepageFeaturedCarousel({
                 aria-label={t(
                   isRtl ? "Previous featured item" : "Next featured item",
                 )}
+                onPointerDown={() =>
+                  prepareHero(
+                    slides[
+                      (currentIndex + (isRtl ? -1 : 1) + slides.length) %
+                        slides.length
+                    ],
+                    true,
+                  )
+                }
                 onClick={() => navigate({ step: isRtl ? -1 : 1 })}
               >
                 <ChevronRight size={16} aria-hidden="true" />
@@ -653,7 +699,7 @@ export function HomepageFeaturedCarousel({
                             ? item.movie.backdropSrcSet
                             : item.movie.imageSrcSet
                         }
-                        sizes="(max-width: 700px) 100vw, 1100px"
+                        sizes={HERO_SIZES}
                         alt=""
                         loading="eager"
                         fetchPriority={

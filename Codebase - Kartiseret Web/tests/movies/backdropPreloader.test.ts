@@ -305,3 +305,30 @@ describe("shared backdrop preload scheduling", () => {
     expect(TestImage.instances.map((i) => i.src)).toEqual(["live"]);
   });
 });
+
+describe("responsive scheduling", () => {
+  it("shares matching sizes but allows two variants of one source", async () => {
+    const scheduler = createBackdropPreloader();
+    const srcSet = "/s.webp 160w, /l.webp 480w";
+    const small = { srcSet, sizes: "160px" };
+    const ready = scheduler.requestPosterNow("/s.webp", small);
+    expect(scheduler.requestPosterNow("/s.webp", small)).toBe(ready);
+    expect(
+      scheduler.requestPosterNow("/s.webp", { srcSet, sizes: "480px" }),
+    ).not.toBe(ready);
+    expect(TestImage.instances.map((i) => i.sizes)).toEqual(["160px", "480px"]);
+  });
+  it("bounds settled metadata without losing an in-flight request", async () => {
+    const scheduler = createBackdropPreloader();
+    const active = scheduler.requestPosterNow("active");
+    for (let i = 0; i < 180; i++) {
+      const src = "cached" + i;
+      TestImage.cached.add(src);
+      await scheduler.requestPosterNow(src);
+    }
+    expect(scheduler.requestPosterNow("active")).toBe(active);
+    expect(scheduler.getStartedPosters().size).toBeLessThanOrEqual(128);
+    expect(scheduler.getStartedPosters().has("cached179")).toBe(true);
+    expect(scheduler.getStartedPosters().has("cached0")).toBe(false);
+  });
+});
