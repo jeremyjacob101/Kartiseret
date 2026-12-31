@@ -245,6 +245,17 @@ const server = createServer(async (request, response) => {
         }));
       }
     }
+    if (logicalPath === "/Ab1" && url.searchParams.has("populated")) {
+      const schedule = bootstrap.targetedMovieShowtimes;
+      const [screening] = schedule.showtimes;
+      schedule.showtimes = Array.from({ length: 4 }, (_, index) => ({
+        ...screening,
+        cinema: `Test Cinema ${index}`,
+        showtime: "01:04",
+        englishHref: `https://tickets.example.test/en/${index}`,
+        hebrewHref: `https://tickets.example.test/he/${index}`,
+      }));
+    }
     let clientBootstrap = bootstrap;
     if (url.searchParams.get("stale") === "1") {
       clientBootstrap = {
@@ -677,6 +688,89 @@ try {
       ),
     );
     await narrow.close();
+  }
+
+  // Keep the ticket area stable across all three paints. No default-city
+  // booking may be used while the session is still being resolved.
+  for (const prefix of ["", "/he"]) {
+    const film = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+    });
+    if (prefix === "/he") {
+      await film.addInitScript(() => {
+        localStorage.setItem("kartiseret:reduce-motion", "true");
+      });
+    }
+    const moduleGate = Promise.withResolvers();
+    const session = Promise.withResolvers();
+    await film.route(/\/MoviePage-[^/]+\.js$/, async (route) => {
+      await moduleGate.promise;
+      await route.continue();
+    });
+    await film.route("**/api/auth/get-session", async (route) => {
+      await session.promise;
+      await route.fulfill({ body: "null", contentType: "application/json" });
+    });
+    await film.route("**/api/v1/showtimes?**", (route) =>
+      route.fulfill({
+        headers: { [PUBLICATION_REVISION_HEADER]: "7" },
+        json: { data: { showtimes: [] }, error: null },
+      }));
+    const schedule = film.locator("main .details-showtimes");
+    const links = schedule.locator(".details-time-grid a");
+    const measure = () =>
+      schedule.evaluate((node) => ({
+        height: node.getBoundingClientRect().height,
+        footer: document
+          .querySelector(".bottom-bar-shell")
+          .getBoundingClientRect().top,
+      }));
+    try {
+      await film.goto(baseUrl + prefix + "/Ab1?populated", {
+        waitUntil: "commit",
+      });
+      await expect(links).toHaveCount(4);
+      await film.evaluate(() => document.fonts.ready);
+      const original = await measure();
+      const destinations = await links.evaluateAll((nodes) =>
+        nodes.map((link) => link.href));
+      // Measure at the DOM change too. Even a very short reduced-motion
+      // transition can be over by the time a visibility check completes.
+      const firstPendingHeight = await schedule.evaluateHandle((section) => {
+        const result = { height: null };
+        const observer = new MutationObserver(() => {
+          if (section.getAttribute("role") === "status") {
+            result.height = section.getBoundingClientRect().height;
+            observer.disconnect();
+          }
+        });
+        observer.observe(section, { attributeFilter: ["role"] });
+        return result;
+      });
+      moduleGate.resolve();
+      await expect(
+        film.locator("main .details-showtimes[role=status]"),
+      ).toBeVisible();
+      assert.equal(
+        (await firstPendingHeight.jsonValue()).height,
+        original.height,
+      );
+      assert.equal(await schedule.locator("a, button").count(), 0);
+      assert.deepEqual(await measure(), original);
+      session.resolve();
+      await expect(links).toHaveCount(4);
+      assert.deepEqual(await measure(), original);
+      assert.deepEqual(
+        await links.evaluateAll((nodes) => nodes.map((link) => link.href)),
+        destinations,
+      );
+    } finally {
+      moduleGate.resolve();
+      session.resolve();
+      await film.close();
+    }
   }
 
   // Freeze the server paint before the movie module can hydrate. Both

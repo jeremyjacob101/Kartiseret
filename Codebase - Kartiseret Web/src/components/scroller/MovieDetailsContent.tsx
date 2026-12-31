@@ -1,7 +1,7 @@
 import { APP_TIME_ZONE, getNextShowtimePrefetchDayCount, INITIAL_SHOWTIME_WINDOW_DAY_COUNT, loadInitialMovieShowtimes, loadAdditionalShowtimeDays, loadShowtimesAroundDate, selectMovieShowtimeDays, showtimeCityQueryOptions, SHOWTIME_PREFETCH_CHUNK_DAY_COUNT, SHOWTIME_WINDOW_DAY_COUNT, type Movie, type MovieShowtimeDay } from "../../data/movieCatalog";
 import { buildShowtimeFilterSelections, filterTheatersBySelections, getShowtimeFilterOptions, updateShowtimeFilterState, type ShowtimeFilterOptions, type ShowtimeFilterSelections, type ShowtimeFilterState } from "../showtimes/showtimeFilters";
+import { Component, createRef, type ComponentPropsWithoutRef, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type Ref } from "react";
 import { cinemaIdForLocation, findCinemaIdentityForScreening, getCinemaIdentitiesForCity } from "@kartiseret/contracts/cinema-identities";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type Ref } from "react";
 import { ApiRequestError, isUnsupportedRead, getPublicationResponse } from "../../data/apiClient";
 import { getDubBadge, getScreeningTypeBadgeLabel } from "../showtimes/showtimeUtils";
 import { useShowtimeViewPreferences } from "../showtimes/useShowtimeViewPreferences";
@@ -530,6 +530,52 @@ function cloneShowtimeDays(
       })),
     })),
   }));
+}
+
+type ShowtimeSectionProps = ComponentPropsWithoutRef<"div"> & {
+  movieId: string;
+};
+
+// Read the populated schedule immediately before React removes its tickets.
+// Keep only its height while preferences load, never the old booking controls.
+class ShowtimeSection extends Component<ShowtimeSectionProps> {
+  private readonly section = createRef<HTMLDivElement>();
+
+  getSnapshotBeforeUpdate(previous: ShowtimeSectionProps) {
+    if (
+      previous.role ||
+      !this.props.role ||
+      previous.movieId !== this.props.movieId
+    )
+      return null;
+
+    const section = this.section.current;
+    return section?.querySelector(".details-time-grid")
+      ? section.getBoundingClientRect().height
+      : null;
+  }
+
+  componentDidUpdate(
+    previous: ShowtimeSectionProps,
+    _state: unknown,
+    height: number | null,
+  ) {
+    const section = this.section.current;
+    if (!section) return;
+    if (height !== null) {
+      section.style.minHeight = `${height}px`;
+    } else if (
+      previous.role &&
+      (!this.props.role || previous.movieId !== this.props.movieId)
+    ) {
+      section.style.removeProperty("min-height");
+    }
+  }
+
+  render() {
+    const { movieId: _movieId, ...props } = this.props;
+    return <div {...props} ref={this.section} />;
+  }
 }
 
 export function MovieDetailsContent({
@@ -1611,7 +1657,8 @@ export function MovieDetailsContent({
 
       {shouldRenderShowtimes ? (
         !showtimePreferencesReady ? (
-          <div
+          <ShowtimeSection
+            movieId={movie.tmdbId}
             className={
               effectiveSelectedShowtimeDay?.theaters.length
                 ? "details-showtimes"
@@ -1630,9 +1677,10 @@ export function MovieDetailsContent({
                 {t("Retry")}
               </button>
             ) : null}
-          </div>
+          </ShowtimeSection>
         ) : (
-          <div
+          <ShowtimeSection
+            movieId={movie.tmdbId}
             className="details-showtimes"
             data-movie-scroller-swipe-ignore="true"
           >
@@ -1994,7 +2042,7 @@ export function MovieDetailsContent({
                 ) : null}
               </div>
             )}
-          </div>
+          </ShowtimeSection>
         )
       ) : variant === "retained" ? null : (
         <section
