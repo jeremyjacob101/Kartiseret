@@ -12,6 +12,7 @@ from backend.dataflow.utils.DataflowHelpers import DataflowHelpers
 from backend.dataflow.utils.DataflowRequests import DataflowRequestContext, DataflowRequests
 from backend.dataflow.utils.ProviderFreshness import ProviderFreshness
 from backend.dataflow.utils.TmdbMovieDetailsCache import (
+    TMDB_ARCHIVE_TIMEZONE,
     TMDB_DETAILS_CACHE_FORMAT_VERSION,
     TMDB_DETAILS_RESPONSE_PROFILE,
     TmdbMovieDetailsCache,
@@ -169,7 +170,8 @@ class PersistentMovieCacheTests(TestCase):
         self.assertEqual(warm._request_context.tmdb_observations[("movie/2468", tuple(sorted({"append_to_response": "external_ids,credits,videos", "language": "en-US"}.items())))]["outcome"], "cached")
 
     def test_younger_unknown_date_and_rerelease_dates_do_not_cause_archive_reuse(self):
-        for release_date in ("2024-05-01", None):
+        recent_year = datetime.now(TMDB_ARCHIVE_TIMEZONE).year - 2
+        for release_date in (f"{recent_year}-05-01", None):
             with self.subTest(release_date=release_date):
                 persistent = MemoryMovieCache()
                 payload = movie_details(release_date=release_date)
