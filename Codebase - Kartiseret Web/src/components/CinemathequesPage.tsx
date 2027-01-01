@@ -31,7 +31,7 @@ import "./CinemathequesPage.css";
 
 export function CinemathequesPage() {
   const { cityName, language, movieTitle, t } = useLocale();
-  const { cinemaDate } = usePublicRenderClock();
+  const { cinemaDate, usingSnapshot } = usePublicRenderClock();
   const instant = usePublicRenderInstant();
   const publicationRevision = usePublicationRevision();
   const queryClient = useQueryClient();
@@ -126,7 +126,13 @@ export function CinemathequesPage() {
         : null,
     [nowPlayingMovies, openTrailerMovieId],
   );
-  usePosterWindow(scheduleRef, dayPanels);
+  // An old document can still contain screenings that expired before hydration.
+  // Start artwork with the clock provider’s first client schedule.
+  usePosterWindow(
+    scheduleRef,
+    dayPanels,
+    usingSnapshot ? "pending" : "viewport",
+  );
   const openTrailerEmbedUrl = getTrailerEmbedUrl(openTrailerMovie?.trailerKey);
 
   const clearSearchJump = useCallback(() => {

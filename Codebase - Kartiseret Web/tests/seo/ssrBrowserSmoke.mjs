@@ -380,6 +380,67 @@ try {
       await page.close();
     }
   }
+  // WebKit can take several seconds to deliver its first intersection on a
+  // long program. Withhold that callback and check the actual viewport.
+  for (const [prefix, width] of [
+    ["", 1280],
+    ["/he", 390],
+  ]) {
+    const page = await browser.newPage({ viewport: { width, height: 844 } });
+    await page.clock.install();
+    await page.addInitScript(() => {
+      window.observeProgram = [];
+      window.IntersectionObserver = class extends IntersectionObserver {
+        observe(tile) {
+          if (tile.matches(".cinematheques-poster-button")) {
+            window.observeProgram.push(() => super.observe(tile));
+            return;
+          }
+          super.observe(tile);
+        }
+      };
+    });
+    await page.route("https://images.example.test/**", (route) =>
+      route.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="120"/>',
+      }));
+    await page.goto(baseUrl + prefix + "/cinematheques");
+    await page.waitForFunction(() => window.observeProgram.length > 0);
+    // Advance the fallback deadline with intersection delivery still blocked.
+    await page.clock.runFor(100);
+    const posters = await page
+      .locator(".cinematheques-poster-button")
+      .evaluateAll((tiles) =>
+        tiles.map((tile) => {
+          const { top, bottom } = tile.getBoundingClientRect();
+          const image = tile.querySelector("img");
+          return {
+            visible: top < innerHeight && bottom > 0,
+            loading: image.loading,
+            ready: image.hasAttribute("data-poster-ready"),
+          };
+        }));
+    assert.ok(posters.some((p) => p.visible));
+    assert.ok(posters.some((p) => !p.visible));
+    for (const { visible, loading, ready } of posters) {
+      assert.equal(ready, visible);
+      assert.equal(loading, visible ? "eager" : "lazy");
+    }
+    // The first swipe can land before WebKit reports the initial tiles.
+    // Once a new image intersects, it must not wait for another lazy-load pass.
+    const next = page
+      .locator(".cinematheques-poster-button")
+      .nth(posters.findIndex((p) => !p.visible));
+    await next.evaluate((tile) => {
+      tile.scrollIntoView({ block: "center", behavior: "instant" });
+      for (const observe of window.observeProgram) observe();
+    });
+    const entered = next.locator("img[data-poster-ready]");
+    await entered.waitFor({ state: "attached" });
+    assert.equal(await entered.getAttribute("loading"), "eager");
+    await page.close();
+  }
   for (const prefix of ["", "/he"]) {
     const page = await browser.newPage({ reducedMotion: "reduce" });
     const errors = [];

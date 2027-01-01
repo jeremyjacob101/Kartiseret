@@ -1711,11 +1711,14 @@ describe("PostgreSQL 17 integration", () => {
     expect(response.body.error).toBeNull();
 
     const movies = response.body.data.movies as Array<Record<string, unknown>>;
+    const clock = await adminDatabase.pool.query<{ year: number }>(
+      "SELECT EXTRACT(YEAR FROM CURRENT_DATE)::integer AS year",
+    );
     const fixture = movies.find((movie) => movie.tmdbId === "9100001");
     expect(fixture).toMatchObject({
       movieCode: "D01",
       title: "Dev Catalog Film",
-      year: 2024,
+      year: clock.rows[0].year,
       genres: ["Drama", "Mystery"],
       imdbRating: 7.6,
       rtAudienceRating: 92,

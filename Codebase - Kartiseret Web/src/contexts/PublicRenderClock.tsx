@@ -4,6 +4,7 @@ import { setAppRenderInstant } from "../data/movieCatalog";
 
 export type PublicRenderClock = {
   cinemaDate: string;
+  usingSnapshot?: boolean;
   include: ReturnType<typeof createShowtimeInclusionPredicate>;
 };
 
@@ -24,6 +25,7 @@ export function PublicRenderClockProvider({
   children: ReactNode;
 }) {
   const [instant, setInstant] = useState(() => parseInstant(initialInstant));
+  const [snapshot] = useState(initialInstant ? instant : null);
   const [cinemaDate, setCinemaDate] = useState(() =>
     getCinemaDayDate(instant, SHOWTIME_TIME_ZONE));
 
@@ -49,8 +51,12 @@ export function PublicRenderClockProvider({
   }, []);
 
   const value = useMemo(
-    () => ({ cinemaDate, include: createShowtimeInclusionPredicate(instant) }),
-    [cinemaDate, instant],
+    () => ({
+      cinemaDate,
+      usingSnapshot: instant === snapshot,
+      include: createShowtimeInclusionPredicate(instant),
+    }),
+    [cinemaDate, instant, snapshot],
   );
 
   return (

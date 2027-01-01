@@ -7,10 +7,11 @@ import { posterNeighbors } from "./artworkWindow";
 export function usePosterWindow(
   root: RefObject<HTMLElement | null>,
   items: unknown,
+  mode: "pending" | "observer" | "viewport" = "observer",
 ) {
   useLayoutEffect(() => {
     const list = root.current;
-    if (!list) return;
+    if (!list || mode === "pending") return;
     const tiles = Array.from(
       list.querySelectorAll(
         ".poster-grid-page-tile-link, .cinematheques-poster-button, .all-showtimes-poster-shell",
@@ -22,23 +23,61 @@ export function usePosterWindow(
       tiles[i].querySelector<HTMLImageElement>(
         "img.poster-grid-page-image, img.cinematheques-poster, img.all-showtimes-poster",
       );
-    const reveal = (i: number) => {
+    const reveal = (i: number, eager = false) => {
       const img = poster(i);
-      if (img && !img.hasAttribute("data-poster-ready"))
-        img.setAttribute("data-poster-ready", "");
+      if (!img || img.hasAttribute("data-poster-ready")) return;
+      img.setAttribute("data-poster-ready", "");
+      if (eager) img.loading = "eager";
     };
     if (typeof IntersectionObserver === "undefined") {
       tiles.forEach((_, i) => reveal(i));
       return;
     }
     const visible = new Set<number>();
+    // Leave timely native observers in charge. If the browser stalls before
+    // reporting visibility, start just the current viewport after 100 ms.
+    let observed = false;
+    let delayed = false;
+    const startViewport = () => {
+      if (observed) {
+        // Visibility can arrive on time while native image loading stalls.
+        for (const i of visible) {
+          const image = poster(i);
+          if (image && !image.complete) image.loading = "eager";
+        }
+        return;
+      }
+      delayed = true;
+      // On long programs WebKit can delay both the first intersection and
+      // native lazy loading. Measure the stable tile boxes before any writes.
+      // Program rows are ordered top to bottom, including in RTL.
+      const { innerHeight, innerWidth } = window;
+      for (const [i, tile] of tiles.entries()) {
+        const rect = tile.getBoundingClientRect();
+        if (rect.top >= innerHeight) break;
+        if (
+          rect.bottom > 0 &&
+          rect.left < innerWidth &&
+          rect.right > 0 &&
+          rect.width > 0 &&
+          rect.height > 0
+        )
+          visible.add(i);
+      }
+      for (const i of visible) reveal(i, true);
+    };
+    const fallback =
+      mode === "viewport" ? window.setTimeout(startViewport, 100) : undefined;
     let cancel: (() => void) | undefined;
     let previous = window.scrollY;
     let direction = Math.sign(previous);
     const update = () => {
       cancel?.();
       if (!visible.size) return;
-      for (const i of visible) reveal(i);
+      // Once a program tile intersects, a second native lazy-load pass
+      // can otherwise cost another frame on the same long schedule.
+      for (const i of visible)
+        reveal(i, delayed || (mode === "viewport" && direction !== 0));
       if (!direction) return;
       const first = Math.min(...visible),
         last = Math.max(...visible);
@@ -72,6 +111,7 @@ export function usePosterWindow(
         update();
     };
     const observer = new IntersectionObserver((entries) => {
+      observed = true;
       for (const e of entries) {
         const i = slots.get(e.target);
         if (i === undefined) continue;
@@ -83,9 +123,10 @@ export function usePosterWindow(
     for (const tile of tiles) observer.observe(tile);
     window.addEventListener("scroll", scroll, { passive: true });
     return () => {
+      if (fallback !== undefined) window.clearTimeout(fallback);
       observer.disconnect();
       window.removeEventListener("scroll", scroll);
       cancel?.();
     };
-  }, [root, items]);
+  }, [root, items, mode]);
 }

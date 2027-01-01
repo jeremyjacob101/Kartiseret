@@ -22,7 +22,7 @@ INSERT INTO public."finalMovies" (
 )
 VALUES
   (
-    9100001, 'Dev Catalog Film', 2024, 118.8, 22.1, 7.6, '120',
+    9100001, 'Dev Catalog Film', EXTRACT(YEAR FROM CURRENT_DATE)::integer, 118.8, 22.1, 7.6, '120',
     '92%', 35, 88, 18, 4.1, 12, 81, 900,
     'https://image.tmdb.org/t/p/w342/dev-fixture-poster.jpg',
     'https://image.tmdb.org/t/p/w1280/dev-fixture-backdrop.jpg',
@@ -118,7 +118,7 @@ INSERT INTO public."allShowtimes" (
 )
 VALUES (
   '00000000-0000-4000-8000-000000009002',
-  'Dev Catalog Film', 2024, 'en', 'Tel Aviv', (CURRENT_DATE + 14)::date,
+  'Dev Catalog Film', EXTRACT(YEAR FROM CURRENT_DATE)::integer, 'en', 'Tel Aviv', (CURRENT_DATE + 14)::date,
   '19:30'::time, 'Development Cinema Tel Aviv', 9100001, 9100000, false, true
 )
 ON CONFLICT (id) DO NOTHING;
